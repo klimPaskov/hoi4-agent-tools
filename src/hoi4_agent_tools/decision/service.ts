@@ -6,57 +6,10 @@ import type { CoreEngine } from '../core/engine.js';
 import { setInlineFilesScanned } from '../core/operation-result.js';
 import { emptyServiceResult, ServiceError } from '../core/result.js';
 import { buildProposedSourceOverlay } from '../core/source-overlay.js';
-import { nearestNames } from '../reference/suggestions.js';
 import { PACKAGE_VERSION } from '../version.js';
 import type { DecisionInspectRequest } from '../schemas/analysis.js';
 import { inspectDecisionAi } from './ai.js';
-import { compareDecisionScenarios, inspectDecisionScenario } from './comparison.js';
-import {
-  decisionSourceInventory,
-  decisionTargetCatalog,
-  type DecisionSourceInventory,
-} from './source-inventory.js';
-
-/**
- * An inventory narrowed to one category (its decisions) or one decision (#59). Any other id is
- * not-found with close names, never a whole-workspace inventory.
- */
-function scopedInventory(
-  inventory: DecisionSourceInventory,
-  id: string,
-  complete: boolean,
-): DecisionSourceInventory {
-  const ids = new Set([id]);
-  const isCategory = inventory.categories.some((category) => category.id === id);
-  const decisions = inventory.decisions.filter((source) =>
-    isCategory ? source.category === id : source.id === id,
-  );
-  if (!isCategory && decisions.length === 0) {
-    const suggestions = nearestNames(
-      id,
-      new Set([
-        ...inventory.categories.map((category) => category.id),
-        ...inventory.decisions.map((source) => source.id),
-      ]),
-    );
-    throw new ServiceError(
-      'DECISION_NOT_FOUND',
-      `No decision or decision category ${id.slice(0, 256)} is defined${complete ? '' : ' in the scanned files (the scan is incomplete)'}${suggestions.length === 0 ? '' : `; did you mean ${suggestions.join(', ')}?`}`,
-      { id: id.slice(0, 256), suggestions, scanComplete: complete },
-    );
-  }
-  for (const source of decisions) {
-    ids.add(source.category);
-    ids.add(source.id);
-  }
-  return {
-    ...inventory,
-    decisions,
-    categories: inventory.categories.filter((category) => ids.has(category.id)),
-    overrides: inventory.overrides.filter((override) => ids.has(override.id)),
-    unresolvedDefinitions: inventory.unresolvedDefinitions.filter((entry) => ids.has(entry.id)),
-  };
-}
+import { inspectDecisionOnEngine } from './engine-inspect.js';
 
 export interface DecisionServiceInput extends DecisionInspectRequest {
   principal?: string;
@@ -91,26 +44,6 @@ export class DecisionAnalyzer {
       );
     if (input.mode !== 'compare' && input.proposedSources !== undefined)
       throw new ServiceError('DECISION_PROPOSAL_MODE', 'Proposed sources require compare mode');
-    const fullInventory = decisionSourceInventory(before);
-    const inventory =
-      input.mode === 'inventory' && input.id !== undefined
-        ? scopedInventory(fullInventory, input.id, before.complete)
-        : fullInventory;
-    if (
-      input.mode === 'inspect' &&
-      input.id !== undefined &&
-      !inventory.decisions.some((source) => source.id === input.id)
-    ) {
-      const suggestions = nearestNames(
-        input.id,
-        new Set(inventory.decisions.map((source) => source.id)),
-      );
-      throw new ServiceError(
-        'DECISION_NOT_FOUND',
-        `No decision ${input.id.slice(0, 256)} is defined${before.complete ? '' : ' in the scanned files (the scan is incomplete)'}${suggestions.length === 0 ? '' : `; did you mean ${suggestions.join(', ')}?`}`,
-        { id: input.id.slice(0, 256), suggestions, scanComplete: before.complete },
-      );
-    }
     const overlay =
       input.proposedSources === undefined
         ? undefined
@@ -147,40 +80,16 @@ export class DecisionAnalyzer {
             ),
           }),
     }));
-    const analysis =
-      input.mode === 'inventory'
-        ? {
-            decisions: inventory.decisions.map((source) => ({
-              id: source.id,
-              category: source.category,
-              kind: source.kind,
-              path: source.path,
-              rootKind: source.rootKind,
-              loadOrder: source.loadOrder,
-              ...(source.location === undefined ? {} : { location: source.location }),
-              targeting: decisionTargetCatalog(source),
-              fields: Object.fromEntries(
-                Object.entries(source.fields)
-                  .filter(([, occurrences]) => occurrences.length > 0)
-                  .map(([field, occurrences]) => [field, occurrences.length]),
-              ),
-            })),
-            categories: inventory.categories.map(({ id, path, rootKind, loadOrder, location }) => ({
-              id,
-              path,
-              rootKind,
-              loadOrder,
-              ...(location === undefined ? {} : { location }),
-            })),
-            overrides: inventory.overrides,
-            unresolvedDefinitions: inventory.unresolvedDefinitions,
-          }
-        : input.mode === 'compare' && overlay !== undefined
-          ? compareDecisionScenarios(before, overlay.snapshot, input.id!, scenarios)
-          : scenarios.map((scenario) => ({
-              scenarioId: scenario.id,
-              inspection: inspectDecisionScenario(before, input.id!, scenario),
-            }));
+    const answer = await inspectDecisionOnEngine({
+      mode: input.mode,
+      id: input.id,
+      scenarios: input.scenarios,
+      baseline: before,
+      overlay,
+      expectedRevision: undefined,
+      signal: input.signal,
+    });
+    const { analysis } = answer;
     const ai =
       input.mode === 'inventory'
         ? undefined
@@ -190,23 +99,11 @@ export class DecisionAnalyzer {
             input.id!,
             scenarios,
             overlay,
+            answer.aiSubjects ?? { baseline: null, proposed: null },
             input.principal,
             input.signal,
           );
-    const sourceComplete =
-      input.mode === 'inventory'
-        ? inventory.complete
-        : input.mode === 'compare'
-          ? 'complete' in analysis && analysis.complete
-          : inventory.complete &&
-            Array.isArray(analysis) &&
-            analysis.every(
-              ({ inspection }) =>
-                inspection !== null &&
-                inspection.gates.complete &&
-                inspection.cost.unresolved.length === 0 &&
-                inspection.lifecycle.unresolved.length === 0,
-            );
+    const { sourceComplete } = answer;
     const complete =
       sourceComplete &&
       (ai === undefined ||
@@ -251,48 +148,21 @@ export class DecisionAnalyzer {
       ...(overlay === undefined ? {} : { proposedRevision: overlay.snapshot.revision }),
       reportHash,
       complete,
-      decisions: inventory.decisions.length,
-      categories: inventory.categories.length,
-      overrides: inventory.overrides.length,
+      decisions: answer.decisions,
+      categories: answer.categories,
+      overrides: answer.overrides,
       scenarios: input.mode === 'inventory' ? 0 : input.scenarios.length,
       // A scoped inventory answers inline: the decisions of that category or the one decision.
-      ...(input.mode === 'inventory' && input.id !== undefined
-        ? {
-            decisionIds: inventory.decisions.slice(0, 64).map(({ id }) => id),
-            decisionIdsTruncated: inventory.decisions.length > 64,
-          }
-        : {}),
-      unresolvedDefinitions: inventory.unresolvedDefinitions.length,
-      ...(inventory.unresolvedDefinitions.length === 0
+      ...(answer.decisionIds === undefined
         ? {}
         : {
-            unresolvedSample: inventory.unresolvedDefinitions
-              .slice(0, 8)
-              .map(({ id, path, reason }) => ({ id, path, reason })),
+            decisionIds: answer.decisionIds,
+            decisionIdsTruncated: answer.decisionIdsTruncated ?? false,
           }),
+      unresolvedDefinitions: answer.unresolvedDefinitions,
+      ...(answer.unresolvedSample === undefined ? {} : { unresolvedSample: answer.unresolvedSample }),
       // The gate outcome of each scenario answers most inspections without the report.
-      ...(input.mode === 'inspect' && Array.isArray(analysis)
-        ? {
-            outcomes: analysis.slice(0, 16).map(({ scenarioId, inspection }) =>
-              inspection === null
-                ? { scenarioId, found: false }
-                : {
-                    scenarioId,
-                    found: true,
-                    eligible: inspection.gates.eligible,
-                    visible: inspection.gates.visible,
-                    available: inspection.gates.available,
-                    ...(inspection.gates.unresolved.length === 0
-                      ? {}
-                      : {
-                          unresolved: inspection.gates.unresolved
-                            .slice(0, 5)
-                            .map(({ code, message }) => ({ code, message: message.slice(0, 300) })),
-                        }),
-                  },
-            ),
-          }
-        : {}),
+      ...(answer.outcomes === undefined ? {} : { outcomes: answer.outcomes }),
     });
     result.code = complete ? 'DECISION_ANALYZED' : 'DECISION_ANALYZED_PARTIAL';
     result.artifacts = [publicArtifactLink(artifact)];
@@ -302,18 +172,7 @@ export class DecisionAnalyzer {
       result,
       input.mode === 'inventory'
         ? before.files.map(({ displayPath }) => displayPath)
-        : [
-            ...new Set(
-              inventory.decisions
-                .filter(({ id }) => id === input.id)
-                .flatMap(({ path, category }) => [
-                  path,
-                  ...inventory.categories
-                    .filter((entry) => entry.id === category)
-                    .map((entry) => entry.path),
-                ]),
-            ),
-          ],
+        : (answer.filesScanned ?? []),
     );
     result.validation = {
       passed: complete,

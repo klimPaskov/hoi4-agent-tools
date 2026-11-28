@@ -21,7 +21,7 @@ use serde_json::{Map as JsonMap, Value, json, to_value};
 
 use crate::comparison::{ScenarioInspection, compare_decision_scenarios, inspect_decision_scenario};
 use crate::inventory::{
-    CategorySource, DecisionKind, DecisionSource, Inventory, OverrideRecord, SnapshotFacts, TargetCatalog, UnresolvedDefinition, decision_target_catalog,
+    CategorySource, DecisionKind, DecisionSource, Field, Inventory, OverrideRecord, SnapshotFacts, TargetCatalog, UnresolvedDefinition, decision_target_catalog,
 };
 use crate::refusal::Refusal;
 use crate::snapshot::Snapshot;
@@ -101,6 +101,18 @@ pub struct InspectOutput {
     /// an inventory, which lists every scanned file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files_scanned: Option<Vec<String>>,
+    /// What the AI weight analysis (`ai.ts`) needs to know of the decision in each snapshot: its
+    /// kind, display path and whether it has an `ai_will_do`. Absent for an inventory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_subjects: Option<Value>,
+}
+
+/// The kind, path and `ai_will_do` presence of decision `id` in a snapshot.
+fn ai_subject(snapshot: &Snapshot<'_>, id: &str) -> Value {
+    match snapshot.inventory.decisions.iter().find(|source| source.id == id) {
+        Some(source) => json!({ "kind": source.kind, "path": source.path, "hasAiWillDo": !source.fields.get(Field::AiWillDo).is_empty() }),
+        None => Value::Null,
+    }
 }
 
 /// `slice(0, units)` on UTF-16 code units, kept on a character boundary.
@@ -384,6 +396,7 @@ pub fn inspect(request: &InspectRequest) -> Result<InspectOutput, Refusal> {
     }
     let scenarios: Vec<Scenario> = request.scenarios.iter().map(condition_scenario).collect();
 
+    let mut proposed_subject = Value::Null;
     let (analysis, source_complete, outcomes) = match request.mode {
         Mode::Inventory => (inventory_analysis(&view), view.complete, None),
         Mode::Compare => {
@@ -395,6 +408,7 @@ pub fn inspect(request: &InspectRequest) -> Result<InspectOutput, Refusal> {
             let after_store = TextStore::new(proposed.files.clone());
             let after_corpus = Corpus::new(&after_store);
             let after = Snapshot::build(&facts(proposed), &after_corpus)?;
+            proposed_subject = ai_subject(&after, id.unwrap_or_default());
             let comparison = compare_decision_scenarios(&before, &after, id.unwrap_or_default(), &scenarios)?;
             let complete = comparison.complete;
             (to_value(&comparison).unwrap_or(Value::Null), complete, None)
@@ -439,5 +453,7 @@ pub fn inspect(request: &InspectRequest) -> Result<InspectOutput, Refusal> {
         unresolved_sample,
         outcomes,
         files_scanned: (request.mode != Mode::Inventory).then(|| decision_files(&before.inventory, id.unwrap_or_default())),
+        ai_subjects: (request.mode != Mode::Inventory)
+            .then(|| json!({ "baseline": ai_subject(&before, id.unwrap_or_default()), "proposed": proposed_subject })),
     })
 }

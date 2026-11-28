@@ -19,7 +19,9 @@ use serde_json::Value;
 
 use crate::condition::{ConditionSubject, ast_path_for, evaluate_trigger_block, node_location};
 use crate::definitions::{Definition, Definitions};
-use crate::model::{Provenance, Scenario, ScenarioScalar, ScenarioValue, SourceDocument, TraceOperation, TriState, Unresolved, ValueTraceStep, WeightedCandidate};
+use crate::model::{
+    Provenance, Scenario, ScenarioScalar, ScenarioValue, SourceDocument, TraceOperation, TriState, Unresolved, ValueTraceStep, WeightedCandidate,
+};
 use crate::rational::Rational;
 use crate::scenario_state::{ScopeContext, scoped_expression_value};
 
@@ -169,7 +171,13 @@ fn clone_assignment<'a>(assignment: &Assignment<'a>) -> Assignment<'a> {
 
 /// A deep copy of a block (the reader's types do not derive `Clone`).
 pub fn clone_block<'a>(block: &Block<'a>) -> Block<'a> {
-    Block { entries: block.entries.iter().map(clone_entry).collect(), start: block.start, start_line: block.start_line, end_line: block.end_line, end: block.end }
+    Block {
+        entries: block.entries.iter().map(clone_entry).collect(),
+        start: block.start,
+        start_line: block.start_line,
+        end_line: block.end_line,
+        end: block.end,
+    }
 }
 
 /// `conditionBlock`: the modifier block without its value operations.
@@ -231,10 +239,10 @@ fn scenario_number<'s>(scenario: &'s Scenario, expression: &str) -> Option<&'s S
     if let Some(value) = scenario.state.get(&format!("variable.{expression}")) {
         return Some(value);
     }
-    if let Some(rest) = expression.strip_prefix("var:") {
-        if let Some(value) = scenario.state.get(&format!("variable.{rest}")) {
-            return Some(value);
-        }
+    if let Some(rest) = expression.strip_prefix("var:")
+        && let Some(value) = scenario.state.get(&format!("variable.{rest}"))
+    {
+        return Some(value);
     }
     scoped_expression_value(scenario, expression)
 }
@@ -262,10 +270,10 @@ pub fn expression_value(
     mtth_stack: &[String],
 ) -> ValueEvaluation {
     let numeric = Rational::parse(expression);
-    if let Some(value) = &numeric {
-        if value.to_number().is_finite() {
-            return ValueEvaluation { value: Some(value.clone()), interval: Some(RationalInterval::point(value)), ..ValueEvaluation::default() };
-        }
+    if let Some(value) = &numeric
+        && value.to_number().is_finite()
+    {
+        return ValueEvaluation { value: Some(value.clone()), interval: Some(RationalInterval::point(value)), ..ValueEvaluation::default() };
     }
     if numeric.is_some() || is_non_finite_literal(expression) {
         let mut item = with_source(unresolved("VALUE_NON_FINITE", format!("Numeric expression {expression} is outside finite analyzer range")), subject);
@@ -279,45 +287,48 @@ pub fn expression_value(
             return append_reference(expression_value(&definition.value, subject, scenario, definitions, mtth_stack), reference);
         }
         let inline = subject.document.and_then(|document| {
-            document.document.root.assignments().find(|assignment| assignment.key.value == expression && matches!(assignment.value, AstValue::Scalar(_))).map(|assignment| (document, assignment))
+            document
+                .document
+                .root
+                .assignments()
+                .find(|assignment| assignment.key.value == expression && matches!(assignment.value, AstValue::Scalar(_)))
+                .map(|assignment| (document, assignment))
         });
-        if let Some((document, assignment)) = inline {
-            if let AstValue::Scalar(scalar) = &assignment.value {
-                let source = subject.source();
-                let reference = Provenance {
-                    path: source.map(|source| source.path.clone()).unwrap_or_else(|| "proposed:inline-probability-source.txt".to_string()),
-                    root_kind: source.map(|source| source.root_kind.clone()).unwrap_or_else(|| "fixture".to_string()),
-                    load_order: source.map(|source| source.load_order).unwrap_or(0),
-                    source_hash: source.map(|source| source.source_hash.clone()).unwrap_or_default(),
-                    location: Some(document.positions.node_location(document.path, assignment.key.start, assignment.end(), Some(expression))),
-                    ast_path: ast_path_for(document, assignment.key.start, assignment.end()),
-                    symbol: Some(expression.to_string()),
-                    helper_chain: None,
-                };
-                return append_reference(expression_value(&scalar.value, subject, scenario, definitions, mtth_stack), reference);
-            }
+        if let Some((document, assignment)) = inline
+            && let AstValue::Scalar(scalar) = &assignment.value
+        {
+            let source = subject.source();
+            let reference = Provenance {
+                path: source.map(|source| source.path.clone()).unwrap_or_else(|| "proposed:inline-probability-source.txt".to_string()),
+                root_kind: source.map(|source| source.root_kind.clone()).unwrap_or_else(|| "fixture".to_string()),
+                load_order: source.map(|source| source.load_order).unwrap_or(0),
+                source_hash: source.map(|source| source.source_hash.clone()).unwrap_or_default(),
+                location: Some(document.positions.node_location(document.path, assignment.key.start, assignment.end(), Some(expression))),
+                ast_path: ast_path_for(document, assignment.key.start, assignment.end()),
+                symbol: Some(expression.to_string()),
+                helper_chain: None,
+            };
+            return append_reference(expression_value(&scalar.value, subject, scenario, definitions, mtth_stack), reference);
         }
     }
-    if let Some(id) = expression.strip_prefix("constant:") {
-        if let Some(definition) = definitions.script_constants.get(id) {
-            let reference = definition_provenance(definition, id, None);
-            return append_reference(expression_value(&definition.value, subject, scenario, definitions, mtth_stack), reference);
-        }
+    if let Some(id) = expression.strip_prefix("constant:")
+        && let Some(definition) = definitions.script_constants.get(id)
+    {
+        let reference = definition_provenance(definition, id, None);
+        return append_reference(expression_value(&definition.value, subject, scenario, definitions, mtth_stack), reference);
     }
     if let Some(id) = expression.strip_prefix("mtth:") {
         let recursive = mtth_stack.iter().any(|entry| entry == id);
-        if !recursive {
-            if let Some(definition) = definitions.mtth_variables.get(id) {
-                let mut helper_chain: Vec<String> = mtth_stack.to_vec();
-                helper_chain.push(id.to_string());
-                let mut own = definition_provenance(definition, id, None);
-                own.helper_chain = Some(helper_chain.clone());
-                let mut provenance = vec![own.clone()];
-                provenance.extend(subject.provenance.iter().cloned());
-                let definition_subject = ValueSubject { id: subject.id, document: Some(definition.document), provenance: &provenance };
-                let evaluated = evaluate_value_block(Some(definition.value), &definition_subject, scenario, definitions, &Rational::one(), &helper_chain);
-                return append_reference(evaluated, own);
-            }
+        if !recursive && let Some(definition) = definitions.mtth_variables.get(id) {
+            let mut helper_chain: Vec<String> = mtth_stack.to_vec();
+            helper_chain.push(id.to_string());
+            let mut own = definition_provenance(definition, id, None);
+            own.helper_chain = Some(helper_chain.clone());
+            let mut provenance = vec![own.clone()];
+            provenance.extend(subject.provenance.iter().cloned());
+            let definition_subject = ValueSubject { id: subject.id, document: Some(definition.document), provenance: &provenance };
+            let evaluated = evaluate_value_block(Some(definition.value), &definition_subject, scenario, definitions, &Rational::one(), &helper_chain);
+            return append_reference(evaluated, own);
         }
         if recursive {
             let item = with_source(unresolved("MTTH_RECURSION", format!("MTTH variable recursion detected at {id}")), subject);
@@ -327,7 +338,8 @@ pub fn expression_value(
     if let Some(parsed) = numeric_scenario_value(scenario_number(scenario, expression)) {
         return ValueEvaluation { value: Some(parsed.clone()), interval: Some(RationalInterval::point(&parsed)), ..ValueEvaluation::default() };
     }
-    let mut item = with_source(unresolved("VALUE_UNRESOLVED", format!("Scenario or source definitions do not resolve numeric expression {expression}")), subject);
+    let mut item =
+        with_source(unresolved("VALUE_UNRESOLVED", format!("Scenario or source definitions do not resolve numeric expression {expression}")), subject);
     item.path = Some(expression.to_string());
     ValueEvaluation { unresolved: vec![item], ..ValueEvaluation::default() }
 }
@@ -411,7 +423,13 @@ pub fn evaluate_value_block(
     let mut unresolved_items: Vec<Unresolved> = Vec::new();
     let mut referenced: Vec<Provenance> = Vec::new();
     let Some(block) = block else {
-        return ValueEvaluation { value: Some(initial.clone()), interval: Some(current), trace, unresolved: unresolved_items, referenced_provenance: referenced };
+        return ValueEvaluation {
+            value: Some(initial.clone()),
+            interval: Some(current),
+            trace,
+            unresolved: unresolved_items,
+            referenced_provenance: referenced,
+        };
     };
     let modifier_scenario = modifier_scenario(scenario);
     for assignment in block.assignments() {
@@ -502,7 +520,8 @@ pub fn evaluate_value_block(
                     let note = if condition.helper_provenance.is_empty() {
                         None
                     } else {
-                        let symbols: Vec<&str> = condition.helper_provenance.iter().filter_map(|item| item.symbol.as_deref()).filter(|symbol| !symbol.is_empty()).collect();
+                        let symbols: Vec<&str> =
+                            condition.helper_provenance.iter().filter_map(|item| item.symbol.as_deref()).filter(|symbol| !symbol.is_empty()).collect();
                         Some(format!("Condition helper chain: {}", symbols.join(" -> ")))
                     };
                     trace.push(ValueTraceStep {

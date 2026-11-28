@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { canonicalJson, compareCodeUnits, hashCanonical } from '../core/canonical.js';
-import { ClausewitzEvaluationDefinitions } from '../core/clausewitz-evaluation.js';
 import {
   probabilityDomainScanPatterns,
   probabilitySharedDefinitionPatterns,
@@ -14,12 +13,6 @@ import { ServiceError } from '../core/result.js';
 import { PACKAGE_VERSION } from '../version.js';
 import { probabilityAnalysisResultSchema } from '../schemas/probability.js';
 import { probabilityAdapter, probabilityAdapters } from './adapters.js';
-import { compareProbabilityResults } from './compare.js';
-import {
-  evaluateExactCandidates,
-  evaluateSurfaceScenarios,
-  type ExactCandidateEvaluation,
-} from './evaluation.js';
 import {
   VERIFIED_GAME_CHECKSUM,
   VERIFIED_GAME_RAW_VERSION,
@@ -42,19 +35,24 @@ import type {
   ProbabilityUnresolved,
   SequenceSummary,
   SimulationSummary,
-  WeightedSurface,
+  ProbabilitySourceProvenance,
 } from './model.js';
 import { renderProbabilityResult, type ProbabilityVisual } from './render.js';
-import { analyzeSequence, evaluateCustomPoolPoint } from './sequence.js';
-import { simulateSurface } from './simulation.js';
-import { Rational } from './rational.js';
 import {
-  discoverWeightedSurface,
-  inventoryWeightedSurfaces,
+  compareOnEngine,
+  customPoolOnEngine,
+  evaluateOnEngine,
+  inventoryOnEngine,
+  sequenceOnEngine,
+  simulateOnEngine,
+  surfaceOnEngine,
+  sweepOnEngine,
+  type SourceSelector,
+  type SurfaceSummary,
+  type SweepRequest,
   type WeightedSurfaceInventory,
   type WeightedSurfaceInventoryEntry,
-} from './source-analysis.js';
-import { sweepSurface, type SweepRequest } from './sweep.js';
+} from './engine-analysis.js';
 
 export interface ProbabilityServiceContext {
   workspaceId: string;
@@ -143,11 +141,11 @@ export interface ProbabilityInspectResult {
     candidates: Array<{
       id: string;
       sourceKind: string;
-      provenance: WeightedSurface['candidates'][number]['provenance'];
+      provenance: ProbabilitySourceProvenance[];
       hasEligibility: boolean;
       hasWeightBlock: boolean;
       requiredInputs: string[];
-      referencedProvenance: WeightedSurface['candidates'][number]['provenance'];
+      referencedProvenance: ProbabilitySourceProvenance[];
       analysisSupport:
         | 'exact'
         | 'score_only'
@@ -176,34 +174,6 @@ export interface ProbabilityInspectResult {
   filesScanned: string[];
 }
 
-function missingScenarioInputs(unresolved: readonly ProbabilityUnresolved[]): string[] {
-  return [
-    ...new Set(
-      unresolved.flatMap(({ code, path, details }) => {
-        if (typeof details?.scenarioInput === 'string') return [details.scenarioInput];
-        if (code === 'VALUE_UNRESOLVED' && path !== undefined && !/^(?:@|constant:)/u.test(path))
-          return [path];
-        if (
-          path !== undefined &&
-          (code === 'FOCUS_EXTERNAL_FACTORS_UNDECLARED' ||
-            code === 'TECHNOLOGY_EXTERNAL_FACTORS_UNDECLARED')
-        )
-          return [path];
-        return [];
-      }),
-    ),
-  ].sort(compareCodeUnits);
-}
-
-function blockingInspectionUnresolved(
-  candidate: ExactCandidateEvaluation,
-): ProbabilityUnresolved[] {
-  if (candidate.eligibility === 'false') return [];
-  if (candidate.eligibility === 'unresolved')
-    return [...candidate.eligibilityUnresolved, ...candidate.externalUnresolved];
-  return [...candidate.valueUnresolved, ...candidate.externalUnresolved];
-}
-
 interface AnalyzerState {
   byId: Map<string, ProbabilityAnalysisResult>;
   byCacheKey: Map<string, ProbabilityAnalysisResult>;
@@ -211,75 +181,6 @@ interface AnalyzerState {
 
 const states = new WeakMap<CoreEngine, AnalyzerState>();
 const ANALYSIS_CACHE_ENTRIES = 16;
-
-function resolveSourceBackedAdapter(
-  snapshot: ScanSnapshot,
-  source: ProbabilitySourceInput,
-  candidatePool: readonly string[],
-  requested?: ProbabilityAdapterId,
-): ProbabilityAdapterId {
-  if (requested !== undefined && requested !== 'custom_weighted_pool') {
-    try {
-      discoverWeightedSurface(snapshot, requested, source, candidatePool);
-      return requested;
-    } catch (error) {
-      if (
-        !(error instanceof ServiceError) ||
-        (error.code !== 'PROBABILITY_SURFACE_EMPTY' &&
-          error.code !== 'PROBABILITY_IDENTIFIER_NOT_FOUND')
-      )
-        throw error;
-      // An explicit adapter is honoured or refused. Running another one would answer a
-      // different question than the one asked.
-      const alternatives = inventoryWeightedSurfaces(
-        snapshot,
-        source,
-        candidatePool,
-      ).adapters.filter(({ candidateCount }) => candidateCount > 0);
-      throw new ServiceError(
-        error.code,
-        `Adapter ${requested} found no matching weighted blocks in this source${
-          alternatives.length === 0
-            ? ''
-            : `; adapters with weighted blocks here: ${alternatives.map(({ adapterId }) => adapterId).join(', ')}`
-        }`,
-        { requestedAdapter: requested, source, candidatePool, availableAdapters: alternatives },
-      );
-    }
-  }
-  const inventory = inventoryWeightedSurfaces(snapshot, source, candidatePool);
-  const viable = inventory.adapters
-    .filter(
-      ({ candidateCount, identifierMatchCount, candidatePoolMatchCount }) =>
-        candidateCount > 0 &&
-        (source.identifier === undefined || identifierMatchCount > 0) &&
-        (candidatePool.length === 0 || candidatePoolMatchCount > 0),
-    )
-    .sort(
-      (left, right) =>
-        right.identifierMatchCount - left.identifierMatchCount ||
-        right.candidatePoolMatchCount - left.candidatePoolMatchCount ||
-        right.candidateCount - left.candidateCount ||
-        compareCodeUnits(left.adapterId, right.adapterId),
-    );
-  if (viable.length === 1) return viable[0]!.adapterId;
-  if (viable.length === 0)
-    throw new ServiceError('PROBABILITY_SURFACE_EMPTY', 'No weighted blocks matched this request', {
-      requestedAdapter: requested,
-      source,
-      candidatePool,
-      availableAdapters: inventory.adapters.filter(({ candidateCount }) => candidateCount > 0),
-    });
-  throw new ServiceError(
-    'PROBABILITY_ADAPTER_AMBIGUOUS',
-    'Several weighted adapters match this source; select one adapter or narrow the source by identifier or line',
-    {
-      requestedAdapter: requested,
-      source,
-      matchingAdapters: viable,
-    },
-  );
-}
 
 function analyzerState(engine: CoreEngine): AnalyzerState {
   let state = states.get(engine);
@@ -449,7 +350,7 @@ function filterCandidateMetrics(
 /** A requested metric that no candidate carries gets a reason instead of a silent null. */
 function unmetMetricDiagnostics(
   scenarios: ProbabilityAnalysisResult['scenarios'],
-  surface: WeightedSurface,
+  surface: SurfaceSummary,
   requested: readonly ProbabilityMetric[] | undefined,
 ): Diagnostic[] {
   const output: Diagnostic[] = [];
@@ -508,7 +409,7 @@ function unmetMetricDiagnostics(
 
 function diagnosticsFor(
   scenarios: ProbabilityAnalysisResult['scenarios'],
-  surface: WeightedSurface,
+  surface: SurfaceSummary,
   extra: {
     sweep?: NonNullable<ProbabilityAnalysisResult['sweep']>;
     simulation?: SimulationSummary[];
@@ -534,7 +435,7 @@ function diagnosticsFor(
   if (
     surface.adapter.id === 'event_option_ai_chance' &&
     surface.candidates.length > 0 &&
-    surface.candidates.every(({ eligibilityBlock }) => eligibilityBlock !== undefined)
+    surface.candidates.every(({ hasEligibility }) => hasEligibility)
   )
     diagnostics.push({
       code: 'EVENT_OPTION_FALLBACK_NOT_PROVEN',
@@ -1013,106 +914,54 @@ function visualOutputs(outputs: readonly string[] | undefined): ProbabilityVisua
   return (outputs ?? []).filter((output): output is ProbabilityVisual => output !== 'json');
 }
 
-function customSurface(
-  manifest: CustomWeightedPoolManifest,
-  sourceRevision: string,
-): WeightedSurface {
+function customSurface(manifest: CustomWeightedPoolManifest, sourceRevision: string): SurfaceSummary {
   const sourceHash = hashCanonical(manifest);
+  const candidates = manifest.candidates.map((candidate) => ({
+    id: candidate.id,
+    sourceKind: 'custom_pool_candidate',
+    provenance: [
+      {
+        path: `manifest:${manifest.id}`,
+        rootKind: 'fixture',
+        loadOrder: 0,
+        sourceHash,
+        symbol: candidate.id,
+      },
+    ],
+    hasEligibility: candidate.eligibleWhen !== undefined,
+    hasWeightBlock: true,
+    requiredInputs: [],
+    referencedProvenance: [],
+    analysisSupport: 'exact' as const,
+  }));
   return {
     id: manifest.id,
     adapter: probabilityAdapter('custom_weighted_pool'),
-    candidates: manifest.candidates.map((candidate) => ({
-      id: candidate.id,
-      adapterId: 'custom_weighted_pool',
-      sourceKind: 'custom_pool_candidate',
-      defaultValue: String(candidate.weight),
-      valueExpression: String(candidate.weight),
-      provenance: [
-        {
-          path: `manifest:${manifest.id}`,
-          rootKind: 'fixture',
-          loadOrder: 0,
-          sourceHash,
-          symbol: candidate.id,
-        },
-      ],
-      metadata: {
-        ...(candidate.category === undefined ? {} : { category: candidate.category }),
-        oneTime: candidate.oneTime ?? false,
-      },
-    })),
     poolComplete: true,
     sourceRevision,
     sourceHash,
     filesScanned: [],
+    candidateCount: candidates.length,
+    candidates,
+    requiredInputs: [],
     unsupported: [],
   };
 }
 
-function customPoolScenarios(
-  surface: WeightedSurface,
-  manifest: CustomWeightedPoolManifest,
-  scenarioSet: ProbabilityScenarioSet,
-): ProbabilityAnalysisResult['scenarios'] {
-  return scenarioSet.scenarios.map((scenario) => {
-    const point = evaluateCustomPoolPoint(manifest, scenario);
-    const ordered = [...point.candidates].sort(
-      (left, right) => right.probability - left.probability || compareCodeUnits(left.id, right.id),
-    );
-    const rank = new Map(ordered.map((candidate, index) => [candidate.id, index + 1]));
-    const candidates = point.candidates.map((candidate) => {
-      const exactWeight = Rational.parse(candidate.weight);
-      const exactPoolTotal = Rational.parse(point.poolTotal);
-      const exactProbability = !candidate.eligible
-        ? Rational.zero
-        : manifest.selection.mode === 'categorical_weighted'
-          ? exactWeight !== undefined && exactPoolTotal !== undefined && !exactPoolTotal.isZero()
-            ? exactWeight.divide(exactPoolTotal)
-            : undefined
-          : exactWeight?.divide(new Rational(100n)).max(Rational.zero).min(Rational.one);
-      const unresolved = point.unresolved.filter(
-        ({ candidateId }) => candidateId === undefined || candidateId === candidate.id,
-      );
-      return {
-        id: candidate.id,
-        eligibility: candidate.eligible ? ('true' as const) : ('false' as const),
-        supportLevel: unresolved.length === 0 ? ('exact' as const) : ('unsupported' as const),
-        rawValue: exactWeight?.toJSON() ?? null,
-        conditionalProbability: candidate.probability,
-        ...(exactProbability === undefined
-          ? {}
-          : { exactConditionalProbability: exactProbability.toJSON() }),
-        rank: candidate.eligible ? (rank.get(candidate.id) ?? null) : null,
-        trace: [],
-        provenance: surface.candidates.find(({ id }) => id === candidate.id)?.provenance ?? [],
-        unresolved,
-      };
-    });
-    const eligible = ordered.filter(({ eligible }) => eligible);
-    return {
-      id: scenario.id,
-      ...(scenario.label === undefined ? {} : { label: scenario.label }),
-      ...(scenario.prevalence === undefined ? {} : { prevalence: scenario.prevalence }),
-      poolComplete: true,
-      supportLevel: point.unresolved.length === 0 ? ('exact' as const) : ('unsupported' as const),
-      candidates,
-      ...(Rational.parse(point.poolTotal) === undefined
-        ? {}
-        : { poolTotal: Rational.parse(point.poolTotal)!.toJSON() }),
-      summary: {
-        topOutcomes: eligible.slice(0, 3).map(({ id }) => id),
-        bottomEligibleOutcomes: eligible.slice(-3).map(({ id }) => id),
-        impossibleOutcomes: ordered
-          .filter(({ probability }) => probability === 0)
-          .map(({ id }) => id),
-        unresolvedOutcomes: candidates
-          .filter(({ unresolved }) => unresolved.length > 0)
-          .map(({ id }) => id),
-        dominantFactors: [],
-      },
-      unresolved: point.unresolved,
-    };
-  });
+/** The surface as the inspection report states it. */
+function surfaceReport(surface: SurfaceSummary, gameVersionVerification: GameVersionVerification) {
+  return {
+    id: surface.id,
+    adapter: surface.adapter,
+    poolComplete: surface.poolComplete,
+    sourceRevision: surface.sourceRevision,
+    sourceHash: surface.sourceHash,
+    gameVersionVerification,
+    candidateCount: surface.candidateCount,
+    candidates: surface.candidates,
+    requiredInputs: surface.requiredInputs,
+    unsupported: surface.unsupported,
+  };
 }
 
 export class ProbabilityAnalyzer {
@@ -1243,7 +1092,7 @@ export class ProbabilityAnalyzer {
   private metadata(
     context: ProbabilityServiceContext,
     snapshot: ScanSnapshot,
-    surface: WeightedSurface,
+    surface: SurfaceSummary,
     scenarioSet: ProbabilityScenarioSet,
     candidatePool: readonly string[],
     gameVersionVerification: GameVersionVerification,
@@ -1297,7 +1146,7 @@ export class ProbabilityAnalyzer {
   private buildResult(
     operation: ProbabilityAnalysisResult['operation'],
     metadata: ProbabilityAnalysisResult['metadata'],
-    surface: WeightedSurface,
+    surface: SurfaceSummary,
     scenarios: ProbabilityAnalysisResult['scenarios'],
     extra: {
       sweep?: NonNullable<ProbabilityAnalysisResult['sweep']>;
@@ -1491,29 +1340,7 @@ export class ProbabilityAnalyzer {
       const report = {
         schemaVersion: 'probability-inspection.v2',
         workspaceId: context.workspaceId,
-        surface: {
-          id: surface.id,
-          adapter: surface.adapter,
-          poolComplete: true,
-          sourceRevision: surface.sourceRevision,
-          sourceHash: surface.sourceHash,
-          gameVersionVerification,
-          candidateCount: surface.candidates.length,
-          candidates: surface.candidates.map((candidate) => ({
-            id: candidate.id,
-            sourceKind: candidate.sourceKind,
-            provenance: candidate.provenance,
-            hasEligibility:
-              customPoolManifest.candidates.find(({ id }) => id === candidate.id)?.eligibleWhen !==
-              undefined,
-            hasWeightBlock: true,
-            requiredInputs: [],
-            referencedProvenance: [],
-            analysisSupport: 'exact' as const,
-          })),
-          requiredInputs: [],
-          unsupported: [],
-        },
+        surface: surfaceReport(surface, gameVersionVerification),
       };
       const workspace = this.engine.resolver.get(context.workspaceId, context.principal);
       const artifact = await this.engine.artifacts.putChunked(
@@ -1606,7 +1433,11 @@ export class ProbabilityAnalyzer {
       };
     };
     if (adapter === undefined) {
-      const inventory = inventoryWeightedSurfaces(snapshot, selectedSource, candidatePool);
+      const inventory = await inventoryOnEngine(
+        snapshot,
+        { source: selectedSource, candidatePool },
+        context.signal,
+      );
       return storeDiscovery(
         inventory,
         inventory.adapters.some(({ candidateCount }) => candidateCount > 0)
@@ -1615,9 +1446,13 @@ export class ProbabilityAnalyzer {
       );
     }
     const gameVersionVerification = await this.verifyGameVersion(context, adapter);
-    let surface: WeightedSurface;
+    let surface: SurfaceSummary;
     try {
-      surface = discoverWeightedSurface(snapshot, adapter, selectedSource, candidatePool);
+      ({ surface } = await surfaceOnEngine(
+        snapshot,
+        { source: selectedSource, candidatePool, adapter },
+        context.signal,
+      ));
     } catch (error) {
       if (
         !(error instanceof ServiceError) ||
@@ -1625,7 +1460,11 @@ export class ProbabilityAnalyzer {
           error.code !== 'PROBABILITY_IDENTIFIER_NOT_FOUND')
       )
         throw error;
-      const inventory = inventoryWeightedSurfaces(snapshot, selectedSource, candidatePool);
+      const inventory = await inventoryOnEngine(
+        snapshot,
+        { source: selectedSource, candidatePool },
+        context.signal,
+      );
       const requested = inventory.adapters.find(({ adapterId }) => adapterId === adapter);
       const reason =
         error.code === 'PROBABILITY_IDENTIFIER_NOT_FOUND'
@@ -1640,59 +1479,10 @@ export class ProbabilityAnalyzer {
               : 'requested_adapter_empty';
       return storeDiscovery(inventory, reason);
     }
-    const definitions = ClausewitzEvaluationDefinitions.build(snapshot);
-    const inspectedCandidates = evaluateExactCandidates(
-      surface,
-      { id: 'inspection', state: {} },
-      definitions,
-    );
-    const requiredInputs = missingScenarioInputs(
-      inspectedCandidates.flatMap(blockingInspectionUnresolved),
-    );
     const report = {
       schemaVersion: 'probability-inspection.v2',
       workspaceId: context.workspaceId,
-      surface: {
-        id: surface.id,
-        adapter: surface.adapter,
-        poolComplete: surface.poolComplete,
-        sourceRevision: surface.sourceRevision,
-        sourceHash: surface.sourceHash,
-        gameVersionVerification,
-        candidateCount: surface.candidates.length,
-        candidates: surface.candidates.map((candidate, index) => {
-          const evaluated = inspectedCandidates[index]!;
-          const blockingUnresolved = blockingInspectionUnresolved(evaluated);
-          const candidateRequiredInputs = missingScenarioInputs(blockingUnresolved);
-          return {
-            id: candidate.id,
-            sourceKind: candidate.sourceKind,
-            provenance: candidate.provenance,
-            hasEligibility: candidate.eligibilityBlock !== undefined,
-            hasWeightBlock:
-              candidate.weightBlock !== undefined || candidate.valueExpression !== undefined,
-            requiredInputs: candidateRequiredInputs,
-            referencedProvenance: evaluated.provenance.filter(
-              ({ path, symbol }) =>
-                !candidate.provenance.some(
-                  (source) => source.path === path && source.symbol === symbol,
-                ),
-            ),
-            analysisSupport:
-              candidateRequiredInputs.length > 0
-                ? ('requires_scenario' as const)
-                : blockingUnresolved.length > 0
-                  ? ('unresolved_source' as const)
-                  : surface.adapter.selectionRule === 'score_only'
-                    ? ('score_only' as const)
-                    : surface.adapter.completePoolRequired && !surface.poolComplete
-                      ? ('requires_complete_pool' as const)
-                      : ('exact' as const),
-          };
-        }),
-        requiredInputs,
-        unsupported: surface.unsupported,
-      },
+      surface: surfaceReport(surface, gameVersionVerification),
     };
     const workspace = this.engine.resolver.get(context.workspaceId, context.principal);
     const artifact = await this.engine.artifacts.putChunked(
@@ -1723,8 +1513,8 @@ export class ProbabilityAnalyzer {
     extra: Record<string, unknown> = {},
   ): Promise<{
     result: ProbabilityAnalysisResult;
-    surface: WeightedSurface;
-    definitions: ClausewitzEvaluationDefinitions;
+    surface: SurfaceSummary;
+    selector: SourceSelector;
     snapshot: ScanSnapshot;
   }> {
     request.signal?.throwIfAborted();
@@ -1756,24 +1546,28 @@ export class ProbabilityAnalyzer {
       [request.source?.path, request.source?.snapshotPath],
       usingManifest ? 'none' : request.source?.inlineClausewitz === undefined ? 'domain' : 'shared',
     );
-    const resolvedAdapter = usingManifest
+    const sourceSelector: SourceSelector = {
+      source: request.source,
+      candidatePool: request.candidatePool ?? [],
+      ...(request.adapter === undefined ? {} : { adapter: request.adapter }),
+    };
+    const resolved = usingManifest
+      ? undefined
+      : await surfaceOnEngine(snapshot, sourceSelector, request.signal);
+    const resolvedAdapter: ProbabilityAdapterId = usingManifest
       ? 'custom_weighted_pool'
-      : resolveSourceBackedAdapter(
-          snapshot,
-          request.source!,
-          request.candidatePool ?? [],
-          request.adapter,
-        );
+      : resolved!.adapter;
     const gameVersionVerification = await this.verifyGameVersion(request, resolvedAdapter);
-    const surface = usingManifest
+    const surface: SurfaceSummary = usingManifest
       ? customSurface(request.customPoolManifest!, snapshot.revision)
-      : discoverWeightedSurface(
-          snapshot,
-          resolvedAdapter,
-          request.source!,
-          request.candidatePool ?? [],
-        );
-    const definitions = ClausewitzEvaluationDefinitions.build(snapshot);
+      : resolved!.surface;
+    const selector: SourceSelector = usingManifest
+      ? {
+          candidatePool: [],
+          customPoolManifest: request.customPoolManifest!,
+          sourceHash: surface.sourceHash,
+        }
+      : { ...sourceSelector, adapter: resolvedAdapter };
     const metadata = this.metadata(
       request,
       snapshot,
@@ -1802,14 +1596,21 @@ export class ProbabilityAnalyzer {
       },
     );
     const cached = this.state.byCacheKey.get(metadata.cacheKey);
-    if (cached !== undefined) return { result: cached, surface, definitions, snapshot };
+    if (cached !== undefined) return { result: cached, surface, selector, snapshot };
     const scenarios = usingManifest
-      ? customPoolScenarios(surface, request.customPoolManifest!, request.scenarioSet)
-      : evaluateSurfaceScenarios(
-          surface,
+      ? await customPoolOnEngine(
+          request.customPoolManifest!,
+          request.scenarioSet,
+          snapshot.revision,
+          surface.sourceHash,
+          request.signal,
+        )
+      : await evaluateOnEngine(
+          snapshot,
+          selector,
           request.scenarioSet.scenarios,
-          definitions,
           request.horizonDays,
+          request.signal,
         );
     return {
       result: this.buildResult(operation, metadata, surface, scenarios, {
@@ -1821,7 +1622,7 @@ export class ProbabilityAnalyzer {
           : { diagnosticThresholds: request.diagnosticThresholds }),
       }),
       surface,
-      definitions,
+      selector,
       snapshot,
     };
   }
@@ -1847,10 +1648,10 @@ export class ProbabilityAnalyzer {
         request.signal,
         request.principal,
       );
-    const { defaultedRanges, ...sweep } = sweepSurface(
-      analyzed.surface,
+    const { sweep, defaultedRanges } = await sweepOnEngine(
+      analyzed.snapshot,
+      analyzed.selector,
       request.scenarioSet.scenarios,
-      analyzed.definitions,
       request.sweep,
       request.signal,
     );
@@ -1907,15 +1708,18 @@ export class ProbabilityAnalyzer {
         request.signal,
         request.principal,
       );
-    const simulation = simulateSurface(
-      analyzed.surface,
+    const simulation = await simulateOnEngine(
+      analyzed.snapshot,
+      analyzed.selector,
       request.scenarioSet.scenarios,
-      analyzed.definitions,
-      request.samples,
-      request.seed,
-      request.confidenceLevel,
-      request.samplingMethod ?? 'latin_hypercube',
-      resolvedThresholds(request.diagnosticThresholds).rareOutcomeMinimumObservations,
+      {
+        samples: request.samples,
+        seed: request.seed,
+        confidenceLevel: request.confidenceLevel,
+        samplingMethod: request.samplingMethod ?? 'latin_hypercube',
+        rareOutcomeMinimumObservations: resolvedThresholds(request.diagnosticThresholds)
+          .rareOutcomeMinimumObservations,
+      },
       request.signal,
     );
     const scenarios = analyzed.result.scenarios.map((scenario, scenarioIndex) => {
@@ -2037,14 +1841,16 @@ export class ProbabilityAnalyzer {
         'PROBABILITY_SCENARIO_REQUIRED',
         'Sequence analysis requires one scenario',
       );
-    const sequence = analyzeSequence(
+    const sequence = await sequenceOnEngine(
       request.customPoolManifest,
       scenario,
-      request.horizonDays,
-      request.maxSteps,
-      request.samples,
-      request.seed,
-      request.confidenceLevel,
+      {
+        horizonDays: request.horizonDays,
+        maxSteps: request.maxSteps,
+        samples: request.samples,
+        seed: request.seed,
+        confidenceLevel: request.confidenceLevel,
+      },
       request.signal,
     );
     const scenarios = [
@@ -2178,10 +1984,11 @@ export class ProbabilityAnalyzer {
     };
     const cached = this.state.byCacheKey.get(metadata.cacheKey);
     if (cached !== undefined) return cached;
-    const comparison = compareProbabilityResults(
+    const comparison = await compareOnEngine(
       before.result,
       after.result,
       request.acceptanceBands,
+      request.signal,
     );
     const result = this.buildResult('compare', metadata, after.surface, after.result.scenarios, {
       comparison,

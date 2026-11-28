@@ -301,8 +301,8 @@ pub struct CustomPoolCandidate {
 pub struct CustomPoolAction {
     pub operation: String,
     pub target: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<ScenarioScalar>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::model::double_option")]
+    pub value: Option<Option<ScenarioScalar>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

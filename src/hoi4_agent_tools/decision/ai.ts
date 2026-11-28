@@ -8,11 +8,7 @@ import type {
   ProbabilityScenarioSet,
   ProbabilitySourceInput,
 } from '../probability/model.js';
-import { decisionSourceInventory, type DecisionSource } from './source-inventory.js';
-
-function selected(snapshot: ScanSnapshot, id: string): DecisionSource | undefined {
-  return decisionSourceInventory(snapshot).decisions.find(({ id: candidate }) => candidate === id);
-}
+import type { AiSubject } from './engine-inspect.js';
 
 function summary(result: ProbabilityAnalysisResult) {
   return {
@@ -43,14 +39,15 @@ export async function inspectDecisionAi(
   before: ScanSnapshot,
   id: string,
   scenarios: readonly ConditionScenario[],
-  overlay?: ProposedOverlayResult,
+  overlay: ProposedOverlayResult | undefined,
+  subjects: { baseline: AiSubject | null; proposed: AiSubject | null },
   principal?: string,
   signal?: AbortSignal,
 ) {
-  const source = selected(before, id);
-  const proposed = overlay === undefined ? undefined : selected(overlay.snapshot, id);
-  const baselineWeighted = (source?.fields.ai_will_do.length ?? 0) > 0;
-  const proposedWeighted = (proposed?.fields.ai_will_do.length ?? 0) > 0;
+  const source = subjects.baseline ?? undefined;
+  const proposed = overlay === undefined ? undefined : (subjects.proposed ?? undefined);
+  const baselineWeighted = source?.hasAiWillDo === true;
+  const proposedWeighted = proposed?.hasAiWillDo === true;
   if (!baselineWeighted && !proposedWeighted) return undefined;
   const subject = source ?? proposed!;
   const adapter: ProbabilityAdapterId =

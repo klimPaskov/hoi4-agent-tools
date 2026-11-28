@@ -16,8 +16,8 @@ pub mod ops;
 pub mod scope_pools;
 pub mod sequence;
 pub mod simulation;
-pub mod summaries;
 pub mod source_analysis;
+pub mod summaries;
 pub mod sweep;
 pub mod value_eval;
 

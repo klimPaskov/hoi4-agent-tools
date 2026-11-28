@@ -10,13 +10,12 @@ use hoi4_engine::symbol_index::reader::Block;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use hoi4_conditions::model::*;
 use crate::rational::Rational;
+pub use hoi4_conditions::model::*;
 
 pub const PROBABILITY_SCHEMA_VERSION: u32 = 1;
 pub const PROBABILITY_ADAPTER_VERSION: &str = "hoi4-1.19.5.0.v1";
 pub const VERIFIED_GAME_VERSION: &str = "Operation Postern 1.19.5.0 (c184)";
-
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,7 +44,6 @@ pub enum SelectionRule {
     CustomDeclared,
 }
 
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SupportLevel {
@@ -72,7 +70,6 @@ pub enum SamplingMethod {
     LatinHypercube,
     PseudoRandom,
 }
-
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,8 +117,6 @@ pub struct ValueTraceStep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
-
-
 
 /// `WeightedCandidate`: the AST blocks borrow from the request's [`SourceDocument`]s.
 pub struct WeightedCandidate<'a> {

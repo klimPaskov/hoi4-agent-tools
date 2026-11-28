@@ -11,6 +11,7 @@ mod cost;
 mod index;
 mod inventory;
 mod lifecycle;
+mod ops;
 mod refusal;
 mod service;
 mod shim;
@@ -39,5 +40,5 @@ use hoi4_core::ops::Registry;
 
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
-    let _ = registry;
+    ops::register(registry);
 }

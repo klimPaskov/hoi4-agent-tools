@@ -49,7 +49,14 @@ fn baseline(state: Value) -> Value {
 }
 
 /// Files in, analyses out; the surface and the definitions live only inside this call.
-fn analyse_files(files: Vec<ScannedFile>, adapter: AdapterId, source: SourceInput, scenario_set: Value, pool: &[&str], horizon: Option<f64>) -> Vec<ScenarioAnalysis> {
+fn analyse_files(
+    files: Vec<ScannedFile>,
+    adapter: AdapterId,
+    source: SourceInput,
+    scenario_set: Value,
+    pool: &[&str],
+    horizon: Option<f64>,
+) -> Vec<ScenarioAnalysis> {
     let store = TextStore::new(files);
     let corpus = Corpus::new(&store);
     let inline_source = InlineSource::from_input(&source);
@@ -178,11 +185,13 @@ fn binds_chained_from_scopes_and_enumerates_dynamic_scope_pools() {
     let destination = pool("destination");
     assert_eq!(destination.eligible_candidate_ids, vec!["AAA", "CCC"]);
     assert!(destination.unresolved_candidate_ids.is_empty());
-    let destination_probabilities: Vec<(String, Option<f64>)> = destination.candidates.iter().map(|candidate| (candidate.id.clone(), candidate.conditional_probability)).collect();
+    let destination_probabilities: Vec<(String, Option<f64>)> =
+        destination.candidates.iter().map(|candidate| (candidate.id.clone(), candidate.conditional_probability)).collect();
     assert_eq!(destination_probabilities, vec![("AAA".to_string(), Some(0.5)), ("BBB".to_string(), Some(0.0)), ("CCC".to_string(), Some(0.5))]);
     assert_eq!(pool("opposition").eligible_candidate_ids, vec!["BBB"]);
     assert!(pool("opposition").pool_total.is_none());
-    let donors: Vec<(String, Option<f64>)> = pool("relief_donor").candidates.iter().map(|candidate| (candidate.id.clone(), candidate.conditional_probability)).collect();
+    let donors: Vec<(String, Option<f64>)> =
+        pool("relief_donor").candidates.iter().map(|candidate| (candidate.id.clone(), candidate.conditional_probability)).collect();
     assert_eq!(donors, vec![("AAA".to_string(), Some(0.25)), ("CCC".to_string(), Some(0.75))]);
     assert_eq!(pool("relief_donor").pool_total.as_ref().map(|total| total.0.to_number()), Some(4.0));
     assert_eq!(result[0].support_level, SupportLevel::Exact);
@@ -198,7 +207,7 @@ fn a_scope_pool_that_binds_root_evaluates_the_filter_in_the_candidate() {
                 "filter": { "inlineClausewitz": "ROOT = { has_country_flag = rootflag }" },
                 "candidates": [
                     { "id": "AAA", "state": {}, "flags": ["rootflag"] },
-                    { "id": "BBB", "state": {} }
+                    { "id": "BBB", "state": {}, "flags": [] }
                 ]
             }],
             "state": {}, "flags": ["rootflag"]
@@ -214,7 +223,8 @@ fn a_scope_pool_that_binds_root_evaluates_the_filter_in_the_candidate() {
 
 #[test]
 fn enumerates_thousands_of_dynamic_candidates_without_truncation() {
-    let candidates: Vec<Value> = (0..2_048).map(|index| json!({ "id": format!("country_{index:04}"), "actor": format!("C{index:04}"), "state": { "is_ai": index % 2 == 0 } })).collect();
+    let candidates: Vec<Value> =
+        (0..2_048).map(|index| json!({ "id": format!("country_{index:04}"), "actor": format!("C{index:04}"), "state": { "is_ai": index % 2 == 0 } })).collect();
     let set = json!([{
         "id": "baseline", "state": {},
         "scopePools": [{
@@ -257,12 +267,14 @@ fn scope_pool_problems_are_reported_instead_of_normalised_over() {
     let negative = pool_of(&analyse(AdapterId::DirectRandom, source(), candidate_set("proportional_categorical", true, None, [json!(-1), json!(3)])));
     assert!(codes(&negative.unresolved).contains(&"SCOPE_POOL_WEIGHT_UNRESOLVED"));
     assert!(negative.pool_total.is_none());
-    let unknown = pool_of(&analyse(AdapterId::DirectRandom, source(), candidate_set("proportional_categorical", true, None, [json!("no.such.weight"), json!(3)])));
+    let unknown =
+        pool_of(&analyse(AdapterId::DirectRandom, source(), candidate_set("proportional_categorical", true, None, [json!("no.such.weight"), json!(3)])));
     assert_eq!(unknown.unresolved.iter().filter(|item| item.code == "SCOPE_POOL_WEIGHT_UNRESOLVED").count(), 1);
     assert_eq!(unknown.unresolved_candidate_ids, vec!["AAA"]);
 
     // No eligible candidate with a positive weight leaves nothing to divide by.
-    let zero = pool_of(&analyse(AdapterId::DirectRandom, source(), candidate_set("proportional_categorical", true, Some("FROM = { ok = no }"), [json!(1), json!(3)])));
+    let zero =
+        pool_of(&analyse(AdapterId::DirectRandom, source(), candidate_set("proportional_categorical", true, Some("FROM = { ok = no }"), [json!(1), json!(3)])));
     assert!(codes(&zero.unresolved).contains(&"SCOPE_POOL_ZERO_TOTAL"));
     assert!(zero.eligible_candidate_ids.is_empty());
 
@@ -328,7 +340,8 @@ fn keeps_ast_provenance_on_candidates_and_trace_steps() {
     assert!(modifier_steps[0].condition_expression.as_deref().is_some_and(|text| text.contains("has_war")));
     assert_eq!(first.raw_value.clone().flatten().map(|value| value.0.to_number()), Some(0.0));
     // The second modifier's path differs from the first's although both have the same key.
-    let paths: Vec<Option<Vec<String>>> = modifier_steps.iter().map(|step| step.provenance.as_ref().and_then(|provenance| provenance.ast_path.clone())).collect();
+    let paths: Vec<Option<Vec<String>>> =
+        modifier_steps.iter().map(|step| step.provenance.as_ref().and_then(|provenance| provenance.ast_path.clone())).collect();
     assert!(paths.iter().all(Option::is_some));
     assert_ne!(paths[0], paths[1]);
 }
@@ -343,7 +356,11 @@ fn withholds_non_finite_values() {
     assert_eq!(candidate.support_level, SupportLevel::Unsupported);
 
     // A chain that overflows after finite operands is withheld too.
-    let chain = analyse(AdapterId::EventOptionAiChance, inline("country_event = { id = big.1 option = { name = big.1.a ai_chance = { base = 1e300 modifier = { factor = 1e300 always = yes } } } }"), baseline(json!({})));
+    let chain = analyse(
+        AdapterId::EventOptionAiChance,
+        inline("country_event = { id = big.1 option = { name = big.1.a ai_chance = { base = 1e300 modifier = { factor = 1e300 always = yes } } } }"),
+        baseline(json!({})),
+    );
     assert!(codes(&chain[0].candidates[0].unresolved).contains(&"VALUE_NON_FINITE"));
     assert_eq!(chain[0].candidates[0].conditional_probability, Some(None));
     assert!(chain[0].candidates[0].raw_value.is_none());
@@ -491,7 +508,8 @@ fn unresolved_conditions_withhold_the_raw_value() {
     assert!(open[0].candidates[0].raw_value.is_none());
     assert!(open[0].candidates[0].conditional_probability == Some(None) || open[0].candidates[0].conditional_probability.is_none());
     assert_eq!(open[0].support_level, SupportLevel::Unsupported);
-    let applied: Vec<TriState> = open[0].candidates[0].trace.iter().filter(|step| step.operation != TraceOperation::Eligibility).map(|step| step.applied).collect();
+    let applied: Vec<TriState> =
+        open[0].candidates[0].trace.iter().filter(|step| step.operation != TraceOperation::Eligibility).map(|step| step.applied).collect();
     assert_eq!(applied, vec![TriState::True, TriState::Unresolved, TriState::Unresolved]);
 
     let decided = analyse(AdapterId::EventOptionAiChance, inline(source), baseline(json!({ "has_war": true, "has_peace": false })));
@@ -511,8 +529,21 @@ fn applies_base_add_factor_and_time_units_in_source_order() {
     let result = analyse(AdapterId::EventMeanTimeToHappen, inline(source), baseline(json!({})));
     // days 1 -> 1 + 60 -> + 365 -> 426, then x0.5 -> 213, +1 -> 214, base 40 resets, +2, x3.
     assert_eq!(raw_values(&result[0]), vec![Some(126.0)]);
-    let operations: Vec<TraceOperation> = result[0].candidates[0].trace.iter().filter(|step| step.operation != TraceOperation::Eligibility).map(|step| step.operation).collect();
-    assert_eq!(operations, vec![TraceOperation::Add, TraceOperation::Add, TraceOperation::Add, TraceOperation::Factor, TraceOperation::Add, TraceOperation::Base, TraceOperation::Add, TraceOperation::Factor]);
+    let operations: Vec<TraceOperation> =
+        result[0].candidates[0].trace.iter().filter(|step| step.operation != TraceOperation::Eligibility).map(|step| step.operation).collect();
+    assert_eq!(
+        operations,
+        vec![
+            TraceOperation::Add,
+            TraceOperation::Add,
+            TraceOperation::Add,
+            TraceOperation::Factor,
+            TraceOperation::Add,
+            TraceOperation::Base,
+            TraceOperation::Add,
+            TraceOperation::Factor
+        ]
+    );
 }
 
 #[test]
@@ -521,10 +552,14 @@ fn a_chain_of_declared_values_adds_up_and_an_mtth_loop_is_refused() {
         vec![
             scanned("common/script_constants/weights.txt", "weights = { big = 8 }"),
             scanned("common/mtth/helpers.txt", "helper_days = { days = 4 modifier = { factor = 2 always = yes } }\nloop_a = { days = mtth:loop_a }"),
-            scanned("events/local.txt", "@bonus = 3\ncountry_event = { id = local.1\n mean_time_to_happen = { days = @bonus add = constant:weights.big add = mtth:helper_days add = variable_value add = var:other } option = { name = local.1.a } }\ncountry_event = { id = local.2\n mean_time_to_happen = { days = mtth:loop_a } option = { name = local.2.a } }"),
+            scanned(
+                "events/local.txt",
+                "@bonus = 3\ncountry_event = { id = local.1\n mean_time_to_happen = { days = @bonus add = constant:weights.big add = mtth:helper_days add = variable_value add = var:other } option = { name = local.1.a } }\ncountry_event = { id = local.2\n mean_time_to_happen = { days = mtth:loop_a } option = { name = local.2.a } }",
+            ),
         ]
     };
-    let source = |identifier: &str| SourceInput { path: Some("events/local.txt".to_string()), identifier: Some(identifier.to_string()), ..SourceInput::default() };
+    let source =
+        |identifier: &str| SourceInput { path: Some("events/local.txt".to_string()), identifier: Some(identifier.to_string()), ..SourceInput::default() };
     let set = baseline(json!({ "variable_value": "0.25", "variable.other": 1 }));
     let sum = analyse_files(files(), AdapterId::EventMeanTimeToHappen, source("local.1"), set.clone(), &[], None);
     assert_eq!(raw_values(&sum[0]), vec![Some(22.25)]);
@@ -541,13 +576,15 @@ fn candidate_overrides_decide_eligibility_but_not_the_modifiers() {
  option = { name = override.1.a ai_chance = { base = 1 modifier = { factor = 10 always = yes } } }
  option = { name = override.1.b ai_chance = { base = 1 } }
 }";
-    let forced_out = analyse(AdapterId::EventOptionAiChance, inline(source), json!([{ "id": "s", "state": {}, "candidateOverrides": { "override.1.a": false } }]));
+    let forced_out =
+        analyse(AdapterId::EventOptionAiChance, inline(source), json!([{ "id": "s", "state": {}, "candidateOverrides": { "override.1.a": false } }]));
     assert_eq!(forced_out[0].candidates[0].eligibility, TriState::False);
     assert_eq!(raw_values(&forced_out[0]), vec![Some(0.0), Some(1.0)]);
     assert_eq!(probabilities(&forced_out[0]), vec![Some(0.0), Some(1.0)]);
     assert_eq!(forced_out[0].summary.impossible_outcomes, vec!["override.1.a"]);
     // Forced in, the modifier of the same candidate still evaluates its own condition.
-    let forced_in = analyse(AdapterId::EventOptionAiChance, inline(source), json!([{ "id": "s", "state": {}, "candidateOverrides": { "override.1.a": true } }]));
+    let forced_in =
+        analyse(AdapterId::EventOptionAiChance, inline(source), json!([{ "id": "s", "state": {}, "candidateOverrides": { "override.1.a": true } }]));
     assert_eq!(forced_in[0].candidates[0].eligibility, TriState::True);
     assert_eq!(raw_values(&forced_in[0]), vec![Some(10.0), Some(1.0)]);
 }
@@ -693,15 +730,24 @@ fn the_summary_names_the_probability_gap_and_the_last_five_applied_factors() {
 
 #[test]
 fn technology_selection_needs_declared_external_factors_and_applies_the_research_weight_factor() {
-    let source = "technology = { id = tech.1 ai_will_do = { base = 10 } }\ntechnology = { id = tech.2 ai_will_do = { base = 10 } }";
+    let tech_files = || {
+        vec![scanned(
+            "common/technologies/test.txt",
+            "technologies = {
+ tech.1 = { ai_will_do = { base = 10 } }
+ tech.2 = { ai_will_do = { base = 10 } }
+}",
+        )]
+    };
+    let source = SourceInput { path: Some("common/technologies/test.txt".to_string()), ..SourceInput::default() };
     let pool = ["tech.1", "tech.2"];
-    let undeclared = analyse_files(Vec::new(), AdapterId::TechnologyAiWillDo, inline(source), baseline(json!({})), &pool, None);
+    let undeclared = analyse_files(tech_files(), AdapterId::TechnologyAiWillDo, source.clone(), baseline(json!({})), &pool, None);
     assert_eq!(undeclared[0].support_level, SupportLevel::External);
     assert!(codes(&undeclared[0].candidates[0].unresolved).contains(&"TECHNOLOGY_EXTERNAL_FACTORS_UNDECLARED"));
     let declared = analyse_files(
-        Vec::new(),
+        tech_files(),
         AdapterId::TechnologyAiWillDo,
-        inline(source),
+        source.clone(),
         baseline(json!({ "technology.external_factors_complete": true, "research_weight_factor.tech.2": 100, "research_weight_factor.all": "-50" })),
         &pool,
         None,
@@ -709,14 +755,18 @@ fn technology_selection_needs_declared_external_factors_and_applies_the_research
     // tech.1 takes the `all` factor (x0.5), tech.2 its own (x2): 5 and 20, a uniform score race.
     assert_eq!(raw_values(&declared[0]), vec![Some(5.0), Some(20.0)]);
     let race = probabilities(&declared[0]);
-    assert!((race[0].unwrap() - 0.0625).abs() < 1e-12 && (race[1].unwrap() - 0.9375).abs() < 1e-12, "{race:?}");
+    assert!((race[0].unwrap() - 0.125).abs() < 1e-12 && (race[1].unwrap() - 0.875).abs() < 1e-12, "{race:?}");
     let trace = &declared[0].candidates[0].trace;
-    assert!(trace.iter().any(|step| step.operation == TraceOperation::ExternalFactor && step.note.as_deref().is_some_and(|note| note.contains("research_weight_factor"))));
+    assert!(
+        trace
+            .iter()
+            .any(|step| step.operation == TraceOperation::ExternalFactor && step.note.as_deref().is_some_and(|note| note.contains("research_weight_factor")))
+    );
     // A factor below -100 percent never makes the score negative.
     let floor = analyse_files(
-        Vec::new(),
+        tech_files(),
         AdapterId::TechnologyAiWillDo,
-        inline(source),
+        source.clone(),
         baseline(json!({ "technology.external_factors_complete": true, "research_weight_factor.all": -300 })),
         &pool,
         None,
@@ -729,7 +779,8 @@ fn focus_factors_and_prerequisites_multiply_the_declared_score() {
     let set = baseline(json!({ "focus.external_factors_complete": true, "focus_factor.first": 4, "focus_prerequisite_completed.first": true }));
     let result = analyse_files(Vec::new(), AdapterId::NationalFocusAiWillDo, inline(FOCUS_SOURCE), set, &["first", "second"], None);
     assert_eq!(raw_values(&result[0]), vec![Some(6.0), Some(2.0)]);
-    let steps: Vec<&str> = result[0].candidates[0].trace.iter().filter(|step| step.operation == TraceOperation::ExternalFactor).map(|step| step.expression.as_str()).collect();
+    let steps: Vec<&str> =
+        result[0].candidates[0].trace.iter().filter(|step| step.operation == TraceOperation::ExternalFactor).map(|step| step.expression.as_str()).collect();
     assert_eq!(steps, vec!["focus_factor.first", "focus_prerequisite_completed.first"]);
     // The `ai_strategy` spelling is read when the plain one is absent, and `null` counts as absent.
     let alias = analyse_files(
@@ -747,14 +798,19 @@ fn focus_factors_and_prerequisites_multiply_the_declared_score() {
 fn bounded_range_values_add_every_numeric_constant_inside_the_range() {
     let store = TextStore::new(Vec::new());
     let corpus = Corpus::new(&store);
-    let source = inline("country_event = { id = range.1 option = { name = range.1.a trigger = { check_variable = { var = x value = 7 compare = greater_than } } ai_chance = { base = 2 modifier = { factor = 3 check_variable = { var = x value = 50 compare = less_than } } } } }");
+    let source = inline(
+        "country_event = { id = range.1 option = { name = range.1.a trigger = { check_variable = { var = x value = 7 compare = greater_than } } ai_chance = { base = 2 modifier = { factor = 3 check_variable = { var = x value = 50 compare = less_than } } } } }",
+    );
     let inline_source = InlineSource::from_input(&source).unwrap();
     let document = inline_source.document();
     let surface = discover_weighted_surface(&corpus, "rev", AdapterId::EventOptionAiChance, &source, Some(&document), &[]).unwrap();
     let values = bounded_range_values(&surface, 0.0, 10.0);
-    let epsilon = 1e-9;
+    let near = |threshold: f64| [threshold, threshold - (threshold.abs() * 1e-9).max(1e-9), threshold + (threshold.abs() * 1e-9).max(1e-9)];
     // 0 and 10 are the ends, 2 (base), 7 (the trigger), 3 (factor): each with its neighbours inside the range.
-    let mut expected = vec![0.0, 10.0, 2.0, 2.0 - epsilon, 2.0 + epsilon, 3.0, 3.0 - epsilon, 3.0 + epsilon, 7.0, 7.0 - epsilon, 7.0 + epsilon];
+    let mut expected = vec![0.0, 10.0];
+    for threshold in [2.0, 3.0, 7.0] {
+        expected.extend(near(threshold));
+    }
     expected.sort_by(|left, right| left.partial_cmp(right).unwrap());
     assert_eq!(values.len(), expected.len());
     for (value, expected) in values.iter().zip(&expected) {
@@ -791,7 +847,9 @@ fn a_stable_js_sort_keeps_equal_elements_in_order_and_survives_an_inconsistent_c
 fn evaluates_exact_candidates_with_their_value_probability_and_provenance() {
     let store = TextStore::new(Vec::new());
     let corpus = Corpus::new(&store);
-    let source = inline("country_event = { id = exact.1 option = { name = exact.1.a ai_chance = { base = 1 } } option = { name = exact.1.b ai_chance = { base = 3 } } }");
+    let source = inline(
+        "country_event = { id = exact.1 option = { name = exact.1.a ai_chance = { base = 1 } } option = { name = exact.1.b ai_chance = { base = 3 } } }",
+    );
     let inline_source = InlineSource::from_input(&source).unwrap();
     let document = inline_source.document();
     let surface = discover_weighted_surface(&corpus, "rev", AdapterId::EventOptionAiChance, &source, Some(&document), &[]).unwrap();
@@ -803,7 +861,12 @@ fn evaluates_exact_candidates_with_their_value_probability_and_provenance() {
     assert_eq!(evaluated[1].probability, Rational::new(3.into(), 4.into()));
     assert_eq!(evaluated[0].trace[0].expression, "implicit true");
     assert_eq!(evaluated[0].trace[0].applied, TriState::True);
-    assert!(evaluated[0].unresolved.is_empty() && evaluated[0].eligibility_unresolved.is_empty() && evaluated[0].value_unresolved.is_empty() && evaluated[0].external_unresolved.is_empty());
+    assert!(
+        evaluated[0].unresolved.is_empty()
+            && evaluated[0].eligibility_unresolved.is_empty()
+            && evaluated[0].value_unresolved.is_empty()
+            && evaluated[0].external_unresolved.is_empty()
+    );
     assert!(evaluated[0].provenance.iter().all(|provenance| provenance.path == "proposed:inline-probability-source.txt"));
     assert!(evaluated[0].path_probability.is_none());
 }
@@ -823,4 +886,31 @@ fn serialises_an_analysis_with_the_typescript_field_names() {
     assert_eq!(candidate["rank"].as_f64(), Some(1.0));
     assert!(candidate.get("rawInterval").is_none() && candidate.get("pathProbability").is_none());
     assert!(wire.get("scopePools").is_none() && wire.get("horizonDays").is_none() && wire.get("poolTotal").is_none());
+}
+
+#[test]
+fn an_unconditional_modifier_has_the_always_condition_and_infinite_text_is_not_a_number() {
+    let source = "country_event = { id = literal.1
+ option = { name = literal.1.a ai_chance = { base = 2 modifier = { factor = 3 } } }
+ option = { name = literal.1.b ai_chance = { base = -Infinity } }
+ option = { name = literal.1.c ai_chance = { base = NaN } }
+ option = { name = literal.1.d ai_chance = { base = infinite_pool } }
+}";
+    let result = analyse(AdapterId::EventOptionAiChance, inline(source), baseline(json!({})));
+    let candidates = &result[0].candidates;
+    assert_eq!(candidates[0].trace.iter().find(|step| step.operation == TraceOperation::Factor).unwrap().condition_expression.as_deref(), Some("always"));
+    assert_eq!(candidates[0].raw_value.clone().flatten().map(|value| value.0.to_number()), Some(6.0));
+    for (index, expected) in [(1, "VALUE_NON_FINITE"), (2, "VALUE_NON_FINITE"), (3, "VALUE_UNRESOLVED")] {
+        assert!(codes(&candidates[index].unresolved).contains(&expected), "{index}: {:?}", candidates[index].unresolved);
+    }
+    // The modifier with a real condition keeps its triples as compact JSON.
+    let conditional = analyse(
+        AdapterId::EventOptionAiChance,
+        inline(
+            "country_event = { id = literal.2 option = { name = literal.2.a ai_chance = { base = 1 modifier = { factor = 2 has_war = yes NOT = { num_divisions > 5 } } } } }",
+        ),
+        baseline(json!({ "has_war": true })),
+    );
+    let step = conditional[0].candidates[0].trace.iter().find(|step| step.operation == TraceOperation::Factor).unwrap();
+    assert_eq!(step.condition_expression.as_deref(), Some(r#"[["has_war","=","yes"],["NOT","=",[["num_divisions",">","5"]]]]"#));
 }

@@ -79,14 +79,14 @@ fn direct_payments(snapshot: &Snapshot<'_>, source: &DecisionSource<'_>, scenari
                 resource = Some(key[4..].to_string());
                 operation = Some("add");
                 expression = scalar(Some(entry));
-            } else if key == "add_to_variable" || key == "subtract_from_variable" {
-                if let Some(inner) = block_value(Some(entry)) {
-                    let values: Vec<_> = inner.assignments().filter(|field| field.key.value != "tooltip").collect();
-                    if values.len() == 1 {
-                        resource = Some(format!("variable.{}", values[0].key.value));
-                        operation = Some(if key == "add_to_variable" { "add" } else { "subtract" });
-                        expression = scalar(Some(values[0]));
-                    }
+            } else if (key == "add_to_variable" || key == "subtract_from_variable")
+                && let Some(inner) = block_value(Some(entry))
+            {
+                let values: Vec<_> = inner.assignments().filter(|field| field.key.value != "tooltip").collect();
+                if values.len() == 1 {
+                    resource = Some(format!("variable.{}", values[0].key.value));
+                    operation = Some(if key == "add_to_variable" { "add" } else { "subtract" });
+                    expression = scalar(Some(values[0]));
                 }
             }
             if let (Some(resource), Some(operation)) = (resource, operation) {

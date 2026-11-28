@@ -19,8 +19,8 @@ use serde_json::json;
 
 use crate::definitions::Definitions;
 use crate::model::{
-    NumberOrText, PoolSelection, Provenance, RationalJson, Scenario, ScenarioScalar, ScenarioValue, ScopeBinding, ScopePool, ScopePoolAnalysis, ScopePoolCandidateAnalysis,
-    SourceDocument, TriState, Unresolved,
+    NumberOrText, PoolSelection, Provenance, RationalJson, Scenario, ScenarioScalar, ScenarioValue, ScopeBinding, ScopePool, ScopePoolAnalysis,
+    ScopePoolCandidateAnalysis, SourceDocument, TriState, Unresolved,
 };
 use crate::pos::Positions;
 use crate::rational::{Rational, sum_rationals};
@@ -196,7 +196,9 @@ fn evaluate_pool(base: &Scenario, scenario: &Scenario, pool: &ScopePool, definit
         item.path = Some(pool.id.clone());
         pool_unresolved.push(item);
     }
-    let resolved = candidates.iter().all(|candidate| candidate.eligibility != TriState::Unresolved && (pool.selection == PoolSelection::Enumeration || candidate.weight.is_some()));
+    let resolved = candidates
+        .iter()
+        .all(|candidate| candidate.eligibility != TriState::Unresolved && (pool.selection == PoolSelection::Enumeration || candidate.weight.is_some()));
     let eligible_weights: Vec<Rational> = candidates
         .iter()
         .filter(|candidate| candidate.eligibility == TriState::True)
@@ -229,7 +231,7 @@ fn evaluate_pool(base: &Scenario, scenario: &Scenario, pool: &ScopePool, definit
             .filter(|candidate| candidate.eligibility == TriState::Unresolved || !candidate.unresolved.is_empty())
             .map(|candidate| candidate.id.clone())
             .collect(),
-        pool_total: (pool.selection != PoolSelection::Enumeration && resolved).then(|| RationalJson(total)),
+        pool_total: (pool.selection != PoolSelection::Enumeration && resolved).then_some(RationalJson(total)),
         candidates,
         unresolved: pool_unresolved,
     }

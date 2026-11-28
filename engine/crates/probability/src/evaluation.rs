@@ -18,8 +18,8 @@
 //! truncated before the sum. The `2 ** -hazard` and `Math.log2` of the timing model use the
 //! platform `pow` and `log2`, which can differ from V8's in the last bit.
 
-use std::collections::HashSet;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use hoi4_core::canonical::compare_code_units;
 use hoi4_engine::symbol_index::reader::{Block, Value as AstValue};
@@ -29,8 +29,9 @@ use crate::adapters::AdapterDescriptor;
 use crate::condition::js_to_number;
 use crate::definitions::Definitions;
 use crate::model::{
-    AdapterId, CandidateAnalysis, LowHigh, MinMax, Provenance, RankReversalGap, RationalJson, Scenario, ScenarioAnalysis, ScenarioScalar, ScenarioSummary, ScenarioValue,
-    SelectionRule, SupportLevel, TimingInterval, TimingQuantiles, TraceOperation, TriState, Unresolved, ValueTraceStep, WeightedCandidate, WeightedSurface,
+    AdapterId, CandidateAnalysis, LowHigh, MinMax, Provenance, RankReversalGap, RationalJson, Scenario, ScenarioAnalysis, ScenarioScalar, ScenarioSummary,
+    ScenarioValue, SelectionRule, SupportLevel, TimingInterval, TimingQuantiles, TraceOperation, TriState, Unresolved, ValueTraceStep, WeightedCandidate,
+    WeightedSurface,
 };
 use crate::rational::{Rational, sum_rationals, uniform_race_probabilities};
 use crate::scenario_state::{scenario_from_probability, with_scenario_path_value};
@@ -135,11 +136,18 @@ fn external_factor(adapter: &AdapterDescriptor, candidate: &WeightedCandidate<'_
     let mut trace = Vec::new();
     let mut unresolved_items = Vec::new();
     if adapter.id == AdapterId::NationalFocusAiWillDo {
-        let direct = present(scenario, &format!("focus_factor.{}", candidate.id)).or_else(|| present(scenario, &format!("ai_strategy.focus_factor.{}", candidate.id)));
+        let direct =
+            present(scenario, &format!("focus_factor.{}", candidate.id)).or_else(|| present(scenario, &format!("ai_strategy.focus_factor.{}", candidate.id)));
         if let Some(source_factor) = numeric_state(direct) {
             let before = factor.clone();
             factor = factor.multiply(&source_factor);
-            trace.push(external_step(format!("focus_factor.{}", candidate.id), &source_factor, &before, &factor, "Declared aggregate AI strategy focus factor"));
+            trace.push(external_step(
+                format!("focus_factor.{}", candidate.id),
+                &source_factor,
+                &before,
+                &factor,
+                "Declared aggregate AI strategy focus factor",
+            ));
         }
         let key = format!("focus_prerequisite_completed.{}", candidate.id);
         if matches!(scenario.state.get(&key), Some(ScenarioValue::Scalar(ScenarioScalar::Bool(true)))) {
@@ -268,9 +276,9 @@ fn evaluate_candidates(
         }
     }
     if rule == SelectionRule::UniformScoreRace && pool_complete {
-        let external_complete = candidates
-            .iter()
-            .all(|candidate| candidate.unresolved.iter().all(|item| item.code != "FOCUS_EXTERNAL_FACTORS_UNDECLARED" && item.code != "TECHNOLOGY_EXTERNAL_FACTORS_UNDECLARED"));
+        let external_complete = candidates.iter().all(|candidate| {
+            candidate.unresolved.iter().all(|item| item.code != "FOCUS_EXTERNAL_FACTORS_UNDECLARED" && item.code != "TECHNOLOGY_EXTERNAL_FACTORS_UNDECLARED")
+        });
         if external_complete && candidates.iter().all(|candidate| candidate.eligibility != TriState::Unresolved && candidate.value.is_some()) {
             let values: Vec<Rational> = candidates.iter().filter_map(|candidate| candidate.value.clone()).collect();
             for (candidate, probability) in candidates.iter_mut().zip(uniform_race_probabilities(&values)) {
@@ -281,16 +289,17 @@ fn evaluate_candidates(
     if rule == SelectionRule::IndependentChance {
         for candidate in &mut candidates {
             if let Some(value) = &candidate.value {
-                candidate.probability = Some(value.divide(&Rational::from_int(100)).unwrap_or_else(Rational::zero).max(&Rational::zero()).min(&Rational::one()));
+                candidate.probability =
+                    Some(value.divide(&Rational::from_int(100)).unwrap_or_else(Rational::zero).max(&Rational::zero()).min(&Rational::one()));
             }
         }
     }
     if adapter.id == AdapterId::RandomList {
-        for index in 0..candidates.len() {
-            let Some(probability) = candidates[index].probability.clone() else { continue };
+        for (candidate, source) in candidates.iter_mut().zip(source_candidates) {
+            let Some(probability) = candidate.probability.clone() else { continue };
             let mut path_probability = probability;
             let mut path_resolved = true;
-            let parents = source_candidates.get(index).and_then(|candidate| candidate.parent_random_pools.as_deref()).unwrap_or(&[]);
+            let parents = source.parent_random_pools.as_deref().unwrap_or(&[]);
             for parent in parents {
                 let parent_evaluated = evaluate_candidates(adapter, true, &parent.candidates, scenario, definitions);
                 let selected = parent_evaluated.get(parent.selected_entry_index);
@@ -299,23 +308,24 @@ fn evaluate_candidates(
                         if let Some(selected_probability) = &selected.probability {
                             path_probability = path_probability.multiply(selected_probability);
                         }
-                        candidates[index].provenance.extend(selected.provenance.iter().cloned());
+                        candidate.provenance.extend(selected.provenance.iter().cloned());
                     }
                     _ => {
                         path_resolved = false;
-                        let mut item = unresolved("NESTED_RANDOM_PATH_UNRESOLVED", format!("Parent random-list path {} cannot be evaluated exactly", parent.id));
-                        item.candidate_id = Some(candidates[index].id.clone());
+                        let mut item =
+                            unresolved("NESTED_RANDOM_PATH_UNRESOLVED", format!("Parent random-list path {} cannot be evaluated exactly", parent.id));
+                        item.candidate_id = Some(candidate.id.clone());
                         item.provenance = selected.and_then(|selected| selected.provenance.first().cloned());
                         let mut details = crate::model::Map::new();
                         details.insert("parentRandomListId".to_string(), Value::from(parent.id.as_str()));
                         item.details = Some(details);
-                        candidates[index].unresolved.push(item);
+                        candidate.unresolved.push(item);
                         break;
                     }
                 }
             }
             if path_resolved {
-                candidates[index].path_probability = Some(path_probability);
+                candidate.path_probability = Some(path_probability);
             }
         }
     }
@@ -343,7 +353,7 @@ fn scalar_thresholds(block: Option<&Block<'_>>) -> Vec<f64> {
 fn sorted_set(values: Vec<f64>) -> Vec<f64> {
     let mut unique: Vec<f64> = Vec::new();
     for value in values {
-        if !unique.iter().any(|existing| *existing == value) {
+        if !unique.contains(&value) {
             unique.push(value);
         }
     }
@@ -382,12 +392,12 @@ fn trigger_thresholds(block: Option<&Block<'_>>) -> Vec<f64> {
     let Some(block) = block else { return values };
     for assignment in block.assignments() {
         if let AstValue::Block(inner) = &assignment.value {
-            if assignment.key.value == "check_variable" {
-                if let Some(AstValue::Scalar(scalar)) = inner.assignments().find(|item| item.key.value == "value").map(|item| &item.value) {
-                    let value = js_to_number(&scalar.value);
-                    if value.is_finite() {
-                        values.push(value);
-                    }
+            if assignment.key.value == "check_variable"
+                && let Some(AstValue::Scalar(scalar)) = inner.assignments().find(|item| item.key.value == "value").map(|item| &item.value)
+            {
+                let value = js_to_number(&scalar.value);
+                if value.is_finite() {
+                    values.push(value);
                 }
             }
             values.extend(trigger_thresholds(Some(inner)));
@@ -498,7 +508,8 @@ fn raw_number(candidate: &CandidateAnalysis) -> Option<f64> {
 /// `rankCandidates`: rank 1 is the largest raw value among the candidates that are not
 /// ineligible; ties go to the smaller id.
 fn rank_candidates(candidates: &mut [CandidateAnalysis]) {
-    let mut ranked: Vec<usize> = (0..candidates.len()).filter(|&index| raw_number(&candidates[index]).is_some() && candidates[index].eligibility != TriState::False).collect();
+    let mut ranked: Vec<usize> =
+        (0..candidates.len()).filter(|&index| raw_number(&candidates[index]).is_some() && candidates[index].eligibility != TriState::False).collect();
     js_sort_by(&mut ranked, |&left, &right| {
         let difference = raw_number(&candidates[right]).unwrap_or(0.0) - raw_number(&candidates[left]).unwrap_or(0.0);
         if difference != 0.0 && !difference.is_nan() {
@@ -603,7 +614,14 @@ struct ScheduledTiming {
 }
 
 fn timing_gap(start: f64, end: f64, eligibility: TriState) -> TimingInterval {
-    TimingInterval { start_day: start, end_day: end, eligibility, effective_mtth_days: None, minimum_hazard_contribution: 0.0, maximum_hazard_contribution: 0.0 }
+    TimingInterval {
+        start_day: start,
+        end_day: end,
+        eligibility,
+        effective_mtth_days: None,
+        minimum_hazard_contribution: 0.0,
+        maximum_hazard_contribution: 0.0,
+    }
 }
 
 /// `scheduledMtthChance`: the chance that a mean-time-to-happen event fires within the horizon,
@@ -614,7 +632,8 @@ fn scheduled_mtth_chance(surface: &WeightedSurface<'_>, scenario: &Scenario, def
     }
     let mut state = scenario.clone();
     state.flags = Some(scenario.flags.clone().unwrap_or_default());
-    let mut schedule: Vec<&crate::model::ScheduleEntry> = scenario.schedule.iter().flatten().filter(|entry| entry.at_day >= 0.0 && entry.at_day <= horizon_days).collect();
+    let mut schedule: Vec<&crate::model::ScheduleEntry> =
+        scenario.schedule.iter().flatten().filter(|entry| entry.at_day >= 0.0 && entry.at_day <= horizon_days).collect();
     js_sort_by(&mut schedule, |left, right| {
         let difference = left.at_day - right.at_day;
         if difference != 0.0 && !difference.is_nan() {
@@ -633,21 +652,21 @@ fn scheduled_mtth_chance(surface: &WeightedSurface<'_>, scenario: &Scenario, def
     for index in 0..boundaries.len().saturating_sub(1) {
         let start = boundaries[index];
         let end = boundaries[index + 1];
-        if index > 0 {
-            if let Some(change) = schedule.get(index - 1) {
-                for (key, value) in &change.set {
-                    state.state.insert(key.clone(), value.clone());
-                }
-                let mut flags: Vec<String> = Vec::new();
-                let cleared = change.clear_flags.as_deref().unwrap_or(&[]);
-                let mut seen: HashSet<String> = HashSet::new();
-                for flag in state.flags.iter().flatten().filter(|flag| !cleared.contains(flag)).chain(change.add_flags.iter().flatten()) {
-                    if seen.insert(flag.clone()) {
-                        flags.push(flag.clone());
-                    }
-                }
-                state.flags = Some(flags);
+        if index > 0
+            && let Some(change) = schedule.get(index - 1)
+        {
+            for (key, value) in &change.set {
+                state.state.insert(key.clone(), value.clone());
             }
+            let mut flags: Vec<String> = Vec::new();
+            let cleared = change.clear_flags.as_deref().unwrap_or(&[]);
+            let mut seen: HashSet<String> = HashSet::new();
+            for flag in state.flags.iter().flatten().filter(|flag| !cleared.contains(flag)).chain(change.add_flags.iter().flatten()) {
+                if seen.insert(flag.clone()) {
+                    flags.push(flag.clone());
+                }
+            }
+            state.flags = Some(flags);
         }
         if end <= start {
             continue;
@@ -659,7 +678,10 @@ fn scheduled_mtth_chance(surface: &WeightedSurface<'_>, scenario: &Scenario, def
             previous = Some(TriState::False);
             continue;
         }
-        let positive = candidate.filter(|candidate| candidate.eligibility == TriState::True).and_then(|candidate| candidate.value.as_ref()).filter(|value| value.compare(&Rational::zero()).is_gt());
+        let positive = candidate
+            .filter(|candidate| candidate.eligibility == TriState::True)
+            .and_then(|candidate| candidate.value.as_ref())
+            .filter(|value| value.compare(&Rational::zero()).is_gt());
         let (Some(candidate), Some(value)) = (candidate, positive) else {
             intervals.push(timing_gap(start, end, candidate.map(|candidate| candidate.eligibility).unwrap_or(TriState::Unresolved)));
             if let Some(candidate) = candidate {
@@ -685,7 +707,8 @@ fn scheduled_mtth_chance(surface: &WeightedSurface<'_>, scenario: &Scenario, def
                 interval_maximum = duration / mtth;
                 let mut item = unresolved(
                     "MTTH_POLL_PHASE_UNDECLARED",
-                    "Trigger became true after inactivity; the verified 20-day inactive polling phase is not declared, so horizon chance is bounded".to_string(),
+                    "Trigger became true after inactivity; the verified 20-day inactive polling phase is not declared, so horizon chance is bounded"
+                        .to_string(),
                 );
                 item.candidate_id = Some(candidate.id.clone());
                 item.provenance = candidate.provenance.first().cloned();
@@ -742,14 +765,25 @@ fn all_equal(values: &[Rational]) -> bool {
 }
 
 /// `evaluateSurfaceScenarios`: the full analysis of every scenario against the surface.
-pub fn evaluate_surface_scenarios(surface: &WeightedSurface<'_>, scenarios: &[Scenario], definitions: &Definitions<'_>, horizon_days: Option<f64>) -> Vec<ScenarioAnalysis> {
+pub fn evaluate_surface_scenarios(
+    surface: &WeightedSurface<'_>,
+    scenarios: &[Scenario],
+    definitions: &Definitions<'_>,
+    horizon_days: Option<f64>,
+) -> Vec<ScenarioAnalysis> {
     scenarios.iter().map(|scenario| evaluate_surface_scenario(surface, scenario, definitions, horizon_days)).collect()
 }
 
 /// One element of [`evaluate_surface_scenarios`].
-pub fn evaluate_surface_scenario(surface: &WeightedSurface<'_>, scenario: &Scenario, definitions: &Definitions<'_>, horizon_days: Option<f64>) -> ScenarioAnalysis {
+pub fn evaluate_surface_scenario(
+    surface: &WeightedSurface<'_>,
+    scenario: &Scenario,
+    definitions: &Definitions<'_>,
+    horizon_days: Option<f64>,
+) -> ScenarioAnalysis {
     let expanded = scenario_branches(surface, scenario);
-    let branch_results: Vec<Vec<ExactCandidateEvaluation>> = expanded.branches.iter().map(|branch| evaluate_exact_candidates(surface, branch, definitions)).collect();
+    let branch_results: Vec<Vec<ExactCandidateEvaluation>> =
+        expanded.branches.iter().map(|branch| evaluate_exact_candidates(surface, branch, definitions)).collect();
     let mut candidates: Vec<CandidateAnalysis> = surface
         .candidates
         .iter()
@@ -769,7 +803,11 @@ pub fn evaluate_surface_scenario(surface: &WeightedSurface<'_>, scenario: &Scena
                 }
             }
             let eligibility_states: HashSet<TriState> = evaluated.iter().map(|item| item.eligibility).collect();
-            let eligibility = if eligibility_states.len() == 1 { evaluated.first().map(|item| item.eligibility).unwrap_or(TriState::Unresolved) } else { TriState::Unresolved };
+            let eligibility = if eligibility_states.len() == 1 {
+                evaluated.first().map(|item| item.eligibility).unwrap_or(TriState::Unresolved)
+            } else {
+                TriState::Unresolved
+            };
             let exact_raw = all_equal(&values);
             let exact_probability = probabilities.len() == branch_results.len() && all_equal(&probabilities);
             let exact_path_probability = path_probabilities.len() == branch_results.len() && all_equal(&path_probabilities);
@@ -813,7 +851,8 @@ pub fn evaluate_surface_scenario(surface: &WeightedSurface<'_>, scenario: &Scena
                 result.conditional_probability = Some(Some(probabilities[0].to_number()));
                 result.exact_conditional_probability = Some(RationalJson(probabilities[0].clone()));
             } else if !probabilities.is_empty() {
-                result.conditional_probability_interval = Some(LowHigh { low: extreme(&probabilities, false).to_number(), high: extreme(&probabilities, true).to_number() });
+                result.conditional_probability_interval =
+                    Some(LowHigh { low: extreme(&probabilities, false).to_number(), high: extreme(&probabilities, true).to_number() });
             } else {
                 result.conditional_probability = Some(None);
             }
@@ -822,7 +861,8 @@ pub fn evaluate_surface_scenario(surface: &WeightedSurface<'_>, scenario: &Scena
                     result.path_probability = Some(Some(path_probabilities[0].to_number()));
                     result.exact_path_probability = Some(RationalJson(path_probabilities[0].clone()));
                 } else if !path_probabilities.is_empty() {
-                    result.path_probability_interval = Some(LowHigh { low: extreme(&path_probabilities, false).to_number(), high: extreme(&path_probabilities, true).to_number() });
+                    result.path_probability_interval =
+                        Some(LowHigh { low: extreme(&path_probabilities, false).to_number(), high: extreme(&path_probabilities, true).to_number() });
                 } else {
                     result.path_probability = Some(None);
                 }
@@ -832,7 +872,8 @@ pub fn evaluate_surface_scenario(surface: &WeightedSurface<'_>, scenario: &Scena
                 result.effective_mtth_days = Some(mtth);
                 result.timing_model = Some("verified daily discrete checks with median parameter".to_string());
                 if scenario.schedule.as_ref().is_none_or(|schedule| schedule.is_empty()) {
-                    result.timing_quantiles_days = Some(TimingQuantiles { p10: -mtth * 0.9f64.log2(), p50: mtth, p90: -mtth * 0.1f64.log2(), p95: -mtth * 0.05f64.log2() });
+                    result.timing_quantiles_days =
+                        Some(TimingQuantiles { p10: -mtth * 0.9f64.log2(), p50: mtth, p90: -mtth * 0.1f64.log2(), p95: -mtth * 0.05f64.log2() });
                 }
             }
             result
@@ -875,7 +916,8 @@ pub fn evaluate_surface_scenario(surface: &WeightedSurface<'_>, scenario: &Scena
     } else {
         SupportLevel::Exact
     };
-    let pool_total = (exact_values.len() == candidates.len() && surface.adapter.selection_rule == SelectionRule::ProportionalCategorical).then(|| RationalJson(sum_rationals(&exact_values)));
+    let pool_total = (exact_values.len() == candidates.len() && surface.adapter.selection_rule == SelectionRule::ProportionalCategorical)
+        .then(|| RationalJson(sum_rationals(&exact_values)));
     let summary = scenario_summary(&candidates);
     ScenarioAnalysis {
         id: scenario.id.clone(),

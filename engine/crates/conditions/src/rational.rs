@@ -123,7 +123,8 @@ impl Rational {
     }
 
     pub fn add(&self, other: &Rational) -> Rational {
-        Rational::new(&self.numerator * &other.denominator + &other.numerator * &self.denominator, &self.denominator * &other.denominator).expect("denominators are non-zero")
+        Rational::new(&self.numerator * &other.denominator + &other.numerator * &self.denominator, &self.denominator * &other.denominator)
+            .expect("denominators are non-zero")
     }
 
     pub fn subtract(&self, other: &Rational) -> Rational {
