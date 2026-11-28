@@ -555,6 +555,32 @@ async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<
   return failed;
 }
 
+/**
+ * The TypeScript graph and the engine's, key by key. A function of its own so the two parsed trees
+ * (each several GB on a large mod) are freed before the inspect cases run.
+ */
+function compareGraphs(
+  typescriptGraph: EventGraphSnapshot,
+  payload: Buffer,
+  projectHelpers: boolean,
+): string[] {
+  const failures: string[] = [];
+  const left = JSON.parse(canonicalJson(typescriptGraph)) as Record<string, unknown>;
+  const right = JSON.parse(payload.toString('utf8')) as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+    if (canonicalJson(left[key]) === canonicalJson(right[key])) continue;
+    failures.push(`graph projectHelpers=${projectHelpers} ${key}`);
+    if (failures.length <= 6)
+      process.stderr.write(
+        `  graph ${key}
+    ts:   ${canonicalJson(left[key]).slice(0, 1200)}
+    rust: ${canonicalJson(right[key]).slice(0, 1200)}
+`,
+      );
+  }
+  return failures;
+}
+
 const crashed: string[] = [];
 async function rust(files: ScannedFile[], context: EventSourceAnalysisContext): Promise<unknown[]> {
   const out: unknown[] = [];
@@ -729,19 +755,7 @@ if (values['skip-graph'] !== true) {
     process.stdout.write(
       `timing projectHelpers=${projectHelpers}: engine ${Math.round(graphMs)} ms for ${covered.length} files and ${Math.round(outcome.response.payload.length / 1048576)} MB of graph (${JSON.stringify((outcome.response.result as { timingsMs?: unknown }).timingsMs)}), TypeScript ${Math.round(typescriptMs)} ms (node rss ${Math.round(process.memoryUsage().rss / 1048576)} MB)\n`,
     );
-    const left = JSON.parse(canonicalJson(typescriptGraph)) as Record<string, unknown>;
-    const right = JSON.parse(outcome.response.payload.toString('utf8')) as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
-      if (canonicalJson(left[key]) === canonicalJson(right[key])) continue;
-      graphFailures.push(`graph projectHelpers=${projectHelpers} ${key}`);
-      if (graphFailures.length <= 6)
-        process.stderr.write(
-          `  graph ${key}
-    ts:   ${canonicalJson(left[key]).slice(0, 1200)}
-    rust: ${canonicalJson(right[key]).slice(0, 1200)}
-`,
-        );
-    }
+    graphFailures.push(...compareGraphs(typescriptGraph, outcome.response.payload, projectHelpers));
     compared += 1;
     if (values['skip-inspect'] !== true) {
       for (const failure of await inspectParity(

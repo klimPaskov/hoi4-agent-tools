@@ -86,7 +86,7 @@ pub type Failed = WorkBlocked;
 
 impl<'a> Query<'a> {
     pub fn new(graph: &'a Value) -> Result<Query<'a>, serde_json::Error> {
-        let typed = Graph { nodes: serde_json::from_value(graph["nodes"].clone())?, edges: serde_json::from_value(graph["edges"].clone())? };
+        let typed = Graph { nodes: Vec::<crate::graph::Node>::deserialize(&graph["nodes"])?, edges: Vec::<crate::graph::Edge>::deserialize(&graph["edges"])? };
         Ok(Query { graph, typed, spent: Cell::new(0), limit: algorithms::WORK_LIMIT, blocked: Cell::new(None), malformed: Cell::new(None) })
     }
 
