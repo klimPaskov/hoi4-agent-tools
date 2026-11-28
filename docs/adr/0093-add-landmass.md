@@ -38,7 +38,11 @@ The relief, river, terrain and province synthesis exists in TypeScript for `crea
   - its old region file loses exactly that id, byte for byte otherwise.
 
   The opt-in is refused in these cases:
-  - `MAP_LANDMASS_SEA_REFERENCED`, with every reference listed: anything uses the province as sea. The engine checks adjacencies, supply nodes, railways, naval building positions and states. The TypeScript adapter checks fleets and script references through the map reference collector, and refuses a script that does not parse, because it might name the province.
+  - `MAP_LANDMASS_SEA_REFERENCED`, with every reference listed: anything uses the province as sea.
+    - The engine checks adjacencies (from, to and through), supply nodes, railways, naval building positions, states, and the `sea_starts` and `lakes` lists of `default.map`.
+    - The TypeScript adapter reads the map reference folders and every other `common/` script. It refuses fleets in `history/units` and any other script that names the province.
+    - A script that does not parse is searched as text. It refuses only when it holds the province id as a whole number: the base game itself ships unparsable scripts, which would otherwise block every absorb.
+    - A province name (`PROV<id>`) written for the sea gives the warning `MAP_LANDMASS_ABSORBED_NAME`, and the write still happens.
   - `MAP_LANDMASS_REGION_EMPTY`: its old region would be left empty.
   - `MAP_LANDMASS_REGION_SPLIT`: its old region would fall into more pieces without it.
   - `MAP_LANDMASS_UNREPRESENTABLE`: a lake of the island lies over it.
