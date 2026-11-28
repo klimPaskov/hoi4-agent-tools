@@ -61,6 +61,7 @@ export const commonWriteDataSchema = z
     omitted: z
       .object({
         findings: z.number().int().min(0),
+        diagnostics: z.number().int().min(0),
         localisation: z.number().int().min(0),
         sprites: z.number().int().min(0),
         categories: z.number().int().min(0),

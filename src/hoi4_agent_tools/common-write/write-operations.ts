@@ -13,7 +13,14 @@ import {
   type CommonWriteRequest,
 } from '../schemas/common-write.js';
 import { documentedLists } from './documented-lists.js';
-import { capFindings, capList, cutText, MAX_DIFF_UNITS, MAX_NAMES } from './limits.js';
+import {
+  capFindings,
+  capList,
+  cutText,
+  MAX_DIAGNOSTICS,
+  MAX_DIFF_UNITS,
+  MAX_NAMES,
+} from './limits.js';
 import { isPlainRelativePath } from './paths.js';
 import {
   planCommonWrite,
@@ -103,6 +110,26 @@ async function targetFile(
   const listed = files.map(({ relativePath }) => relativePath).slice(0, 20);
   if (input.createFile === true && input.operation !== 'add')
     fail('COMMON_WRITE_FILE_UNEXPECTED', 'createFile applies to add only', {});
+  // An add of a one-block-per-id kind must see every file of the kind: a file the engine cannot
+  // read might hold the id, so the add is refused, and a file that does hold it is a duplicate
+  // whichever file the add names.
+  const searched =
+    input.operation === 'add' && input.kind !== 'on_action'
+      ? await holders(files, input)
+      : undefined;
+  if (searched !== undefined) {
+    if (searched.unreadable.length > 0)
+      fail(
+        'COMMON_WRITE_FILES_UNREADABLE',
+        `${searched.unreadable.length} ${folder} file(s) of the mod could not be read, so the add cannot tell whether ${input.id} is already defined; fix them first`,
+        { id: input.id, unreadable: searched.unreadable.slice(0, 20) },
+      );
+    if (searched.holding.length > 0)
+      fail('COMMON_WRITE_DUPLICATE_ID', `${input.id} is already defined in the mod`, {
+        id: input.id,
+        path: searched.holding[0]?.relativePath,
+      });
+  }
   if (input.file !== undefined) {
     const named = files.find(
       ({ relativePath }) => normalized(relativePath) === normalized(input.file!),
@@ -136,7 +163,7 @@ async function targetFile(
       );
     return { newPath };
   }
-  const { holding, unreadable } = await holders(files, input);
+  const { holding, unreadable } = searched ?? (await holders(files, input));
   if (input.operation === 'add') {
     if (input.createFile === true)
       fail('COMMON_WRITE_FILE_REQUIRED', 'createFile needs file, the path of the new file', {
@@ -269,6 +296,7 @@ export async function computeCommonWrite(
           details: { name },
         });
   }
+  const omittedDiagnostics = Math.max(0, diagnostics.length - MAX_DIAGNOSTICS);
   const budget = plan.diff.length > MAX_DIFF_UNITS;
   const findings = capFindings(plan.findings);
   const capped = {
@@ -295,14 +323,14 @@ export async function computeCommonWrite(
     },
     omitted: {
       findings: findings.omitted,
+      diagnostics: omittedDiagnostics,
       localisation: capped.localisation.omitted,
       sprites: capped.sprites.omitted,
       categories: capped.categories.omitted,
       focuses: capped.focuses.omitted,
     },
   });
-  // The envelope carries few diagnostics; the full counts are in data.omitted.
-  diagnostics.splice(20);
+  diagnostics.splice(MAX_DIAGNOSTICS);
   return { plan, file, data, diagnostics };
 }
 

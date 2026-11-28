@@ -115,6 +115,7 @@ describe('common_write output caps', () => {
       },
       omitted: {
         findings: findings.omitted,
+        diagnostics: 0,
         localisation: capList(names, 50).omitted,
         sprites: capList(names, 20).omitted,
         categories: capList(names, 5).omitted,

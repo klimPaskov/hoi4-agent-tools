@@ -31,6 +31,7 @@ interface Envelope {
     untouchedDefinitions: number;
     findings: Array<{ code: string }>;
     missing: { localisation: string[]; sprites: string[]; categories: string[]; focuses: string[] };
+    omitted: { findings: number; diagnostics: number; focuses: number };
     verdict?: string;
     problems?: unknown[];
   };
@@ -354,6 +355,7 @@ describe('hoi4.common_write through an MCP client', () => {
       apply: true,
     });
     expect(escaped.status).toBe('error');
+    expect(JSON.stringify(escaped)).toContain('INVALID_ARGUMENTS');
     const body = await call({
       kind: 'ai_strategy',
       operation: 'add',
@@ -388,6 +390,47 @@ describe('hoi4.common_write through an MCP client', () => {
     });
     expect(linked.status).toBe('error');
     expect(await readFile(path.join(outsideDir, 'x.txt'), 'utf8')).toBe(original);
+  });
+
+  it('caps a result with hundreds of undefined references and says how many it left out', async () => {
+    const { call } = await fixture();
+    const focuses = Array.from({ length: 150 }, (_, index) => `tst_focus_${index}`);
+    const result = await call({
+      kind: 'ai_strategy_plan',
+      operation: 'add',
+      id: 'tst_plan',
+      file: 'common/ai_strategy_plans/tst_plan.txt',
+      createFile: true,
+      body: ['name = tst_plan_name', 'ai_national_focuses = {', ...focuses, '}'].join('\n'),
+      apply: true,
+    });
+    expect(result.code).toBe('COMMON_WRITE_APPLIED');
+    expect(result.data.missing.focuses).toHaveLength(100);
+    expect(result.data.omitted).toMatchObject({ focuses: 50 });
+    expect(result.diagnostics.length).toBeLessThanOrEqual(20);
+    expect(result.data.omitted.diagnostics).toBeGreaterThan(0);
+  });
+
+  it('refuses an add when a file of the kind cannot be read, and when the id is in another file', async () => {
+    const { call, put, read } = await fixture();
+    await put('common/ai_strategy/broken.txt', 'tst_hidden = {\n\tabort = { always = yes }\n');
+    const request = {
+      kind: 'ai_strategy',
+      operation: 'add',
+      id: 'tst_hidden',
+      body: 'abort = { always = yes }',
+      file: 'common/ai_strategy/tst.txt',
+      apply: true,
+    };
+    const refused = await call(request);
+    expect(refused.status).toBe('error');
+    expect(JSON.stringify(refused)).toContain('COMMON_WRITE_FILES_UNREADABLE');
+    expect(JSON.stringify(refused)).toContain('common/ai_strategy/broken.txt');
+    expect(await read('common/ai_strategy/tst.txt')).toBe(STRATEGIES);
+    await put('common/ai_strategy/broken.txt', 'tst_hidden = {\n\tabort = { always = yes }\n}\n');
+    const duplicate = await call(request);
+    expect(JSON.stringify(duplicate)).toContain('COMMON_WRITE_DUPLICATE_ID');
+    expect(await read('common/ai_strategy/tst.txt')).toBe(STRATEGIES);
   });
 
   it('plans from the file as it is now, keeping a hand edit made after a preview', async () => {

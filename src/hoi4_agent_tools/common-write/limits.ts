@@ -5,6 +5,8 @@
  */
 export const MAX_DIFF_UNITS = 8_000;
 export const MAX_FINDINGS = 50;
+/** The diagnostics of the envelope; the count left out is in `omitted.diagnostics`. */
+export const MAX_DIAGNOSTICS = 20;
 export const MAX_NAMES = { localisation: 50, sprites: 20, categories: 5, focuses: 100 } as const;
 const MAX_NAME_LENGTH = 256;
 const MAX_MESSAGE_LENGTH = 1_024;
