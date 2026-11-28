@@ -1,12 +1,29 @@
 //! Probability and timing analysis (packet P7).
 //!
-//! Skeleton crate of the parallel port (ADR 0091). It will be ported from
-//! `src/hoi4_agent_tools/probability/`; each adapted file names its source in its header and in this
-//! crate's `PROVENANCE.md`. Only this crate's packet edits files under `crates/probability/`.
+//! Ported from `src/hoi4_agent_tools/probability/` and the condition evaluator of
+//! `src/hoi4_agent_tools/core/`; each adapted file names its source in its header and in this
+//! crate's `PROVENANCE.md`. The TypeScript service keeps workspace scanning, result assembly,
+//! rendering and artifacts, and calls the operations registered here (ADR 0089).
+
+pub use hoi4_conditions::{condition, corpus, definitions, pos, rational, scenario_state};
+
+pub mod adapters;
+pub mod compare;
+pub mod custom_pool;
+pub mod evaluation;
+pub mod model;
+pub mod ops;
+pub mod scope_pools;
+pub mod sequence;
+pub mod simulation;
+pub mod summaries;
+pub mod source_analysis;
+pub mod sweep;
+pub mod value_eval;
 
 use hoi4_core::ops::Registry;
 
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
-    let _ = registry;
+    ops::register(registry);
 }

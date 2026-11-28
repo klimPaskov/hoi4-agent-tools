@@ -16,6 +16,7 @@ members = [
     "crates/tech",
     "crates/event",
     "crates/decision",
+    "crates/conditions",
     "crates/probability",
     "crates/impact",
     "crates/health",
@@ -50,6 +51,7 @@ hoi4-jobs = { path = "crates/jobs" }
 hoi4-tech = { path = "crates/tech" }
 hoi4-event = { path = "crates/event" }
 hoi4-decision = { path = "crates/decision" }
+hoi4-conditions = { path = "crates/conditions" }
 hoi4-probability = { path = "crates/probability" }
 hoi4-impact = { path = "crates/impact" }
 hoi4-health = { path = "crates/health" }
