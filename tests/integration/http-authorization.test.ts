@@ -220,6 +220,75 @@ describe('MCP Streamable HTTP authorization challenges', () => {
     expect(originalCredentialStillWorks.status).toBe(200);
   });
 
+  it('refuses an add_landmass map rewrite to a read-only token', async () => {
+    const readToken = await token('hoi4:read');
+    const initialize = await post(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion,
+          capabilities: {},
+          clientInfo: { name: 'authorization-test', version: '1.0.0' },
+        },
+      },
+      readToken,
+    );
+    expect(initialize.status).toBe(200);
+    const sessionId = initialize.headers.get('mcp-session-id');
+    if (sessionId === null) throw new Error('Session ID was not returned');
+    await post(
+      { jsonrpc: '2.0', method: 'notifications/initialized', params: {} },
+      readToken,
+      sessionId,
+    );
+
+    const landmass = await post(
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'hoi4.map_rewrite',
+          arguments: {
+            workspaceId: 'not-registered',
+            preview: true,
+            operations: [
+              {
+                id: 'isle',
+                kind: 'add_landmass',
+                seed: 1,
+                geography: {
+                  version: 1,
+                  lands: [
+                    {
+                      id: 'isle',
+                      kind: 'island',
+                      polygons: [
+                        [
+                          [0.7, 0.45],
+                          [0.72, 0.45],
+                          [0.72, 0.5],
+                        ],
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+      readToken,
+      sessionId,
+    );
+    expect(landmass.status).toBe(403);
+    expect(landmass.headers.get('www-authenticate')).toBe(
+      `Bearer error="insufficient_scope", scope="hoi4:read hoi4:write", resource_metadata="${metadataUrl}"`,
+    );
+  });
+
   it('rejects a different same-subject credential when neither token identifies a client', async () => {
     const originalToken = await token('hoi4:read', null, '2h', 'credential-a');
     const initialize = await post(

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -169,6 +169,19 @@ async function errorFindings(client: Client): Promise<string[]> {
     .sort();
 }
 
+async function fingerprint(client: Client): Promise<string> {
+  const result = await client.callTool({
+    name: 'hoi4.map_inspect',
+    arguments: { workspaceId: 'test' },
+  });
+  const content = result.structuredContent as unknown as {
+    data?: { baselineFingerprint?: string };
+  };
+  const stated = content.data?.baselineFingerprint;
+  expect(stated).toMatch(/^[0-9a-f]{64}$/u);
+  return stated!;
+}
+
 async function inventory(root: string): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   async function walk(directory: string): Promise<void> {
@@ -228,6 +241,15 @@ describe('add_landmass through hoi4.map_rewrite', () => {
     expect(added).toHaveLength(1);
     expect(regionsAfter[added[0]!]).toMatch(/strategic_region=\{/u);
     expect(await errorFindings(client)).toEqual(errorsBefore);
+
+    // The island's states and region have English names, written in the same transaction.
+    const localisation = await readFile(
+      path.join(modRoot, 'localisation', 'english', 'map_landmass_isle_l_english.yml'),
+      'utf8',
+    );
+    expect(localisation).toMatch(/^[^l]?l_english:/u);
+    expect(localisation).toMatch(/STATE_\d+:\d* "Isle/u);
+    expect(localisation).toMatch(/STRATEGICREGION_\d+:\d* "Isle"/u);
   }, 300_000);
 
   it('refuses an island over existing land and leaves the mod untouched', async () => {
@@ -260,6 +282,17 @@ describe('add_landmass through hoi4.map_rewrite', () => {
     expect(refused.status).not.toBe('ok');
     expect(refused.blockers.map(({ code }) => code)).toContain('MAP_LANDMASS_OVER_LAND');
     expect(await inventory(modRoot)).toEqual(before);
+
+    // A map source that changed after its baseline was taken refuses the island, untouched.
+    const stated = await fingerprint(client);
+    await appendFile(path.join(modRoot, 'map', 'supply_nodes.txt'), '\n');
+    const changed = await inventory(modRoot);
+    const stale = await rewrite(client, { baselineFingerprint: stated, operations: [landmass()] });
+    expect(stale.status).not.toBe('ok');
+    expect([...stale.blockers, ...stale.diagnostics].map(({ code }) => code)).toContain(
+      'MAP_BASELINE_STALE',
+    );
+    expect(await inventory(modRoot)).toEqual(changed);
   }, 300_000);
 
   it('rejects an operation with both geography and geographyPath', async () => {
