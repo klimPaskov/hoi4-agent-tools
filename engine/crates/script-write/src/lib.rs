@@ -11,6 +11,7 @@ pub mod common;
 pub mod decision;
 pub mod doctrine;
 pub mod event;
+pub mod history;
 pub mod idea;
 pub mod ops;
 pub mod source;
