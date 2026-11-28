@@ -11,8 +11,8 @@ use hoi4_map::model::{MapIndex, SourceRoots};
 use hoi4_map::parse::bmp::{Rgb, encode_bmp};
 use hoi4_map::relief::dds::encode_dds;
 use hoi4_map::relief::geography::{
-    GeoPoint, GeographyFrame, LakeGameplay, LakeShape, LakeTag, LandKind, LandTag, RangeBarrier, RangeProfile, RangeTag, ResolvedArea, ResolvedGeography, ResolvedLake,
-    ResolvedLand, ResolvedPolyline, ResolvedRange,
+    GeoPoint, GeographyFrame, LakeGameplay, LakeShape, LakeTag, LandKind, LandTag, RangeBarrier, RangeProfile, RangeTag, ResolvedArea, ResolvedGeography,
+    ResolvedLake, ResolvedLand, ResolvedPolyline, ResolvedRange,
 };
 use hoi4_map::validate::{self, Options};
 use serde_json::{Value, json};
@@ -185,7 +185,14 @@ fn island_geography(center: (f64, f64), radius: f64) -> ResolvedGeography {
         name: None,
         tags: Vec::new(),
         note: None,
-        path: ResolvedPolyline::new(vec![center.0 - 0.02, center.0 + 0.02], vec![center.1 - 0.04, center.1 + 0.04], vec![0.008, 0.008], vec![0.6, 0.6], false, frame()),
+        path: ResolvedPolyline::new(
+            vec![center.0 - 0.02, center.0 + 0.02],
+            vec![center.1 - 0.04, center.1 + 0.04],
+            vec![0.008, 0.008],
+            vec![0.6, 0.6],
+            false,
+            frame(),
+        ),
         profile: RangeProfile::Ridge,
         asymmetry: 0.0,
         snowline: None,
@@ -213,6 +220,10 @@ struct Answer {
 }
 
 fn run(files: &[ScannedFile], operation: Value) -> Result<Answer, Value> {
+    run_with(files, operation, &[])
+}
+
+fn run_with(files: &[ScannedFile], operation: Value, mask: &[u8]) -> Result<Answer, Value> {
     let mut payload = Vec::new();
     let entries: Vec<Value> = files
         .iter()
@@ -221,6 +232,7 @@ fn run(files: &[ScannedFile], operation: Value) -> Result<Answer, Value> {
             json!({ "displayPath": f.display_path, "relativePath": f.relative_path, "rootKind": "mod", "loadOrder": 1, "sha256": f.sha256, "length": f.bytes.len() })
         })
         .collect();
+    payload.extend_from_slice(mask);
     let mut registry = Registry::new();
     hoi4_map::register(&mut registry);
     let request = json!({ "files": entries, "operation": operation });
@@ -230,7 +242,10 @@ fn run(files: &[ScannedFile], operation: Value) -> Result<Answer, Value> {
     let mut out = BTreeMap::new();
     for entry in header["files"].as_array().unwrap() {
         let length = entry["length"].as_u64().unwrap() as usize;
-        out.insert(entry["relativePath"].as_str().unwrap().to_string(), (entry["beforeSha256"].as_str().map(str::to_string), response.payload[at..at + length].to_vec()));
+        out.insert(
+            entry["relativePath"].as_str().unwrap().to_string(),
+            (entry["beforeSha256"].as_str().map(str::to_string), response.payload[at..at + length].to_vec()),
+        );
         at += length;
     }
     assert_eq!(at, response.payload.len());
@@ -343,29 +358,58 @@ fn refuses_a_sea_province_that_would_vanish() {
     assert_eq!(refusal(run(&world(), operation(&island_geography((352.0 / 512.0, 96.0 / 256.0), 0.1), 1))), "MAP_LANDMASS_SEA_SPLIT");
 }
 
-#[test]
-fn refuses_a_sea_province_that_would_split() {
-    // A tall thin island across sea cell 256..320 x 64..128 cuts it in two.
+fn polygon_island(points: &[(f64, f64)]) -> ResolvedGeography {
     let mut geography = ResolvedGeography::empty(frame());
     let mut isle = land((0.0, 0.0), 0.01);
     isle.coast_detail = 0.0;
-    let ring = hoi4_map::relief::geography::ResolvedRing::oriented(vec![285.0 / 512.0, 291.0 / 512.0, 291.0 / 512.0, 285.0 / 512.0], vec![40.0 / 256.0, 40.0 / 256.0, 150.0 / 256.0, 150.0 / 256.0], true);
+    let ring = hoi4_map::relief::geography::ResolvedRing::oriented(
+        points.iter().map(|p| p.0 / f64::from(W)).collect(),
+        points.iter().map(|p| p.1 / f64::from(H)).collect(),
+        true,
+    );
     isle.area = ResolvedArea::from_rings(vec![ring], Vec::new()).unwrap();
     geography.lands.push(isle);
-    assert_eq!(refusal(run(&world(), operation(&geography, 1))), "MAP_LANDMASS_SEA_SPLIT");
+    geography
+}
+
+#[test]
+fn refuses_a_cut_that_splits_a_strategic_region() {
+    // A tall thin island across sea cell 256..320 x 64..128 cuts it in two; its east piece goes
+    // to the next cell of the same row region, but the row region itself falls apart.
+    let geography = polygon_island(&[(285.0, 40.0), (291.0, 40.0), (291.0, 150.0), (285.0, 150.0)]);
+    let mut op = operation(&geography, 1);
+    op["provinces"] = json!({ "landProvincePixels": 100.0 });
+    assert_eq!(refusal(run(&world(), op)), "MAP_LANDMASS_REGION_SPLIT");
+}
+
+#[test]
+fn gives_a_cut_off_sea_pocket_to_its_neighbour() {
+    // An L-shaped island cuts the top-right corner of sea cell 256..320 x 64..128 off the cell;
+    // the pocket goes to the cell on its right, which is in the same strategic region.
+    let geography = polygon_island(&[(304.0, 58.0), (310.0, 58.0), (310.0, 76.0), (326.0, 76.0), (326.0, 82.0), (304.0, 82.0)]);
+    let mut op = operation(&geography, 1);
+    op["provinces"] = json!({ "landProvincePixels": 100.0 });
+    let base = world();
+    let before = MapIndex::build(base.clone(), SourceRoots::default()).unwrap();
+    let answer = run(&base, op).unwrap();
+    assert!(answer.header["summary"]["seaPixelsMovedBetweenProvinces"].as_u64().unwrap() > 0);
+    let index = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
+    let new_errors: Vec<_> = errors(&index).difference(&errors(&before)).cloned().collect();
+    assert!(new_errors.is_empty(), "new error findings: {new_errors:#?}");
+    for region in &before.regions {
+        assert_eq!(index.regions.iter().find(|r| r.id == region.id).unwrap().provinces, region.provinces);
+    }
+    let raster = index.raster.as_ref().unwrap();
+    let cell = province_at(260, 70) as i64;
+    assert!(raster.components.get(&cell).is_none_or(|&parts| parts <= 1));
 }
 
 #[test]
 fn refuses_more_than_one_piece_from_a_mask_image() {
-    let dir = std::env::temp_dir().join(format!("t4-landmass-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("mask.bmp");
     let bytes = encode_bmp(120, 60, 24, &[], |x, y| if ((10..40).contains(&x) || (70..110).contains(&x)) && (10..50).contains(&y) { [255; 3] } else { [0; 3] });
-    std::fs::write(&path, &bytes).unwrap();
     let mut op = operation(&ResolvedGeography::empty(frame()), 1);
-    op["maskImage"] = json!({ "path": path.to_string_lossy(), "displayPath": "mask.bmp", "sha256": hoi4_core::canonical::sha256_hex(&bytes), "size": bytes.len(), "x": 280, "y": 100 });
-    assert_eq!(refusal(run(&world(), op)), "MAP_LANDMASS_NOT_ONE_PIECE");
-    std::fs::remove_dir_all(&dir).ok();
+    op["maskImage"] = json!({ "displayPath": "mask.bmp", "sha256": hoi4_core::canonical::sha256_hex(&bytes), "size": bytes.len(), "x": 280, "y": 100 });
+    assert_eq!(refusal(run_with(&world(), op, &bytes)), "MAP_LANDMASS_NOT_ONE_PIECE");
 }
 
 #[test]

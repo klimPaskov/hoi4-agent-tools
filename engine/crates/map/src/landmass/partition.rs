@@ -4,7 +4,7 @@
 //! it sees the surrounding sea as one class, but on the real map that sea is several provinces, so
 //! a 2x2 corner at the coast can show four provinces (`MAP_INVALID_X_CROSSING`).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde_json::json;
 
@@ -111,6 +111,7 @@ pub fn partition_island(
     elevation: &[f32],
     seed: i64,
     land_province_pixels: Option<f64>,
+    settled_ids: &[i32],
 ) -> Result<Partition, MapError> {
     let raster = index.raster.as_ref().ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", "The map has no readable provinces.bmp", json!({})))?;
     let (width, height) = (raster.width() as usize, raster.height() as usize);
@@ -192,7 +193,7 @@ pub fn partition_island(
         ));
     }
     let colours = fresh_colours(index, total, seed);
-    let mut ids = raster.inner.province_ids.clone();
+    let mut ids = settled_ids.to_vec();
     let mut final_kind = kind.to_vec();
     for y in 0..wh {
         for x in 0..ww {
@@ -278,7 +279,9 @@ fn stays_connected(ids: &[i32], width: usize, window: PixelBounds, id: i32, remo
     let mut queue = vec![start];
     while let Some(p) = queue.pop() {
         let (x, y) = ((p % width) as u32, (p / width) as u32);
-        for (q, ok) in [(p.wrapping_sub(1), x > window.min_x), (p + 1, x < window.max_x), (p.wrapping_sub(width), y > window.min_y), (p + width, y < window.max_y)] {
+        for (q, ok) in
+            [(p.wrapping_sub(1), x > window.min_x), (p + 1, x < window.max_x), (p.wrapping_sub(width), y > window.min_y), (p + width, y < window.max_y)]
+        {
             if ok && q != removed && ids[q] == id && seen.insert(q) {
                 queue.push(q);
             }
@@ -315,7 +318,8 @@ fn repair_coast_corners(
             if kind[pixel] != LAND {
                 continue;
             }
-            let mut candidates: Vec<i32> = cells.iter().filter(|&&q| q != pixel && (q % width == pixel % width || q / width == pixel / width)).map(|&q| ids[q]).collect();
+            let mut candidates: Vec<i32> =
+                cells.iter().filter(|&&q| q != pixel && (q % width == pixel % width || q / width == pixel / width)).map(|&q| ids[q]).collect();
             // Prefer another new land province over the sea, so the island keeps its pixels.
             candidates.sort_by_key(|&id| (new_id(id).is_none(), id));
             for to in candidates {
@@ -340,7 +344,9 @@ fn repair_coast_corners(
             let (x, y) = (block % width, block / width);
             return Err(refuse(
                 "MAP_LANDMASS_UNREPRESENTABLE",
-                format!("Four provinces meet at the island's coast near {x},{y} and no single-pixel repair keeps every province connected; smooth the coast there"),
+                format!(
+                    "Four provinces meet at the island's coast near {x},{y} and no single-pixel repair keeps every province connected; smooth the coast there"
+                ),
                 json!({ "x": x, "y": y }),
             ));
         }
@@ -349,33 +355,51 @@ fn repair_coast_corners(
     Ok(returned)
 }
 
-/// The coastal flags the island decides, as `hoi4-engine`'s raster derives them (a land province
-/// beside a sea province and a sea province beside land): every new land province's flag, and
-/// the existing sea provinces that become coastal (id -> `true`).
+/// The coastal flags after the island, as `hoi4-engine`'s raster derives them (a land province
+/// beside a sea province and a sea province beside land, over four-neighbour pixel borders): every
+/// new land province's flag, and each affected sea province whose flag changes.
 pub struct Coastal {
     pub new_land: BTreeSet<i64>,
-    pub sea_now_coastal: BTreeSet<i64>,
+    pub sea: BTreeMap<i64, bool>,
 }
 
-pub fn coastal_flags(index: &MapIndex, partition: &Partition, width: usize, height: usize, bounds: PixelBounds) -> Coastal {
-    let window = bounds.grown(2, width as u32, height as u32);
+/// `affected` lists every existing sea province whose pixels changed, with the bounds to scan.
+pub fn coastal_flags(index: &MapIndex, partition: &Partition, width: usize, height: usize, affected: &BTreeMap<i64, PixelBounds>) -> Coastal {
     let new_land: HashSet<i64> = partition.provinces.iter().filter(|n| n.kind == LAND).map(|n| n.id).collect();
+    let is_land = |id: i64| new_land.contains(&id) || index.definition(id).is_some_and(|d| d.kind == "land");
     let is_sea = |id: i64| index.definition(id).is_some_and(|d| d.kind == "sea");
-    let mut coastal = Coastal { new_land: BTreeSet::new(), sea_now_coastal: BTreeSet::new() };
-    for y in window.min_y as usize..window.max_y as usize {
-        for x in window.min_x as usize..window.max_x as usize {
-            let p = y * width + x;
-            for q in [p + 1, p + width] {
-                let (a, b) = (i64::from(partition.ids[p]), i64::from(partition.ids[q]));
-                for (land, sea) in [(a, b), (b, a)] {
-                    if new_land.contains(&land) && is_sea(sea) {
-                        coastal.new_land.insert(land);
-                        if index.definition(sea).is_some_and(|d| !d.coastal) {
-                            coastal.sea_now_coastal.insert(sea);
-                        }
-                    }
+    let mut coastal = Coastal { new_land: BTreeSet::new(), sea: BTreeMap::new() };
+    let neighbours = |p: usize| {
+        let (x, y) = (p % width, p / width);
+        let right = if x + 1 == width { p + 1 - width } else { p + 1 };
+        let left = if x == 0 { p + width - 1 } else { p - 1 };
+        [Some(left), Some(right), (y > 0).then(|| p - width), (y + 1 < height).then_some(p + width)]
+    };
+    let first = partition.provinces.first().map_or(0, |p| p.id);
+    let last = partition.provinces.last().map_or(-1, |p| p.id);
+    for (p, &id) in partition.ids.iter().enumerate() {
+        let id = i64::from(id);
+        if id < first || id > last || !new_land.contains(&id) || coastal.new_land.contains(&id) {
+            continue;
+        }
+        if neighbours(p).into_iter().flatten().any(|q| is_sea(i64::from(partition.ids[q]))) {
+            coastal.new_land.insert(id);
+        }
+    }
+    for (&id, scan) in affected {
+        let Some(definition) = index.definition(id) else { continue };
+        let mut derived = false;
+        'scan: for y in scan.min_y as usize..=scan.max_y as usize {
+            for x in scan.min_x as usize..=scan.max_x as usize {
+                let p = y * width + x;
+                if i64::from(partition.ids[p]) == id && neighbours(p).into_iter().flatten().any(|q| is_land(i64::from(partition.ids[q]))) {
+                    derived = true;
+                    break 'scan;
                 }
             }
+        }
+        if derived != definition.coastal {
+            coastal.sea.insert(id, derived);
         }
     }
     coastal

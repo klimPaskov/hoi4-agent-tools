@@ -57,14 +57,14 @@ pub fn insert_before_marker(bytes: &[u8], marker: &str, lines: &[String]) -> Vec
     append_lines(bytes, lines)
 }
 
-/// `definition.csv` with the `coastal` field (the sixth) of the rows for `coastal` set to `true`,
-/// every other byte kept. Rows are matched by their id field.
-pub fn set_coastal(bytes: &[u8], coastal: &BTreeSet<i64>) -> Result<Vec<u8>, MapError> {
+/// `definition.csv` with the `coastal` field (the sixth) of the rows in `coastal` set to the given
+/// flag, every other byte kept. Rows are matched by their id field.
+pub fn set_coastal(bytes: &[u8], coastal: &BTreeMap<i64, bool>) -> Result<Vec<u8>, MapError> {
     if coastal.is_empty() {
         return Ok(bytes.to_vec());
     }
     let mut out = Vec::with_capacity(bytes.len() + coastal.len());
-    let mut left: BTreeSet<i64> = coastal.clone();
+    let mut left: BTreeSet<i64> = coastal.keys().copied().collect();
     let mut start = 0usize;
     while start < bytes.len() {
         let end = bytes[start..].iter().position(|&b| b == b'\n').map_or(bytes.len(), |at| start + at + 1);
@@ -74,10 +74,14 @@ pub fn set_coastal(bytes: &[u8], coastal: &BTreeSet<i64>) -> Result<Vec<u8>, Map
             Some(id) => {
                 let fields: Vec<usize> = line.iter().enumerate().filter(|(_, b)| **b == b';').map(|(i, _)| i).collect();
                 if fields.len() < 6 {
-                    return Err(refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("definition.csv row of province {id} has too few fields to set its coastal flag"), json!({ "province": id })));
+                    return Err(refuse(
+                        "MAP_LANDMASS_SOURCE_UNSAFE",
+                        format!("definition.csv row of province {id} has too few fields to set its coastal flag"),
+                        json!({ "province": id }),
+                    ));
                 }
                 out.extend_from_slice(&line[..=fields[4]]);
-                out.extend_from_slice(b"true");
+                out.extend_from_slice(if coastal[&id] { b"true" } else { b"false" });
                 out.extend_from_slice(&line[fields[5]..]);
                 left.remove(&id);
             }
@@ -203,9 +207,10 @@ mod tests {
     #[test]
     fn sets_only_the_coastal_field() {
         let source = b"0;0;0;0;land;false;unknown;0\r\n7;1;2;3;sea;false;ocean;0\r\n";
-        let out = set_coastal(source, &BTreeSet::from([7])).unwrap();
+        let out = set_coastal(source, &BTreeMap::from([(7, true)])).unwrap();
         assert_eq!(out, b"0;0;0;0;land;false;unknown;0\r\n7;1;2;3;sea;true;ocean;0\r\n");
-        assert_eq!(set_coastal(source, &BTreeSet::from([9])).unwrap_err().code, "MAP_LANDMASS_SOURCE_UNSAFE");
+        assert_eq!(set_coastal(&out, &BTreeMap::from([(7, false)])).unwrap(), source);
+        assert_eq!(set_coastal(source, &BTreeMap::from([(9, true)])).unwrap_err().code, "MAP_LANDMASS_SOURCE_UNSAFE");
     }
 
     #[test]
@@ -229,6 +234,10 @@ mod tests {
         };
         let text = state_text(&state, "\n").unwrap();
         assert!(text.starts_with("state = {\n\tid = 9\n\tname = \"STATE_9\"\n\tmanpower = 2000\n\tstate_category = rural\n\tprovinces = {\n\t\t11 12\n\t}\n"));
-        assert!(text.contains("\t\towner = ABC\n\t\tadd_core_of = ABC\n\t\tvictory_points = { 11 5 }\n\t\tbuildings = {\n\t\t\tinfrastructure = 1\n\t\t}\n\t}\n}\n"));
+        assert!(
+            text.contains(
+                "\t\towner = ABC\n\t\tadd_core_of = ABC\n\t\tvictory_points = { 11 5 }\n\t\tbuildings = {\n\t\t\tinfrastructure = 1\n\t\t}\n\t}\n}\n"
+            )
+        );
     }
 }

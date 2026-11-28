@@ -63,6 +63,8 @@ import {
   type PreparedGeography,
 } from './geography/preparation.js';
 import { WORLD_OUTPUT_MANIFEST } from './world-outputs.js';
+import { readLandmassMask } from './landmass-source.js';
+import type { PreparedLandmassMask } from './landmass.js';
 import type { ReferenceSourceEvidence } from '../core/bounded-source.js';
 import {
   renderMap,
@@ -972,6 +974,7 @@ export class AgentNudger {
     includeAppearance = false,
     includeBorderInputs = false,
     includeContinentReferences = false,
+    includeLandmass = false,
   ): Promise<MapScanSnapshot> {
     const { files, sourceRoots } = await this.scanSources(
       workspaceId,
@@ -982,6 +985,7 @@ export class AgentNudger {
       includeAppearance,
       includeBorderInputs,
       includeContinentReferences,
+      includeLandmass,
     );
     const revision = hashCanonical(
       files.map(({ displayPath, loadOrder, sha256 }) => ({ displayPath, loadOrder, sha256 })),
@@ -1004,6 +1008,7 @@ export class AgentNudger {
     includeAppearance = false,
     includeBorderInputs = false,
     includeContinentReferences = false,
+    includeLandmass = false,
   ) {
     signal?.throwIfAborted();
     const workspace = this.resolver.get(workspaceId, principal);
@@ -1110,6 +1115,31 @@ export class AgentNudger {
           signal,
         )
       : undefined;
+    // add_landmass edits every raster of the map from whichever root holds it (the base game's
+    // included) and checks owners and state categories against the mod's definitions.
+    const landmassSnapshot = includeLandmass
+      ? await this.engine.scanFiles(
+          workspaceId,
+          {
+            patterns: [
+              'common/state_category/**/*.txt',
+              'common/country_tags/*.txt',
+              ...sourceRoots.map.flatMap((root) => {
+                const normalized = normalizeSourceRoot(root);
+                return [
+                  ...['heightmap', 'terrain', 'rivers', 'trees', 'cities', 'world_normal'].map(
+                    (name) => `${normalized}/${name}.bmp`,
+                  ),
+                  `${normalized}/terrain/colormap_rgb_cityemissivemask_a.dds`,
+                  `${normalized}/terrain/colormap_water_*.dds`,
+                ];
+              }),
+            ],
+          },
+          principal,
+          signal,
+        )
+      : undefined;
     // Scripts that may name a continent, read when a new world drops the inherited continents.
     const continentSnapshot = includeContinentReferences
       ? await this.engine.scanFiles(
@@ -1141,6 +1171,9 @@ export class AgentNudger {
           ),
       ),
     ];
+    for (const file of landmassSnapshot?.files ?? [])
+      if (!collected.some((existing) => existing.displayPath === file.displayPath))
+        collected.push(file);
     const collectedPaths = new Set(collected.map(({ displayPath }) => displayPath));
     const files = [
       ...collected,
@@ -1238,6 +1271,7 @@ export class AgentNudger {
         (operation) =>
           operation.kind === 'create_world' && operation.inheritedContinents === 'drop',
       ),
+      operations.some((operation) => operation.kind === 'add_landmass'),
     );
     const referenceWorlds = new Map<string, PreparedReferenceWorld>();
     const referenceImages: PreparedMapOperations['referenceImages'] = [];
@@ -1270,11 +1304,28 @@ export class AgentNudger {
     }
     const geographyModels = new Map<string, PreparedGeography>();
     for (const operation of operations) {
-      if (operation.kind !== 'create_world' || !operationHasGeography(operation)) continue;
+      const landmass = operation.kind === 'add_landmass';
+      if ((operation.kind !== 'create_world' && !landmass) || !operationHasGeography(operation))
+        continue;
+      // An island's geography uses the frame of the map it is added to.
+      const bitmap = snapshot.index.provinceBitmap;
+      if (landmass && bitmap === undefined)
+        throw new ServiceError(
+          'MAP_LANDMASS_SOURCE_UNSAFE',
+          'The map has no readable provinces.bmp, so an island cannot be placed on it',
+        );
       const geography = await prepareGeography(
         this.resolver,
         workspaceId,
-        operation,
+        landmass
+          ? {
+              id: operation.id,
+              width: bitmap!.width,
+              height: bitmap!.height,
+              geography: operation.geography,
+              geographyPath: operation.geographyPath,
+            }
+          : operation,
         principal,
         signal,
       );
@@ -1312,9 +1363,24 @@ export class AgentNudger {
         sha256,
       })),
     );
+    const landmassMasks = new Map<string, PreparedLandmassMask>();
+    for (const operation of operations) {
+      if (operation.kind !== 'add_landmass' || operation.maskImage === undefined) continue;
+      const mask = await readLandmassMask(
+        this.resolver,
+        workspaceId,
+        operation.maskImage.path,
+        principal,
+        signal,
+      );
+      landmassMasks.set(operation.id, mask.prepared);
+      snapshot.referenceSources ??= [];
+      snapshot.referenceSources.push(mask.evidence);
+    }
     const plan = await planMapOperationsAsync(snapshot.index, operations, signal, {
       referenceWorlds,
       geographyModels,
+      landmassMasks,
       ...(synthesisCheck ? { synthesisCheck: true } : {}),
     });
     // Model diagnostics (including warnings of a model that is otherwise usable) travel with the plan.

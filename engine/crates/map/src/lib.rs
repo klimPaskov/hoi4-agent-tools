@@ -242,10 +242,10 @@ fn respond(result: Result<Value, MapError>) -> OpResponse {
 
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
+    registry.add_fn("map.index", |_: &OpContext, request, payload| respond(index_op(request, payload)));
+    registry.add_fn("map.validate", |_: &OpContext, request, payload| validate_response(request, payload));
     registry.add_fn("map.add_landmass", |_: &OpContext, request, payload| match landmass::add_landmass_op(request, payload) {
         Ok((header, bytes)) => OpResponse::ok_with_payload(header, bytes),
         Err(error) => OpResponse { result: Err(error.to_json()), payload: Vec::new() },
     });
-    registry.add_fn("map.index", |_: &OpContext, request, payload| respond(index_op(request, payload)));
-    registry.add_fn("map.validate", |_: &OpContext, request, payload| validate_response(request, payload));
 }

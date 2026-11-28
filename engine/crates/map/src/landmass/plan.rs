@@ -9,24 +9,26 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use super::mask::{EDGE_MARGIN, PixelBounds, check_against_map, island_kind, refuse};
+use super::mask::{EDGE_MARGIN, PixelBounds, island_kind, refuse, settle_against_map};
 use super::partition::{NewProvince, Partition, coastal_flags, partition_island};
 use super::raster::{EditableBmp, EditableDds};
 use super::request::AddLandmass;
 use super::text::{StateDraft, append_lines, insert_before_marker, region_text, set_coastal, slug, state_text};
 use crate::model::{MapError, MapIndex};
-use crate::positions::{DerivedFile, PositionsRequest, plan_map_positions};
+use crate::positions::{DerivedFile, PositionKind, PositionsMode, PositionsRequest, plan_map_positions};
 use crate::relief::classify::{
-    EdgeMode, EdgeSpec, ProvinceArrays, ProvinceTerrainInput, SNOW_REGION_LATITUDE, SynthesizedSnow, TerrainPassInput, VisualTerrain, classify_province_terrain, terrain_pass,
-    trees_pass,
+    EdgeMode, EdgeSpec, ProvinceArrays, ProvinceTerrainInput, SNOW_REGION_LATITUDE, SynthesizedSnow, TerrainPassInput, VisualTerrain,
+    classify_province_terrain, terrain_pass, trees_pass,
 };
 use crate::relief::clusters::{Random, grow_clusters};
 use crate::relief::colour::{CalibratedColourMapInput, calibrated_colour_map};
-use crate::relief::context::{build_world_context, country_tag_catalog};
+use crate::relief::context::build_world_context;
 use crate::relief::geography::ResolvedGeography;
 use crate::relief::grid::{LAKE, LAND, SEA};
 use crate::relief::noise::fractal;
-use crate::relief::terrain::{PartialReliefSettings, SynthesizedTerrain, TerrainRiverSettings, TerrainSynthesisInput, synthesize_terrain, unsupported_geography_parts};
+use crate::relief::terrain::{
+    PartialReliefSettings, SynthesizedTerrain, TerrainRiverSettings, TerrainSynthesisInput, synthesize_terrain, unsupported_geography_parts,
+};
 use crate::relief::water::{WaterColourInput, land_distance_field, water_colour_level};
 use crate::relief::weather::weather_block;
 use crate::supply::{SupplyRequest, plan_supply_rebuild};
@@ -57,6 +59,8 @@ pub struct LandmassPlan {
     pub warnings: Vec<Value>,
     /// Map pixels the plan changes (for the caller's changed-bounds check).
     pub bounds: PixelBounds,
+    /// Pixels of provinces.bmp whose province the plan changes.
+    pub changed_pixels: usize,
 }
 
 /// The planned bytes of each path, so later steps read what earlier steps wrote.
@@ -74,14 +78,18 @@ impl<'a> Files<'a> {
     }
 
     fn require(&self, relative: &str) -> Result<Vec<u8>, MapError> {
-        self.current(relative).ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("The map has no {relative}; add_landmass edits it"), json!({ "path": relative })))
+        self.current(relative)
+            .ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("The map has no {relative}; add_landmass edits it"), json!({ "path": relative })))
     }
 
     /// Records new bytes. The stale-source hash is of the mod's own file when there is one; a file
     /// only a lower layer (the base game) has is new to the mod.
     fn put(&mut self, relative: &str, content: Vec<u8>, media_type: &'static str) {
         let before = self.planned.get(relative).map(|p| p.before_sha256.clone()).unwrap_or_else(|| {
-            self.index.active_file(relative).filter(|&i| self.index.file(i).root_kind == hoi4_core::files::RootKind::Mod).map(|i| self.index.file(i).sha256.clone())
+            self.index
+                .active_file(relative)
+                .filter(|&i| self.index.file(i).root_kind == hoi4_core::files::RootKind::Mod)
+                .map(|i| self.index.file(i).sha256.clone())
         });
         self.planned.insert(relative.to_string(), PlannedFile { relative_path: relative.to_string(), before_sha256: before, content, media_type });
     }
@@ -109,7 +117,7 @@ fn unrepresentable(raw: &Value, geography: &ResolvedGeography) -> Vec<String> {
     parts
 }
 
-pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddLandmass) -> Result<LandmassPlan, MapError> {
+pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddLandmass, mask_bytes: &[u8]) -> Result<LandmassPlan, MapError> {
     let raster = index.raster.as_ref().ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", "The map has no readable provinces.bmp", json!({})))?;
     let (width, height) = (raster.width() as usize, raster.height() as usize);
     let (w32, h32) = (width as u32, height as u32);
@@ -117,7 +125,10 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     if !parts.is_empty() {
         return Err(refuse(
             "MAP_LANDMASS_UNREPRESENTABLE",
-            format!("An island's geography cannot use {}; give only its land (or a mask image), ranges, passes, volcanoes, plateaus, rivers and lakes", parts.join(", ")),
+            format!(
+                "An island's geography cannot use {}; give only its land (or a mask image), ranges, passes, volcanoes, plateaus, rivers and lakes",
+                parts.join(", ")
+            ),
             json!({ "unrepresentable": parts }),
         ));
     }
@@ -125,8 +136,29 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     check_references(index, request, &context)?;
 
     // 1. The island's surface and the checks against the map.
-    let kind = island_kind(request, width, height)?;
-    let facts = check_against_map(&kind, index)?;
+    let mut kind = island_kind(request, mask_bytes, width, height)?;
+    let (facts, settled_ids) = settle_against_map(&mut kind, index)?;
+    // The sea pieces the island moves must not split a strategic region; checked before the
+    // relief is synthesised, and again once the coast repair has run.
+    {
+        let mut early: BTreeMap<i64, PixelBounds> = BTreeMap::new();
+        for &(p, from, to) in &facts.moved {
+            for id in [from, to] {
+                let (x, y) = ((p % width) as u32, (p / width) as u32);
+                let start = raster.geometry(id).map_or(PixelBounds { min_x: x, min_y: y, max_x: x, max_y: y }, |g| PixelBounds {
+                    min_x: g.min_x,
+                    min_y: g.min_y,
+                    max_x: g.max_x,
+                    max_y: g.max_y,
+                });
+                let entry = early.entry(id).or_insert(start);
+                *entry = PixelBounds { min_x: entry.min_x.min(x), min_y: entry.min_y.min(y), max_x: entry.max_x.max(x), max_y: entry.max_y.max(y) };
+            }
+        }
+        // The island's pixels belong to new provinces, which no existing region holds.
+        let without_island: Vec<i32> = settled_ids.iter().zip(&kind).map(|(&id, &k)| if k == SEA { id } else { -1 }).collect();
+        check_region_connectivity(index, &raster.inner.province_ids, &without_island, &early, width, height)?;
+    }
 
     // 2. Relief on the map's own frame, so its scale matches the rest of the map.
     let terrain = synthesize_terrain(&TerrainSynthesisInput {
@@ -152,8 +184,41 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
 
     // 3. Provinces.
     let land_province_pixels = request.provinces.as_ref().and_then(|p| p.land_province_pixels);
-    let partition = partition_island(index, &kind, &facts, &terrain.elevation, request.seed, land_province_pixels)?;
-    let bounds = facts.bounds.grown(EDGE_MARGIN / 2, w32, h32);
+    let partition = partition_island(index, &kind, &facts, &terrain.elevation, request.seed, land_province_pixels, &settled_ids)?;
+    // Every existing sea province whose pixels change, with the bounds to scan it in; the pixels
+    // the plan changes go into `bounds`.
+    let mut bounds = facts.bounds.grown(EDGE_MARGIN / 2, w32, h32);
+    let mut affected: BTreeMap<i64, PixelBounds> = BTreeMap::new();
+    let note_pixel = |affected: &mut BTreeMap<i64, PixelBounds>, id: i64, p: usize| {
+        let (x, y) = ((p % width) as u32, (p / width) as u32);
+        let start = raster.geometry(id).map_or(PixelBounds { min_x: x, min_y: y, max_x: x, max_y: y }, |g| PixelBounds {
+            min_x: g.min_x,
+            min_y: g.min_y,
+            max_x: g.max_x,
+            max_y: g.max_y,
+        });
+        let entry = affected.entry(id).or_insert(start);
+        *entry = PixelBounds { min_x: entry.min_x.min(x), min_y: entry.min_y.min(y), max_x: entry.max_x.max(x), max_y: entry.max_y.max(y) };
+    };
+    let changed: Vec<usize> = facts.moved.iter().map(|&(p, _, _)| p).chain(partition.returned_to_sea.iter().copied()).collect();
+    for &(p, from, to) in &facts.moved {
+        note_pixel(&mut affected, from, p);
+        note_pixel(&mut affected, to, p);
+    }
+    for &p in &partition.returned_to_sea {
+        note_pixel(&mut affected, i64::from(raster.id_at(p)), p);
+        note_pixel(&mut affected, i64::from(partition.ids[p]), p);
+    }
+    for &id in facts.taken.keys() {
+        if let Some(g) = raster.geometry(id) {
+            note_pixel(&mut affected, id, g.min_y as usize * width + g.min_x as usize);
+        }
+    }
+    for &p in &changed {
+        let (x, y) = ((p % width) as u32, (p / width) as u32);
+        bounds = PixelBounds { min_x: bounds.min_x.min(x), min_y: bounds.min_y.min(y), max_x: bounds.max_x.max(x), max_y: bounds.max_y.max(y) };
+    }
+    check_region_connectivity(index, &settled_ids_before(index), &partition.ids, &affected, width, height)?;
 
     // 4. States and the region.
     let land: Vec<&NewProvince> = partition.provinces.iter().filter(|p| p.kind == LAND).collect();
@@ -195,7 +260,8 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         }
     }
     let merged_heights = merge_heights(index, &terrain, &partition, bounds, width)?;
-    let visual = VisualTerrain { city_pixels: &city_pixels, surface_kind: surface, reference_terrain: None, province_pixel: &local, terrain: &province_terrain };
+    let visual =
+        VisualTerrain { city_pixels: &city_pixels, surface_kind: surface, reference_terrain: None, province_pixel: &local, terrain: &province_terrain };
     // An island has no world edge: no rim, wall or sea band.
     let edge = EdgeSpec { mode: EdgeMode::None, band_px: 0.0, polar_px: 0.0, rim_px: 0.0, wall_terrain: None };
     let pass = terrain_pass(&TerrainPassInput {
@@ -230,13 +296,16 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
             }
         }
     }
-    for &p in &partition.returned_to_sea {
+    for &p in &changed {
         let id = i64::from(partition.ids[p]);
-        let colour = index.definition(id).map(|d| [d.color.r, d.color.g, d.color.b]).ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("sea province {id} has no definition"), json!({})))?;
+        let colour = index
+            .definition(id)
+            .map(|d| [d.color.r, d.color.g, d.color.b])
+            .ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("sea province {id} has no definition"), json!({})))?;
         bmp.set_rgb((p % width) as u32, (p / width) as u32, colour);
     }
     files.put(&provinces_path, bmp.into_bytes(), "image/bmp");
-    let coastal = coastal_flags(index, &partition, width, height, facts.bounds);
+    let coastal = coastal_flags(index, &partition, width, height, &affected);
     let continent = continent_of(index, request, &partition)?;
     let definition_path = selected(index, "definitions", "definition.csv")?;
     let definitions = files.require(&definition_path)?;
@@ -253,7 +322,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
             }
         })
         .collect();
-    files.put(&definition_path, append_lines(&set_coastal(&definitions, &coastal.sea_now_coastal)?, &rows), "text/csv");
+    files.put(&definition_path, append_lines(&set_coastal(&definitions, &coastal.sea)?, &rows), "text/csv");
 
     // heightmap, rivers, terrain, trees, normals, colour maps, cities.
     write_index_bitmap(&mut files, &selected(index, "heightmap", "heightmap.bmp")?, w32, h32, bounds, |p, _| Some(merged_heights[p]))?;
@@ -317,6 +386,8 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         },
     )?;
     put_derived(&mut files, positions);
+    let repaired = repair_positions(index, &files, &affected, &changed, width)?;
+    put_derived(&mut files, repaired);
     if let Some(supply) = &request.supply
         && (supply.nodes || supply.railways)
     {
@@ -334,33 +405,25 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         put_derived(&mut files, derived);
     }
     check_region_shape(&partition, region_id)?;
-    for state in &states {
-        warnings.push(json!({
-            "code": "MAP_LANDMASS_LOCALISATION_MISSING",
-            "severity": "warning",
-            "message": format!("State {} needs the localisation key STATE_{} and its victory point names; add them with the localisation tools", state.id, state.id),
-        }));
-    }
-    warnings.push(json!({
-        "code": "MAP_LANDMASS_LOCALISATION_MISSING",
-        "severity": "warning",
-        "message": format!("Strategic region {region_id} needs the localisation key STRATEGICREGION_{region_id}"),
-    }));
 
     let summary = json!({
         "provinces": { "land": land.len(), "lakes": partition.provinces.len() - land.len(), "firstId": partition.provinces.first().map(|p| p.id), "lastId": partition.provinces.last().map(|p| p.id) },
         "states": new_states,
+        "stateCapitals": states.iter().map(|s| json!({ "state": s.id, "capital": s.provinces[0], "victoryPoints": !s.victory_points.is_empty() })).collect::<Vec<_>>(),
         "strategicRegion": region_id,
         "seaProvincesShrunk": facts.taken.keys().collect::<Vec<_>>(),
-        "seaProvincesNowCoastal": coastal.sea_now_coastal.iter().collect::<Vec<_>>(),
+        "seaCoastalFlagsChanged": coastal.sea,
+        "seaPixelsMovedBetweenProvinces": facts.moved.len(),
         "coastPixelsReturnedToSea": partition.returned_to_sea.len(),
+        "seaSliversAbsorbed": facts.absorbed,
         "landPixels": facts.land_pixels,
         "lakePixels": facts.lake_pixels,
         "bounds": [bounds.min_x, bounds.min_y, bounds.max_x, bounds.max_y],
         "relief": terrain.relief,
         "rivers": terrain.river_statistics,
     });
-    Ok(LandmassPlan { files: files.planned.into_values().collect(), summary, warnings, bounds })
+    let changed_pixels = partition.provinces.iter().map(|p| p.pixels).sum::<usize>() + changed.len();
+    Ok(LandmassPlan { files: files.planned.into_values().collect(), summary, warnings, bounds, changed_pixels })
 }
 
 fn local_index(partition: &Partition, id: i32) -> i32 {
@@ -371,15 +434,14 @@ fn local_index(partition: &Partition, id: i32) -> i32 {
 }
 
 fn check_references(index: &MapIndex, request: &AddLandmass, context: &crate::relief::context::WorldContext) -> Result<(), MapError> {
-    if let Some(owner) = &request.states.owner {
-        let catalog = country_tag_catalog(index)?;
-        if !catalog.r#static.iter().any(|t| t == owner) {
-            return Err(refuse(
-                "MAP_LANDMASS_UNKNOWN_REFERENCE",
-                format!("Country tag {owner} is not declared in common/country_tags; create the country first"),
-                json!({ "owner": owner }),
-            ));
-        }
+    if let Some(owner) = &request.states.owner
+        && !declared_country_tags(index).contains(owner)
+    {
+        return Err(refuse(
+            "MAP_LANDMASS_UNKNOWN_REFERENCE",
+            format!("Country tag {owner} is not declared in common/country_tags; create the country first"),
+            json!({ "owner": owner }),
+        ));
     }
     if let (Some(category), Some(known)) = (&request.states.category, &context.state_categories)
         && !known.iter().any(|c| c == category)
@@ -407,6 +469,31 @@ fn check_references(index: &MapIndex, request: &AddLandmass, context: &crate::re
         }
     }
     Ok(())
+}
+
+/// Every country tag an active `common/country_tags/*.txt` declares, a generated world's own tag
+/// file and dynamic tags included: any of them may own a state.
+fn declared_country_tags(index: &MapIndex) -> BTreeSet<String> {
+    let mut tags = BTreeSet::new();
+    for file in index.active.iter().map(|&i| index.file(i)) {
+        let name = crate::model::normalized_path(&file.relative_path);
+        let Some(rest) = name.strip_prefix("common/country_tags/") else { continue };
+        if rest.contains('/') || !rest.ends_with(".txt") {
+            continue;
+        }
+        crate::parse::script::with_script(&file.bytes, &file.display_path, |script| {
+            for entry in script.root().assignments() {
+                let key = entry.key.value.as_ref();
+                let valid = key.len() == 3
+                    && key.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                    && key.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+                if valid && matches!(entry.value, hoi4_engine::symbol_index::reader::Value::Scalar(_)) {
+                    tags.insert(key.to_string());
+                }
+            }
+        });
+    }
+    tags
 }
 
 /// The new states: land provinces grown into clusters (`growClusters`), each capital its largest
@@ -526,7 +613,14 @@ fn merge_heights(index: &MapIndex, terrain: &SynthesizedTerrain, partition: &Par
     Ok(merged)
 }
 
-fn write_index_bitmap(files: &mut Files, path: &str, width: u32, height: u32, bounds: PixelBounds, value: impl Fn(usize, u8) -> Option<u8>) -> Result<(), MapError> {
+fn write_index_bitmap(
+    files: &mut Files,
+    path: &str,
+    width: u32,
+    height: u32,
+    bounds: PixelBounds,
+    value: impl Fn(usize, u8) -> Option<u8>,
+) -> Result<(), MapError> {
     let mut bmp = EditableBmp::decode(&files.require(path)?, path, 8, width, height)?;
     let mut unknown: BTreeSet<u8> = BTreeSet::new();
     for y in bounds.min_y..=bounds.max_y {
@@ -554,7 +648,16 @@ fn write_index_bitmap(files: &mut Files, path: &str, width: u32, height: u32, bo
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_trees(files: &mut Files, index: &MapIndex, request: &AddLandmass, moisture: &[f32], visual: &VisualTerrain, surface: &[u8], width: usize, height: usize) -> Result<(), MapError> {
+fn write_trees(
+    files: &mut Files,
+    index: &MapIndex,
+    request: &AddLandmass,
+    moisture: &[f32],
+    visual: &VisualTerrain,
+    surface: &[u8],
+    width: usize,
+    height: usize,
+) -> Result<(), MapError> {
     let path = selected(index, "tree_definition", "trees.bmp")?;
     let Some(bytes) = files.current(&path) else { return Ok(()) };
     let trees = trees_pass(width, height, request.seed as f64, moisture, visual);
@@ -572,7 +675,8 @@ fn write_trees(files: &mut Files, index: &MapIndex, request: &AddLandmass, moist
     let mut bmp = EditableBmp::decode(&bytes, &path, 8, trees.width as u32, trees.height as u32)?;
     for ty in 0..trees.height {
         for tx in 0..trees.width {
-            let source = ((ty as f64 * height as f64) / trees.height as f64).floor() as usize * width + ((tx as f64 * width as f64) / trees.width as f64).floor() as usize;
+            let source = ((ty as f64 * height as f64) / trees.height as f64).floor() as usize * width
+                + ((tx as f64 * width as f64) / trees.width as f64).floor() as usize;
             if surface[source] == LAND {
                 bmp.set_index(tx as u32, ty as u32, trees.pixels[ty * trees.width + tx]);
             }
@@ -583,7 +687,16 @@ fn write_trees(files: &mut Files, index: &MapIndex, request: &AddLandmass, moist
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_normals(files: &mut Files, index: &MapIndex, terrain: &SynthesizedTerrain, surface: &[u8], partition: &Partition, bounds: PixelBounds, width: usize, height: usize) -> Result<(), MapError> {
+fn write_normals(
+    files: &mut Files,
+    index: &MapIndex,
+    terrain: &SynthesizedTerrain,
+    surface: &[u8],
+    partition: &Partition,
+    bounds: PixelBounds,
+    width: usize,
+    height: usize,
+) -> Result<(), MapError> {
     let path = map_path(index, "world_normal.bmp");
     let Some(bytes) = files.current(&path) else { return Ok(()) };
     let (hw, hh) = (width / 2, height / 2);
@@ -664,7 +777,8 @@ fn write_colour_maps(
         let factor = 1usize << (level + 1);
         let (lw, lh) = (width / factor, height / factor);
         let mut dds = EditableDds::decode(&bytes, &path, lw as u32, lh as u32)?;
-        let tint = water_colour_level(&WaterColourInput { width, height, kind: &whole, land_distance: &distance, seed: request.seed as f64, darken: None }, level);
+        let tint =
+            water_colour_level(&WaterColourInput { width, height, kind: &whole, land_distance: &distance, seed: request.seed as f64, darken: None }, level);
         for y in (reach.min_y as usize / factor)..=(reach.max_y as usize / factor).min(lh - 1) {
             for x in (reach.min_x as usize / factor)..=(reach.max_x as usize / factor).min(lw - 1) {
                 // Only texels whose distance to land the island changed.
@@ -749,13 +863,23 @@ fn region_weather(
 
 /// The `weather = { ... }` block of an existing region, as its file writes it.
 fn copied_weather(index: &MapIndex, region: i64) -> Result<String, MapError> {
-    let record = index.regions.iter().find(|r| r.id == region).ok_or_else(|| refuse("MAP_LANDMASS_UNKNOWN_REFERENCE", format!("Strategic region {region} does not exist"), json!({})))?;
+    let record = index
+        .regions
+        .iter()
+        .find(|r| r.id == region)
+        .ok_or_else(|| refuse("MAP_LANDMASS_UNKNOWN_REFERENCE", format!("Strategic region {region} does not exist"), json!({})))?;
     let file = index.files.iter().find(|f| f.display_path == record.path || f.relative_path == record.path).ok_or_else(|| {
         refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("The file of strategic region {region} is not in the scan"), json!({ "path": record.path }))
     })?;
     let bytes = file.bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&file.bytes);
     let text = String::from_utf8_lossy(bytes);
-    let unsafe_copy = || refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("The weather of strategic region {region} cannot be copied from {}", record.path), json!({ "region": region }));
+    let unsafe_copy = || {
+        refuse(
+            "MAP_LANDMASS_SOURCE_UNSAFE",
+            format!("The weather of strategic region {region} cannot be copied from {}", record.path),
+            json!({ "region": region }),
+        )
+    };
     crate::parse::script::with_script(&file.bytes, &file.display_path, |script| {
         let root = script.root();
         let block = crate::parse::script::assignments(root, "strategic_region").next().and_then(|a| match &a.value {
@@ -801,6 +925,173 @@ fn check_region_shape(partition: &Partition, region: i64) -> Result<(), MapError
     Ok(())
 }
 
+/// The province ids before the plan.
+fn settled_ids_before(index: &MapIndex) -> Vec<i32> {
+    index.raster.as_ref().map_or_else(Vec::new, |r| r.inner.province_ids.clone())
+}
+
+/// No strategic region of an affected sea province may fall into more connected pieces than it
+/// had, over four-neighbour pixel borders between its provinces (issue #223: a region shape the
+/// game cannot load).
+fn check_region_connectivity(
+    index: &MapIndex,
+    before: &[i32],
+    after: &[i32],
+    affected: &BTreeMap<i64, PixelBounds>,
+    width: usize,
+    height: usize,
+) -> Result<(), MapError> {
+    let raster = index.raster.as_ref().ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", "no raster", json!({})))?;
+    let mut regions: BTreeSet<i64> = BTreeSet::new();
+    for region in &index.regions {
+        if region.provinces.iter().any(|p| affected.contains_key(p)) {
+            regions.insert(region.id);
+        }
+    }
+    for region in index.regions.iter().filter(|r| regions.contains(&r.id)) {
+        let members: BTreeSet<i64> = region.provinces.iter().copied().collect();
+        let mut scan: Option<PixelBounds> = None;
+        for &id in &members {
+            let mut grow = |b: PixelBounds| {
+                scan = Some(match scan {
+                    None => b,
+                    Some(s) => {
+                        PixelBounds { min_x: s.min_x.min(b.min_x), min_y: s.min_y.min(b.min_y), max_x: s.max_x.max(b.max_x), max_y: s.max_y.max(b.max_y) }
+                    }
+                });
+            };
+            if let Some(g) = raster.geometry(id) {
+                grow(PixelBounds { min_x: g.min_x, min_y: g.min_y, max_x: g.max_x, max_y: g.max_y });
+            }
+            if let Some(&b) = affected.get(&id) {
+                grow(b);
+            }
+        }
+        let Some(scan) = scan else { continue };
+        let pieces = |ids: &[i32]| -> usize {
+            let mut parent: BTreeMap<i64, i64> = BTreeMap::new();
+            fn root(parent: &mut BTreeMap<i64, i64>, a: i64) -> i64 {
+                let mut r = a;
+                while let Some(&p) = parent.get(&r).filter(|&&p| p != r) {
+                    r = p;
+                }
+                parent.insert(a, r);
+                r
+            }
+            for y in scan.min_y as usize..=scan.max_y as usize {
+                for x in scan.min_x as usize..=scan.max_x as usize {
+                    let a = i64::from(ids[y * width + x]);
+                    if !members.contains(&a) {
+                        continue;
+                    }
+                    parent.entry(a).or_insert(a);
+                    for q in [(x + 1 < width).then(|| y * width + x + 1), (y + 1 < height).then(|| (y + 1) * width + x)].into_iter().flatten() {
+                        let b = i64::from(ids[q]);
+                        if b != a && members.contains(&b) {
+                            parent.entry(b).or_insert(b);
+                            let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                            if ra != rb {
+                                parent.insert(ra.max(rb), ra.min(rb));
+                            }
+                        }
+                    }
+                }
+            }
+            let keys: Vec<i64> = parent.keys().copied().collect();
+            keys.into_iter().map(|k| root(&mut parent, k)).collect::<BTreeSet<_>>().len()
+        };
+        let (was, now) = (pieces(before), pieces(after));
+        if now > was {
+            return Err(refuse(
+                "MAP_LANDMASS_REGION_SPLIT",
+                format!("The island would leave strategic region {} in {now} separate pieces instead of {was}; move or reshape the island", region.id),
+                json!({ "region": region.id, "piecesBefore": was, "piecesAfter": now }),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Positions of existing provinces, states and regions that the plan leaves outside their own
+/// province or region (a sea pixel the island took, or a piece moved to another sea province),
+/// planned again in place; every other record is kept.
+fn repair_positions(
+    index: &MapIndex,
+    files: &Files,
+    affected: &BTreeMap<i64, PixelBounds>,
+    changed: &[usize],
+    width: usize,
+) -> Result<Vec<DerivedFile>, MapError> {
+    if affected.is_empty() {
+        return Ok(Vec::new());
+    }
+    let planned = index_with(index, &files.planned)?;
+    let region_of: BTreeMap<i64, i64> = planned.regions.iter().flat_map(|r| r.provinces.iter().map(move |&p| (p, r.id))).collect();
+    let mut provinces: BTreeSet<i64> = BTreeSet::new();
+    for record in &index.unit_positions {
+        let Some(id) = crate::model::as_id(record.province_id) else { continue };
+        if affected.contains_key(&id) && planned.province_at(record.x, record.z) != Some(id) {
+            provinces.insert(id);
+        }
+    }
+    let mut regions: BTreeSet<i64> = BTreeSet::new();
+    let affected_regions: BTreeSet<i64> = affected.keys().filter_map(|id| region_of.get(id).copied()).collect();
+    for record in &index.weather_positions {
+        if affected_regions.contains(&record.strategic_region_id)
+            && planned.province_at(record.x, record.z).and_then(|p| region_of.get(&p).copied()) != Some(record.strategic_region_id)
+        {
+            regions.insert(record.strategic_region_id);
+        }
+    }
+    // States with a land province beside a moved sea pixel: their naval positions name a sea
+    // province that may no longer border them.
+    let mut states: BTreeSet<i64> = BTreeSet::new();
+    let height = planned.raster.as_ref().map_or(0, |r| r.height() as usize);
+    for &p in changed {
+        let (x, y) = (p % width, p / width);
+        for q in
+            [(x > 0).then(|| p - 1), (x + 1 < width).then_some(p + 1), (y > 0).then(|| p - width), (y + 1 < height).then_some(p + width)].into_iter().flatten()
+        {
+            let id = planned.raster.as_ref().map_or(-1, |r| r.id_at(q));
+            if index.definition(i64::from(id)).is_some_and(|d| d.kind == "land") {
+                for &s in index.states_of(i64::from(id)) {
+                    states.insert(index.states[s].id);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let replace = |positions: Vec<PositionKind>, state_ids: Option<Vec<i64>>, province_ids: Option<Vec<i64>>, region_ids: Option<Vec<i64>>| PositionsRequest {
+        positions: Some(positions),
+        state_ids,
+        province_ids,
+        region_ids,
+        mode: Some(PositionsMode::Replace),
+    };
+    let mut current = planned;
+    for request in [
+        (!provinces.is_empty()).then(|| replace(vec![PositionKind::Units], None, Some(provinces.iter().copied().collect()), None)),
+        (!regions.is_empty()).then(|| replace(vec![PositionKind::Weather], None, None, Some(regions.iter().copied().collect()))),
+        (!states.is_empty()).then(|| replace(vec![PositionKind::Buildings], Some(states.iter().copied().collect()), None, None)),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let derived = plan_map_positions(&current, &request)?;
+        let mut overlay: BTreeMap<String, PlannedFile> = files.planned.clone();
+        for file in out.iter().chain(derived.iter()) {
+            let file: &DerivedFile = file;
+            overlay.insert(
+                file.relative_path.clone(),
+                PlannedFile { relative_path: file.relative_path.clone(), before_sha256: None, content: file.content.clone(), media_type: "text/plain" },
+            );
+        }
+        out.extend(derived);
+        current = index_with(index, &overlay)?;
+    }
+    Ok(out)
+}
+
 fn put_derived(files: &mut Files, derived: Vec<DerivedFile>) {
     for file in derived {
         files.put(&file.relative_path, file.content, "text/plain");
@@ -829,4 +1120,3 @@ fn index_with(base: &MapIndex, planned: &BTreeMap<String, PlannedFile>) -> Resul
     }
     MapIndex::build(files, base.roots.clone())
 }
-

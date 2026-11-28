@@ -17,6 +17,11 @@ use crate::relief::macro_relief::ReliefScaleName;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AddLandmass {
     pub id: String,
+    /// `add_landmass` when the caller passes its operation through unchanged.
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
     /// The island's resolved geography on the frame of the map (`provinces.bmp` size): at most one
     /// land (the island's outline, when no `maskImage` is given) and its ranges, passes, volcanoes,
     /// plateaus, rivers and lakes.
@@ -47,12 +52,11 @@ pub struct AddLandmass {
     pub look: Option<WorldLook>,
 }
 
-/// A drawn mask: every pixel that is not black, or not fully transparent, is land.
+/// A drawn mask: every pixel that is neither black nor fully transparent is land. Its bytes follow
+/// the map files in the payload; the caller has read it from inside the workspace roots.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MaskImage {
-    /// Absolute path the caller has checked against the workspace roots.
-    pub path: String,
     pub display_path: String,
     pub sha256: String,
     pub size: u64,
