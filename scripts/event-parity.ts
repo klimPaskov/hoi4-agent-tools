@@ -27,6 +27,10 @@ import {
   eventInspectOutcome,
   type EventInspectInput,
 } from '../src/hoi4_agent_tools/event/service.js';
+import { capEngineMemory } from './bench/engine-memory-cap.js';
+
+// Every engine this script starts runs under a hard memory cap (HOI4_PARITY_ENGINE_MAX_MB).
+capEngineMemory({ label: 'event-parity' });
 
 /**
  * Parity check for the event source analysis on the shared Rust engine (packet P6). Every file is
