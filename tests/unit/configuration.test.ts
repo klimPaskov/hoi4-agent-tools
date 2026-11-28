@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -620,7 +621,10 @@ describe('the working folder mod (#333, D-176)', () => {
     }
     expect(engine.resolver.config().workspaceStorageRoot).toBeUndefined();
     // The extra workspace uses the same default as a configured one: inside its own mod.
-    expect(engine.resolver.get('auto_fresh_mod').artifactRoot.startsWith(fresh)).toBe(true);
+    // Compare canonical paths: a temporary folder may be given by its 8.3 short name.
+    expect(
+      engine.resolver.get('auto_fresh_mod').artifactRoot.startsWith(realpathSync.native(fresh)),
+    ).toBe(true);
   });
 
   it('changes nothing when the working folder is not a mod', async () => {
@@ -686,9 +690,16 @@ describe('the working folder mod (#333, D-176)', () => {
       const { execFileSync } = await import('node:child_process');
       const short = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${long}") do @echo %~sI`], {
         encoding: 'utf8',
-      }).trim();
+      })
+        .replace(/["\r\n]/gu, '')
+        .trim();
       // Short names can be switched off on a volume; then there is nothing to test.
-      if (short.toLowerCase() === long.toLowerCase() || !short.includes('~')) return;
+      if (
+        !path.isAbsolute(short) ||
+        short.toLowerCase() === long.toLowerCase() ||
+        !short.includes('~')
+      )
+        return;
       const engine = await startIn(filePath, short);
       expect(engine.resolver.resolveCurrentWorkspaceId()).toBe(
         engine.resolver.list().find(({ name }) => name === 'other_mod')!.id,
