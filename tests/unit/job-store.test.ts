@@ -763,6 +763,34 @@ describe('job failure details (#327)', () => {
       expect(JSON.stringify(details)).not.toContain(leaked);
   });
 
+  it.each([
+    ['see /home/me/a.txt and events/b.txt for details', 'see a.txt and events/b.txt for details'],
+    ['failed at /home/me/mod, retry common/x.txt', 'failed at mod, retry common/x.txt'],
+    ['path=/home/me/a.txt;next=/home/me/b.txt', 'path=a.txt;next=b.txt'],
+    ['in (/home/me/a.txt) or C:\\Users\\me\\b.txt.', 'in (a.txt) or b.txt.'],
+  ])('ends a path at punctuation and prose, not at the next path (#332): %s', (text, expected) => {
+    expect(
+      publicServiceErrorDetails(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { text })),
+    ).toEqual({ text: expected });
+  });
+
+  it('keeps a __proto__ key as data and does not change the prototype (#332)', () => {
+    const details = publicServiceErrorDetails(
+      new ServiceError(
+        'SYNTHETIC_REFUSAL',
+        'Refused',
+        JSON.parse('{"__proto__":{"polluted":1},"nested":{"__proto__":2}}') as Record<
+          string,
+          unknown
+        >,
+      ),
+    );
+    expect(Object.keys(details)).toEqual(['__proto__', 'nested']);
+    expect(Object.getPrototypeOf(details)).toBe(Object.prototype);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(JSON.stringify(details)).toBe('{"__proto__":{"polluted":1},"nested":{"__proto__":2}}');
+  });
+
   it('keeps relative paths and ordinary slashes in text (#332)', () => {
     const details = { path: 'common/national_focus/x.txt', note: 'on/off and a / b and c/d' };
     expect(

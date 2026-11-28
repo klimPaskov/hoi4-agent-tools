@@ -750,12 +750,12 @@ const DETAIL_CYCLE_MARKER = '[details omitted: cyclic]';
 const DETAIL_DEEP_MARKER = '[details omitted: nested too deeply]';
 /**
  * An absolute host path inside text: a drive path, a UNC (`\\server\share`) or `\\?\` path, a
- * `file://` URL, a `~/` path or a rooted path. Folder names may hold spaces; the last name ends at
+ * `file://` URL, a `~/` path or a rooted path. A folder name may hold one space ("John Smith"); a path ends at `,` `;` `(` `)`, at a space followed by a word without a slash, and its last name ends at
  * whitespace. A relative path with a slash in it never matches, because the match must start at a
  * boundary.
  */
 const ABSOLUTE_PATH_IN_TEXT =
-  /(?<![A-Za-z0-9_.\-/\\~:])(?:file:\/\/\/?|\\\\\?\\|\\\\|~[\\/]|[A-Za-z]:[\\/]|[\\/])(?=\S)(?:[A-Za-z]:[\\/])?(?:[^\\/\n'"`<>|*?:]+[\\/])*[^\s\\/'"`<>|*?:]*/gu;
+  /(?<![A-Za-z0-9_.\-/\\~:])(?:file:\/\/\/?|\\\\\?\\|\\\\|~[\\/]|[A-Za-z]:[\\/]|[\\/])(?=\S)(?:[A-Za-z]:[\\/])?(?:[^\s\\/'"`<>|*?:,;()]+(?: [^\s\\/'"`<>|*?:,;()]+)?[\\/])*[^\s\\/'"`<>|*?:,;()]*/gu;
 
 /** Text with every absolute host path reduced to its last name (or a marker when it has none). */
 export function publicDetailText(value: string): string {
@@ -799,7 +799,13 @@ function publicDetailValue(value: unknown, depth: number, seen: WeakSet<object>)
       const base = publicDetailText(key);
       let name = base;
       for (let suffix = 2; Object.hasOwn(result, name); suffix += 1) name = `${base}_${suffix}`;
-      result[name] = publicDetailValue(member, depth + 1, seen);
+      // defineProperty, so a `__proto__` key stays data instead of changing the prototype.
+      Object.defineProperty(result, name, {
+        value: publicDetailValue(member, depth + 1, seen),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return result;
   } finally {

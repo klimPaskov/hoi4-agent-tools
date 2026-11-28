@@ -649,7 +649,14 @@ describe('the working folder mod (#333, D-176)', () => {
     // A mod root that is the mod would overlap its own discovered children, so it is left alone.
     await writeFile(path.join(configuredRoot, 'descriptor.mod'), 'name="root"\n', 'utf8');
     const configuration = await loadConfiguration(filePath);
+    const written: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
     expect(await withWorkingFolderMod(configuration, configuredRoot)).toBe(configuration);
+    // The user is told why, so they can fix the configuration.
+    expect(written.join('')).toContain('working_folder_mod_skipped');
     expect(ids(await startIn(filePath, configuredRoot))).toEqual(baseline);
   });
 
@@ -691,6 +698,12 @@ describe('the working folder mod (#333, D-176)', () => {
         kind: 'mod' as const,
       })),
     };
+    const written: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
     expect(await withWorkingFolderMod(full as never, fresh)).toBe(full);
+    expect(written.join('')).toContain('working_folder_mod_not_added');
   });
 });

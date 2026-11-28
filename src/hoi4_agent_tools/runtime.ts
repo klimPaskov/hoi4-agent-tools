@@ -309,11 +309,22 @@ export async function withWorkingFolderMod(
     const canonical = await canonicalPath(folder);
     for (const workspace of configuration.workspaces) {
       const root = await canonicalOrLexical(workspace.root);
+      if (isWithin(canonical, root) && !isWithin(root, canonical))
+        reportWorkingFolderNote(
+          'working_folder_mod_skipped',
+          'The working folder is a mod that contains a configured workspace, so it is not served as an extra workspace.',
+        );
       if (isWithin(root, canonical) || isWithin(canonical, root)) return configuration;
     }
     for (const modRoot of configuration.modRoots) {
       const root = await canonicalOrLexical(modRoot);
-      if (isWithin(canonical, root)) return configuration;
+      if (isWithin(canonical, root)) {
+        reportWorkingFolderNote(
+          'working_folder_mod_skipped',
+          'The working folder is a mod that is, or contains, a configured mod root, so it is not served as an extra workspace. Point modRoots at its parent folder, or pass workspaceId.',
+        );
+        return configuration;
+      }
       if (!isWithin(root, canonical)) continue;
       // Discovery serves every real, non-hidden folder directly below a mod root.
       const child = path.relative(root, canonical).split(path.sep)[0] ?? '';
@@ -335,17 +346,32 @@ export async function withWorkingFolderMod(
         : {};
     return serverConfigurationSchema.parse({
       ...configuration,
-      // A configuration without a state root has no mod workspace, so nothing existing moves.
-      serverStateRoot: configuration.serverStateRoot ?? storage.serverStateRoot,
+      // Only a configuration with neither workspaces nor mod roots lacks a state root, so no
+      // existing mod (configured or discovered) has its storage moved by this.
+      ...(configuration.serverStateRoot === undefined &&
+      configuration.workspaces.length === 0 &&
+      configuration.modRoots.length === 0
+        ? { serverStateRoot: storage.serverStateRoot }
+        : {}),
       workspaces: [
         ...configuration.workspaces,
         { id, name: path.basename(canonical), root: canonical, ...ownStorage },
       ],
     });
   } catch {
-    // The registration limit or an unreadable folder: serve what is configured.
+    // The registration limit, a configuration that needs a state root, or an unreadable folder:
+    // serve what is configured, and say so.
+    reportWorkingFolderNote(
+      'working_folder_mod_not_added',
+      'The working folder is a mod but could not be added as an extra workspace (registration limit reached, no server state root, or unreadable folder); only the configured workspaces are served.',
+    );
     return configuration;
   }
+}
+
+/** A note on stderr (never stdout) about the working-folder mod, without host paths. */
+function reportWorkingFolderNote(event: string, message: string): void {
+  process.stderr.write(`${canonicalJson({ level: 'warn', event, message })}\n`);
 }
 
 async function configurationExists(configPath: string): Promise<boolean> {
