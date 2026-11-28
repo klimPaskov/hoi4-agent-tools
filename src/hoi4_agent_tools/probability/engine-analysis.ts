@@ -51,11 +51,7 @@ export interface SurfaceCandidateSummary {
   requiredInputs: string[];
   referencedProvenance: ProbabilitySourceProvenance[];
   analysisSupport:
-    | 'requires_scenario'
-    | 'unresolved_source'
-    | 'score_only'
-    | 'requires_complete_pool'
-    | 'exact';
+    'requires_scenario' | 'unresolved_source' | 'score_only' | 'requires_complete_pool' | 'exact';
 }
 
 /** The weighted surface as the engine reports it: the inspection form, without syntax trees. */
@@ -125,6 +121,9 @@ function selection(snapshot: ScanSnapshot, selector: SourceSelector): Record<str
   };
 }
 
+/** A whole-domain analysis can take minutes; the default request timeout is two. */
+const ANALYSIS_TIMEOUT_MS = 600_000;
+
 /** One engine call whose answer is the JSON payload: a response header line is bounded. */
 async function callJson(
   op: string,
@@ -135,7 +134,7 @@ async function callJson(
     op,
     body,
     result: z.looseObject({ format: z.literal('json') }),
-    ...(signal === undefined ? {} : { options: { signal } }),
+    options: { timeoutMs: ANALYSIS_TIMEOUT_MS, ...(signal === undefined ? {} : { signal }) },
   });
   return JSON.parse(payload.toString('utf8')) as Record<string, unknown>;
 }
@@ -168,12 +167,16 @@ export async function evaluateOnEngine(
   horizonDays: number | undefined,
   signal?: AbortSignal,
 ): Promise<ScenarioAnalysis[]> {
-  const result = await callJson('probability.evaluate', {
+  const result = await callJson(
+    'probability.evaluate',
+    {
       ...selection(snapshot, selector),
       scenarios,
       ...(horizonDays === undefined ? {} : { horizonDays }),
-    }, signal);
-  return result.scenarios as unknown as ScenarioAnalysis[];
+    },
+    signal,
+  );
+  return result.scenarios as ScenarioAnalysis[];
 }
 
 export interface SweepOutcome {
@@ -189,7 +192,11 @@ export async function sweepOnEngine(
   sweep: SweepRequest,
   signal?: AbortSignal,
 ): Promise<SweepOutcome> {
-  const result = await callJson('probability.sweep', { ...selection(snapshot, selector), scenarios, ...sweep }, signal);
+  const result = await callJson(
+    'probability.sweep',
+    { ...selection(snapshot, selector), scenarios, ...sweep },
+    signal,
+  );
   return result as unknown as SweepOutcome;
 }
 
@@ -212,7 +219,11 @@ export async function simulateOnEngine(
   },
   signal?: AbortSignal,
 ): Promise<SimulationOutcome> {
-  const result = await callJson('probability.simulate', { ...selection(snapshot, selector), scenarios, ...parameters }, signal);
+  const result = await callJson(
+    'probability.simulate',
+    { ...selection(snapshot, selector), scenarios, ...parameters },
+    signal,
+  );
   return result as unknown as SimulationOutcome;
 }
 
@@ -234,7 +245,11 @@ export async function sequenceOnEngine(
   },
   signal?: AbortSignal,
 ): Promise<SequenceOutcome> {
-  const result = await callJson('probability.sequence', { manifest, scenario, ...parameters }, signal);
+  const result = await callJson(
+    'probability.sequence',
+    { manifest, scenario, ...parameters },
+    signal,
+  );
   return result as unknown as SequenceOutcome;
 }
 
@@ -246,8 +261,12 @@ export async function customPoolOnEngine(
   sourceHash: string,
   signal?: AbortSignal,
 ): Promise<ScenarioAnalysis[]> {
-  const result = await callJson('probability.custom_pool', { manifest, scenarioSet, sourceRevision, sourceHash }, signal);
-  return result.scenarios as unknown as ScenarioAnalysis[];
+  const result = await callJson(
+    'probability.custom_pool',
+    { manifest, scenarioSet, sourceRevision, sourceHash },
+    signal,
+  );
+  return result.scenarios as ScenarioAnalysis[];
 }
 
 /** `compareProbabilityResults` on the engine. */
@@ -264,11 +283,15 @@ export async function compareOnEngine(
     adapterVersion: result.metadata.adapterVersion,
     scenarios: result.scenarios,
   });
-  const result = await callJson('probability.compare', {
+  const result = await callJson(
+    'probability.compare',
+    {
       before: side(before),
       after: side(after),
       ...(acceptanceBands === undefined ? {} : { acceptanceBands }),
-    }, signal);
+    },
+    signal,
+  );
   return result as unknown as ComparisonSummary;
 }
 

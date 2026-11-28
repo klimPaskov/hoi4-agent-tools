@@ -160,7 +160,9 @@ export class DecisionAnalyzer {
             decisionIdsTruncated: answer.decisionIdsTruncated ?? false,
           }),
       unresolvedDefinitions: answer.unresolvedDefinitions,
-      ...(answer.unresolvedSample === undefined ? {} : { unresolvedSample: answer.unresolvedSample }),
+      ...(answer.unresolvedSample === undefined
+        ? {}
+        : { unresolvedSample: answer.unresolvedSample }),
       // The gate outcome of each scenario answers most inspections without the report.
       ...(answer.outcomes === undefined ? {} : { outcomes: answer.outcomes }),
     });

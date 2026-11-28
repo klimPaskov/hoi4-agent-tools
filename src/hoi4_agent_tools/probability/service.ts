@@ -914,7 +914,10 @@ function visualOutputs(outputs: readonly string[] | undefined): ProbabilityVisua
   return (outputs ?? []).filter((output): output is ProbabilityVisual => output !== 'json');
 }
 
-function customSurface(manifest: CustomWeightedPoolManifest, sourceRevision: string): SurfaceSummary {
+function customSurface(
+  manifest: CustomWeightedPoolManifest,
+  sourceRevision: string,
+): SurfaceSummary {
   const sourceHash = hashCanonical(manifest);
   const candidates = manifest.candidates.map((candidate) => ({
     id: candidate.id,

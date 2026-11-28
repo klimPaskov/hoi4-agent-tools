@@ -112,5 +112,5 @@ export async function inspectDecisionOnEngine(input: {
     result: z.looseObject({ format: z.literal('json') }),
     ...(input.signal === undefined ? {} : { options: { signal: input.signal } }),
   });
-  return answerSchema.parse(JSON.parse(answer.toString('utf8'))) as unknown as DecisionEngineAnswer;
+  return answerSchema.parse(JSON.parse(answer.toString('utf8')));
 }

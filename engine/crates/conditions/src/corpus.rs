@@ -95,6 +95,7 @@ impl<'t> Corpus<'t> {
                     sha256: &file.sha256,
                     positions: Positions::new(&entry.text),
                     document: parse_clausewitz_detailed(&entry.text, entry.byte_len, entry.loss.as_ref()),
+                    ast_index: Default::default(),
                 })
             })
             .as_ref()

@@ -185,6 +185,7 @@ impl InlineSource {
             sha256: &self.sha256,
             positions: Positions::new(&self.decoded),
             document: parse_clausewitz_detailed(&self.decoded, self.byte_len, self.loss.as_ref()),
+            ast_index: Default::default(),
         }
     }
 }

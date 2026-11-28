@@ -113,58 +113,81 @@ pub fn node_location(doc: &SourceDocument<'_>, start: u32, end: u32, symbol: Opt
     doc.positions.node_location(doc.path, start, end, symbol)
 }
 
-fn contains(block: &Block<'_>, start: u32, end: u32) -> bool {
-    block.start <= start && end <= block.end
+
+/// The paths of every node of a document, keyed by byte span, built once per document. The path
+/// of a node is the chain of its ancestors' segments; a span maps to the first node in depth-first
+/// order that has it, which is the node the TypeScript search found first.
+#[derive(Default)]
+pub struct AstPathIndex {
+    segments: Vec<(u32, String)>,
+    spans: HashMap<(u32, u32), (u32, bool)>,
 }
 
-fn find_path(block: &Block<'_>, start: u32, end: u32, path: &mut Vec<String>) -> bool {
-    let mut occurrences: HashMap<&str, usize> = HashMap::new();
-    for (index, entry) in block.entries.iter().enumerate() {
-        match entry {
-            Entry::Assignment(assignment) => {
-                let key = assignment.key.value.as_ref();
-                let occurrence = occurrences.entry(key).or_insert(0);
-                let current = *occurrence;
-                *occurrence += 1;
-                path.push(format!("{key}[{current}]"));
-                if (assignment.key.start, assignment.end()) == (start, end) {
-                    return true;
-                }
-                if (assignment.key.start, assignment.key.end) == (start, end) {
-                    path.push("$key".to_string());
-                    return true;
-                }
-                match &assignment.value {
-                    Node::Scalar(scalar) => {
-                        if (scalar.start, scalar.end) == (start, end) {
-                            return true;
+const NO_PARENT: u32 = u32::MAX;
+
+impl AstPathIndex {
+    fn build(root: &Block<'_>) -> AstPathIndex {
+        let mut index = AstPathIndex::default();
+        index.walk(root, NO_PARENT);
+        index
+    }
+
+    fn node(&mut self, parent: u32, segment: String) -> u32 {
+        self.segments.push((parent, segment));
+        (self.segments.len() - 1) as u32
+    }
+
+    fn mark(&mut self, span: (u32, u32), node: u32, key: bool) {
+        self.spans.entry(span).or_insert((node, key));
+    }
+
+    fn walk(&mut self, block: &Block<'_>, parent: u32) {
+        let mut occurrences: HashMap<&str, usize> = HashMap::new();
+        for (index, entry) in block.entries.iter().enumerate() {
+            match entry {
+                Entry::Assignment(assignment) => {
+                    let key = assignment.key.value.as_ref();
+                    let occurrence = occurrences.entry(key).or_insert(0);
+                    let current = *occurrence;
+                    *occurrence += 1;
+                    let node = self.node(parent, format!("{key}[{current}]"));
+                    self.mark((assignment.key.start, assignment.end()), node, false);
+                    self.mark((assignment.key.start, assignment.key.end), node, true);
+                    match &assignment.value {
+                        Node::Scalar(scalar) => self.mark((scalar.start, scalar.end), node, false),
+                        Node::Block(child) => {
+                            self.mark((child.start, child.end), node, false);
+                            self.walk(child, node);
                         }
                     }
-                    Node::Block(child) => {
-                        if (child.start, child.end) == (start, end) || (contains(child, start, end) && find_path(child, start, end, path)) {
-                            return true;
-                        }
-                    }
                 }
-                path.pop();
-            }
-            Entry::Scalar(scalar) => {
-                path.push(format!("#scalar[{index}]"));
-                if (scalar.start, scalar.end) == (start, end) {
-                    return true;
+                Entry::Scalar(scalar) => {
+                    let node = self.node(parent, format!("#scalar[{index}]"));
+                    self.mark((scalar.start, scalar.end), node, false);
                 }
-                path.pop();
-            }
-            Entry::Block(child) => {
-                path.push(format!("#block[{index}]"));
-                if (child.start, child.end) == (start, end) || (contains(child, start, end) && find_path(child, start, end, path)) {
-                    return true;
+                Entry::Block(child) => {
+                    let node = self.node(parent, format!("#block[{index}]"));
+                    self.mark((child.start, child.end), node, false);
+                    self.walk(child, node);
                 }
-                path.pop();
             }
         }
     }
-    false
+
+    fn path(&self, start: u32, end: u32) -> Option<Vec<String>> {
+        let &(mut node, key) = self.spans.get(&(start, end))?;
+        let mut path = Vec::new();
+        if key {
+            path.push("$key".to_string());
+        }
+        while node != NO_PARENT {
+            let (parent, segment) = &self.segments[node as usize];
+            path.push(segment.clone());
+            node = *parent;
+        }
+        path.reverse();
+        Some(path)
+    }
 }
 
 /// `astPathFor`: the stable key-and-occurrence path (`focus[1]`, `ai_will_do[0]`, `$key`, `#scalar[3]`)
@@ -173,8 +196,8 @@ fn find_path(block: &Block<'_>, start: u32, end: u32, path: &mut Vec<String>) ->
 /// trailing `$key`). The root block is `[]`. `None` when no node has that range.
 pub fn ast_path_for(doc: &SourceDocument<'_>, node_start: u32, node_end: u32) -> Option<Vec<String>> {
     let root = &doc.document.root;
-    let mut path = Vec::new();
-    if find_path(root, node_start, node_end, &mut path) {
+    let index = doc.ast_index.get_or_init(|| AstPathIndex::build(root));
+    if let Some(path) = index.path(node_start, node_end) {
         return Some(path);
     }
     ((node_start, node_end) == (root.start, root.end)).then(Vec::new)

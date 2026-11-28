@@ -111,7 +111,7 @@ for (const op of [
   }
 
 const sampleCount = Number(values.samples);
-const allowResolved = values['allow-resolved'] === true;
+const allowResolved = values['allow-resolved'];
 const corpora = corpusFileSchema
   .parse(JSON.parse(await readFile(path.join('bench', 'corpus.json'), 'utf8')))
   .corpora.filter(({ kind }) => kind !== 'synthetic')
@@ -161,7 +161,9 @@ function record(
   resolved?: () => boolean,
 ): void {
   tally.compared += 1;
-  if (canonicalJson(expected) === canonicalJson(actual)) return;
+  // A JSON round trip drops `undefined` fields, which the wire cannot carry.
+  const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
+  if (canonicalJson(plain(expected)) === canonicalJson(plain(actual))) return;
   tally.differing += 1;
   if (resolved?.() === true) {
     tally.resolved += 1;
@@ -173,16 +175,52 @@ function record(
     tally.examples.push({ label, typescript: expected, engine: actual });
 }
 
+/** Compares two lists element by element, so no single canonical string holds a whole corpus. */
+function recordList(
+  tally: Tally,
+  label: string,
+  expected: readonly unknown[],
+  actual: readonly unknown[],
+): void {
+  record(tally, `${label}:length`, expected.length, actual.length);
+  for (const [index, item] of expected.entries()) record(tally, `${label}[${index}]`, item, actual.at(index));
+}
+
+function recordInventory(tally: Tally, expected: Json, actual: Json): void {
+  const { adapters: expectedAdapters, ...expectedRest } = expected as {
+    adapters: Array<Json & { candidateCatalog: unknown[] }>;
+  } & Json;
+  const { adapters: actualAdapters, ...actualRest } = actual as {
+    adapters: Array<Json & { candidateCatalog: unknown[] }>;
+  } & Json;
+  record(tally, 'inventory:rest', expectedRest, actualRest);
+  record(tally, 'inventory:adapters', expectedAdapters.length, actualAdapters.length);
+  for (const [index, entry] of expectedAdapters.entries()) {
+    const { candidateCatalog: expectedCatalog, ...expectedEntry } = entry;
+    const other = actualAdapters.at(index);
+    const { candidateCatalog: actualCatalog = [], ...actualEntry } = other ?? { candidateCatalog: [] };
+    record(tally, `inventory:${String(entry.adapterId)}`, expectedEntry, actualEntry);
+    recordList(tally, `inventory:${String(entry.adapterId)}:catalog`, expectedCatalog, actualCatalog);
+  }
+}
+
+function recordSurface(tally: Tally, label: string, expected: Json, actual: Json): void {
+  const { candidates: expectedCandidates, ...expectedRest } = expected as {
+    candidates: unknown[];
+  } & Json;
+  const { candidates: actualCandidates = [], ...actualRest } = actual as {
+    candidates?: unknown[];
+  } & Json;
+  record(tally, `${label}:rest`, expectedRest, actualRest);
+  recordList(tally, `${label}:candidates`, expectedCandidates, actualCandidates);
+}
+
 /** The inspection form of a TypeScript surface, as the old service built it. */
 function tsInspectionSurface(
   surface: ReturnType<typeof discoverWeightedSurface>,
   definitions: ClausewitzEvaluationDefinitions,
 ): Json {
-  const inspected = evaluateExactCandidates(
-    surface,
-    { id: 'inspection', state: {} } as ProbabilityScenario,
-    definitions,
-  );
+  const inspected = evaluateExactCandidates(surface, { id: 'inspection', state: {} }, definitions);
   const missing = (list: readonly ProbabilityUnresolved[]): string[] => {
     const inputs = new Set<string>();
     for (const { code, path: itemPath, details } of list) {
@@ -224,7 +262,8 @@ function tsInspectionSurface(
         sourceKind: candidate.sourceKind,
         provenance: candidate.provenance,
         hasEligibility: candidate.eligibilityBlock !== undefined,
-        hasWeightBlock: candidate.weightBlock !== undefined || candidate.valueExpression !== undefined,
+        hasWeightBlock:
+          candidate.weightBlock !== undefined || candidate.valueExpression !== undefined,
         requiredInputs: needed,
         referencedProvenance: inspected[index]!.provenance.filter(
           ({ path: provenancePath, symbol }) =>
@@ -306,10 +345,22 @@ try {
     };
 
     // The adapter catalogue of the engine against the TypeScript one.
-    const catalogue = await sharedResidentEngine().request('probability.adapters', {}, undefined, {});
+    const catalogue = await sharedResidentEngine().request(
+      'probability.adapters',
+      {},
+      undefined,
+      {},
+    );
     if (catalogue.ok) {
-      const answer = catalogue.response.result as { adapters: unknown[] };
-      record(tallies.adapters, 'catalogue', probabilityAdapters().filter(({ id }) => id !== 'custom_weighted_pool'), answer.adapters);
+      const answer = JSON.parse(catalogue.response.payload.toString('utf8')) as {
+        adapters: unknown[];
+      };
+      record(
+        tallies.adapters,
+        'catalogue',
+        probabilityAdapters(),
+        answer.adapters,
+      );
     }
 
     const selector = { source: {}, candidatePool: [] as string[] };
@@ -317,7 +368,11 @@ try {
       inventoryWeightedSurfaces(snapshot, {}, []),
     );
     const actualInventory = await clock('engineMs', () => inventoryOnEngine(snapshot, selector));
-    record(tallies.inventory, 'inventory', expectedInventory, actualInventory);
+    recordInventory(
+      tallies.inventory,
+      expectedInventory as unknown as Json,
+      actualInventory as unknown as Json,
+    );
 
     for (const entry of expectedInventory.adapters) {
       if (entry.candidateCount === 0) continue;
@@ -325,43 +380,70 @@ try {
       const surface = await clock('typescriptMs', () =>
         discoverWeightedSurface(snapshot, adapterId, {}, []),
       );
-      const expectedSurface = tsInspectionSurface(surface, definitions);
-      const actualSurface = await clock('engineMs', () =>
-        surfaceOnEngine(snapshot, { ...selector, adapter: adapterId }),
-      );
-      record(tallies.surfaces, `${adapterId}:surface`, expectedSurface, actualSurface.surface);
-      const required = (expectedSurface.requiredInputs as string[]) ?? [];
-      const scenarios: ProbabilityScenario[] = [
-        { id: 'empty', state: {} },
-        {
-          id: 'inputs-one',
-          state: Object.fromEntries(required.map((input) => [input, 1])),
-        },
-      ];
-      const expectedScenarios = await clock('typescriptMs', () =>
-        evaluateSurfaceScenarios(surface, scenarios, definitions, 365),
-      );
-      const actualScenarios = await clock('engineMs', () =>
-        evaluateOnEngine(snapshot, { ...selector, adapter: adapterId }, scenarios, 365),
-      );
-      for (const [scenarioIndex, expectedScenario] of expectedScenarios.entries()) {
-        const actualScenario = actualScenarios[scenarioIndex] as ScenarioAnalysis | undefined;
-        const scope = `${adapterId}:${expectedScenario.id}`;
-        const { candidates: expectedCandidates, ...expectedRest } = expectedScenario;
-        const { candidates: actualCandidates, ...actualRest } = actualScenario ?? {
-          candidates: [],
-        };
-        record(tallies.scenarios, `${scope}:scenario`, expectedRest, actualRest);
-        for (const [candidateIndex, candidate] of expectedCandidates.entries())
-          record(
-            tallies.scenarios,
-            `${scope}:${candidate.id}`,
-            candidate,
-            actualCandidates?.[candidateIndex],
-            () => isResolvedRow(candidate, actualCandidates?.[candidateIndex]),
-          );
-        if (expectedCandidates.length !== (actualCandidates?.length ?? 0))
-          record(tallies.scenarios, `${scope}:candidate count`, expectedCandidates.length, actualCandidates?.length ?? 0);
+      // A whole-domain answer can outgrow what one response may carry, so large adapters are
+      // evaluated in chunks of candidates, selected with `candidatePool` on both sides.
+      const chunkSize = 1000;
+      let scenarios: ProbabilityScenario[] = [{ id: 'empty', state: {} }];
+      const allIds = surface.candidates.map(({ id }) => id);
+      for (let offset = 0; offset === 0 || offset < allIds.length; offset += chunkSize) {
+        const chunk = allIds.length <= chunkSize ? [] : allIds.slice(offset, offset + chunkSize);
+        const chunkSelector = { ...selector, adapter: adapterId, candidatePool: chunk };
+        const chunkSurface =
+          chunk.length === 0 ? surface : discoverWeightedSurface(snapshot, adapterId, {}, chunk);
+        const expectedSurface = await clock('typescriptMs', () =>
+          tsInspectionSurface(chunkSurface, definitions),
+        );
+        const actualSurface = await clock('engineMs', () => surfaceOnEngine(snapshot, chunkSelector));
+        recordSurface(
+          tallies.surfaces,
+          `${adapterId}#${offset}:surface`,
+          expectedSurface,
+          actualSurface.surface as unknown as Json,
+        );
+        const required = expectedSurface.requiredInputs as string[];
+        scenarios = [
+          { id: 'empty', state: {} },
+          {
+            id: 'inputs-one',
+            state: Object.fromEntries(required.map((input) => [input, 1])),
+          },
+        ];
+        const tsStarted = performance.now();
+        const expectedScenarios = await clock('typescriptMs', () =>
+          evaluateSurfaceScenarios(chunkSurface, scenarios, definitions, 365),
+        );
+        const tsEnd = performance.now();
+        const actualScenarios = await clock('engineMs', () =>
+          evaluateOnEngine(snapshot, chunkSelector, scenarios, 365),
+        );
+        process.stderr.write(
+          `${corpus.id}: ${adapterId} ${chunkSurface.candidates.length} candidates, evaluate typescript ${Math.round(tsEnd - tsStarted)} ms, engine ${Math.round(performance.now() - tsEnd)} ms
+`,
+        );
+        for (const [scenarioIndex, expectedScenario] of expectedScenarios.entries()) {
+          const actualScenario = actualScenarios.at(scenarioIndex);
+          const scope = `${adapterId}#${offset}:${expectedScenario.id}`;
+          const { candidates: expectedCandidates, ...expectedRest } = expectedScenario;
+          const { candidates: actualCandidates, ...actualRest } = actualScenario ?? {
+            candidates: [],
+          };
+          record(tallies.scenarios, `${scope}:scenario`, expectedRest, actualRest);
+          for (const [candidateIndex, candidate] of expectedCandidates.entries())
+            record(
+              tallies.scenarios,
+              `${scope}:${candidate.id}`,
+              candidate,
+              actualCandidates.at(candidateIndex),
+              () => isResolvedRow(candidate, actualCandidates.at(candidateIndex)),
+            );
+          if (expectedCandidates.length !== actualCandidates.length)
+            record(
+              tallies.scenarios,
+              `${scope}:candidate count`,
+              expectedCandidates.length,
+              actualCandidates.length,
+            );
+        }
       }
       // A seeded simulation and a sweep over the first sampled sources of the adapter.
       const sampled = surface.candidates.slice(0, sampleCount).map(({ id }) => id);

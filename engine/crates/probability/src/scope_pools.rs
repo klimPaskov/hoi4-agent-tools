@@ -123,6 +123,7 @@ fn evaluate_pool(base: &Scenario, scenario: &Scenario, pool: &ScopePool, definit
         sha256: &source_hash,
         positions: Positions::new(text),
         document: parse_clausewitz_detailed(text, text.len(), None),
+        ast_index: Default::default(),
     });
     let filter_block = filter_document.as_ref().and_then(|document| document.document.root.child_blocks("filter").next());
     if source.is_some() && filter_block.is_none() {

@@ -247,4 +247,6 @@ pub struct SourceDocument<'a> {
     pub sha256: &'a str,
     pub positions: Positions<'a>,
     pub document: Document<'a>,
+    /// The paths of the document's nodes, built on first use by `ast_path_for`.
+    pub ast_index: std::sync::OnceLock<crate::condition::AstPathIndex>,
 }
