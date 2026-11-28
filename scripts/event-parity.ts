@@ -204,6 +204,9 @@ function shown(value: unknown): string {
   }
 }
 
+/** A TypeScript report is built for comparison only up to this engine answer size (the harness heap is 4 GB). */
+const HARNESS_COMPARE_LIMIT_BYTES = 200 * 1024 * 1024;
+
 /** Where two values first differ: the path down to the first differing piece, and both pieces. */
 function firstDifference(left: unknown, right: unknown, at = ''): string {
   if (Array.isArray(left) && Array.isArray(right)) {
@@ -262,6 +265,8 @@ type InspectParams = Omit<EventInspectInput, 'workspaceId' | 'refresh' | 'princi
 
 /** Whether two values are the same JSON, compared piece by piece when one string cannot hold them. */
 function sameValue(left: unknown, right: unknown): boolean {
+  // A key that is undefined in TypeScript is absent in JSON.
+  if (left === undefined || right === undefined) return left === right;
   try {
     return canonicalJson(left) === canonicalJson(right);
   } catch (error) {
@@ -472,21 +477,11 @@ async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<
   const graphJson = Buffer.from(canonicalJson(graph), 'utf8');
   const failed: string[] = [];
   const tooLarge: string[] = [];
+  const uncompared: string[] = [];
   let ran = 0;
   for (const [name, params] of cases) {
     if (process.env.PARITY_CASE !== undefined && !name.includes(process.env.PARITY_CASE)) continue;
     ran += 1;
-    let expected: unknown;
-    try {
-      expected = eventInspectOutcome(graph, params);
-    } catch (error) {
-      const { code, message, details } = error as {
-        code?: string;
-        message: string;
-        details?: unknown;
-      };
-      expected = { error: { code, message, details } };
-    }
     const outcome = await engine.request(
       'event.inspect',
       { graphPayload: [0, graphJson.length], params },
@@ -494,7 +489,9 @@ async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<
       { timeoutMs: 1_800_000 },
     );
     let actual: unknown;
-    if (outcome.ok && outcome.response.payload.length > 0)
+    if (outcome.ok && outcome.response.payload.length > HARNESS_COMPARE_LIMIT_BYTES)
+      actual = { answeredTooLargeToCompare: true };
+    else if (outcome.ok && outcome.response.payload.length > 0)
       actual = JSON.parse(outcome.response.payload.toString('utf8'));
     else if (outcome.ok) {
       const error = outcome.response.result as {
@@ -514,14 +511,32 @@ async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<
         },
       };
     } else actual = { engine: outcome };
-    // The pipe carries at most 512 MiB. A TypeScript report over that is refused by the engine with
-    // EVENT_RESULT_TOO_LARGE: a named divergence per corpus, never a silent pass.
+    // The engine answers first. It refuses a report over the 512 MiB pipe with
+    // EVENT_RESULT_TOO_LARGE, and a TypeScript report that size does not fit in this process's
+    // 4 GB heap either, so none is built: a named divergence per corpus, never a silent pass.
+    const answeredBytes = outcome.ok ? outcome.response.payload.length : 0;
     const refusedAsTooLarge =
-      (actual as { error?: { code?: string } }).error?.code === 'EVENT_RESULT_TOO_LARGE' &&
-      Buffer.byteLength(canonicalJson(expected), 'utf8') > 512 * 1024 * 1024;
+      (actual as { error?: { code?: string } }).error?.code === 'EVENT_RESULT_TOO_LARGE';
     if (refusedAsTooLarge) {
-      tooLarge.push(`inspect ${label} ${name}`);
+      tooLarge.push(
+        `inspect ${label} ${name}: ${(actual as { error: { message?: string } }).error.message}`,
+      );
       continue;
+    }
+    if (answeredBytes > HARNESS_COMPARE_LIMIT_BYTES) {
+      uncompared.push(`inspect ${label} ${name}: engine answered ${answeredBytes} bytes`);
+      continue;
+    }
+    let expected: unknown;
+    try {
+      expected = eventInspectOutcome(graph, params);
+    } catch (error) {
+      const { code, message, details } = error as {
+        code?: string;
+        message: string;
+        details?: unknown;
+      };
+      expected = { error: { code, message, details } };
     }
     if (!sameValue(expected, actual)) {
       failed.push(`inspect ${label} ${name}`);
