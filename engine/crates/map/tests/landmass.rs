@@ -354,7 +354,8 @@ fn refuses_the_map_edge() {
 
 #[test]
 fn refuses_a_sea_province_that_would_vanish() {
-    // Sea cell 320..384 x 64..128 (centre 352, 96) lies wholly under a disc of 51 pixels.
+    // Sea cell 320..384 x 64..128 (centre 352, 96) lies wholly under a disc of 51 pixels. With
+    // absorbCoveredSeaProvinces off (the default), the covered province is refused.
     assert_eq!(refusal(run(&world(), operation(&island_geography((352.0 / 512.0, 96.0 / 256.0), 0.1), 1))), "MAP_LANDMASS_SEA_SPLIT");
 }
 
@@ -593,11 +594,20 @@ const OVER_CELL: (f64, f64) = (352.0 / 512.0, 96.0 / 256.0);
 
 #[test]
 fn absorbs_a_covered_sea_province_as_island_land() {
-    let base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
+    let mut base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
     let cell = i64::from(row_one_cell(5));
+    // A name written for the sea stays, with a warning.
+    let mut names = vec![0xEF, 0xBB, 0xBF];
+    names.extend_from_slice(format!("l_english:\n PROV{cell}:0 \"Deep Water\"\n").as_bytes());
+    base.push(file("localisation/english/provinces_l_english.yml", names));
     let before = MapIndex::build(base.clone(), SourceRoots::default()).unwrap();
     let answer = run(&base, absorbing(&island_geography(OVER_CELL, 0.1))).unwrap();
     assert_eq!(answer.header["summary"]["seaProvincesAbsorbed"], json!([cell]));
+    assert!(
+        answer.header["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "MAP_LANDMASS_ABSORBED_NAME" && w["details"]["province"] == json!(cell)),
+        "{}",
+        answer.header["warnings"]
+    );
     let index = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
     let new_errors: Vec<_> = errors(&index).difference(&errors(&before)).cloned().collect();
     assert!(new_errors.is_empty(), "new error findings: {new_errors:#?}");
@@ -627,15 +637,51 @@ fn absorbs_a_covered_sea_province_as_island_land() {
 fn refuses_to_absorb_a_province_used_as_sea() {
     let base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
     let cell = row_one_cell(5);
-    let adjacencies = format!(
-        "From;To;Type;Through;start_x;start_y;stop_x;stop_y;adjacency_rule_name;Comment\r\n1;2;sea;{cell};-1;-1;-1;-1;;\r\n-1;-1;;-1;-1;-1;-1;-1;-1\r\n"
-    );
-    let base = replace(base, "map/adjacencies.csv", adjacencies.into_bytes());
-    let base = replace(base, "map/supply_nodes.txt", format!("1 1\n1 {cell}\n").into_bytes());
-    let error = run(&base, absorbing(&island_geography(OVER_CELL, 0.1))).err().expect("a refusal");
-    assert_eq!(error["code"], "MAP_LANDMASS_SEA_REFERENCED");
-    let kinds: BTreeSet<&str> = error["references"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, BTreeSet::from(["adjacency", "supply_node"]));
+    // Each sea role on its own map: the refusal names every use.
+    let header = "From;To;Type;Through;start_x;start_y;stop_x;stop_y;adjacency_rule_name;Comment\r\n";
+    let terminator = "-1;-1;;-1;-1;-1;-1;-1;-1\r\n";
+    let cases: Vec<(&str, Vec<ScannedFile>)> = vec![
+        ("adjacency from", replace(base.clone(), "map/adjacencies.csv", format!("{header}{cell};1;sea;20;-1;-1;-1;-1;;\r\n{terminator}").into_bytes())),
+        ("adjacency to", replace(base.clone(), "map/adjacencies.csv", format!("{header}1;{cell};sea;20;-1;-1;-1;-1;;\r\n{terminator}").into_bytes())),
+        ("adjacency through", replace(base.clone(), "map/adjacencies.csv", format!("{header}1;2;sea;{cell};-1;-1;-1;-1;;\r\n{terminator}").into_bytes())),
+        ("supply_node", replace(base.clone(), "map/supply_nodes.txt", format!("1 1\n1 {cell}\n").into_bytes())),
+        ("railway", replace(base.clone(), "map/railways.txt", format!("1 2 1 {cell}\n").into_bytes())),
+        ("building_position", replace(base.clone(), "map/buildings.txt", format!("1;naval_base;300.00;10.00;90.00;0.00;{cell}\n").into_bytes())),
+        ("default_map", {
+            let mut files = base.clone();
+            files.push(file(
+                "map/default.map",
+                format!("definitions = \"definition.csv\"\nprovinces = \"provinces.bmp\"\nsea_starts = {{ {cell} }}\n").into_bytes(),
+            ));
+            files
+        }),
+        ("state", {
+            let states = base.iter().find(|f| f.relative_path == "history/states/2-east.txt").unwrap();
+            let text = String::from_utf8(states.bytes.clone()).unwrap().replacen("provinces = { ", &format!("provinces = {{ {cell} "), 1);
+            replace(base.clone(), "history/states/2-east.txt", text.into_bytes())
+        }),
+    ];
+    for (case, files) in cases {
+        let error = run(&files, absorbing(&island_geography(OVER_CELL, 0.1))).err().unwrap_or_else(|| panic!("{case}: expected a refusal"));
+        assert_eq!(error["code"], "MAP_LANDMASS_SEA_REFERENCED", "{case}: {error}");
+        let references = error["references"].as_array().unwrap();
+        let (kind, role) = case.split_once(' ').unwrap_or((case, ""));
+        assert!(
+            references.iter().any(|r| r["kind"] == kind && r["province"] == json!(cell) && (role.is_empty() || r["role"] == role)),
+            "{case}: {references:?}"
+        );
+    }
+}
+
+#[test]
+fn refuses_a_stale_mask_image_and_one_past_the_map() {
+    let bytes = encode_bmp(40, 40, 24, &[], |x, y| if (8..32).contains(&x) && (8..32).contains(&y) { [255; 3] } else { [0; 3] });
+    let mut op = operation(&ResolvedGeography::empty(frame()), 1);
+    op["maskImage"] = json!({ "displayPath": "mask.bmp", "sha256": hoi4_core::canonical::sha256_hex(b"other bytes"), "size": bytes.len(), "x": 280, "y": 100 });
+    assert_eq!(refusal(run_with(&world(), op, &bytes)), "MAP_SOURCE_STALE");
+    let mut op = operation(&ResolvedGeography::empty(frame()), 1);
+    op["maskImage"] = json!({ "displayPath": "mask.bmp", "sha256": hoi4_core::canonical::sha256_hex(&bytes), "size": bytes.len(), "x": W - 20, "y": 100 });
+    assert_eq!(refusal(run_with(&world(), op, &bytes)), "MAP_LANDMASS_AT_EDGE");
 }
 
 #[test]

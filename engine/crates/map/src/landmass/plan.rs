@@ -141,7 +141,8 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     let mut kind = island_kind(request, mask_bytes, width, height)?;
     let (facts, settled_ids) = settle_against_map(&mut kind, index, request.absorb_covered_sea_provinces)?;
     let absorbed: BTreeSet<i64> = facts.absorbed_sea.iter().copied().collect();
-    check_absorbed(index, &absorbed)?;
+    let mut warnings: Vec<Value> = Vec::new();
+    check_absorbed(index, &absorbed, &mut warnings)?;
     // The sea pieces the island moves must not split a strategic region; checked before the
     // relief is synthesised, and again once the coast repair has run.
     {
@@ -182,7 +183,6 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         adjust_height: None,
         painted: None,
     })?;
-    let mut warnings: Vec<Value> = Vec::new();
     for note in &terrain.notes {
         let value = serde_json::to_value(note).unwrap_or(Value::Null);
         if value.get("severity").and_then(Value::as_str) == Some("error") {
@@ -475,9 +475,25 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
 /// Sea provinces the island absorbs may not be used as sea by any map record, and their old
 /// strategic region may not be left empty. Script and unit-history references (fleets, naval
 /// bases in scripts, scripted provinces) are the caller's to check: they lie outside the map files.
-fn check_absorbed(index: &MapIndex, absorbed: &BTreeSet<i64>) -> Result<(), MapError> {
+fn check_absorbed(index: &MapIndex, absorbed: &BTreeSet<i64>, warnings: &mut Vec<Value>) -> Result<(), MapError> {
     if absorbed.is_empty() {
         return Ok(());
+    }
+    // A province name (`PROV<id>`) written for the sea now names land; the write still happens.
+    // Localisation keys are indexed as `language:key`.
+    let named: BTreeSet<i64> = index
+        .localisation_keys
+        .iter()
+        .filter_map(|key| key.split_once(':').and_then(|(_, key)| key.strip_prefix("PROV")).and_then(|id| id.parse::<i64>().ok()))
+        .filter(|id| absorbed.contains(id))
+        .collect();
+    for id in &named {
+        warnings.push(json!({
+            "code": "MAP_LANDMASS_ABSORBED_NAME",
+            "severity": "warning",
+            "message": format!("Absorbed sea province {id} keeps its localised name PROV{id}, written for the sea; rename it for the land if it should read differently"),
+            "details": { "province": id },
+        }));
     }
     let named = |value: f64| crate::model::as_id(value).is_some_and(|id| absorbed.contains(&id));
     let mut references: Vec<Value> = Vec::new();
@@ -512,6 +528,28 @@ fn check_absorbed(index: &MapIndex, absorbed: &BTreeSet<i64>) -> Result<(), MapE
     for state in &index.states {
         for id in state.provinces.iter().filter(|id| absorbed.contains(id)) {
             references.push(json!({ "province": id, "kind": "state", "state": state.id }));
+        }
+    }
+    // default.map lists the sea provinces where the oceans start (and the lakes): a listed province
+    // must stay water.
+    if let Some(file) = index.default_map_file.map(|f| index.file(f)) {
+        let listed = crate::parse::script::with_script(&file.bytes, &file.display_path, |script| {
+            let mut out: Vec<(String, i64)> = Vec::new();
+            for key in ["sea_starts", "lakes"] {
+                for assignment in crate::parse::script::assignments(script.root(), key) {
+                    if let hoi4_engine::symbol_index::reader::Value::Block(block) = &assignment.value {
+                        for value in crate::parse::script::scalar_list(Some(block)) {
+                            if let Ok(id) = value.parse::<i64>() {
+                                out.push((key.to_string(), id));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        });
+        for (key, id) in listed.into_iter().filter(|(_, id)| absorbed.contains(id)) {
+            references.push(json!({ "province": id, "kind": "default_map", "list": key, "path": file.display_path }));
         }
     }
     if !references.is_empty() {
