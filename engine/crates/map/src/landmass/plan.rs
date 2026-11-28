@@ -193,7 +193,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
 
     // 3. Provinces.
     let land_province_pixels = request.provinces.as_ref().and_then(|p| p.land_province_pixels);
-    let partition = partition_island(index, &kind, &facts, &terrain.elevation, request.seed, land_province_pixels, &settled_ids, &facts.absorbed_sea)?;
+    let partition = partition_island(index, &kind, &facts, &terrain.elevation, request.seed, land_province_pixels, &settled_ids)?;
     // Every existing sea province whose pixels change, with the bounds to scan it in; the pixels
     // the plan changes go into `bounds`.
     let mut bounds = facts.bounds.grown(EDGE_MARGIN / 2, w32, h32);
@@ -228,6 +228,25 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         bounds = PixelBounds { min_x: bounds.min_x.min(x), min_y: bounds.min_y.min(y), max_x: bounds.max_x.max(x), max_y: bounds.max_y.max(y) };
     }
     check_region_connectivity(index, &settled_ids_before(index), &partition.ids, &affected, &absorbed, width, height)?;
+    // A sea province the new coast touches without losing a pixel to it is coastal now: its flag
+    // is checked with the others.
+    for y in bounds.min_y as usize..=bounds.max_y as usize {
+        for x in bounds.min_x as usize..=bounds.max_x as usize {
+            let p = y * width + x;
+            if partition.kind[p] != LAND {
+                continue;
+            }
+            for q in [(x > 0).then(|| p - 1), (x + 1 < width).then_some(p + 1), (y > 0).then(|| p - width), (y + 1 < height).then_some(p + width)]
+                .into_iter()
+                .flatten()
+            {
+                let id = i64::from(partition.ids[q]);
+                if !affected.contains_key(&id) && !absorbed.contains(&id) && index.definition(id).is_some_and(|d| d.kind == "sea") {
+                    note_pixel(&mut affected, id, q);
+                }
+            }
+        }
+    }
 
     // 4. States and the region.
     let land: Vec<&NewProvince> = partition.provinces.iter().filter(|p| p.kind == LAND).collect();

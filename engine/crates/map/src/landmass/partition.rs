@@ -115,8 +115,8 @@ pub fn partition_island(
     seed: i64,
     land_province_pixels: Option<f64>,
     settled_ids: &[i32],
-    absorbed: &[i64],
 ) -> Result<Partition, MapError> {
+    let absorbed: &[i64] = &facts.absorbed_sea;
     let absorbed_ids: HashSet<i32> = absorbed.iter().map(|&id| id as i32).collect();
     let raster = index.raster.as_ref().ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", "The map has no readable provinces.bmp", json!({})))?;
     let (width, height) = (raster.width() as usize, raster.height() as usize);
@@ -384,7 +384,8 @@ pub struct Coastal {
 pub fn coastal_flags(index: &MapIndex, partition: &Partition, width: usize, height: usize, affected: &BTreeMap<i64, PixelBounds>) -> Coastal {
     let new_land: HashSet<i64> = partition.provinces.iter().filter(|n| n.kind == LAND).map(|n| n.id).collect();
     let is_land = |id: i64| new_land.contains(&id) || index.definition(id).is_some_and(|d| d.kind == "land");
-    let is_sea = |id: i64| index.definition(id).is_some_and(|d| d.kind == "sea");
+    // An absorbed sea province is island land after the write, whatever its old row says.
+    let is_sea = |id: i64| !partition.absorbed.contains(&id) && index.definition(id).is_some_and(|d| d.kind == "sea");
     let mut coastal = Coastal { new_land: BTreeSet::new(), sea: BTreeMap::new() };
     let neighbours = |p: usize| {
         let (x, y) = (p % width, p / width);

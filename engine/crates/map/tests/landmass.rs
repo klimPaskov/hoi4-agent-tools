@@ -634,7 +634,7 @@ fn refuses_to_absorb_a_province_used_as_sea() {
     let base = replace(base, "map/supply_nodes.txt", format!("1 1\n1 {cell}\n").into_bytes());
     let error = run(&base, absorbing(&island_geography(OVER_CELL, 0.1))).err().expect("a refusal");
     assert_eq!(error["code"], "MAP_LANDMASS_SEA_REFERENCED");
-    let kinds: BTreeSet<&str> = error["details"]["references"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    let kinds: BTreeSet<&str> = error["references"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
     assert_eq!(kinds, BTreeSet::from(["adjacency", "supply_node"]));
 }
 

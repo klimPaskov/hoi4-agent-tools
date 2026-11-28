@@ -85,7 +85,7 @@ A test fails when this page differs from `tools/list`, so edit the tool descript
 | Tool               | Purpose                                                                                                                                                                                                                                               | Writes       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | `hoi4.map_inspect` | Explore and preview the map. Find provinces, states and regions by name, ID or coordinates, inspect map problems and script references, or render a layer, tile or area. Use lookupOnly for a quick lookup and references:true for script references. | review files |
-| `hoi4.map_rewrite` | Build a world from a reference image or a geography model (geography, geographyPath), or edit provinces, states, regions and supply.                                                                                                                  | mod files    |
+| `hoi4.map_rewrite` | Build a world from a reference image or geography model (geography, geographyPath), add an island to the map (add_landmass), or edit provinces, states, regions and supply.                                                                           | mod files    |
 
 ## Events
 
