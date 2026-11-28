@@ -1910,6 +1910,64 @@
         "position"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema312"
+        },
+        "summary": {
+          "$ref": "#/$defs/__schema313"
+        },
+        "kind": {
+          "$ref": "#/$defs/__schema314"
+        },
+        "geography": {
+          "$ref": "#/$defs/__schema315"
+        },
+        "geographyPath": {
+          "$ref": "#/$defs/__schema316"
+        },
+        "maskImage": {
+          "$ref": "#/$defs/__schema317"
+        },
+        "seed": {
+          "$ref": "#/$defs/__schema320"
+        },
+        "relief": {
+          "$ref": "#/$defs/__schema321"
+        },
+        "rivers": {
+          "$ref": "#/$defs/__schema322"
+        },
+        "provinces": {
+          "$ref": "#/$defs/__schema323"
+        },
+        "continent": {
+          "$ref": "#/$defs/__schema325"
+        },
+        "states": {
+          "$ref": "#/$defs/__schema327"
+        },
+        "region": {
+          "$ref": "#/$defs/__schema330"
+        },
+        "supply": {
+          "$ref": "#/$defs/__schema331"
+        },
+        "crossings": {
+          "$ref": "#/$defs/__schema332"
+        },
+        "look": {
+          "$ref": "#/$defs/__schema335"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false
     }
   ],
   "$defs": {
@@ -6325,6 +6383,268 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
+    },
+    "__schema312": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "__schema313": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "__schema314": {
+      "type": "string",
+      "const": "add_landmass"
+    },
+    "__schema315": {
+      "description": "Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land.",
+      "$ref": "#/$defs/__schema158"
+    },
+    "__schema316": {
+      "description": "Workspace-relative .json geography model; alternative to geography.",
+      "$ref": "#/$defs/__schema210"
+    },
+    "__schema317": {
+      "description": "A drawn island outline instead of the geography land polygon.",
+      "$ref": "#/$defs/__schema318"
+    },
+    "__schema318": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Workspace-relative PNG, TGA, DDS or BMP: every pixel that is neither black nor fully transparent is land.",
+          "$ref": "#/$defs/__schema102"
+        },
+        "x": {
+          "description": "Map pixel of the image left edge.",
+          "$ref": "#/$defs/__schema319"
+        },
+        "y": {
+          "description": "Map pixel of the image top edge.",
+          "$ref": "#/$defs/__schema319"
+        }
+      },
+      "required": [
+        "path",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "__schema319": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16383
+    },
+    "__schema320": {
+      "default": 1,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "__schema321": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "type": "string",
+          "enum": [
+            "vanilla",
+            "low",
+            "dramatic"
+          ]
+        },
+        "detail": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema322": {
+      "type": "object",
+      "properties": {
+        "density": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.04
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema323": {
+      "type": "object",
+      "properties": {
+        "landProvincePixels": {
+          "description": "Target land province size in pixels; default the mean land province of the map.",
+          "$ref": "#/$defs/__schema324"
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema324": {
+      "type": "number",
+      "minimum": 20,
+      "maximum": 1000000
+    },
+    "__schema325": {
+      "description": "Continent from continent.txt; default the continent of the nearest land province.",
+      "$ref": "#/$defs/__schema326"
+    },
+    "__schema326": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "__schema327": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "provincesPerState": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "owner": {
+          "description": "Owner and core holder; the tag must exist.",
+          "$ref": "#/$defs/__schema328"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "manpower": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "buildings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "capitalVictoryPoints": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "names": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema329"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema328": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]{2}$"
+    },
+    "__schema329": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "__schema330": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/__schema329"
+        },
+        "weatherFromRegion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema331": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "default": false,
+          "type": "boolean"
+        },
+        "railways": {
+          "default": false,
+          "type": "boolean"
+        },
+        "railwayLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema332": {
+      "default": [],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema333"
+      }
+    },
+    "__schema333": {
+      "type": "object",
+      "properties": {
+        "fromX": {
+          "$ref": "#/$defs/__schema319"
+        },
+        "fromY": {
+          "$ref": "#/$defs/__schema319"
+        },
+        "toProvince": {
+          "$ref": "#/$defs/__schema334"
+        },
+        "throughProvince": {
+          "$ref": "#/$defs/__schema334"
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "fromX",
+        "fromY",
+        "toProvince",
+        "throughProvince"
+      ],
+      "additionalProperties": false
+    },
+    "__schema334": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "__schema335": {
+      "type": "string",
+      "enum": [
+        "vanilla-temperate",
+        "fertile",
+        "arid"
+      ]
     }
   }
 }
