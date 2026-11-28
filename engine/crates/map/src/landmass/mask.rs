@@ -66,6 +66,9 @@ pub struct MaskFacts {
     pub absorbed: usize,
     /// Every sea pixel moved to another sea province: pixel, old province, new province.
     pub moved: Vec<(usize, i64, i64)>,
+    /// Sea provinces the island covers whole and absorbs as land (`absorbCoveredSeaProvinces`),
+    /// ascending.
+    pub absorbed_sea: Vec<i64>,
 }
 
 /// The island's surface over the whole map: 0 sea (everything that is not the island), 1 land,
@@ -240,7 +243,8 @@ fn component_count(kind: &[u8], width: usize, height: usize, bounds: PixelBounds
 /// Checks the island against the existing map and reports its bounds and the sea it takes.
 /// `ids` is the province of every pixel as the earlier rounds left it (the raster's at first);
 /// `grown` holds the bounds of the pixels earlier rounds moved to another sea province.
-fn check_against_map(kind: &[u8], ids: &[i32], grown: &BTreeMap<i64, PixelBounds>, index: &MapIndex) -> Result<MaskFacts, MapError> {
+/// With `absorb`, a sea province the island covers whole is absorbed instead of refused.
+fn check_against_map(kind: &[u8], ids: &[i32], grown: &BTreeMap<i64, PixelBounds>, index: &MapIndex, absorb: bool) -> Result<MaskFacts, MapError> {
     let raster = index
         .raster
         .as_ref()
@@ -357,6 +361,7 @@ fn check_against_map(kind: &[u8], ids: &[i32], grown: &BTreeMap<i64, PixelBounds
     let region_of: HashMap<i64, i64> = index.regions.iter().flat_map(|r| r.provinces.iter().map(move |&p| (p, r.id))).collect();
     let mut slivers: Vec<usize> = Vec::new();
     let mut moves: Vec<(usize, i64)> = Vec::new();
+    let mut absorbed_sea: Vec<i64> = Vec::new();
     for &id in taken.keys() {
         let Some(geometry) = raster.geometry(id) else { continue };
         let mut scan = PixelBounds { min_x: geometry.min_x, min_y: geometry.min_y, max_x: geometry.max_x, max_y: geometry.max_y };
@@ -371,21 +376,38 @@ fn check_against_map(kind: &[u8], ids: &[i32], grown: &BTreeMap<i64, PixelBounds
         // 1 where the province is now, 2 where it stays after the island.
         let mut membership = vec![0u8; width * height];
         let mut remaining = 0usize;
+        let mut under_lake = 0usize;
         for y in scan.min_y as usize..=scan.max_y as usize {
             for x in scan.min_x as usize..=scan.max_x as usize {
                 let p = y * width + x;
                 if i64::from(ids[p]) == id {
                     membership[p] = if kind[p] == SEA { 2 } else { 1 };
                     remaining += usize::from(kind[p] == SEA);
+                    under_lake += usize::from(kind[p] == LAKE);
                 }
             }
         }
         if remaining == 0 {
-            return Err(refuse(
-                "MAP_LANDMASS_SEA_SPLIT",
-                format!("The island covers all of sea province {id}; the island would remove it, which changes its strategic region"),
-                json!({ "province": id }),
-            ));
+            if !absorb {
+                return Err(refuse(
+                    "MAP_LANDMASS_SEA_SPLIT",
+                    format!(
+                        "The island covers all of sea province {id}; the island would remove it, which changes its strategic region. Move or reshape the island, or set absorbCoveredSeaProvinces to make the province island land"
+                    ),
+                    json!({ "province": id }),
+                ));
+            }
+            if under_lake > 0 {
+                return Err(refuse(
+                    "MAP_LANDMASS_UNREPRESENTABLE",
+                    format!(
+                        "Sea province {id}, which the island covers whole, lies partly under one of the island's lakes; an absorbed province must lie under land"
+                    ),
+                    json!({ "province": id, "lakePixels": under_lake }),
+                ));
+            }
+            absorbed_sea.push(id);
+            continue;
         }
         let (before, _) = component_count(&membership, width, height, scan, |k| k != 0);
         let (after, pieces) = component_count(&membership, width, height, scan, |k| k == 2);
@@ -432,13 +454,13 @@ fn check_against_map(kind: &[u8], ids: &[i32], grown: &BTreeMap<i64, PixelBounds
             moves.extend(part.iter().map(|&p| (p, to)));
         }
     }
-    Ok(MaskFacts { bounds, land_pixels, lake_pixels, taken, slivers, moves, absorbed: 0, moved: Vec::new() })
+    Ok(MaskFacts { bounds, land_pixels, lake_pixels, taken, slivers, moves, absorbed: 0, moved: Vec::new(), absorbed_sea })
 }
 
 /// Checks the island against the map, absorbing the coast slivers it would cut off from sea
 /// provinces into its land and moving larger cut-off pieces to a neighbouring sea province, until
 /// a round changes nothing. Returns the facts and the province of every pixel afterwards.
-pub fn settle_against_map(kind: &mut [u8], index: &MapIndex) -> Result<(MaskFacts, Vec<i32>), MapError> {
+pub fn settle_against_map(kind: &mut [u8], index: &MapIndex, absorb: bool) -> Result<(MaskFacts, Vec<i32>), MapError> {
     let raster = index.raster.as_ref().ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", "The map has no readable provinces.bmp", json!({})))?;
     let width = raster.width() as usize;
     let mut ids = raster.inner.province_ids.clone();
@@ -446,7 +468,7 @@ pub fn settle_against_map(kind: &mut [u8], index: &MapIndex) -> Result<(MaskFact
     let mut moved: BTreeMap<usize, (i64, i64)> = BTreeMap::new();
     let mut absorbed = 0usize;
     for _ in 0..SLIVER_ROUNDS {
-        let mut facts = check_against_map(kind, &ids, &grown, index)?;
+        let mut facts = check_against_map(kind, &ids, &grown, index, absorb)?;
         if facts.slivers.is_empty() && facts.moves.is_empty() {
             facts.absorbed = absorbed;
             facts.moved = moved.into_iter().filter(|(_, (from, to))| from != to).map(|(p, (from, to))| (p, from, to)).collect();

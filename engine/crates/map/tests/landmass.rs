@@ -457,3 +457,216 @@ fn refuses_an_island_too_small_for_a_province() {
     op["provinces"] = json!({ "landProvincePixels": 1.0e6 });
     assert_eq!(refusal(run(&world(), op)), "MAP_LANDMASS_TOO_SMALL");
 }
+
+/// `base` with one file's bytes replaced.
+fn replace(mut base: Vec<ScannedFile>, path: &str, bytes: Vec<u8>) -> Vec<ScannedFile> {
+    let at = base.iter().position(|f| f.relative_path == path).unwrap();
+    base[at] = file(path, bytes);
+    base
+}
+
+/// Every line of `before` again in `after`, in order, with only the `coastal` field (the sixth)
+/// allowed to differ; then only new lines, each ending in `newline`.
+fn assert_rows_kept(before: &[u8], after: &[u8], newline: &str) {
+    let text = |b: &[u8]| String::from_utf8(b.to_vec()).unwrap();
+    let (before, after) = (text(before), text(after));
+    let old: Vec<&str> = before.split_inclusive('\n').collect();
+    let new: Vec<&str> = after.split_inclusive('\n').collect();
+    assert!(new.len() > old.len(), "no rows were appended");
+    let without_coastal = |line: &str| {
+        let mut fields: Vec<&str> = line.split(';').collect();
+        if fields.len() > 5 {
+            fields[5] = "";
+        }
+        fields.join(";")
+    };
+    for (a, b) in old.iter().zip(&new) {
+        assert_eq!(without_coastal(a), without_coastal(b), "row changed beyond its coastal field");
+    }
+    for line in &new[old.len()..] {
+        assert!(line.ends_with(newline), "appended row {line:?} does not end in {newline:?}");
+        assert!(newline == "\r\n" || !line.ends_with("\r\n"), "appended row {line:?} brought CRLF into an LF file");
+    }
+}
+
+#[test]
+fn keeps_the_bom_newlines_and_comments_of_the_files_it_appends_to() {
+    let base = world();
+    let definitions = base.iter().find(|f| f.relative_path == "map/definition.csv").unwrap().bytes.clone();
+    let mut with_bom = vec![0xEF, 0xBB, 0xBF];
+    with_bom.extend_from_slice(&definitions);
+    let base = replace(base, "map/definition.csv", with_bom.clone());
+    const SUPPLY: &[u8] = b"# kept supply comment\r\n1 1\r\n";
+    let base = replace(base, "map/supply_nodes.txt", SUPPLY.to_vec());
+    let answer = run(&base, operation(&island_geography(CENTER, 0.08), 7)).unwrap();
+
+    let planned = &answer.files["map/definition.csv"].1;
+    assert!(planned.starts_with(&[0xEF, 0xBB, 0xBF]), "the BOM of definition.csv was dropped");
+    assert_rows_kept(&with_bom, planned, "\r\n");
+    let supply = &answer.files["map/supply_nodes.txt"].1;
+    assert!(supply.starts_with(SUPPLY), "existing supply bytes changed: {:?}", String::from_utf8_lossy(supply));
+    let appended = String::from_utf8_lossy(&supply[SUPPLY.len()..]).into_owned();
+    assert!(
+        !appended.is_empty() && appended.ends_with("\r\n") && !appended.replace("\r\n", "").contains('\n'),
+        "appended supply lines are not CRLF: {appended:?}"
+    );
+
+    // An LF definition.csv gets LF rows.
+    let lf = String::from_utf8(definitions).unwrap().replace("\r\n", "\n").into_bytes();
+    let base = replace(world(), "map/definition.csv", lf.clone());
+    let answer = run(&base, operation(&island_geography(CENTER, 0.08), 7)).unwrap();
+    assert_rows_kept(&lf, &answer.files["map/definition.csv"].1, "\n");
+}
+
+#[test]
+fn small_island_regions_are_connected_and_two_provinces_border() {
+    // Issue 223: a strategic region of exactly two land provinces that do not border each other
+    // crashes the game. The partition's sampling grid follows its window and adds extra sites in
+    // high or wet land, so no single size forces two provinces: small islands of several sizes and
+    // seeds are planned, every island region must be one connected piece, a two-province region
+    // must border, and at least one case must give exactly two provinces.
+    let base = world();
+    let mut two = 0usize;
+    for side in [8.0, 10.0, 12.0, 14.0, 16.0] {
+        for seed in 1..=3 {
+            let (x, y) = (400.0, 152.0);
+            let geography = polygon_island(&[(x, y), (x + side, y), (x + side, y + side), (x, y + side)]);
+            let mut op = operation(&geography, seed);
+            op["provinces"] = json!({ "landProvincePixels": 60.0 });
+            let answer = run(&base, op).unwrap_or_else(|e| panic!("side {side}, seed {seed}: {e}"));
+            let index = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
+            let raster = index.raster.as_ref().unwrap();
+            let region = answer.header["summary"]["strategicRegion"].as_i64().unwrap();
+            let members = &index.regions.iter().find(|r| r.id == region).unwrap().provinces;
+            let land: Vec<i64> = members.iter().copied().filter(|&id| index.definition(id).is_some_and(|d| d.kind == "land")).collect();
+            // One connected piece: a flood over province adjacency from the first member.
+            let mut reached = BTreeSet::from([members[0]]);
+            let mut stack = vec![members[0]];
+            while let Some(id) = stack.pop() {
+                for &next in members {
+                    if !reached.contains(&next) && raster.adjacent(id, next) {
+                        reached.insert(next);
+                        stack.push(next);
+                    }
+                }
+            }
+            assert_eq!(reached.len(), members.len(), "side {side}, seed {seed}: island region {members:?} is not connected");
+            if land.len() == 2 {
+                two += 1;
+                assert!(raster.adjacent(land[0], land[1]), "side {side}, seed {seed}: the two provinces {land:?} do not border");
+            }
+        }
+    }
+    assert!(two > 0, "no case gave a two-province island; adjust the sizes so the issue 223 rule is exercised");
+}
+
+/// A naval strategic region file of the synthetic world.
+fn sea_region(id: u32, provinces: &[u32]) -> Vec<u8> {
+    format!(
+        "strategic_region={{\n\tid={id}\n\tname=\"STRATEGICREGION_{id}\"\n\tprovinces={{\n\t\t{} \n\t}}\n\tnaval_terrain=water_deep_ocean\n\tweather={{\n\t\tperiod={{\n\t\t\tbetween={{ 0.0 30.11 }}\n\t\t\ttemperature={{ -5.0 10.0 }}\n\t\t\tno_phenomenon=0.5\n\t\t\train_light=0.5\n\t\t\train_heavy=0.0\n\t\t\tsnow=0.0\n\t\t\tblizzard=0.0\n\t\t\tarctic_water=0.0\n\t\t\tmud=0.0\n\t\t\tsandstorm=0.0\n\t\t\tmin_snow_level=0.0\n\t\t}}\n\t}}\n}}\n",
+        provinces.iter().map(u32::to_string).collect::<Vec<_>>().join(" ")
+    )
+    .into_bytes()
+}
+
+/// The sea cell of row 1, column `column` (64 x 64 pixels).
+fn row_one_cell(column: u32) -> u32 {
+    province_at(column * SEA_CELL + SEA_CELL / 2, SEA_CELL + SEA_CELL / 2)
+}
+
+/// The world with sea row 1 split into region 3 (`west` columns) and a new region 7 (`east`).
+fn split_row_one(west: &[u32], east: &[u32]) -> Vec<ScannedFile> {
+    let ids = |columns: &[u32]| columns.iter().map(|&c| row_one_cell(c)).collect::<Vec<_>>();
+    let mut base = replace(world(), "map/strategicregions/3-sea.txt", sea_region(3, &ids(west)));
+    base.push(file("map/strategicregions/7-sea.txt", sea_region(7, &ids(east))));
+    base
+}
+
+/// The island over the whole sea cell of row 1, column 5 (320..384 x 64..128), absorbing it.
+fn absorbing(geography: &ResolvedGeography) -> Value {
+    let mut op = operation(geography, 1);
+    op["absorbCoveredSeaProvinces"] = json!(true);
+    op
+}
+
+const OVER_CELL: (f64, f64) = (352.0 / 512.0, 96.0 / 256.0);
+
+#[test]
+fn absorbs_a_covered_sea_province_as_island_land() {
+    let base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
+    let cell = i64::from(row_one_cell(5));
+    let before = MapIndex::build(base.clone(), SourceRoots::default()).unwrap();
+    let answer = run(&base, absorbing(&island_geography(OVER_CELL, 0.1))).unwrap();
+    assert_eq!(answer.header["summary"]["seaProvincesAbsorbed"], json!([cell]));
+    let index = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
+    let new_errors: Vec<_> = errors(&index).difference(&errors(&before)).cloned().collect();
+    assert!(new_errors.is_empty(), "new error findings: {new_errors:#?}");
+
+    // The province keeps its id and colour and is land now, in the island's region and a new state.
+    let (old, now) = (before.definition(cell).unwrap(), index.definition(cell).unwrap());
+    assert_eq!((now.color, now.kind.as_str()), (old.color, "land"));
+    let region = answer.header["summary"]["strategicRegion"].as_i64().unwrap();
+    assert!(index.regions.iter().find(|r| r.id == region).unwrap().provinces.contains(&cell));
+    let states: Vec<i64> = answer.header["summary"]["states"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap()).collect();
+    assert_eq!(states.iter().filter(|&&s| index.state(s).unwrap().provinces.contains(&cell)).count(), 1);
+    // Its old region lost it and nothing else; it stays one connected piece of two cells.
+    let east = &index.regions.iter().find(|r| r.id == 7).unwrap().provinces;
+    assert_eq!(east, &vec![i64::from(row_one_cell(6)), i64::from(row_one_cell(7))]);
+    assert!(index.raster.as_ref().unwrap().adjacent(east[0], east[1]));
+    let region_files: BTreeSet<&str> = answer.files.keys().filter(|p| p.starts_with("map/strategicregions/")).map(String::as_str).collect();
+    assert!(region_files.contains("map/strategicregions/7-sea.txt"));
+    assert!(!region_files.contains("map/strategicregions/3-sea.txt"));
+    // Every other definition row is unchanged but for coastal flags.
+    for definition in before.definitions.iter().filter(|d| d.id != cell) {
+        let now = index.definition(definition.id).unwrap();
+        assert_eq!((now.color, &now.kind, &now.terrain), (definition.color, &definition.kind, &definition.terrain));
+    }
+}
+
+#[test]
+fn refuses_to_absorb_a_province_used_as_sea() {
+    let base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
+    let cell = row_one_cell(5);
+    let adjacencies = format!(
+        "From;To;Type;Through;start_x;start_y;stop_x;stop_y;adjacency_rule_name;Comment\r\n1;2;sea;{cell};-1;-1;-1;-1;;\r\n-1;-1;;-1;-1;-1;-1;-1;-1\r\n"
+    );
+    let base = replace(base, "map/adjacencies.csv", adjacencies.into_bytes());
+    let base = replace(base, "map/supply_nodes.txt", format!("1 1\n1 {cell}\n").into_bytes());
+    let error = run(&base, absorbing(&island_geography(OVER_CELL, 0.1))).err().expect("a refusal");
+    assert_eq!(error["code"], "MAP_LANDMASS_SEA_REFERENCED");
+    let kinds: BTreeSet<&str> = error["details"]["references"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, BTreeSet::from(["adjacency", "supply_node"]));
+}
+
+#[test]
+fn refuses_to_absorb_the_last_province_of_a_region() {
+    let base = split_row_one(&[0, 1, 2, 3, 4, 6, 7], &[5]);
+    assert_eq!(refusal(run(&base, absorbing(&island_geography(OVER_CELL, 0.1)))), "MAP_LANDMASS_REGION_EMPTY");
+}
+
+#[test]
+fn refuses_to_absorb_a_province_that_holds_its_region_together() {
+    // Row 1 is one region of eight cells; without column 5 it falls in two.
+    assert_eq!(refusal(run(&world(), absorbing(&island_geography(OVER_CELL, 0.1)))), "MAP_LANDMASS_REGION_SPLIT");
+}
+
+#[test]
+fn refuses_to_absorb_a_province_under_a_lake() {
+    let base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
+    let mut geography = island_geography(OVER_CELL, 0.1);
+    geography.ranges.clear();
+    geography.lakes.push(ResolvedLake {
+        id: "inner".into(),
+        kind: LakeTag,
+        name: None,
+        tags: Vec::new(),
+        note: None,
+        area: ResolvedArea::disc(GeoPoint { x: OVER_CELL.0, y: OVER_CELL.1 }, 0.02, frame()),
+        shape: LakeShape::Disc,
+        depth_class: "shallow".into(),
+        outflow_id: None,
+        gameplay: LakeGameplay::Lake,
+        land_id: None,
+    });
+    assert_eq!(refusal(run(&base, absorbing(&geography))), "MAP_LANDMASS_UNREPRESENTABLE");
+}

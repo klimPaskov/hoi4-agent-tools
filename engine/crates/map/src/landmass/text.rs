@@ -187,9 +187,167 @@ pub fn region_text(id: i64, provinces: &[i64], weather: &str, newline: &str) -> 
     lines.join(newline)
 }
 
+/// `definition.csv` with the row of `id` turned into a land row: its type, coastal flag, terrain
+/// and continent fields replaced, its id, colour, any further fields and its line ending kept.
+pub fn set_land_row(bytes: &[u8], id: i64, coastal: bool, terrain: &str, continent: i64) -> Result<Vec<u8>, MapError> {
+    let mut start = 0usize;
+    while start < bytes.len() {
+        let end = bytes[start..].iter().position(|&b| b == b'\n').map_or(bytes.len(), |at| start + at + 1);
+        let line = &bytes[start..end];
+        let row_id = line.iter().position(|&b| b == b';').and_then(|at| std::str::from_utf8(&line[..at]).ok()).and_then(|s| s.trim().parse::<i64>().ok());
+        if row_id == Some(id) {
+            let body = line.len() - line.iter().rev().take_while(|&&b| b == b'\n' || b == b'\r').count();
+            let fields: Vec<usize> = line[..body].iter().enumerate().filter(|(_, b)| **b == b';').map(|(i, _)| i).collect();
+            if fields.len() < 6 {
+                return Err(refuse(
+                    "MAP_LANDMASS_SOURCE_UNSAFE",
+                    format!("definition.csv row of province {id} has too few fields to make it land"),
+                    json!({ "province": id }),
+                ));
+            }
+            let mut out = bytes[..start].to_vec();
+            out.extend_from_slice(&line[..=fields[3]]);
+            out.extend_from_slice(format!("land;{coastal};{terrain};{continent}").as_bytes());
+            if fields.len() > 7 {
+                out.extend_from_slice(&line[fields[7]..body]);
+            }
+            out.extend_from_slice(&line[body..]);
+            out.extend_from_slice(&bytes[end..]);
+            return Ok(out);
+        }
+        start = end;
+    }
+    Err(refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("definition.csv has no row for province {id}"), json!({ "province": id })))
+}
+
+/// A strategic region file with `ids` taken out of its `provinces = { ... }` list, every other
+/// byte kept: each id goes with the blanks after it on its line, or before it when it ends the
+/// line. Refused unless each id appears exactly once in exactly one top-level region's list.
+pub fn remove_region_provinces(bytes: &[u8], path: &str, ids: &[i64]) -> Result<Vec<u8>, MapError> {
+    let unsafe_edit = |why: &str| {
+        refuse(
+            "MAP_LANDMASS_SOURCE_UNSAFE",
+            format!("{path} cannot be edited safely to remove province(s) {ids:?}: {why}"),
+            json!({ "path": path, "provinces": ids }),
+        )
+    };
+    let blank = |b: u8| b == b' ' || b == b'\t';
+    let token_end = |from: usize| {
+        bytes[from..].iter().position(|&b| b.is_ascii_whitespace() || matches!(b, b'{' | b'}' | b'=' | b'#' | b'"')).map_or(bytes.len(), |n| from + n)
+    };
+    // The span of the region's `provinces = {` ... `}` contents.
+    let (mut at, mut depth, mut list): (usize, i32, Option<(usize, usize)>) = (0, 0, None);
+    while at < bytes.len() {
+        match bytes[at] {
+            b'#' => at = bytes[at..].iter().position(|&b| b == b'\n').map_or(bytes.len(), |n| at + n),
+            b'"' => at = bytes[at + 1..].iter().position(|&b| b == b'"').map_or(bytes.len(), |n| at + n + 2),
+            b'{' => {
+                depth += 1;
+                at += 1;
+            }
+            b'}' => {
+                depth -= 1;
+                at += 1;
+            }
+            b if b.is_ascii_whitespace() || b == b'=' => at += 1,
+            _ => {
+                let end = token_end(at);
+                if depth == 1 && &bytes[at..end] == b"provinces" {
+                    let mut open = end;
+                    while open < bytes.len() && (bytes[open].is_ascii_whitespace() || bytes[open] == b'=') {
+                        open += 1;
+                    }
+                    if bytes.get(open) != Some(&b'{') {
+                        return Err(unsafe_edit("its provinces field is not a list"));
+                    }
+                    let close =
+                        bytes[open..].iter().position(|&b| b == b'}').map(|n| open + n).ok_or_else(|| unsafe_edit("its provinces list is not closed"))?;
+                    if bytes[open + 1..close].iter().any(|&b| matches!(b, b'{' | b'#' | b'"' | b'=')) || list.is_some() {
+                        return Err(unsafe_edit("its provinces list holds more than plain numbers, or the file has several"));
+                    }
+                    list = Some((open + 1, close));
+                    at = close;
+                } else {
+                    at = end.max(at + 1);
+                }
+            }
+        }
+    }
+    let (from, to) = list.ok_or_else(|| unsafe_edit("it has no provinces list"))?;
+    let mut cuts: Vec<(usize, usize)> = Vec::new();
+    let mut found: BTreeMap<i64, usize> = BTreeMap::new();
+    let mut at = from;
+    while at < to {
+        if bytes[at].is_ascii_whitespace() {
+            at += 1;
+            continue;
+        }
+        let end = token_end(at).min(to);
+        let value = std::str::from_utf8(&bytes[at..end]).ok().and_then(|s| s.parse::<i64>().ok());
+        if let Some(id) = value.filter(|id| ids.contains(id)) {
+            *found.entry(id).or_default() += 1;
+            let mut after = end;
+            while after < to && blank(bytes[after]) {
+                after += 1;
+            }
+            let ends_line = after >= to || bytes[after] == b'\n' || bytes[after] == b'\r';
+            if after > end || !ends_line {
+                cuts.push((at, after));
+            } else {
+                let mut before = at;
+                while before > from && blank(bytes[before - 1]) {
+                    before -= 1;
+                }
+                cuts.push((before, end));
+            }
+        }
+        at = end;
+    }
+    if ids.iter().any(|id| found.get(id) != Some(&1)) {
+        return Err(unsafe_edit("an id is missing from the list or listed twice"));
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut kept = 0usize;
+    for (start, end) in cuts {
+        out.extend_from_slice(&bytes[kept..start]);
+        kept = end;
+    }
+    out.extend_from_slice(&bytes[kept..]);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn makes_a_sea_row_land() {
+        let bytes = b"0;0;0;0;land;false;unknown;0\r\n7;1;2;3;sea;true;ocean;0\r\n8;4;5;6;sea;false;ocean;0\r\n";
+        let out = set_land_row(bytes, 7, true, "hills", 2).unwrap();
+        assert_eq!(out, b"0;0;0;0;land;false;unknown;0\r\n7;1;2;3;land;true;hills;2\r\n8;4;5;6;sea;false;ocean;0\r\n");
+        let extra = set_land_row(b"9;1;2;3;sea;false;ocean;0;note\n", 9, false, "plains", 1).unwrap();
+        assert_eq!(extra, b"9;1;2;3;land;false;plains;1;note\n");
+        assert!(set_land_row(bytes, 99, true, "hills", 2).is_err());
+    }
+
+    #[test]
+    fn removes_ids_from_a_region_list() {
+        let bytes =
+            b"strategic_region={\n\tid=3\n\tname=\"X\" # provinces 5\n\tprovinces={\n\t\t4 5 6 \n\t}\n\tweather={ period={ between={ 0.0 30.11 } } }\n}\n";
+        let out = remove_region_provinces(bytes, "r.txt", &[5]).unwrap();
+        assert_eq!(
+            out,
+            b"strategic_region={\n\tid=3\n\tname=\"X\" # provinces 5\n\tprovinces={\n\t\t4 6 \n\t}\n\tweather={ period={ between={ 0.0 30.11 } } }\n}\n"
+                .to_vec()
+        );
+        // The last id on its line takes the blanks before it.
+        let out = remove_region_provinces(b"strategic_region = { provinces = {\r\n 4 6\r\n} }", "r.txt", &[6]).unwrap();
+        assert_eq!(out, b"strategic_region = { provinces = {\r\n 4\r\n} }".to_vec());
+        // Missing, nested or doubled ids refuse.
+        assert!(remove_region_provinces(bytes, "r.txt", &[9]).is_err());
+        assert!(remove_region_provinces(b"strategic_region={ provinces={ 5 5 } }", "r.txt", &[5]).is_err());
+        assert!(remove_region_provinces(b"strategic_region={ provinces={ 5 # x\n } }", "r.txt", &[5]).is_err());
+    }
 
     #[test]
     fn appends_in_the_file_newline() {

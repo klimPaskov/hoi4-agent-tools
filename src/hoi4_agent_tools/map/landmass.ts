@@ -6,6 +6,8 @@ import type { PixelDiffBounds } from './bmp.js';
 import { engineMapOperationSync, mapValidateRequest } from './engine-validation.js';
 import type { PreparedGeography } from './geography/preparation.js';
 import type { MapWorkspaceIndex } from './model.js';
+import { nodeLocation } from '../core/source/index.js';
+import { collectMapScriptReferences } from './references.js';
 
 /**
  * `add_landmass` (packet T4) on the engine: `map.add_landmass` plans an island with relief in
@@ -86,10 +88,10 @@ export function landmassLocalisation(
   const file =
     operation.localisation?.file ??
     `localisation/english/map_landmass_${operation.id.replace(/[^A-Za-z0-9_]/gu, '_').toLowerCase()}_l_english.yml`;
-  const region = Number(summary['strategicRegion']);
+  const region = Number(summary.strategicRegion);
   const regionName = operation.region.name ?? 'Island';
   const states =
-    (summary['stateCapitals'] as
+    (summary.stateCapitals as
       Array<{ state: number; capital: number; victoryPoints: boolean }> | undefined) ?? [];
   const entries: Array<{ key: string; value: string; file: string }> = [];
   states.forEach(({ state, capital, victoryPoints }, index) => {
@@ -126,8 +128,8 @@ export function planAddLandmass(
   const request = mapValidateRequest(index);
   const { geography: _inline, geographyPath: _path, maskImage, ...rest } = operation;
   const body = {
-    files: request.body['files'],
-    sourceRoots: request.body['sourceRoots'],
+    files: request.body.files,
+    sourceRoots: request.body.sourceRoots,
     operation: {
       ...rest,
       geography: plainGeography(geography.geography),
@@ -146,7 +148,7 @@ export function planAddLandmass(
   };
   const payload =
     mask === undefined ? request.payload : Buffer.concat([request.payload, mask.bytes]);
-  return engineMapOperationSync(
+  const plan = engineMapOperationSync(
     MAP_ADD_LANDMASS_OP,
     { body, payload },
     answerSchema,
@@ -172,23 +174,83 @@ export function planAddLandmass(
       }
       const diagnostics: Diagnostic[] = answer.warnings.map((warning) => ({
         code: warning.code,
-        severity: warning['severity'] === 'info' ? 'info' : 'warning',
+        severity: warning.severity === 'info' ? 'info' : 'warning',
         category: 'map',
         message: warning.message,
         operationId: operation.id,
-        ...(typeof warning['details'] === 'object' && warning['details'] !== null
-          ? { details: warning['details'] as Record<string, unknown> }
+        ...(typeof warning.details === 'object' && warning.details !== null
+          ? { details: warning.details as Record<string, unknown> }
           : {}),
       }));
       diagnostics.push({
         code: 'MAP_LANDMASS_ADDED',
         severity: 'info',
         category: 'map',
-        message: `Added an island of ${String((answer.summary['provinces'] as { land?: unknown } | undefined)?.land ?? 0)} land province(s) with its own strategic region ${String(answer.summary['strategicRegion'])}`,
+        message: `Added an island of ${String((answer.summary.provinces as { land?: number } | undefined)?.land ?? 0)} land province(s) with its own strategic region ${String(answer.summary.strategicRegion)}`,
         operationId: operation.id,
         details: answer.summary,
       });
       return { changes, bounds: answer.changedBounds, diagnostics, summary: answer.summary };
     },
   );
+  const absorbed = plan.summary.seaProvincesAbsorbed;
+  if (Array.isArray(absorbed) && absorbed.length > 0)
+    refuseAbsorbedSeaReferences(
+      index.sourceFiles,
+      absorbed.filter((id): id is number => typeof id === 'number'),
+    );
+  return plan;
+}
+
+/** A script reference to a sea province the island absorbs. */
+export interface AbsorbedSeaReference {
+  province: number;
+  file: string;
+  key: string;
+  line: number;
+}
+
+/**
+ * Script and unit-history references to the sea provinces an island absorbs
+ * (`absorbCoveredSeaProvinces`): fleets based or located there, and every event, focus, decision,
+ * scripted helper, on-action, idea, AI strategy or country history that names the province. The
+ * engine refuses the map-side references itself; these lie outside the map files.
+ */
+export function absorbedSeaReferences(
+  files: Parameters<typeof collectMapScriptReferences>[0],
+  provinces: readonly number[],
+): { references: AbsorbedSeaReference[]; unparsable: string[] } {
+  const wanted = new Set(provinces);
+  const { references, unparsable } = collectMapScriptReferences(files);
+  return {
+    references: references
+      .filter(({ entity, id }) => entity === 'province' && wanted.has(id))
+      .map(({ id, file, key, document, node }) => ({
+        province: id,
+        file: file.displayPath,
+        key,
+        line: nodeLocation(document, node).start.line,
+      })),
+    unparsable: unparsable.map(({ file }) => file.displayPath),
+  };
+}
+
+/** Refuses the island when a script uses an absorbed sea province, or may (a script that does not parse). */
+export function refuseAbsorbedSeaReferences(
+  files: Parameters<typeof collectMapScriptReferences>[0],
+  provinces: readonly number[],
+): void {
+  const { references, unparsable } = absorbedSeaReferences(files, provinces);
+  if (references.length > 0)
+    throw new ServiceError(
+      'MAP_LANDMASS_SEA_REFERENCED',
+      `Sea province(s) ${[...new Set(references.map(({ province }) => province))].join(', ')} that the island would absorb are named by ${references.length} script or unit-history reference(s); remove them or move the island`,
+      { references },
+    );
+  if (unparsable.length > 0)
+    throw new ServiceError(
+      'MAP_LANDMASS_SEA_REFERENCED',
+      `${unparsable.length} script file(s) do not parse, so references to the sea province(s) ${provinces.join(', ')} the island would absorb cannot be ruled out; fix them first`,
+      { provinces, unparsable },
+    );
 }

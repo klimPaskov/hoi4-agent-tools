@@ -120,6 +120,12 @@ export const addLandmassOperationSchema = z
       .max(100)
       .default([]),
     look: z.enum(['vanilla-temperate', 'fertile', 'arid']).optional(),
+    absorbCoveredSeaProvinces: z
+      .boolean()
+      .optional()
+      .describe(
+        'Opt-in, off by default. A sea province the island covers whole becomes one of its land provinces, keeping its id and colour, in the island’s new strategic region; its old region file loses that id. Refused when anything uses it as sea (adjacencies, supply nodes, railways, naval building positions, states, fleets or other script references: MAP_LANDMASS_SEA_REFERENCED, each listed), when its old region would be empty (MAP_LANDMASS_REGION_EMPTY) or split (MAP_LANDMASS_REGION_SPLIT). Without it, a covered sea province is refused (MAP_LANDMASS_SEA_SPLIT).',
+      ),
     localisation: z
       .object({
         file: z

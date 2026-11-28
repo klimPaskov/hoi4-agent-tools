@@ -50,6 +50,13 @@ pub struct AddLandmass {
     /// Colour look of the island's land colour map; default `vanilla-temperate`.
     #[serde(default)]
     pub look: Option<WorldLook>,
+    /// A sea province the island covers whole becomes one of its land provinces, keeping its id
+    /// and colour, in the island's new strategic region (its old region loses it). Off by default:
+    /// a covered sea province is then refused (`MAP_LANDMASS_SEA_SPLIT`). Refused when anything
+    /// uses the province as sea (`MAP_LANDMASS_SEA_REFERENCED`) or its old region would be left
+    /// empty (`MAP_LANDMASS_REGION_EMPTY`) or in more pieces (`MAP_LANDMASS_REGION_SPLIT`).
+    #[serde(default)]
+    pub absorb_covered_sea_provinces: bool,
 }
 
 /// A drawn mask: every pixel that is neither black nor fully transparent is land. Its bytes follow

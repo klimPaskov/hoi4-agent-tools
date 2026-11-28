@@ -28,11 +28,23 @@ The relief, river, terrain and province synthesis exists in TypeScript for `crea
 
 **The relief runs on the whole map frame.** The synthesis scales its noise and features to the frame width. A cropped window would draw a small island at continent scale. Only the island's pixels and the sea shelf beside them are written back. Every other pixel keeps its bytes, and a bitmap keeps its headers and palette.
 
-**Existing strategic regions never change.** Every new province (land and lakes) goes into one new region, one connected piece by construction. No existing region file is in the plan.
+**Existing strategic regions never change by default.** Every new province (land and lakes) goes into one new region, one connected piece by construction. No existing region file is in the plan unless `absorbCoveredSeaProvinces` is set (below).
 
 **Sea provinces stay whole.** Each sea province the island takes pixels from keeps its id and region.
 
-- A sea province the island would cover entirely is refused.
+- A sea province the island would cover entirely is refused, unless the request opts in with `absorbCoveredSeaProvinces`. Then the province becomes island land:
+  - it keeps its id and colour, and its `definition.csv` row becomes a land row;
+  - it joins the island's region and one of its states;
+  - its old region file loses exactly that id, byte for byte otherwise.
+
+  The opt-in is refused in these cases:
+  - `MAP_LANDMASS_SEA_REFERENCED`, with every reference listed: anything uses the province as sea. The engine checks adjacencies, supply nodes, railways, naval building positions and states. The TypeScript adapter checks fleets and script references through the map reference collector, and refuses a script that does not parse, because it might name the province.
+  - `MAP_LANDMASS_REGION_EMPTY`: its old region would be left empty.
+  - `MAP_LANDMASS_REGION_SPLIT`: its old region would fall into more pieces without it.
+  - `MAP_LANDMASS_UNREPRESENTABLE`: a lake of the island lies over it.
+
+  This is the one write that touches an existing region. It keeps that region non-empty and connected, which the issue 223 evidence points to. It is opt-in, and the in-game check adds a case with an absorbed province.
+
 - A piece the island cuts off from a sea province's main body is handled by size:
   - a sliver of up to 24 pixels becomes the island's land;
   - a larger piece goes to the neighbouring sea province it borders most, one of its own strategic region first.
@@ -50,6 +62,8 @@ The relief, river, terrain and province synthesis exists in TypeScript for `crea
 | `MAP_LANDMASS_NOT_ONE_PIECE`     | it is more than one piece                                                         |
 | `MAP_LANDMASS_SEA_SPLIT`         | it would empty a sea province, or cut off a piece no other sea province borders   |
 | `MAP_LANDMASS_REGION_SPLIT`      | it would leave a strategic region in more pieces                                  |
+| `MAP_LANDMASS_REGION_EMPTY`      | absorbing a sea province would leave its old region empty                         |
+| `MAP_LANDMASS_SEA_REFERENCED`    | a sea province it would absorb is used as sea (each reference listed)             |
 | `MAP_LANDMASS_PROVINCE_LIMIT`    | it would pass the 65,535 province id limit                                        |
 | `MAP_LANDMASS_TOO_SMALL`         | it is too small for one province                                                  |
 | `MAP_LANDMASS_UNREPRESENTABLE`   | it has a lake on the coast, or input the relief cannot represent                  |

@@ -3,9 +3,11 @@
 //!
 //! It never edits an existing strategic region: the island's land provinces (and its lakes) form
 //! one new region, one connected piece by construction (one land component), and no other region
-//! file is in the plan (issue #223).
+//! file is in the plan (issue #223). The one exception is opt-in: with
+//! `absorbCoveredSeaProvinces`, a sea province the island covers whole moves from its old region to
+//! the island's, and the old region file loses that one id (it stays non-empty and connected).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Value, json};
 
@@ -13,7 +15,7 @@ use super::mask::{EDGE_MARGIN, PixelBounds, island_kind, refuse, settle_against_
 use super::partition::{NewProvince, Partition, coastal_flags, partition_island};
 use super::raster::{EditableBmp, EditableDds};
 use super::request::AddLandmass;
-use super::text::{StateDraft, append_lines, insert_before_marker, region_text, set_coastal, slug, state_text};
+use super::text::{StateDraft, append_lines, insert_before_marker, region_text, remove_region_provinces, set_coastal, set_land_row, slug, state_text};
 use crate::model::{MapError, MapIndex};
 use crate::positions::{DerivedFile, PositionKind, PositionsMode, PositionsRequest, plan_map_positions};
 use crate::relief::classify::{
@@ -137,7 +139,9 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
 
     // 1. The island's surface and the checks against the map.
     let mut kind = island_kind(request, mask_bytes, width, height)?;
-    let (facts, settled_ids) = settle_against_map(&mut kind, index)?;
+    let (facts, settled_ids) = settle_against_map(&mut kind, index, request.absorb_covered_sea_provinces)?;
+    let absorbed: BTreeSet<i64> = facts.absorbed_sea.iter().copied().collect();
+    check_absorbed(index, &absorbed)?;
     // The sea pieces the island moves must not split a strategic region; checked before the
     // relief is synthesised, and again once the coast repair has run.
     {
@@ -157,7 +161,12 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         }
         // The island's pixels belong to new provinces, which no existing region holds.
         let without_island: Vec<i32> = settled_ids.iter().zip(&kind).map(|(&id, &k)| if k == SEA { id } else { -1 }).collect();
-        check_region_connectivity(index, &raster.inner.province_ids, &without_island, &early, width, height)?;
+        for &id in &absorbed {
+            if let Some(g) = raster.geometry(id) {
+                early.insert(id, PixelBounds { min_x: g.min_x, min_y: g.min_y, max_x: g.max_x, max_y: g.max_y });
+            }
+        }
+        check_region_connectivity(index, &raster.inner.province_ids, &without_island, &early, &absorbed, width, height)?;
     }
 
     // 2. Relief on the map's own frame, so its scale matches the rest of the map.
@@ -184,7 +193,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
 
     // 3. Provinces.
     let land_province_pixels = request.provinces.as_ref().and_then(|p| p.land_province_pixels);
-    let partition = partition_island(index, &kind, &facts, &terrain.elevation, request.seed, land_province_pixels, &settled_ids)?;
+    let partition = partition_island(index, &kind, &facts, &terrain.elevation, request.seed, land_province_pixels, &settled_ids, &facts.absorbed_sea)?;
     // Every existing sea province whose pixels change, with the bounds to scan it in; the pixels
     // the plan changes go into `bounds`.
     let mut bounds = facts.bounds.grown(EDGE_MARGIN / 2, w32, h32);
@@ -218,7 +227,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         let (x, y) = ((p % width) as u32, (p / width) as u32);
         bounds = PixelBounds { min_x: bounds.min_x.min(x), min_y: bounds.min_y.min(y), max_x: bounds.max_x.max(x), max_y: bounds.max_y.max(y) };
     }
-    check_region_connectivity(index, &settled_ids_before(index), &partition.ids, &affected, width, height)?;
+    check_region_connectivity(index, &settled_ids_before(index), &partition.ids, &affected, &absorbed, width, height)?;
 
     // 4. States and the region.
     let land: Vec<&NewProvince> = partition.provinces.iter().filter(|p| p.kind == LAND).collect();
@@ -228,7 +237,8 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
 
     // 5. Province terrain, terrain.bmp, trees, colour.
     let surface = &partition.kind;
-    let local: Vec<i32> = partition.ids.iter().map(|&id| local_index(&partition, id)).collect();
+    let slots: HashMap<i32, i32> = partition.provinces.iter().enumerate().map(|(i, p)| (p.id as i32, i as i32)).collect();
+    let local: Vec<i32> = partition.ids.iter().map(|id| slots.get(id).copied().unwrap_or(-1)).collect();
     let mut kinds: Vec<u8> = partition.provinces.iter().map(|p| p.kind).collect();
     kinds.push(SEA);
     let sizes: Vec<f64> = partition.provinces.iter().map(|p| p.pixels as f64).collect();
@@ -309,10 +319,16 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     let continent = continent_of(index, request, &partition)?;
     let definition_path = selected(index, "definitions", "definition.csv")?;
     let definitions = files.require(&definition_path)?;
+    // An absorbed sea province's own row becomes a land row; every other island province is a new row.
+    let mut definitions = set_coastal(&definitions, &coastal.sea)?;
+    for (i, p) in partition.provinces.iter().enumerate().filter(|(_, p)| partition.absorbed.contains(&p.id)) {
+        definitions = set_land_row(&definitions, p.id, coastal.new_land.contains(&p.id), province_terrain[i].unwrap_or("plains"), continent)?;
+    }
     let rows: Vec<String> = partition
         .provinces
         .iter()
         .enumerate()
+        .filter(|(_, p)| !partition.absorbed.contains(&p.id))
         .map(|(i, p)| {
             let [r, g, b] = p.rgb;
             if p.kind == LAKE {
@@ -322,7 +338,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
             }
         })
         .collect();
-    files.put(&definition_path, append_lines(&set_coastal(&definitions, &coastal.sea)?, &rows), "text/csv");
+    files.put(&definition_path, append_lines(&definitions, &rows), "text/csv");
 
     // heightmap, rivers, terrain, trees, normals, colour maps, cities.
     write_index_bitmap(&mut files, &selected(index, "heightmap", "heightmap.bmp")?, w32, h32, bounds, |p, _| Some(merged_heights[p]))?;
@@ -352,6 +368,16 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     let region_name = request.region.name.clone().unwrap_or_else(|| format!("Region {region_id}"));
     let region_path = format!("{}/{region_id}-{}.txt", map_path(index, "strategicregions"), slug(&region_name, "Region"));
     files.put(&region_path, region_text(region_id, &members, &weather, "\n").into_bytes(), "text/plain");
+    // The old regions of absorbed sea provinces lose them.
+    for region in index.regions.iter().filter(|r| r.provinces.iter().any(|p| absorbed.contains(p))) {
+        let path =
+            index.files.iter().find(|f| f.display_path == region.path || f.relative_path == region.path).map(|f| f.relative_path.clone()).ok_or_else(|| {
+                refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("The file of strategic region {} is not in the scan", region.id), json!({ "path": region.path }))
+            })?;
+        let ids: Vec<i64> = region.provinces.iter().copied().filter(|p| absorbed.contains(p)).collect();
+        let bytes = files.require(&path)?;
+        files.put(&path, remove_region_provinces(&bytes, &path, &ids)?, "text/plain");
+    }
 
     // Crossings.
     if !request.crossings.is_empty() {
@@ -386,7 +412,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         },
     )?;
     put_derived(&mut files, positions);
-    let repaired = repair_positions(index, &files, &affected, &changed, width)?;
+    let repaired = repair_positions(index, &files, &affected, &changed, &absorbed, width)?;
     put_derived(&mut files, repaired);
     if let Some(supply) = &request.supply
         && (supply.nodes || supply.railways)
@@ -411,7 +437,8 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
         "states": new_states,
         "stateCapitals": states.iter().map(|s| json!({ "state": s.id, "capital": s.provinces[0], "victoryPoints": !s.victory_points.is_empty() })).collect::<Vec<_>>(),
         "strategicRegion": region_id,
-        "seaProvincesShrunk": facts.taken.keys().collect::<Vec<_>>(),
+        "seaProvincesShrunk": facts.taken.keys().filter(|id| !absorbed.contains(id)).collect::<Vec<_>>(),
+        "seaProvincesAbsorbed": facts.absorbed_sea,
         "seaCoastalFlagsChanged": coastal.sea,
         "seaPixelsMovedBetweenProvinces": facts.moved.len(),
         "coastPixelsReturnedToSea": partition.returned_to_sea.len(),
@@ -426,11 +453,70 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     Ok(LandmassPlan { files: files.planned.into_values().collect(), summary, warnings, bounds, changed_pixels })
 }
 
-fn local_index(partition: &Partition, id: i32) -> i32 {
-    match partition.provinces.first() {
-        Some(first) if i64::from(id) >= first.id && i64::from(id) < first.id + partition.provinces.len() as i64 => (i64::from(id) - first.id) as i32,
-        _ => -1,
+/// Sea provinces the island absorbs may not be used as sea by any map record, and their old
+/// strategic region may not be left empty. Script and unit-history references (fleets, naval
+/// bases in scripts, scripted provinces) are the caller's to check: they lie outside the map files.
+fn check_absorbed(index: &MapIndex, absorbed: &BTreeSet<i64>) -> Result<(), MapError> {
+    if absorbed.is_empty() {
+        return Ok(());
     }
+    let named = |value: f64| crate::model::as_id(value).is_some_and(|id| absorbed.contains(&id));
+    let mut references: Vec<Value> = Vec::new();
+    for record in &index.adjacencies {
+        for (role, value) in [("from", record.from), ("to", record.to), ("through", record.through)] {
+            if named(value) {
+                references.push(json!({ "province": value as i64, "kind": "adjacency", "role": role, "row": record.index, "type": record.kind }));
+            }
+        }
+    }
+    for record in &index.supply_nodes {
+        if absorbed.contains(&record.province_id) {
+            references.push(json!({ "province": record.province_id, "kind": "supply_node", "line": record.line }));
+        }
+    }
+    for record in &index.railways {
+        for id in record.provinces.iter().filter(|id| absorbed.contains(id)) {
+            references.push(json!({ "province": id, "kind": "railway", "line": record.line }));
+        }
+    }
+    for record in &index.building_positions {
+        if named(record.adjacent_sea_province) {
+            references.push(json!({
+                "province": record.adjacent_sea_province as i64,
+                "kind": "building_position",
+                "building": record.building,
+                "state": record.state_id,
+                "line": record.line,
+            }));
+        }
+    }
+    for state in &index.states {
+        for id in state.provinces.iter().filter(|id| absorbed.contains(id)) {
+            references.push(json!({ "province": id, "kind": "state", "state": state.id }));
+        }
+    }
+    if !references.is_empty() {
+        let listed: BTreeSet<i64> = references.iter().filter_map(|r| r["province"].as_i64()).collect();
+        return Err(refuse(
+            "MAP_LANDMASS_SEA_REFERENCED",
+            format!(
+                "Sea province(s) {} that the island would absorb are used as sea ({} reference(s): adjacencies, supply nodes, railways, naval building positions or states); remove those references or move the island",
+                listed.iter().map(i64::to_string).collect::<Vec<_>>().join(", "),
+                references.len()
+            ),
+            json!({ "references": references }),
+        ));
+    }
+    for region in &index.regions {
+        if region.provinces.iter().any(|p| absorbed.contains(p)) && region.provinces.iter().all(|p| absorbed.contains(p)) {
+            return Err(refuse(
+                "MAP_LANDMASS_REGION_EMPTY",
+                format!("Absorbing its sea provinces would leave strategic region {} without provinces; move or reshape the island", region.id),
+                json!({ "region": region.id, "provinces": region.provinces }),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn check_references(index: &MapIndex, request: &AddLandmass, context: &crate::relief::context::WorldContext) -> Result<(), MapError> {
@@ -938,6 +1024,7 @@ fn check_region_connectivity(
     before: &[i32],
     after: &[i32],
     affected: &BTreeMap<i64, PixelBounds>,
+    removed: &BTreeSet<i64>,
     width: usize,
     height: usize,
 ) -> Result<(), MapError> {
@@ -950,6 +1037,8 @@ fn check_region_connectivity(
     }
     for region in index.regions.iter().filter(|r| regions.contains(&r.id)) {
         let members: BTreeSet<i64> = region.provinces.iter().copied().collect();
+        // Provinces the island absorbs leave their region: it must hold together without them.
+        let kept: BTreeSet<i64> = members.difference(removed).copied().collect();
         let mut scan: Option<PixelBounds> = None;
         for &id in &members {
             let mut grow = |b: PixelBounds| {
@@ -968,7 +1057,7 @@ fn check_region_connectivity(
             }
         }
         let Some(scan) = scan else { continue };
-        let pieces = |ids: &[i32]| -> usize {
+        let pieces = |ids: &[i32], members: &BTreeSet<i64>| -> usize {
             let mut parent: BTreeMap<i64, i64> = BTreeMap::new();
             fn root(parent: &mut BTreeMap<i64, i64>, a: i64) -> i64 {
                 let mut r = a;
@@ -1000,7 +1089,7 @@ fn check_region_connectivity(
             let keys: Vec<i64> = parent.keys().copied().collect();
             keys.into_iter().map(|k| root(&mut parent, k)).collect::<BTreeSet<_>>().len()
         };
-        let (was, now) = (pieces(before), pieces(after));
+        let (was, now) = (pieces(before, &members), pieces(after, &kept));
         if now > was {
             return Err(refuse(
                 "MAP_LANDMASS_REGION_SPLIT",
@@ -1020,6 +1109,7 @@ fn repair_positions(
     files: &Files,
     affected: &BTreeMap<i64, PixelBounds>,
     changed: &[usize],
+    absorbed: &BTreeSet<i64>,
     width: usize,
 ) -> Result<Vec<DerivedFile>, MapError> {
     if affected.is_empty() {
@@ -1027,7 +1117,8 @@ fn repair_positions(
     }
     let planned = index_with(index, &files.planned)?;
     let region_of: BTreeMap<i64, i64> = planned.regions.iter().flat_map(|r| r.provinces.iter().map(move |&p| (p, r.id))).collect();
-    let mut provinces: BTreeSet<i64> = BTreeSet::new();
+    // An absorbed sea province's unit positions were planned for sea: plan them again as land.
+    let mut provinces: BTreeSet<i64> = absorbed.clone();
     for record in &index.unit_positions {
         let Some(id) = crate::model::as_id(record.province_id) else { continue };
         if affected.contains_key(&id) && planned.province_at(record.x, record.z) != Some(id) {
