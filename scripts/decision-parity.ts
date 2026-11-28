@@ -21,7 +21,11 @@ import {
   decisionTargetCatalog,
 } from '../src/hoi4_agent_tools/decision/source-inventory.js';
 import { locateCorpus } from './bench/corpus.js';
+import { capEngineMemory } from './bench/engine-memory-cap.js';
 import { corpusFileSchema } from './bench/schema.js';
+
+// Every engine this script starts runs under a hard memory cap (HOI4_PARITY_ENGINE_MAX_MB).
+capEngineMemory({ label: 'decision-parity' });
 
 /**
  * Parity check for the decision analyzer on the Rust engine (packet P7, ADR 0089). On each

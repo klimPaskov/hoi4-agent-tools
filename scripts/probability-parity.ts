@@ -36,7 +36,11 @@ import {
 } from '../src/hoi4_agent_tools/probability/source-analysis.js';
 import { sweepSurface } from '../src/hoi4_agent_tools/probability/sweep.js';
 import { locateCorpus } from './bench/corpus.js';
+import { capEngineMemory } from './bench/engine-memory-cap.js';
 import { corpusFileSchema } from './bench/schema.js';
+
+// Every engine this script starts runs under a hard memory cap (HOI4_PARITY_ENGINE_MAX_MB).
+capEngineMemory({ label: 'probability-parity' });
 
 /**
  * Parity check for the probability analyzer on the Rust engine (packet P7, ADR 0089). On each
@@ -382,7 +386,7 @@ try {
       );
       // A whole-domain answer can outgrow what one response may carry, so large adapters are
       // evaluated in chunks of candidates, selected with `candidatePool` on both sides.
-      const chunkSize = 1000;
+      const chunkSize = 250;
       let scenarios: ProbabilityScenario[] = [{ id: 'empty', state: {} }];
       const allIds = surface.candidates.map(({ id }) => id);
       for (let offset = 0; offset === 0 || offset < allIds.length; offset += chunkSize) {
@@ -417,7 +421,7 @@ try {
           evaluateOnEngine(snapshot, chunkSelector, scenarios, 365),
         );
         process.stderr.write(
-          `${corpus.id}: ${adapterId} ${chunkSurface.candidates.length} candidates, evaluate typescript ${Math.round(tsEnd - tsStarted)} ms, engine ${Math.round(performance.now() - tsEnd)} ms
+          `${corpus.id}: ${adapterId} ${chunkSurface.candidates.length} candidates, evaluate typescript ${Math.round(tsEnd - tsStarted)} ms, engine ${Math.round(performance.now() - tsEnd)} ms, node heap ${Math.round(process.memoryUsage().heapUsed / 1e6)} MB
 `,
         );
         for (const [scenarioIndex, expectedScenario] of expectedScenarios.entries()) {
