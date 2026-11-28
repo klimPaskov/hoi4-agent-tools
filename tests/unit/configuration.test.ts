@@ -619,8 +619,8 @@ describe('the working folder mod (#333, D-176)', () => {
       expect(same.cacheRoot).toBe(workspace.cacheRoot);
     }
     expect(engine.resolver.config().workspaceStorageRoot).toBeUndefined();
-    // Only the extra workspace has storage of its own, outside the mod.
-    expect(engine.resolver.get('auto_fresh_mod').artifactRoot.startsWith(fresh)).toBe(false);
+    // The extra workspace uses the same default as a configured one: inside its own mod.
+    expect(engine.resolver.get('auto_fresh_mod').artifactRoot.startsWith(fresh)).toBe(true);
   });
 
   it('changes nothing when the working folder is not a mod', async () => {
@@ -676,6 +676,25 @@ describe('the working folder mod (#333, D-176)', () => {
     const engine = await startIn(filePath, link);
     expect(engine.resolver.resolveCurrentWorkspaceId()).toBe('auto_fresh_mod');
   });
+
+  it.skipIf(process.platform !== 'win32')(
+    'finds the mod when the working folder is given by its 8.3 short name',
+    async () => {
+      const { configuredRoot, filePath } = await scratch();
+      const long = path.join(configuredRoot, 'other_mod');
+      // The short form of the folder, as a CI runner's temporary folder has (RUNNER~1).
+      const { execFileSync } = await import('node:child_process');
+      const short = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${long}") do @echo %~sI`], {
+        encoding: 'utf8',
+      }).trim();
+      // Short names can be switched off on a volume; then there is nothing to test.
+      if (short.toLowerCase() === long.toLowerCase() || !short.includes('~')) return;
+      const engine = await startIn(filePath, short);
+      expect(engine.resolver.resolveCurrentWorkspaceId()).toBe(
+        engine.resolver.list().find(({ name }) => name === 'other_mod')!.id,
+      );
+    },
+  );
 
   it('does not add the working folder when the option is off', async () => {
     const { root, filePath } = await scratch();

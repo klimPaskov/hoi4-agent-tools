@@ -337,13 +337,8 @@ export async function withWorkingFolderMod(
     const taken = new Set(configuration.workspaces.map((workspace) => workspace.id));
     let id = baseId;
     for (let suffix = 2; taken.has(id); suffix += 1) id = `${baseId}_${suffix}`;
-    const ownStorage =
-      configuration.workspaceStorageRoot === undefined
-        ? {
-            artifactRoot: path.join(storage.workspaceStorageRoot, id, 'artifacts'),
-            cacheRoot: path.join(storage.workspaceStorageRoot, id, 'cache'),
-          }
-        : {};
+    // Storage stays the default: <mod>/.hoi4-agent without a configured storage root, as for a
+    // configured workspace, or under the configured storage root. No global setting changes.
     return serverConfigurationSchema.parse({
       ...configuration,
       // Only a configuration with neither workspaces nor mod roots lacks a state root, so no
@@ -355,7 +350,7 @@ export async function withWorkingFolderMod(
         : {}),
       workspaces: [
         ...configuration.workspaces,
-        { id, name: path.basename(canonical), root: canonical, ...ownStorage },
+        { id, name: path.basename(canonical), root: canonical },
       ],
     });
   } catch {

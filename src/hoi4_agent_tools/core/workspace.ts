@@ -737,7 +737,7 @@ export class WorkspaceResolver {
     // Workspace roots are canonical, so a symlink, junction or 8.3 name must be resolved too.
     let canonicalDirectory = currentDirectory;
     try {
-      canonicalDirectory = path.normalize(realpathSync(currentDirectory));
+      canonicalDirectory = path.normalize(realpathSync.native(currentDirectory));
     } catch {
       // A vanished working folder keeps its lexical form.
     }
