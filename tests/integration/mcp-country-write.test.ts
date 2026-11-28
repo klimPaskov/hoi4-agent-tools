@@ -63,7 +63,23 @@ const GAME_BOOKMARK = [
 ].join('\n');
 const MOD_TAGS = '# Tags of the test mod\nTST = "countries/Test.txt"\n';
 
-async function fixture() {
+interface FixtureOptions {
+  /** Leave out the game documentation, so the documented script names are unknown. */
+  documentation?: boolean;
+  /** Extra synthetic tags the game declares, for the tag count warning. */
+  extraGameTags?: number;
+}
+
+/** `count` synthetic tags of the form X00..X99, Y00..Y99, Z00.., none a real country. */
+function syntheticTags(count: number): string[] {
+  const tags: string[] = [];
+  for (const letter of ['X', 'Y', 'Z', 'Q', 'J'])
+    for (let n = 0; n < 100 && tags.length < count; n += 1)
+      tags.push(`${letter}${String(n).padStart(2, '0')}`);
+  return tags;
+}
+
+async function fixture(options: FixtureOptions = {}) {
   const root = await mkdtemp(path.join(tmpdir(), 'hoi4-country-mcp-'));
   close.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const mod = path.join(root, 'my_mod');
@@ -107,16 +123,26 @@ async function fixture() {
     'capital = 1\nset_politics = { ruling_party = fascism }\nset_popularities = { fascism = 100 }\n',
   );
   await put(game, 'common/bookmarks/the_start.txt', GAME_BOOKMARK);
-  await put(
-    game,
-    'documentation/triggers_documentation.md',
-    '# Triggers\n\n## tag\n\nCompares the tag.\n\n## and\n\nAll inside.\n',
-  );
-  await put(
-    game,
-    'documentation/effects_documentation.md',
-    '# Effects\n\n## log\n\nWrites a line.\n',
-  );
+  if (options.documentation !== false) {
+    await put(
+      game,
+      'documentation/triggers_documentation.md',
+      '# Triggers\n\n## tag\n\nCompares the tag.\n\n## and\n\nAll inside.\n',
+    );
+    await put(
+      game,
+      'documentation/effects_documentation.md',
+      '# Effects\n\n## log\n\nWrites a line.\n',
+    );
+  }
+  if (options.extraGameTags !== undefined)
+    await put(
+      game,
+      'common/country_tags/01_many.txt',
+      syntheticTags(options.extraGameTags)
+        .map((tag) => `${tag} = "countries/Germany.txt"\n`)
+        .join(''),
+    );
   await put(mod, 'descriptor.mod', 'name="Country write test"\n');
   await put(mod, 'common/country_tags/mod_countries.txt', MOD_TAGS);
   await put(
@@ -347,6 +373,90 @@ describe('hoi4.country_write through an MCP client', () => {
     expect(await exists('history/countries/NEW - New Land.txt')).toBe(false);
     expect(await read('common/countries/colors.txt')).toBe(GAME_COLORS);
     expect(removed.data.localisationKept).toEqual(['NEW', 'NEW_ADJ', 'NEW_DEF']);
+  });
+
+  it('warns about what the country names and the mod lacks, and still writes', async () => {
+    const { call } = await fixture({ documentation: false, extraGameTags: 440 });
+    const result = await call({
+      ...ADD,
+      history: { ...ADD.history, oob: 'NEW_1936', recruitCharacters: ['NEW_nobody'] },
+      bookmark: {
+        file: 'common/bookmarks/the_start.txt',
+        name: 'START_NAME',
+        ideology: 'democratic',
+        history: 'NEW_START_DESC',
+      },
+      apply: true,
+    });
+    expect(result.code).toBe('COUNTRY_WRITE_APPLIED');
+    const codes = result.diagnostics.map(({ code }) => code);
+    for (const code of [
+      'COUNTRY_WRITE_TAG_COUNT_HIGH',
+      'COUNTRY_WRITE_OOB_MISSING',
+      'COUNTRY_WRITE_CHARACTER_UNDEFINED',
+      'COUNTRY_WRITE_LOCALISATION_MISSING',
+      'COUNTRY_WRITE_RESERVED_NAMES_UNAVAILABLE',
+      'COUNTRY_WRITE_FLAG_MISSING',
+    ])
+      expect(codes, code).toContain(code);
+    expect(result.data.missing).toMatchObject({
+      oob: ['history/units/NEW_1936.txt'],
+      characters: ['NEW_nobody'],
+      localisation: ['NEW_START_DESC'],
+    });
+  });
+
+  it('edits an existing tag file under its own spelling and refuses unsafe file names', async () => {
+    const { call, read } = await fixture();
+    const result = await call({
+      ...ADD,
+      tagFile: 'common/Country_Tags/mod_countries.txt',
+      apply: true,
+    });
+    expect(result.code).toBe('COUNTRY_WRITE_APPLIED');
+    expect(result.changedFiles).toContain('common/country_tags/mod_countries.txt');
+    expect(await read('common/country_tags/mod_countries.txt')).toContain('NEW = ');
+    expect(result.changedFiles).not.toContain('common/Country_Tags/mod_countries.txt');
+    for (const tagFile of [
+      'common/country_tags/con.txt',
+      'common/country_tags/a:b.txt',
+      'common/country_tags/sub/x.txt',
+      'common/country_tags/x.txt.',
+    ]) {
+      const refused = await call({ ...ADD, tag: 'NEX', tagFile });
+      expect(refused.status, tagFile).toBe('error');
+      expect(JSON.stringify(refused), tagFile).toContain('COUNTRY_WRITE_FILE_INVALID');
+    }
+    const long = await call({ ...ADD, tag: 'NEX', name: 'N'.repeat(90) });
+    expect(JSON.stringify(long)).toContain('COUNTRY_WRITE_FILE_INVALID');
+  });
+
+  it('refuses to delete a country file another tag uses, and keeps one outside the mod', async () => {
+    const { call, put, read, exists } = await fixture();
+    await put('common/country_tags/mod_countries.txt', `${MOD_TAGS}TS2 = "countries/Test.txt"\n`);
+    const shared = await call({ operation: 'remove', tag: 'TST', apply: true });
+    expect(shared.status).toBe('error');
+    expect(JSON.stringify(shared)).toContain('COUNTRY_WRITE_COUNTRY_FILE_SHARED');
+    expect(JSON.stringify(shared)).toContain('TS2');
+    expect(await exists('common/countries/Test.txt')).toBe(true);
+
+    // A tag of the mod that points at a country file of the game: removal keeps that file.
+    await put(
+      'common/country_tags/mod_countries.txt',
+      `${MOD_TAGS}GE2 = "countries/Germany.txt"\n`,
+    );
+    const kept = await call({ operation: 'remove', tag: 'GE2', apply: true });
+    expect(kept.code).toBe('COUNTRY_WRITE_APPLIED');
+    expect(kept.diagnostics.map(({ code }) => code)).toContain('COUNTRY_WRITE_COUNTRY_FILE_KEPT');
+    expect(await read('common/country_tags/mod_countries.txt')).toBe(MOD_TAGS);
+
+    const withBookmark = await call({
+      operation: 'remove',
+      tag: 'TST',
+      bookmark: { file: 'common/bookmarks/the_start.txt' },
+    });
+    expect(withBookmark.status).toBe('error');
+    expect(JSON.stringify(withBookmark)).toContain('remove takes no bookmark');
   });
 
   it('refuses tags, values and files it must not write', async () => {

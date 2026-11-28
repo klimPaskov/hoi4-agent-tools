@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::generate::{GraphicalCulture, HistorySpec, Politics, Popularity, Rgb};
+use super::generate::{GraphicalCulture, HistorySpec, Politics, Popularity, Rgb, TechnologyLevel};
 use super::*;
 
 fn input(operation: Operation, target: Target) -> CountryWriteInput {
@@ -314,4 +314,41 @@ fn keeps_the_encoding_of_the_file() {
     let bom = "\u{FEFF}ONE = \"countries/One.txt\"\n";
     let plan = plan_country_write(Some(bom.as_bytes()), "t.txt", &add).unwrap();
     assert_eq!(plan.bytes, format!("{bom}NEW = \"countries/NEW.txt\"\n").as_bytes());
+}
+
+#[test]
+fn updates_history_blocks_key_by_key() {
+    let file = "set_politics = {\n\truling_party = neutrality # who rules\n\tlast_election = \"1932.1.1\"\n\telection_frequency = 48\n\telections_allowed = no\n\tunknown_key = 3\n}\nset_popularities = {\n\tneutrality = 70 # most\n\tdemocratic = 30\n}\nset_technology = {\n\tinfantry_weapons = 1\n\t# kept\n\ttech_support = 1\n}\n";
+    let mut update = input(Operation::Update, Target::History);
+    update.history = Some(HistorySpec {
+        politics: Some(Politics { ruling_party: "democratic".into(), last_election: None, election_frequency: None, elections_allowed: None }),
+        popularities: Some(vec![Popularity { ideology: "democratic".into(), value: 60 }, Popularity { ideology: "fascism".into(), value: 40 }]),
+        technology: Some(vec![TechnologyLevel { id: "tech_support".into(), level: 2 }, TechnologyLevel { id: "tech_recon".into(), level: 1 }]),
+        ..HistorySpec::default()
+    });
+    assert_eq!(
+        text(Some(file), &update),
+        "set_politics = {\n\truling_party = democratic # who rules\n\tlast_election = \"1932.1.1\"\n\telection_frequency = 48\n\telections_allowed = no\n\tunknown_key = 3\n}\nset_popularities = {\n\tneutrality = 0 # most\n\tdemocratic = 60\n\tfascism = 40\n}\nset_technology = {\n\tinfantry_weapons = 1\n\t# kept\n\ttech_support = 2\n\ttech_recon = 1\n}\n"
+    );
+    // One-line blocks take the new keys on their line.
+    let mut politics = input(Operation::Update, Target::History);
+    politics.history = Some(HistorySpec {
+        politics: Some(Politics { ruling_party: "fascism".into(), last_election: None, election_frequency: Some(60), elections_allowed: None }),
+        ..HistorySpec::default()
+    });
+    assert_eq!(
+        text(Some("set_politics = { ruling_party = neutrality }\n"), &politics),
+        "set_politics = { ruling_party = fascism election_frequency = 60 }\n"
+    );
+    assert_eq!(code(Some("set_politics = { ruling_party = a ruling_party = b }\n"), &politics), "COUNTRY_WRITE_LAYOUT_UNSUPPORTED");
+    assert_eq!(code(Some("set_politics = yes\n"), &politics), "COUNTRY_WRITE_LAYOUT_UNSUPPORTED");
+}
+
+#[test]
+fn passes_the_history_helpers_refusals_through() {
+    let mut update = input(Operation::Update, Target::History);
+    update.history = Some(HistorySpec { capital: Some(4), ..HistorySpec::default() });
+    assert_eq!(code(Some("1939.1.1 = {\n\tcapital = 2\n}\n"), &update), "HISTORY_WRITE_KEY_IN_BLOCK");
+    assert_eq!(code(Some("capital = { 2 }\n"), &update), "HISTORY_WRITE_KEY_NOT_SCALAR");
+    assert_eq!(code(Some("CAPITAL = 1\ncapital = 2\n"), &update), "HISTORY_WRITE_KEY_DUPLICATE");
 }

@@ -79,7 +79,7 @@ export const countryBookmarkSchema = z
   .object({
     /** The bookmark file under common/bookmarks. */
     file: workspaceRelativePathSchema.max(512),
-    /** The bookmark's name key. Remove may leave it out to clear every bookmark of the file. */
+    /** The bookmark's name key. */
     name: quotedSchema.optional(),
     /** The ideology the bookmark shows. Required to list the country. */
     ideology: tokenSchema.optional(),
@@ -117,7 +117,7 @@ const compactHistorySchema = z
 const compactBookmarkSchema = z
   .looseObject({ file: z.string() })
   .describe(
-    'file (common/bookmarks/*.txt); name (the bookmark name key); ideology; history (text key); role major|minor; create {desc, date 1936.1.1.12, picture, default?, otherHistory?} makes a new bookmark (add only). remove may give file alone.',
+    'file (common/bookmarks/*.txt); name (the bookmark name key); ideology; history (text key); role major|minor; create {desc, date 1936.1.1.12, picture, default?, otherHistory?} makes a new bookmark (add only). remove takes no bookmark: it clears the tag from every bookmark of the mod.',
   )
   .transform((value): unknown => value)
   .pipe(countryBookmarkSchema);
@@ -177,6 +177,7 @@ export const countryWriteRequestSchema = z
         'color',
         'colorUi',
         'history',
+        'bookmark',
       ] as const)
         if (value[field] !== undefined) issue(field, `remove takes no ${field}`);
     if (value.operation !== 'add' && value.bookmark?.create !== undefined)

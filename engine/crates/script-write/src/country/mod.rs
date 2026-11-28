@@ -715,6 +715,57 @@ fn set_top_level_block(source: &Source<'_>, key: &str, lines: &[String]) -> Writ
     }
 }
 
+/// Edits a top-level block (`set_politics = { ... }`) key by key: each given key's value is set in
+/// place or added before the close, and every other key, comment and blank line stays. With
+/// `zero_others`, a key the call does not give is set to 0 (the popularities, which must add up to
+/// 100 with the given ones). A missing block is added whole, from `lines`.
+fn merge_top_level_block(source: &Source<'_>, key: &str, pairs: &[(String, String)], lines: &[String], zero_others: bool) -> WriteResult<Vec<Replacement>> {
+    let root = &source.document.root;
+    let found: Vec<&Entry> = root.assignments().filter(|e| e.key.value.eq_ignore_ascii_case(key)).collect();
+    let entry = match found.as_slice() {
+        [] => return set_top_level_block(source, key, lines),
+        [entry] => *entry,
+        many => {
+            return fail(
+                "COUNTRY_WRITE_LAYOUT_UNSUPPORTED",
+                format!("{key} is set {} times at the top level of {}, so the edit has no single place", many.len(), source.path),
+                json!({ "key": key, "path": source.path, "lines": many.iter().map(|e| e.key.line).collect::<Vec<_>>() }),
+            );
+        }
+    };
+    let Some(block) = block_of(entry) else {
+        return fail("COUNTRY_WRITE_LAYOUT_UNSUPPORTED", format!("{key} in {} is not a block", source.path), json!({ "key": key, "line": entry.key.line }));
+    };
+    let mut edits = Vec::new();
+    for (name, value) in pairs {
+        edits.extend(set_in_block(source, block, name, value)?);
+    }
+    if zero_others {
+        for other in block.assignments() {
+            if pairs.iter().any(|(name, _)| *name == other.key.value) {
+                continue;
+            }
+            match &other.value {
+                Value::Scalar(value) if value.value != "0" => edits.push(Replacement {
+                    start: value.start as usize,
+                    end: value.end as usize,
+                    text: "0".to_string(),
+                    description: format!("set {} to 0", other.key.value),
+                }),
+                Value::Scalar(_) => {}
+                Value::Block(_) => {
+                    return fail(
+                        "COUNTRY_WRITE_LAYOUT_UNSUPPORTED",
+                        format!("{} in {key} is a block, not a value", other.key.value),
+                        json!({ "key": other.key.value.to_string(), "line": other.key.line }),
+                    );
+                }
+            }
+        }
+    }
+    Ok(edits)
+}
+
 /// One level of indentation inside `block`, read from its first nested block; a tab when it has
 /// none.
 fn indent_unit(source: &Source<'_>, block: &Block<'_>) -> String {
@@ -754,6 +805,13 @@ fn country_edits(source: &Source<'_>, input: &CountryWriteInput) -> WriteResult<
 
 fn history_edits(source: &Source<'_>, input: &CountryWriteInput) -> WriteResult<Vec<Replacement>> {
     let Some(history) = &input.history else { return Ok(Vec::new()) };
+    if history.ideas.as_ref().is_some_and(|i| !i.is_empty()) || history.leader.is_some() {
+        return fail(
+            "COUNTRY_WRITE_FIELD_UNSUPPORTED",
+            "update does not change add_ideas or the country leader of an existing history file; edit them with the idea and character tools",
+            json!({}),
+        );
+    }
     let mut edits = Vec::new();
     if let Some(capital) = history.capital {
         edits.extend(scalar(source, "capital", &capital.to_string())?);
@@ -771,20 +829,25 @@ fn history_edits(source: &Source<'_>, input: &CountryWriteInput) -> WriteResult<
         edits.extend(scalar(source, "set_war_support", &number(war_support))?);
     }
     if let Some(technology) = history.technology.as_ref().filter(|t| !t.is_empty()) {
-        edits.extend(set_top_level_block(source, "set_technology", &technology_lines(technology))?);
+        let pairs: Vec<(String, String)> = technology.iter().map(|t| (t.id.clone(), t.level.to_string())).collect();
+        edits.extend(merge_top_level_block(source, "set_technology", &pairs, &technology_lines(technology), false)?);
     }
     if let Some(politics) = &history.politics {
-        edits.extend(set_top_level_block(source, "set_politics", &politics_lines(politics))?);
+        let mut pairs = vec![("ruling_party".to_string(), politics.ruling_party.clone())];
+        if let Some(date) = &politics.last_election {
+            pairs.push(("last_election".to_string(), format!("\"{date}\"")));
+        }
+        if let Some(frequency) = politics.election_frequency {
+            pairs.push(("election_frequency".to_string(), frequency.to_string()));
+        }
+        if let Some(allowed) = politics.elections_allowed {
+            pairs.push(("elections_allowed".to_string(), if allowed { "yes" } else { "no" }.to_string()));
+        }
+        edits.extend(merge_top_level_block(source, "set_politics", &pairs, &politics_lines(politics), false)?);
     }
     if let Some(popularities) = history.popularities.as_ref().filter(|p| !p.is_empty()) {
-        edits.extend(set_top_level_block(source, "set_popularities", &popularity_lines(popularities))?);
-    }
-    if history.ideas.as_ref().is_some_and(|i| !i.is_empty()) || history.leader.is_some() {
-        return fail(
-            "COUNTRY_WRITE_FIELD_UNSUPPORTED",
-            "update does not change add_ideas or the country leader of an existing history file; edit them with the idea and character tools",
-            json!({}),
-        );
+        let pairs: Vec<(String, String)> = popularities.iter().map(|p| (p.ideology.clone(), p.value.to_string())).collect();
+        edits.extend(merge_top_level_block(source, "set_popularities", &pairs, &popularity_lines(popularities), true)?);
     }
     // Recruited characters are added when the file does not recruit them yet; none is removed.
     let present: Vec<String> =

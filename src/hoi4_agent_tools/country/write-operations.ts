@@ -78,17 +78,37 @@ function normalized(path: string): string {
 }
 
 /** A path the tool may create: under `folder`, ending .txt, with no empty or dot segment. */
-function newPathUnder(file: string, pattern: RegExp, field: string, what: string): string {
+/** Names Windows reserves for devices, with or without an extension. */
+const DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
+
+/**
+ * A file the tool may create, `<folder>/<name>.txt` directly under `folder`: the folder in its
+ * canonical lower case, so a differently cased path never makes a second file on a case-sensitive
+ * system. A name with a character Windows refuses, a device name or a trailing dot or space is
+ * refused.
+ */
+function newPathUnder(file: string, folder: string, field: string, what: string): string {
   const path = file.replaceAll('\\', '/').replace(/^\.\//u, '');
+  const name = path.slice(folder.length + 1);
   if (
-    !pattern.test(normalized(path)) ||
-    path.split('/').some((part) => part === '' || part === '.' || part === '..')
+    !normalized(path).startsWith(`${folder}/`) ||
+    !/^[^/]+\.txt$/iu.test(name) ||
+    /[<>:"|?*\p{Cc}]/u.test(name) ||
+    DEVICE_NAME.test(name) ||
+    /[ .]$/u.test(name.slice(0, -4))
   )
     fail('COUNTRY_WRITE_FILE_INVALID', `${file} is not ${what}`, { field, file });
-  return path;
+  return `${folder}/${name}`;
 }
 
-/** `slug` of create_world: letters, digits, space, `_` and `-`. */
+/** The longest file stem the tool writes, so the paths stay well inside Windows path limits. */
+const MAX_STEM = 80;
+
+/**
+ * `slug` of create_world: letters, digits, space, `_` and `-`. Like create_world, it drops every
+ * other character, non-ASCII letters included, so a name such as "Åland" makes the file
+ * `<TAG> - land.txt`; the localised name keeps every letter.
+ */
 export function countrySlug(name: string): string {
   return name.replace(/[^A-Za-z0-9 _-]/gu, '').trim() || 'Country';
 }
@@ -293,7 +313,7 @@ export async function computeCountryWrite(
   ];
   const patterns = [
     'common/country_tags/*.txt',
-    'common/countries/*.txt',
+    'common/countries/**/*.txt',
     'common/graphicalculturetype.txt',
     'common/ideologies/*.txt',
     'common/bookmarks/*.txt',
@@ -395,6 +415,12 @@ export async function computeCountryWrite(
 
   // The tag line and the country file it points at.
   const stem = input.name === undefined ? undefined : `${tag} - ${countrySlug(input.name)}`;
+  if (input.operation === 'add' && stem !== undefined && stem.length > MAX_STEM)
+    fail(
+      'COUNTRY_WRITE_FILE_INVALID',
+      `The file name ${stem}.txt from the country name is longer than ${MAX_STEM} characters; give a shorter name and put the long form in definition`,
+      { field: 'name', stem },
+    );
   if (input.operation === 'add') {
     const ownTagFiles = tagSources.filter(({ file }) => file.rootKind === 'mod');
     let tagPath: string;
@@ -402,11 +428,13 @@ export async function computeCountryWrite(
     if (input.tagFile !== undefined) {
       tagPath = newPathUnder(
         input.tagFile,
-        TAG_FILE,
+        'common/country_tags',
         'tagFile',
         'a .txt file directly under common/country_tags',
       );
       tagRead = modAt(snapshot, tagPath);
+      // An existing file is edited under its own spelling.
+      if (tagRead !== undefined) tagPath = tagRead.relativePath;
       const lower = activeAt(snapshot, tagPath);
       if (tagRead === undefined && lower !== undefined)
         fail(
@@ -447,9 +475,35 @@ export async function computeCountryWrite(
     const path = `common/${value.replaceAll('\\', '/')}`;
     const file = modAt(snapshot, path);
     if (input.operation === 'remove') {
+      // Another tag may point at the same country file; deleting the mod's file would break that country.
+      const sharing = [
+        ...new Set(
+          tagSources
+            .flatMap(({ tags }) => [...tags])
+            .filter(
+              ([other, target]) =>
+                other !== tag && normalized(`common/${target}`) === normalized(path),
+            )
+            .map(([other]) => other),
+        ),
+      ].sort(compareCodeUnits);
+      if (file !== undefined && sharing.length > 0)
+        fail(
+          'COUNTRY_WRITE_COUNTRY_FILE_SHARED',
+          `${path} is also the country file of ${listed(sharing)}, so removing ${tag} cannot delete it; point ${tag} at its own file first`,
+          { tag, path, tags: sharing },
+        );
       for (const declared of modDeclaring)
         await plan('tags', declared.file.relativePath, declared.file);
-      if (file !== undefined) await plan('country', path, file);
+      if (file !== undefined) await plan('country', file.relativePath, file);
+      else
+        diagnostics.push(
+          warning(
+            'COUNTRY_WRITE_COUNTRY_FILE_KEPT',
+            `The country file of ${tag}, ${path}, is not a file of the mod, so remove leaves it as it is`,
+            { tag, path },
+          ),
+        );
     } else if (input.graphicalCulture !== undefined || input.color !== undefined) {
       if (file === undefined)
         fail(
@@ -500,7 +554,7 @@ export async function computeCountryWrite(
   if (input.bookmark !== undefined && input.operation !== 'remove') {
     const path = newPathUnder(
       input.bookmark.file,
-      BOOKMARK_FILE,
+      'common/bookmarks',
       'bookmark.file',
       'a .txt file directly under common/bookmarks',
     );
