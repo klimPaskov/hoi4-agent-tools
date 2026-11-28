@@ -1,7 +1,8 @@
 # Provenance: hoi4-map
 
 Sources this crate adapts, one row per adapted file. Every source is in
-`klimPaskov/hoi4-agent-tools` at commit `9b7dc80d`.
+`klimPaskov/hoi4-agent-tools` at commit `9b7dc80d` (P13a) or `97fc54d6` (the relief, world, position,
+supply and landmass rows of packet T4).
 
 | Rust file                    | Adapted from                                                                             | Functions                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -31,7 +32,16 @@ Sources this crate adapts, one row per adapted file. Every source is in
 | `src/relief/dds.rs`          | `src/hoi4_agent_tools/map/world.ts`                                                      | `encodeDds`, `encodeTga` |
 | `src/positions.rs`           | `src/hoi4_agent_tools/map/derived.ts`, `src/hoi4_agent_tools/map/model.ts`               | `planMapPositions` and its helpers (`provinceShape`, `spreadPoints`, `coastPoint`, `floatingHarborPoint`, `rotationFor`, `buildingSlots`, `rewriteLines`, `fixed`, `unitHash`); `heightAt`, `ownersByState` |
 | `src/supply.rs`              | `src/hoi4_agent_tools/map/derived.ts`                                                    | `planSupplyRebuild`, `railNeighbors`, `stateHubProvince`, `shortestRailPath`, `RailCostModel` |
-| `src/lib.rs`                 | none (new)                                                                               | the `map.index` and `map.validate` operations                                                                                                                                                                                                                                                                                                                        |
+| `src/relief/macro_relief.rs` | `src/hoi4_agent_tools/map/relief/macro-relief.ts`                                        | all (`synthesizeMacroRelief` and its helpers, the shared constants and types) |
+| `src/relief/painted.rs`      | `src/hoi4_agent_tools/map/relief/painted-relief.ts`                                      | all |
+| `src/relief/hydrology.rs`    | `src/hoi4_agent_tools/map/relief/hydrology.ts`                                           | all (`synthesizeHydrology` and its helpers) |
+| `src/relief/river_raster.rs` | `src/hoi4_agent_tools/map/relief/river-raster.ts`                                        | all (`rasterizeRivers` and its helpers) |
+| `src/relief/terrain.rs`      | `src/hoi4_agent_tools/map/relief/terrain-synthesis.ts`, `src/hoi4_agent_tools/map/relief/index.ts` | `synthesizeTerrain`, `checkTerrainRivers`, `checkTerrainRiversWithRelief`, `normalMap`, `barrierField`; `unsupportedGeographyParts` |
+| `src/relief/context.rs`      | `src/hoi4_agent_tools/map/world-context.ts`, `src/hoi4_agent_tools/map/world.ts`         | `buildWorldContext`, `countryTagCatalog`, `WORLD_COUNTRY_TAG_FILE`; the `WorldContext` interface |
+| `src/relief/clusters.rs`     | `src/hoi4_agent_tools/map/world.ts`                                                      | `Random`, `growClusters` |
+| `src/landmass/text.rs`       | `src/hoi4_agent_tools/map/operations.ts`, `src/hoi4_agent_tools/map/world.ts`            | the layout of `compileState`, `numberText`, `quote`; the strategic-region writer and `slug` of `generateWorld` |
+| `src/landmass/*` (others)    | none (new, packet T4)                                                                    | the `map.add_landmass` operation |
+| `src/lib.rs`                 | none (new)                                                                               | the `map.index`, `map.validate` and `map.add_landmass` operations                                                                                                                                                                                                                                                                                                                        |
 
 The province raster itself comes from `hoi4-engine` (`map_provinces.rs`, ADR 0084) and DDS
 decoding from `hoi4-texture`; this crate adapts neither.

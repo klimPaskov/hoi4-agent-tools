@@ -11,6 +11,7 @@
 //!
 //! - `map.index`: the map index of the files in the request, as counts and records.
 //! - `map.validate`: the full validation of those files, with the stated-baseline fingerprint.
+//! - `map.add_landmass` (T4): an island with relief in open sea, as a rewrite plan ([`landmass`]).
 //!
 //! Both take the scanned files from the caller: `files` lists each file's display path, relative
 //! path, root kind, load order, size and SHA-256. A file the caller scanned from disk carries its
