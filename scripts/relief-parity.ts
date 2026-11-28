@@ -13,6 +13,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveGeography } from '../src/hoi4_agent_tools/map/geography/resolve.js';
 import { rasterizeGeographyKind } from '../src/hoi4_agent_tools/map/relief/land.js';
+import { DEFAULT_PAINTED_RELIEF } from '../src/hoi4_agent_tools/map/relief/painted-relief.js';
 import { synthesizeTerrain } from '../src/hoi4_agent_tools/map/relief/terrain-synthesis.js';
 import type { GeographyModelInput } from '../src/hoi4_agent_tools/schemas/geography.js';
 import { reliefGeography } from '../tests/helpers/relief-fixture.js';
@@ -25,6 +26,34 @@ interface ParityCase {
   seed: number;
   relief?: { scale?: 'vanilla' | 'low' | 'dramatic'; detail?: number };
   rivers?: { density?: number; count?: number };
+  /** Painted relief from `paintedClasses` and a height change from `adjustHeight` (rules below). */
+  painted?: boolean;
+  adjust?: boolean;
+}
+
+/**
+ * Painted classes (`bands-v1`), from integers only so the Rust test builds the same raster: on land,
+ * a volcano disc of radius 10 around (300, 170), mountains for x in 200..260, hills for x in 260..320;
+ * impassable land for x in 220..240 and y in 100..140.
+ */
+function paintedClasses(kind: Uint8Array, width: number, height: number) {
+  const classes = new Uint8Array(width * height);
+  const impassable = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1)
+    for (let x = 0; x < width; x += 1) {
+      const p = y * width + x;
+      if (kind[p] !== 1) continue;
+      if ((x - 300) ** 2 + (y - 170) ** 2 < 100) classes[p] = 5;
+      else if (x >= 200 && x < 260) classes[p] = 3;
+      else if (x >= 260 && x < 320) classes[p] = 6;
+      if (x >= 220 && x < 240 && y >= 100 && y < 140) impassable[p] = 1;
+    }
+  return { classes, impassable };
+}
+
+/** The height change (`stripe-v1`): a saw over x and a step at y 128, with exact float arithmetic. */
+function adjustHeight(x: number, y: number, value: number): number {
+  return value + 0.04 * ((x % 64) / 64) - (y > 128 ? 0.02 : 0);
 }
 
 /** A small invented island with a ridge, a volcano and a lake, in a sea. */
@@ -94,6 +123,15 @@ function islandModel(): GeographyModelInput {
 const cases: ParityCase[] = [
   { name: 'island', model: islandModel(), width: 512, height: 256, seed: 11 },
   {
+    name: 'painted-adjusted',
+    model: islandModel(),
+    width: 512,
+    height: 256,
+    seed: 13,
+    painted: true,
+    adjust: true,
+  },
+  {
     name: 'relief-world',
     model: reliefGeography(),
     width: 2048,
@@ -141,6 +179,8 @@ for (const parity of cases) {
     height: parity.height,
     seed: parity.seed,
   });
+  const painted =
+    parity.painted === true ? paintedClasses(kind, parity.width, parity.height) : undefined;
   const terrain = synthesizeTerrain({
     geography,
     width: parity.width,
@@ -149,6 +189,17 @@ for (const parity of cases) {
     kind,
     relief: parity.relief,
     rivers: parity.rivers,
+    adjustHeight: parity.adjust === true ? adjustHeight : undefined,
+    painted:
+      painted === undefined
+        ? undefined
+        : {
+            classes: painted.classes,
+            impassable: painted.impassable,
+            settings: DEFAULT_PAINTED_RELIEF,
+            seed: parity.seed,
+            snowFloor: 200,
+          },
   });
   const fixture = {
     name: parity.name,
@@ -157,9 +208,14 @@ for (const parity of cases) {
     seed: parity.seed,
     relief: parity.relief ?? null,
     rivers: parity.rivers ?? null,
+    painted: parity.painted === true ? { rule: 'bands-v1', snowFloor: 200 } : null,
+    adjust: parity.adjust === true ? 'stripe-v1' : null,
     geography: plain(geography),
     hashes: {
       kind: sha(kind),
+      ...(painted === undefined
+        ? {}
+        : { paintedClasses: sha(painted.classes), impassable: sha(painted.impassable) }),
       heights: sha(terrain.heights),
       normals: sha(terrain.normals),
       riverBitmap: sha(terrain.riverBitmap),
