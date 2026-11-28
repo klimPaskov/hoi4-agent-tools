@@ -5,6 +5,7 @@ import { PACKAGE_NAME, PACKAGE_VERSION } from '../../version.js';
 import type { ServerContext } from './base-tools.js';
 import { registerCharacterWriteTools } from '../tools/character-write.js';
 import { registerCommonWriteTools } from '../tools/common-write.js';
+import { registerCountryWriteTools } from '../tools/country-write.js';
 import { registerDecisionWriteTools } from '../tools/decision-write.js';
 import { registerDoctrineWriteTools } from '../tools/doctrine-write.js';
 import { registerTechWriteTools } from '../tools/tech-write.js';
@@ -84,6 +85,7 @@ export function createMcpServer(engine: CoreEngine, context: ServerContext = {})
   registerLocalisationWriteTools(server, engine, serverContext);
   registerIdeaWriteTools(server, engine, serverContext);
   registerCharacterWriteTools(server, engine, serverContext);
+  registerCountryWriteTools(server, engine, serverContext);
   registerEventWriteTools(server, engine, serverContext);
   registerDecisionWriteTools(server, engine, serverContext);
   registerTechWriteTools(server, engine, serverContext);
