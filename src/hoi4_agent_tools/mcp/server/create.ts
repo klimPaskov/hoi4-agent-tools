@@ -12,6 +12,7 @@ import { registerEventWriteTools } from '../tools/event-write.js';
 import { registerFocusTools } from '../tools/focus.js';
 import { registerGuiTools } from '../tools/gui.js';
 import { registerIdeaWriteTools } from '../tools/idea-write.js';
+import { registerOobWriteTools } from '../tools/oob-write.js';
 import { registerLocalisationWriteTools } from '../tools/localisation-write.js';
 import { registerMapTools } from '../tools/map.js';
 import { registerReferenceTools } from '../tools/reference.js';
@@ -83,6 +84,7 @@ export function createMcpServer(engine: CoreEngine, context: ServerContext = {})
   registerMapTools(server, engine, serverContext);
   registerLocalisationWriteTools(server, engine, serverContext);
   registerIdeaWriteTools(server, engine, serverContext);
+  registerOobWriteTools(server, engine, serverContext);
   registerCharacterWriteTools(server, engine, serverContext);
   registerEventWriteTools(server, engine, serverContext);
   registerDecisionWriteTools(server, engine, serverContext);

@@ -13,6 +13,7 @@ Sources this crate adapts, one row per adapted file. All TypeScript sources are 
 | `src/event.rs`     | `src/hoi4_agent_tools/event/write-plan.ts` (`planEventWrite`, `planNewEventFile`, `eventFileContents`)                                                                                                                                                              | `ef3d2215` |
 | `src/common/`      | new in tutorial-path packet T3, adapted from no TypeScript file (`mod.rs` the descriptor-driven write path, `descriptor.rs` the kind table, `checks.rs` the per-kind checks)                                                                                        | n/a        |
 | `src/ops.rs`       | new in the parallel port (engine operations `<writer>_write.plan`)                                                                                                                                                                                                  | n/a        |
+| `src/oob/`         | new for packet T2 (`hoi4.oob_write`, engine operations `oob_write.plan` and `oob_write.wire`); adapted from no TypeScript file. `oob/wire.rs` holds `set_top_level_scalar` with the signature of T1's `history.rs` until that lands.                                | n/a        |
 
 Differences from the TypeScript code, on purpose:
 

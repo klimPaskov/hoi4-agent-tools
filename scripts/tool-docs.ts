@@ -45,6 +45,7 @@ export const TOOL_GROUPS: ReadonlyArray<{ heading: string; tools: readonly strin
   },
   { heading: 'Localisation', tools: ['hoi4.localisation_write'] },
   { heading: 'Ideas', tools: ['hoi4.idea_write'] },
+  { heading: 'Orders of battle', tools: ['hoi4.oob_write'] },
   { heading: 'Characters', tools: ['hoi4.character_write'] },
   { heading: 'Decisions', tools: ['hoi4.decision_write'] },
   {

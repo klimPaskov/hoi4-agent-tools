@@ -9,6 +9,7 @@ import { eventTaskTools } from '../tools/event.js';
 import { focusTaskTools } from '../tools/focus.js';
 import { guiTaskTools } from '../tools/gui.js';
 import { ideaWriteTaskTools } from '../tools/idea-write.js';
+import { oobWriteTaskTools } from '../tools/oob-write.js';
 import { localisationTaskTools } from '../tools/localisation-write.js';
 import { mapTaskTools } from '../tools/map.js';
 import { probabilityTaskTools } from '../tools/probability.js';
@@ -21,6 +22,7 @@ export const taskToolCatalog: readonly TaskToolDefinition[] = [
   ...mapTaskTools,
   ...localisationTaskTools,
   ...ideaWriteTaskTools,
+  ...oobWriteTaskTools,
   ...characterWriteTaskTools,
   ...eventWriteTaskTools,
   ...decisionWriteTaskTools,

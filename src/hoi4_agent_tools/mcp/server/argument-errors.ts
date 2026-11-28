@@ -42,6 +42,8 @@ export const ARGUMENT_EXAMPLES: Readonly<Record<string, string>> = {
     '{"mode":"add","entries":[{"key":"my_focus","text":"My focus"}]} or {"mode":"fix","apply":true}',
   'hoi4.idea_write':
     '{"operation":"add","id":"my_spirit","category":"country","body":"picture = my_spirit"}',
+  'hoi4.oob_write':
+    '{"operation":"add","kind":"division","file":"history/units/my_oob.txt","division":{"template":"Infantry Division","location":1234}}',
   'hoi4.character_write': '{"operation":"add","id":"TAG_jane_doe","body":"name = TAG_jane_doe"}',
   'hoi4.event_write':
     '{"operation":"add","id":"my_events.1","createNamespace":true,"body":"title = my_events.1.t"}',

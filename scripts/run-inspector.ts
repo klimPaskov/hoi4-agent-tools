@@ -41,6 +41,7 @@ const publicToolNames = [
   'hoi4.map_rewrite',
   'hoi4.localisation_write',
   'hoi4.idea_write',
+  'hoi4.oob_write',
   'hoi4.character_write',
   'hoi4.event_write',
   'hoi4.decision_write',

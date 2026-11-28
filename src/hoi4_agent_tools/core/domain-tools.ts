@@ -18,6 +18,7 @@ import { doctrineWriteRequestSchema } from '../schemas/doctrine-write.js';
 import { techWriteRequestSchema } from '../schemas/tech-write.js';
 import { eventWriteRequestSchema } from '../schemas/event-write.js';
 import { ideaWriteRequestSchema } from '../schemas/idea-write.js';
+import { oobWriteRequestSchema } from '../schemas/oob-write.js';
 import { localisationWriteRequestSchema } from '../schemas/localisation-write.js';
 import { mapInspectRequestSchema, mapRewriteRequestSchema } from '../schemas/map-requests.js';
 import {
@@ -55,6 +56,7 @@ export const DOMAIN_TOOL_NAMES = [
   'hoi4.map_rewrite',
   'hoi4.localisation_write',
   'hoi4.idea_write',
+  'hoi4.oob_write',
   'hoi4.character_write',
   'hoi4.event_write',
   'hoi4.decision_write',
@@ -90,6 +92,7 @@ export const DOMAIN_TOOL_ARGUMENT_SCHEMAS: Record<
   'hoi4.map_rewrite': mapRewriteRequestSchema,
   'hoi4.localisation_write': localisationWriteRequestSchema,
   'hoi4.idea_write': ideaWriteRequestSchema,
+  'hoi4.oob_write': oobWriteRequestSchema,
   'hoi4.character_write': characterWriteRequestSchema,
   'hoi4.event_write': eventWriteRequestSchema,
   'hoi4.decision_write': decisionWriteRequestSchema,
@@ -116,6 +119,7 @@ export const MUTATION_TOOL_NAMES: ReadonlySet<string> = new Set([
   'hoi4.map_rewrite',
   'hoi4.localisation_write',
   'hoi4.idea_write',
+  'hoi4.oob_write',
   'hoi4.character_write',
   'hoi4.event_write',
   'hoi4.decision_write',

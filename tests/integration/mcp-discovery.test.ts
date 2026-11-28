@@ -17,7 +17,8 @@ import type { ServerContext } from '../../src/hoi4_agent_tools/mcp/server/base-t
 const close: Array<() => Promise<void>> = [];
 // 105,472: raised by 1 KiB for the stated map baseline (issue 272, ADR 0090).
 // 106,880: raised by 1,408 bytes for hoi4.common_write (454-byte description, 836-byte input schema, 654-byte output schema); the list was 106,854 bytes.
-const toolsListByteBudget = 106_880;
+// PROVISIONAL: raised for hoi4.oob_write (packet T2); set to the measured list after the rebase.
+const toolsListByteBudget = 109_568;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;
@@ -61,6 +62,7 @@ describe('MCP discovery', () => {
       'hoi4.map_rewrite',
       'hoi4.localisation_write',
       'hoi4.idea_write',
+      'hoi4.oob_write',
       'hoi4.character_write',
       'hoi4.event_write',
       'hoi4.decision_write',
@@ -157,6 +159,7 @@ describe('MCP discovery', () => {
       'hoi4.map_rewrite',
       'hoi4.localisation_write',
       'hoi4.idea_write',
+      'hoi4.oob_write',
       'hoi4.character_write',
       'hoi4.event_write',
       'hoi4.decision_write',

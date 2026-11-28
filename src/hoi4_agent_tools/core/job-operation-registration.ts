@@ -47,6 +47,8 @@ export async function registerWorkerOperations(
     );
   else if (toolName === 'hoi4.idea_write')
     (await import('../ideas/job-operations.js')).registerIdeaWriteJobs(operations, engine);
+  else if (toolName === 'hoi4.oob_write')
+    (await import('../oob/job-operations.js')).registerOobWriteJobs(operations, engine);
   else if (toolName === 'hoi4.decision_write')
     (await import('../decision/write-job-operations.js')).registerDecisionWriteJobs(
       operations,
