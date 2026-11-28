@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { lstat, mkdir, opendir, readFile, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -733,8 +734,17 @@ export class WorkspaceResolver {
     }
 
     const currentDirectory = path.normalize(process.cwd());
-    const containing = workspaces.filter((workspace) =>
-      isWithin(workspace.modRoot, currentDirectory),
+    // Workspace roots are canonical, so a symlink, junction or 8.3 name must be resolved too.
+    let canonicalDirectory = currentDirectory;
+    try {
+      canonicalDirectory = path.normalize(realpathSync(currentDirectory));
+    } catch {
+      // A vanished working folder keeps its lexical form.
+    }
+    const containing = workspaces.filter(
+      (workspace) =>
+        isWithin(workspace.modRoot, currentDirectory) ||
+        isWithin(workspace.modRoot, canonicalDirectory),
     );
     if (containing.length === 1) return containing[0]!.id;
     if (containing.length > 1) {

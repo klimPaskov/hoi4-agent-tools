@@ -282,9 +282,15 @@ export async function automaticConfiguration(
 
 /**
  * Serve the working folder as one extra mod workspace when it is itself a mod (it has a
- * `descriptor.mod` and passes the mod detection) and no configured workspace or mod root
- * contains it or lies inside it (maintainer decision D-176). The configuration on disk is
- * never written, and a working folder that is not a mod changes nothing.
+ * `descriptor.mod` and passes the mod detection) and no workspace already serves it
+ * (maintainer decision D-176). Configured workspaces and their storage stay exactly as they are,
+ * the configuration on disk is never written, and a working folder that is not a mod changes
+ * nothing. Only the extra workspace gets storage of its own, outside the mod.
+ *
+ * Skipped, because the server's own checks would refuse the overlap and fail to start: a folder
+ * that contains a configured workspace or mod root (a mod root that is itself the mod included).
+ * A folder inside a configured workspace, or inside a direct child of a mod root, is already
+ * served by that workspace.
  */
 export async function withWorkingFolderMod(
   configuration: ServerConfiguration,
@@ -297,40 +303,49 @@ export async function withWorkingFolderMod(
     !(await isLikelyModRoot(folder))
   )
     return configuration;
-  let canonical: string;
+  const canonicalOrLexical = async (value: string): Promise<string> =>
+    canonicalPath(value).catch(() => path.resolve(value));
   try {
-    canonical = await canonicalPath(folder);
+    const canonical = await canonicalPath(folder);
+    for (const workspace of configuration.workspaces) {
+      const root = await canonicalOrLexical(workspace.root);
+      if (isWithin(root, canonical) || isWithin(canonical, root)) return configuration;
+    }
+    for (const modRoot of configuration.modRoots) {
+      const root = await canonicalOrLexical(modRoot);
+      if (isWithin(canonical, root)) return configuration;
+      if (!isWithin(root, canonical)) continue;
+      // Discovery serves every real, non-hidden folder directly below a mod root.
+      const child = path.relative(root, canonical).split(path.sep)[0] ?? '';
+      const status = await lstat(path.join(root, child)).catch(() => undefined);
+      if (!child.startsWith('.') && status?.isDirectory() === true && !status.isSymbolicLink())
+        return configuration;
+    }
+    const storage = automaticStorageRoots();
+    const baseId = automaticWorkspaceId(canonical);
+    const taken = new Set(configuration.workspaces.map((workspace) => workspace.id));
+    let id = baseId;
+    for (let suffix = 2; taken.has(id); suffix += 1) id = `${baseId}_${suffix}`;
+    const ownStorage =
+      configuration.workspaceStorageRoot === undefined
+        ? {
+            artifactRoot: path.join(storage.workspaceStorageRoot, id, 'artifacts'),
+            cacheRoot: path.join(storage.workspaceStorageRoot, id, 'cache'),
+          }
+        : {};
+    return serverConfigurationSchema.parse({
+      ...configuration,
+      // A configuration without a state root has no mod workspace, so nothing existing moves.
+      serverStateRoot: configuration.serverStateRoot ?? storage.serverStateRoot,
+      workspaces: [
+        ...configuration.workspaces,
+        { id, name: path.basename(canonical), root: canonical, ...ownStorage },
+      ],
+    });
   } catch {
+    // The registration limit or an unreadable folder: serve what is configured.
     return configuration;
   }
-  const known = [
-    ...configuration.modRoots,
-    ...configuration.workspaces.map((workspace) => workspace.root),
-  ];
-  for (const root of known) {
-    let configured: string;
-    try {
-      configured = await canonicalPath(root);
-    } catch {
-      configured = path.resolve(root);
-    }
-    // Inside a configured root the server finds it itself; around one it would overlap.
-    if (isWithin(configured, canonical) || isWithin(canonical, configured)) return configuration;
-  }
-  const storage = automaticStorageRoots();
-  const baseId = automaticWorkspaceId(canonical);
-  const taken = new Set(configuration.workspaces.map((workspace) => workspace.id));
-  let id = baseId;
-  for (let suffix = 2; taken.has(id); suffix += 1) id = `${baseId}_${suffix}`;
-  return serverConfigurationSchema.parse({
-    ...configuration,
-    serverStateRoot: configuration.serverStateRoot ?? storage.serverStateRoot,
-    workspaceStorageRoot: configuration.workspaceStorageRoot ?? storage.workspaceStorageRoot,
-    workspaces: [
-      ...configuration.workspaces,
-      { id, name: path.basename(canonical), root: canonical },
-    ],
-  });
 }
 
 async function configurationExists(configPath: string): Promise<boolean> {
