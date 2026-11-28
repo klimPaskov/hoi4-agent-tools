@@ -6404,11 +6404,11 @@
       "const": "add_landmass"
     },
     "__schema315": {
-      "description": "Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land.",
+      "description": "Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land. Give exactly one of geography and geographyPath.",
       "$ref": "#/$defs/__schema158"
     },
     "__schema316": {
-      "description": "Workspace-relative .json geography model; alternative to geography.",
+      "description": "Workspace-relative .json geography model; give exactly one of geography and geographyPath.",
       "$ref": "#/$defs/__schema210"
     },
     "__schema317": {

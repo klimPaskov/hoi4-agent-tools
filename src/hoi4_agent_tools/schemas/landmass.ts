@@ -22,11 +22,13 @@ export const addLandmassOperationSchema = z
     geography: geographyModelSchema
       .optional()
       .describe(
-        'Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land.',
+        'Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land. Give exactly one of geography and geographyPath.',
       ),
     geographyPath: geographyPathSchema
       .optional()
-      .describe('Workspace-relative .json geography model; alternative to geography.'),
+      .describe(
+        'Workspace-relative .json geography model; give exactly one of geography and geographyPath.',
+      ),
     maskImage: z
       .object({
         path: workspaceRelativePathSchema.describe(
