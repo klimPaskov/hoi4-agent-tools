@@ -20,6 +20,10 @@ import {
   type JobUpdate,
 } from '../../src/hoi4_agent_tools/core/job-store.js';
 import { ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
+import {
+  errorResult,
+  publicServiceErrorDetails,
+} from '../../src/hoi4_agent_tools/core/operation-result.js';
 import { ServerState } from '../../src/hoi4_agent_tools/core/server-state.js';
 import { PACKAGE_VERSION } from '../../src/hoi4_agent_tools/version.js';
 
@@ -701,6 +705,61 @@ describe('job failure details (#327)', () => {
       code: 'SYNTHETIC_REFUSAL',
       message: 'Refused',
     });
+  });
+
+  it('filters nested denied keys and absolute paths from the stored record and the inline answer (#332)', () => {
+    const hostPath =
+      process.platform === 'win32'
+        ? 'C:\\Users\\me\\mod\\events\\a.txt'
+        : '/home/me/mod/events/a.txt';
+    const details = {
+      files: ['events/a.txt', hostPath],
+      relative: 'common/national_focus/x.txt',
+      nested: {
+        absolutePath: hostPath,
+        cause: 'secret',
+        snippet: 'source text',
+        keep: { stack: 'trace', where: `failed at ${hostPath}: bad`, count: 2 },
+      },
+      list: [{ cause: 'x', name: 'n' }, [{ transactionId: 't', ok: true }]],
+    };
+    const failure = jobFailureFromError(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', details));
+    expect(failure.details).toEqual({
+      files: ['events/a.txt', 'a.txt'],
+      relative: 'common/national_focus/x.txt',
+      nested: { keep: { where: 'failed at a.txt: bad', count: 2 } },
+      list: [{ name: 'n' }, [{ ok: true }]],
+    });
+    const stored = JSON.stringify(failure);
+    for (const leaked of ['secret', 'source text', 'trace', 'Users', '/home/me', 'transactionId'])
+      expect(stored).not.toContain(leaked);
+    const inline = JSON.stringify(
+      errorResult(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', details)),
+    );
+    for (const leaked of ['secret', 'source text', 'trace', 'Users', '/home/me', 'transactionId'])
+      expect(inline).not.toContain(leaked);
+    // Filtering twice gives the same details, so a stored job rebuilds the same envelope.
+    expect(
+      jobFailureFromError(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', failure.details!))
+        .details,
+    ).toEqual(failure.details);
+  });
+
+  it('replaces cyclic and too deep details with a marker instead of dropping them (#332)', () => {
+    const cyclic: Record<string, unknown> = { name: 'loop' };
+    cyclic.self = cyclic;
+    let deep: Record<string, unknown> = { leaf: true };
+    for (let level = 0; level < 20; level += 1) deep = { inner: deep };
+    const shared = { ok: 1 };
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { cyclic, deep, a: shared, b: shared }),
+    );
+    expect((details.cyclic as Record<string, unknown>).self).toBe('[details omitted: cyclic]');
+    expect(JSON.stringify(details.deep)).toContain('[details omitted: nested too deeply]');
+    expect(details).toMatchObject({ a: { ok: 1 }, b: { ok: 1 } });
+    expect(
+      jobFailureFromError(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { cyclic })),
+    ).toMatchObject({ details: { cyclic: { name: 'loop', self: '[details omitted: cyclic]' } } });
   });
 
   it('cuts oversized details to a deterministic marked shape within the limit', () => {

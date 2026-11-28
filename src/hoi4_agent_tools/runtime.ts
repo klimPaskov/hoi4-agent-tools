@@ -9,7 +9,7 @@ import {
 import { canonicalJson } from './core/canonical.js';
 import { CoreEngine } from './core/engine.js';
 import { ServiceError } from './core/result.js';
-import { WorkspaceResolver } from './core/workspace.js';
+import { WorkspaceResolver, canonicalPath, isWithin } from './core/workspace.js';
 import { CONFIG_VERSION } from './version.js';
 import { sweepTemporaryDirectories } from './core/temporary-directories.js';
 import {
@@ -280,6 +280,59 @@ export async function automaticConfiguration(
   });
 }
 
+/**
+ * Serve the working folder as one extra mod workspace when it is itself a mod (it has a
+ * `descriptor.mod` and passes the mod detection) and no configured workspace or mod root
+ * contains it or lies inside it (maintainer decision D-176). The configuration on disk is
+ * never written, and a working folder that is not a mod changes nothing.
+ */
+export async function withWorkingFolderMod(
+  configuration: ServerConfiguration,
+  start = process.cwd(),
+): Promise<ServerConfiguration> {
+  const folder = path.resolve(start);
+  if (
+    !(await isFile(path.join(folder, 'descriptor.mod'))) ||
+    (await isLikelyGameRoot(folder)) ||
+    !(await isLikelyModRoot(folder))
+  )
+    return configuration;
+  let canonical: string;
+  try {
+    canonical = await canonicalPath(folder);
+  } catch {
+    return configuration;
+  }
+  const known = [
+    ...configuration.modRoots,
+    ...configuration.workspaces.map((workspace) => workspace.root),
+  ];
+  for (const root of known) {
+    let configured: string;
+    try {
+      configured = await canonicalPath(root);
+    } catch {
+      configured = path.resolve(root);
+    }
+    // Inside a configured root the server finds it itself; around one it would overlap.
+    if (isWithin(configured, canonical) || isWithin(canonical, configured)) return configuration;
+  }
+  const storage = automaticStorageRoots();
+  const baseId = automaticWorkspaceId(canonical);
+  const taken = new Set(configuration.workspaces.map((workspace) => workspace.id));
+  let id = baseId;
+  for (let suffix = 2; taken.has(id); suffix += 1) id = `${baseId}_${suffix}`;
+  return serverConfigurationSchema.parse({
+    ...configuration,
+    serverStateRoot: configuration.serverStateRoot ?? storage.serverStateRoot,
+    workspaceStorageRoot: configuration.workspaceStorageRoot ?? storage.workspaceStorageRoot,
+    workspaces: [
+      ...configuration.workspaces,
+      { id, name: path.basename(canonical), root: canonical },
+    ],
+  });
+}
+
 async function configurationExists(configPath: string): Promise<boolean> {
   try {
     return (await stat(configPath)).isFile();
@@ -315,6 +368,11 @@ export interface CreateEngineOptions {
    * HTTP server does.
    */
   defaultProfiles?: readonly ProfileSelection[];
+  /**
+   * Serve the working folder as an extra workspace when it is a mod outside the configured
+   * roots ({@link withWorkingFolderMod}). The stdio entry sets it; the HTTP server does not.
+   */
+  workingFolderMod?: boolean;
 }
 
 async function loadStartupConfiguration(configPath: string): Promise<ServerConfiguration> {
@@ -389,6 +447,8 @@ export async function createEngine(
   // The command-line servers read a fetched docs pack from the user's data folder by default.
   if (configuration.docsRoot === undefined)
     configuration = { ...configuration, docsRoot: defaultDocsRoot() };
+  if (options.workingFolderMod === true && startupError === undefined)
+    configuration = await withWorkingFolderMod(configuration);
   if (!background) {
     const resolver = await WorkspaceResolver.create(configuration);
     await sweepTemporaryDirectoriesOf(resolver);

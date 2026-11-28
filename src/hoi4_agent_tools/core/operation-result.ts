@@ -730,19 +730,57 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
           ),
         )
       : {}
-    : Object.fromEntries(
-        Object.entries(serviceError.details).filter(
-          ([key]) =>
-            ![
-              'cause',
-              'stack',
-              'absolutePath',
-              'transactionId',
-              'planHash',
-              'rollbackStatus',
-            ].includes(key),
-        ),
-      );
+    : (publicDetailValue(serviceError.details, 0, new WeakSet()) as Record<string, unknown>);
+}
+
+const DENIED_DETAIL_KEYS = new Set([
+  'cause',
+  'stack',
+  'absolutePath',
+  'transactionId',
+  'planHash',
+  'rollbackStatus',
+  'snippet',
+  'sourceText',
+]);
+const DETAIL_MAX_DEPTH = 8;
+const DETAIL_CYCLE_MARKER = '[details omitted: cyclic]';
+const DETAIL_DEEP_MARKER = '[details omitted: nested too deeply]';
+/** An absolute Windows or POSIX path inside text, not a relative path with a slash in it. */
+const ABSOLUTE_PATH_IN_TEXT =
+  /(?<![A-Za-z0-9_.\-/\\])(?:[A-Za-z]:[\\/]|[\\/])(?:[^\s'"`:\\/]+[\\/])*[^\s'"`:\\/]+/gu;
+
+function publicDetailText(value: string): string {
+  return value.replace(ABSOLUTE_PATH_IN_TEXT, (match) => {
+    const name = /[^\\/]+$/u.exec(match)?.[0] ?? '';
+    // A lone `/name` or a drive root holds no host path worth hiding.
+    return name;
+  });
+}
+
+/**
+ * The public form of one refusal detail value at any depth: denied keys are removed from every
+ * nested object, absolute host paths in text shrink to their last segment, and a cyclic or too
+ * deep value becomes a marker, so nothing is dropped without a trace.
+ */
+function publicDetailValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
+  if (typeof value === 'string') return publicDetailText(value);
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return DETAIL_CYCLE_MARKER;
+  if (depth >= DETAIL_MAX_DEPTH) return DETAIL_DEEP_MARKER;
+  seen.add(value);
+  try {
+    if (Array.isArray(value))
+      return value.map((member: unknown) => publicDetailValue(member, depth + 1, seen));
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !DENIED_DETAIL_KEYS.has(key))
+        .map(([key, member]) => [key, publicDetailValue(member, depth + 1, seen)]),
+    );
+  } finally {
+    // A shared (not cyclic) object may appear twice, so only the current path counts.
+    seen.delete(value);
+  }
 }
 
 export function errorResult(

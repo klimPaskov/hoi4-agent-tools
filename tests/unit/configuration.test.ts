@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import {
   configurationPath,
   createEngine,
   defaultConfigurationPath,
+  withWorkingFolderMod,
 } from '../../src/hoi4_agent_tools/runtime.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { TransactionManager } from '../../src/hoi4_agent_tools/core/transactions.js';
@@ -529,5 +530,101 @@ describe('configuration loading and path selection', () => {
     } finally {
       recover.mockRestore();
     }
+  });
+});
+
+describe('the working folder mod (#333, D-176)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await Promise.all(
+      temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+    );
+  });
+
+  async function scratch() {
+    const root = await mkdtemp(path.join(tmpdir(), 'hoi4-working-folder-'));
+    temporaryRoots.push(root);
+    const home = path.join(root, 'home');
+    await mkdir(home, { recursive: true });
+    for (const name of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']) vi.stubEnv(name, home);
+    for (const name of ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'])
+      vi.stubEnv(name, path.join(home, name.toLowerCase()));
+    vi.stubEnv('HOI4_GAME_ROOT', '');
+    const configuredRoot = path.join(root, 'configured_roots');
+    await mkdir(path.join(configuredRoot, 'other_mod', 'common'), { recursive: true });
+    await writeFile(path.join(configuredRoot, 'other_mod', 'descriptor.mod'), 'name="o"\n', 'utf8');
+    const filePath = await configurationFile({
+      version: 1,
+      serverStateRoot: path.join(root, 'state'),
+      workspaceStorageRoot: path.join(root, 'storage'),
+      modRoots: [configuredRoot],
+    });
+    const configurationBefore = await readFile(filePath, 'utf8');
+    return { root, configuredRoot, filePath, configurationBefore };
+  }
+
+  async function newMod(parent: string, name: string) {
+    const modRoot = path.join(parent, name);
+    await mkdir(path.join(modRoot, 'common'), { recursive: true });
+    await writeFile(path.join(modRoot, 'descriptor.mod'), `name="${name}"\n`, 'utf8');
+    return modRoot;
+  }
+
+  async function startIn(filePath: string, cwd: string) {
+    vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+    const engine = await createEngine(filePath, { workingFolderMod: true });
+    return engine;
+  }
+
+  it('serves a new mod outside modRoots beside the configured ones, without writing the configuration', async () => {
+    const { root, filePath, configurationBefore } = await scratch();
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    const engine = await startIn(filePath, fresh);
+
+    const listed = engine.resolver.list();
+    expect(listed.map((workspace) => workspace.id)).toEqual(
+      expect.arrayContaining(['auto_fresh_mod']),
+    );
+    expect(listed.some((workspace) => workspace.name === 'other_mod')).toBe(true);
+    expect(engine.resolver.resolveCurrentWorkspaceId()).toBe('auto_fresh_mod');
+    expect(await readFile(filePath, 'utf8')).toBe(configurationBefore);
+  });
+
+  it('changes nothing when the working folder is not a mod', async () => {
+    const { root, filePath } = await scratch();
+    const plain = path.join(root, 'notes');
+    await mkdir(plain, { recursive: true });
+    const withoutOption = await createEngine(filePath);
+    const expected = withoutOption.resolver.list().map((workspace) => workspace.id);
+    const engine = await startIn(filePath, plain);
+    expect(engine.resolver.list().map((workspace) => workspace.id)).toEqual(expected);
+    expect(() => engine.resolver.resolveCurrentWorkspaceId()).toThrow(
+      expect.objectContaining({ code: 'WORKSPACE_CONTEXT_REQUIRED' }),
+    );
+    // The helper itself also leaves the configuration object untouched.
+    const configuration = await loadConfiguration(filePath);
+    expect(await withWorkingFolderMod(configuration, plain)).toBe(configuration);
+  });
+
+  it('adds no duplicate workspace for a mod inside a configured root', async () => {
+    const { configuredRoot, filePath } = await scratch();
+    const inside = path.join(configuredRoot, 'other_mod');
+    const baseline = (await createEngine(filePath)).resolver
+      .list()
+      .map((workspace) => workspace.id);
+    const engine = await startIn(filePath, inside);
+    expect(engine.resolver.list().map((workspace) => workspace.id)).toEqual(baseline);
+    expect(engine.resolver.resolveCurrentWorkspaceId()).toBe(baseline[0]);
+    const configuration = await loadConfiguration(filePath);
+    expect(await withWorkingFolderMod(configuration, inside)).toBe(configuration);
+  });
+
+  it('does not add the working folder when the option is off', async () => {
+    const { root, filePath } = await scratch();
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    vi.spyOn(process, 'cwd').mockReturnValue(fresh);
+    const engine = await createEngine(filePath);
+    expect(engine.resolver.list().map((workspace) => workspace.id)).not.toContain('auto_fresh_mod');
   });
 });
