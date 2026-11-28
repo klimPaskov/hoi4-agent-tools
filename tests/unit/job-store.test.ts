@@ -745,6 +745,71 @@ describe('job failure details (#327)', () => {
     ).toEqual(failure.details);
   });
 
+  it.each([
+    ['a drive path', 'failed C:\\Users\\me\\mod\\a.txt now', 'failed a.txt now'],
+    ['a drive path with spaces', 'C:\\Users\\John Smith\\mod\\a.txt', 'a.txt'],
+    ['a UNC path', '\\\\server\\share\\mods\\a.txt', 'a.txt'],
+    ['a long path prefix', '\\\\?\\C:\\Users\\me\\a.txt', 'a.txt'],
+    ['a file URL', 'file:///home/me/mods/x.txt', 'x.txt'],
+    ['a file URL with a drive', 'file:///C:/Users/me/a.txt', 'a.txt'],
+    ['a home path', 'read ~/mods/x.txt', 'read x.txt'],
+    ['a rooted path', 'open /home/me/mod/events/a.txt: bad', 'open a.txt: bad'],
+  ])('reduces %s to its last name (#332)', (_name, text, expected) => {
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { text, list: [text] }),
+    );
+    expect(details).toEqual({ text: expected, list: [expected] });
+    for (const leaked of ['Users', 'John', 'server', 'home', 'mods/', 'share'])
+      expect(JSON.stringify(details)).not.toContain(leaked);
+  });
+
+  it('keeps relative paths and ordinary slashes in text (#332)', () => {
+    const details = { path: 'common/national_focus/x.txt', note: 'on/off and a / b and c/d' };
+    expect(
+      publicServiceErrorDetails(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', details)),
+    ).toEqual(details);
+  });
+
+  it('removes denied keys in any case or spelling, and reduces paths used as keys (#332)', () => {
+    const hostPath = process.platform === 'win32' ? 'C:\\Users\\me\\a.txt' : '/home/me/a.txt';
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', {
+        Cause: 'x',
+        STACK: 'x',
+        AbsolutePath: 'x',
+        absolute_path: 'x',
+        'plan-hash': 'x',
+        plan_hash: 'x',
+        nested: { Transaction_Id: 'x', keep: 1 },
+        byPath: { [hostPath]: 1, ['/other/a.txt']: 2 },
+      }),
+    );
+    expect(details).toEqual({ nested: { keep: 1 }, byPath: { 'a.txt': 1, 'a.txt_2': 2 } });
+  });
+
+  it('keeps dates, maps, sets and errors readable and path-free (#332)', () => {
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', {
+        when: new Date(0),
+        map: new Map([['k', 1]]),
+        set: new Set(['a']),
+        error: new Error('bad /home/me/x.txt'),
+      }),
+    );
+    expect(details).toEqual({
+      when: '1970-01-01T00:00:00.000Z',
+      map: { k: 1 },
+      set: ['a'],
+      error: 'Error: bad x.txt',
+    });
+  });
+
+  it('removes absolute paths from the stored and inline message (#332)', () => {
+    const error = new ServiceError('SYNTHETIC_REFUSAL', 'Cannot read C:\\Users\\me\\mod\\a.txt');
+    expect(jobFailureFromError(error).message).toBe('Cannot read a.txt');
+    expect(JSON.stringify(errorResult(error))).not.toContain('Users');
+  });
+
   it('replaces cyclic and too deep details with a marker instead of dropping them (#332)', () => {
     const cyclic: Record<string, unknown> = { name: 'loop' };
     cyclic.self = cyclic;

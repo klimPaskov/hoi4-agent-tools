@@ -8,6 +8,7 @@ import {
   sha256Bytes,
 } from '../core/canonical.js';
 import type { Diagnostic } from '../core/diagnostics.js';
+import { publicServiceErrorDetails } from '../core/operation-result.js';
 import { ServiceError } from '../core/result.js';
 import type { ScannedFile } from '../core/scanner.js';
 import {
@@ -6873,7 +6874,7 @@ function* planMapOperationSteps(
         operationId: operation.id,
         ...(Object.keys(serviceError.details).length === 0
           ? {}
-          : { details: serviceError.details }),
+          : { details: publicServiceErrorDetails(serviceError) }),
       };
       blockers.push(blocker);
       diagnostics.push({
@@ -6925,7 +6926,7 @@ function* planMapOperationSteps(
         operationId: lastOperation.id,
         ...(Object.keys(serviceError.details).length === 0
           ? {}
-          : { details: serviceError.details }),
+          : { details: publicServiceErrorDetails(serviceError) }),
       });
       diagnostics.push({
         code: serviceError.code,
