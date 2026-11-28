@@ -975,6 +975,7 @@ export class AgentNudger {
     includeBorderInputs = false,
     includeContinentReferences = false,
     includeLandmass = false,
+    includeCommonScripts = false,
   ): Promise<MapScanSnapshot> {
     const { files, sourceRoots } = await this.scanSources(
       workspaceId,
@@ -986,6 +987,7 @@ export class AgentNudger {
       includeBorderInputs,
       includeContinentReferences,
       includeLandmass,
+      includeCommonScripts,
     );
     const revision = hashCanonical(
       files.map(({ displayPath, loadOrder, sha256 }) => ({ displayPath, loadOrder, sha256 })),
@@ -1009,6 +1011,7 @@ export class AgentNudger {
     includeBorderInputs = false,
     includeContinentReferences = false,
     includeLandmass = false,
+    includeCommonScripts = false,
   ) {
     signal?.throwIfAborted();
     const workspace = this.resolver.get(workspaceId, principal);
@@ -1140,6 +1143,15 @@ export class AgentNudger {
           signal,
         )
       : undefined;
+    // Every common/ script, read when an island may absorb a sea province: any of them may name it.
+    const commonScriptSnapshot = includeCommonScripts
+      ? await this.engine.scanFiles(
+          workspaceId,
+          { patterns: ['common/**/*.txt'] },
+          principal,
+          signal,
+        )
+      : undefined;
     // Scripts that may name a continent, read when a new world drops the inherited continents.
     const continentSnapshot = includeContinentReferences
       ? await this.engine.scanFiles(
@@ -1171,7 +1183,7 @@ export class AgentNudger {
           ),
       ),
     ];
-    for (const file of landmassSnapshot?.files ?? [])
+    for (const file of [...(landmassSnapshot?.files ?? []), ...(commonScriptSnapshot?.files ?? [])])
       if (!collected.some((existing) => existing.displayPath === file.displayPath))
         collected.push(file);
     const collectedPaths = new Set(collected.map(({ displayPath }) => displayPath));
@@ -1255,7 +1267,9 @@ export class AgentNudger {
         (operation) =>
           operation.kind === 'renumber_map_entity' ||
           operation.kind === 'remap_map_references' ||
-          'remapReferences' in operation,
+          'remapReferences' in operation ||
+          // An absorbed sea province must not be named by fleets, events or other scripts.
+          (operation.kind === 'add_landmass' && operation.absorbCoveredSeaProvinces === true),
       ),
       // record_world_outputs needs every world output scanned, as create_world does.
       operations.some(
@@ -1272,6 +1286,10 @@ export class AgentNudger {
           operation.kind === 'create_world' && operation.inheritedContinents === 'drop',
       ),
       operations.some((operation) => operation.kind === 'add_landmass'),
+      operations.some(
+        (operation) =>
+          operation.kind === 'add_landmass' && operation.absorbCoveredSeaProvinces === true,
+      ),
     );
     const referenceWorlds = new Map<string, PreparedReferenceWorld>();
     const referenceImages: PreparedMapOperations['referenceImages'] = [];
@@ -1324,6 +1342,8 @@ export class AgentNudger {
               height: bitmap!.height,
               geography: operation.geography,
               geographyPath: operation.geographyPath,
+              // A drawn mask supplies the island's coast, so the model declares no land.
+              ...(operation.maskImage === undefined ? {} : { reference: operation.maskImage }),
             }
           : operation,
         principal,

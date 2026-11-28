@@ -70,9 +70,34 @@ describe('absorbed sea province references', () => {
     );
   });
 
-  it('refuses when a script that could name the province does not parse', () => {
-    const broken = scanned('events/broken.txt', 'country_event = { id = broken.1 option = {\n');
+  it('refuses when a script that does not parse holds the province id, and only then', () => {
+    const broken = scanned(
+      'events/broken.txt',
+      'country_event = { id = broken.1 option = {\n\tsome_list = { 901 }\n',
+    );
     expect(() => refuseAbsorbedSeaReferences([broken], [901])).toThrow(/do not parse/u);
+    const { unparsable } = absorbedSeaReferences([broken], [901]);
+    expect(unparsable).toEqual([
+      { province: 901, file: 'mod:events/broken.txt', key: '(unparsable file)', line: 2 },
+    ]);
+    // A longer number, a decimal or another id is not the province.
+    const other = scanned(
+      'common/ideas/broken.txt',
+      'ideas = { x = { cost = 9011 factor = 901.5 }\n',
+    );
+    expect(() => refuseAbsorbedSeaReferences([broken], [77])).not.toThrow();
+    expect(() => refuseAbsorbedSeaReferences([other], [901])).not.toThrow();
+  });
+
+  it('reads every common/ script, not only the map reference folders', () => {
+    const helper = scanned(
+      'common/scripted_guis/isle.txt',
+      'scripted_gui = { isle = { effects = { x = { set_province_controller = 901 } } } }\n',
+    );
+    const { references } = absorbedSeaReferences([helper], [901]);
+    expect(references.map(({ file, key }) => [file, key])).toEqual([
+      ['mod:common/scripted_guis/isle.txt', 'set_province_controller'],
+    ]);
   });
 
   it('passes an absorbed province nothing names', () => {

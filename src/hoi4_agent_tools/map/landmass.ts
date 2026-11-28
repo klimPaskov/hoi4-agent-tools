@@ -7,7 +7,7 @@ import { engineMapOperationSync, mapValidateRequest } from './engine-validation.
 import type { PreparedGeography } from './geography/preparation.js';
 import type { MapWorkspaceIndex } from './model.js';
 import { nodeLocation } from '../core/source/index.js';
-import { collectMapScriptReferences } from './references.js';
+import { collectMapScriptReferences, mapReferenceScriptFile } from './references.js';
 
 /**
  * `add_landmass` (packet T4) on the engine: `map.add_landmass` plans an island with relief in
@@ -126,7 +126,14 @@ export function planAddLandmass(
   if ((operation.maskImage === undefined) !== (mask === undefined))
     throw new ServiceError('MAP_LANDMASS_MASK_NOT_PREPARED', 'The mask image was not prepared');
   const request = mapValidateRequest(index);
-  const { geography: _inline, geographyPath: _path, maskImage, ...rest } = operation;
+  // The localisation file is the adapter's (it writes the names); the engine plans the map only.
+  const {
+    geography: _inline,
+    geographyPath: _path,
+    maskImage,
+    localisation: _localisation,
+    ...rest
+  } = operation;
   const body = {
     files: request.body.files,
     sourceRoots: request.body.sourceRoots,
@@ -211,17 +218,37 @@ export interface AbsorbedSeaReference {
 }
 
 /**
+ * Script files read for references to an absorbed sea province: the map reference folders
+ * (`MAP_REFERENCE_SCRIPT_PATTERNS`: events, focuses, decisions, scripted helpers, on-actions,
+ * ideas, characters, AI, country and unit history) and every other script under `common/`.
+ */
+export function absorbedSeaScriptFile(relativePath: string): boolean {
+  return (
+    mapReferenceScriptFile(relativePath) ||
+    /^common\/.+\.txt$/iu.test(relativePath.replaceAll('\\', '/'))
+  );
+}
+
+/** Whether `text` holds `id` as a whole number token (not part of a longer number, word or decimal). */
+function namesNumber(text: string, id: number): number | undefined {
+  const match = new RegExp(`(?<![\\w.])${String(id)}(?![\\w.])`, 'u').exec(text);
+  return match === null ? undefined : text.slice(0, match.index).split('\n').length;
+}
+
+/**
  * Script and unit-history references to the sea provinces an island absorbs
  * (`absorbCoveredSeaProvinces`): fleets based or located there, and every event, focus, decision,
- * scripted helper, on-action, idea, AI strategy or country history that names the province. The
- * engine refuses the map-side references itself; these lie outside the map files.
+ * scripted helper, on-action, idea, AI strategy, country history or other `common/` script that
+ * names the province. A file that does not parse is searched as text instead: it counts as a
+ * reference when it holds the province id as a whole number. The engine refuses the map-side
+ * references itself; these lie outside the map files.
  */
 export function absorbedSeaReferences(
   files: Parameters<typeof collectMapScriptReferences>[0],
   provinces: readonly number[],
-): { references: AbsorbedSeaReference[]; unparsable: string[] } {
+): { references: AbsorbedSeaReference[]; unparsable: AbsorbedSeaReference[] } {
   const wanted = new Set(provinces);
-  const { references, unparsable } = collectMapScriptReferences(files);
+  const { references, unparsable } = collectMapScriptReferences(files, absorbedSeaScriptFile);
   return {
     references: references
       .filter(({ entity, id }) => entity === 'province' && wanted.has(id))
@@ -231,11 +258,22 @@ export function absorbedSeaReferences(
         key,
         line: nodeLocation(document, node).start.line,
       })),
-    unparsable: unparsable.map(({ file }) => file.displayPath),
+    unparsable: unparsable.flatMap(({ file }) => {
+      const text = file.bytes.toString('latin1');
+      return provinces.flatMap((province) => {
+        const line = namesNumber(text, province);
+        return line === undefined
+          ? []
+          : [{ province, file: file.displayPath, key: '(unparsable file)', line }];
+      });
+    }),
   };
 }
 
-/** Refuses the island when a script uses an absorbed sea province, or may (a script that does not parse). */
+/**
+ * Refuses the island when a script uses an absorbed sea province, or may: a script that does not
+ * parse and holds the province id.
+ */
 export function refuseAbsorbedSeaReferences(
   files: Parameters<typeof collectMapScriptReferences>[0],
   provinces: readonly number[],
@@ -244,13 +282,13 @@ export function refuseAbsorbedSeaReferences(
   if (references.length > 0)
     throw new ServiceError(
       'MAP_LANDMASS_SEA_REFERENCED',
-      `Sea province(s) ${[...new Set(references.map(({ province }) => province))].join(', ')} that the island would absorb are named by ${references.length} script or unit-history reference(s); remove them or move the island`,
+      `Sea province(s) ${[...new Set(references.map(({ province }) => province))].join(', ')} that the island would absorb are named by ${String(references.length)} script or unit-history reference(s); remove them or move the island`,
       { references },
     );
   if (unparsable.length > 0)
     throw new ServiceError(
       'MAP_LANDMASS_SEA_REFERENCED',
-      `${unparsable.length} script file(s) do not parse, so references to the sea province(s) ${provinces.join(', ')} the island would absorb cannot be ruled out; fix them first`,
+      `${String(unparsable.length)} script file(s) that do not parse hold the id of a sea province the island would absorb, so a reference cannot be ruled out; fix or check them first`,
       { provinces, unparsable },
     );
 }
