@@ -320,6 +320,27 @@ describe('stdio smoke: synthetic fixture', () => {
     );
   }, 300_000);
 
+  it('adds an AI strategy to a temporary copy', async () => {
+    const strategyFile = path.join(rewriteGuiMod, 'common', 'ai_strategy', 'smoke_strategies.txt');
+    await mkdir(path.dirname(strategyFile), { recursive: true });
+    await writeFile(strategyFile, 'smoke_strategy_a = {\n\tabort_when_not_enabled = yes\n}\n');
+    const added = await server.call('hoi4.common_write', 'add an AI strategy and write it', {
+      workspaceId: 'rewrite_gui',
+      kind: 'ai_strategy',
+      operation: 'add',
+      id: 'smoke_strategy_b',
+      body: 'abort_when_not_enabled = yes\nai_strategy = { type = conquer id = "AAA" value = 10 }',
+      apply: true,
+    });
+    const problems = successProblems(added);
+    ledger.record(added, 'rewrite', problems);
+    expect(problems).toEqual([]);
+    expect(added.structured.code).toBe('COMMON_WRITE_APPLIED');
+    expect(await readFile(strategyFile, 'utf8')).toBe(
+      'smoke_strategy_a = {\n\tabort_when_not_enabled = yes\n}\n\nsmoke_strategy_b = {\n\tabort_when_not_enabled = yes\n\tai_strategy = { type = conquer id = "AAA" value = 10 }\n}\n',
+    );
+  }, 300_000);
+
   it('creates, reshapes and repairs a generated world', async () => {
     const rows = await runWorldFlow(server, path.join(temporary, 'world-mod'), 'world');
     for (const { result, kind, problems } of rows) ledger.record(result, kind, problems);

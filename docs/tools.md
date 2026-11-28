@@ -104,6 +104,12 @@ A test fails when this page differs from `tools/list`, so edit the tool descript
 | `hoi4.tech_write`     | Add, replace or remove one technology in a mod common/technologies file, touching only that block. add needs body (the text between the braces); replace (also a move in the tree) and remove find the technology by id. apply false returns the diff; true writes it. createFile (add only) makes a missing file. Warns about missing localisation, icon, folder or unlock; apply refuses an undefined folder.                          | mod files |
 | `hoi4.doctrine_write` | Add, replace or remove one grand doctrine, track or subdoctrine in a mod common/doctrines file, touching only that block. add needs kind (grand_doctrine, track or subdoctrine) unless file says where, and body (the text between the braces); replace and remove find the doctrine by id. apply false returns the diff; true writes it. createFile (add only) makes a missing file. Warns about a missing name, icon, folder or track. | mod files |
 
+## Balance of power, AI and on_actions
+
+| Tool                | Purpose                                                                                                                                                                                                                                                                                                                                                                                        | Writes    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `hoi4.common_write` | Add, replace or remove one definition in a mod common file, touching only that block: kind bop, ai_strategy, ai_strategy_plan or on_action. body is raw script, the text between the braces; it must parse and is written as given. on_action add appends to the key; blockIndex picks one child block. apply false returns the diff. A bop whose ranges do not cover -1 to 1 once is refused. | mod files |
+
 ## AI weights and timing
 
 | Tool                       | Purpose                                                                                                                                                                                                                                                                  | Writes |
@@ -196,6 +202,7 @@ The CI stdio smoke suite sends each of these shapes to a real server process.
 | `hoi4.tech_render`          | `{"view":"folder","folderId":"my_folder"}`                                                                                                                                                                                              |
 | `hoi4.tech_write`           | `{"operation":"add","id":"my_tech","body":"research_cost = 1.5 start_year = 1936"}`                                                                                                                                                     |
 | `hoi4.doctrine_write`       | `{"operation":"add","kind":"track","id":"my_track","body":"name = my_track"}`                                                                                                                                                           |
+| `hoi4.common_write`         | `{"kind":"ai_strategy","operation":"remove","id":"my_strategy"}`                                                                                                                                                                        |
 | `hoi4.probability_inspect`  | `{"candidatePool":["my_decision"],"scenarioSet":[{"actor":"GER","state":{"has_war":false}}]}`                                                                                                                                           |
 | `hoi4.probability_analyze`  | `{"analysis":"sweep","source":"common/decisions/my_decisions.txt","candidatePool":["my_decision"],"scenarioSet":[{"actor":"GER","state":{"variable.pressure":10}}],"sweep":{"paths":["variable.pressure"],"steps":10}}`                 |
 | `hoi4.impact_inspect`       | `{"symbols":[{"kind":"scripted_effect","id":"my_effect"}]}`                                                                                                                                                                             |
@@ -228,7 +235,7 @@ Archive images you need to keep rather than relying on temporary server storage.
 
 ## Longer operations
 
-All 20 domain tools accept negotiated MCP tasks, so a client that supports tasks can retrieve a long operation after reconnecting.
+All 27 domain tools accept negotiated MCP tasks, so a client that supports tasks can retrieve a long operation after reconnecting.
 The 7 reference tools and the 2 job tools always answer in the foreground.
 Other clients receive the ordinary synchronous result.
 Use `hoi4.job_inspect` to inspect an authorized job or retrieve its result, and `hoi4.job_cancel` to request cancellation.
