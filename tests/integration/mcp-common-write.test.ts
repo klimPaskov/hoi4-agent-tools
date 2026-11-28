@@ -327,7 +327,6 @@ describe('hoi4.common_write through an MCP client', () => {
     expect(outside.status).toBe('error');
     expect(JSON.stringify(outside)).toContain('COMMON_WRITE_FILE_NOT_FOUND');
     for (const bad of [
-      'common/ai_strategy/../../escape.txt',
       'common/ai_strategy/x.yml',
       'common/ai_strategy/x.txt:stream.txt',
       'common/ai_strategy/CON.txt',
@@ -356,6 +355,18 @@ describe('hoi4.common_write through an MCP client', () => {
     });
     expect(escaped.status).toBe('error');
     expect(JSON.stringify(escaped)).toContain('INVALID_ARGUMENTS');
+    expect(JSON.stringify(escaped)).toContain('Parent path segments are forbidden');
+    const inside = await call({
+      kind: 'ai_strategy',
+      operation: 'add',
+      id: 'tst_x',
+      body: 'abort = { always = yes }',
+      file: 'common/ai_strategy/../../escape.txt',
+      createFile: true,
+      apply: true,
+    });
+    expect(JSON.stringify(inside)).toContain('INVALID_ARGUMENTS');
+    expect(JSON.stringify(inside)).toContain('Parent path segments are forbidden');
     const body = await call({
       kind: 'ai_strategy',
       operation: 'add',
