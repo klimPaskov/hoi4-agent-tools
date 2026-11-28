@@ -86,9 +86,9 @@ export function createMcpServer(engine: CoreEngine, context: ServerContext = {})
   registerCharacterWriteTools(server, engine, serverContext);
   registerEventWriteTools(server, engine, serverContext);
   registerDecisionWriteTools(server, engine, serverContext);
-  registerCommonWriteTools(server, engine, serverContext);
   registerTechWriteTools(server, engine, serverContext);
   registerDoctrineWriteTools(server, engine, serverContext);
+  registerCommonWriteTools(server, engine, serverContext);
   registerReferenceTools(server, engine, serverContext);
   registerEventTools(server);
   registerAnalysisTools(server);
