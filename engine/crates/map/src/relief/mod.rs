@@ -22,3 +22,5 @@ pub mod classify;
 pub mod colour;
 pub mod weather;
 pub mod dds;
+pub mod context;
+pub mod clusters;
