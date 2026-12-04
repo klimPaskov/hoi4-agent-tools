@@ -16,7 +16,7 @@ use crate::config::HttpConfig;
 use crate::error::ServiceError;
 
 /// Tools that need the `hoi4:write` scope over HTTP.
-pub const WRITE_SCOPED_TOOLS: [&str; 12] = [
+pub const WRITE_SCOPED_TOOLS: [&str; 13] = [
     "hoi4.focus_rewrite",
     "hoi4.gui_rewrite",
     "hoi4.map_rewrite",
