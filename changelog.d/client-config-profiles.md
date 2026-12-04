@@ -1,0 +1,1 @@
+- Clarified that the entries printed by `hoi4-agent-tools-setup --print-client-config` list only the core tools: the output now has a `toolProfiles` line, and the README quick start and the setup guide say how to list every tool with `HOI4_AGENT_TOOLS_PROFILES=all`.
