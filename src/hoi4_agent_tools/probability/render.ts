@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import { canonicalJson, compareCodeUnits } from '../core/canonical.js';
 import type { ArtifactWrite } from '../core/artifacts.js';
 import type { ProbabilityAnalysisResult } from './model.js';

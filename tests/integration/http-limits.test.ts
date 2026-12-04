@@ -11,7 +11,7 @@ import {
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
 import { SOURCE_MAX_BYTES } from '../../src/hoi4_agent_tools/core/source/limits.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
-import { GUI_TEXT_PACKAGE_MAX_BYTES } from '../../src/hoi4_agent_tools/gui/studio.js';
+import { GUI_TEXT_PACKAGE_MAX_BYTES } from '../../src/hoi4_agent_tools/gui/limits.js';
 import { MAP_MASK_CELL_LIMIT } from '../../src/hoi4_agent_tools/map/limits.js';
 import { createMcpServer } from '../../src/hoi4_agent_tools/mcp/server/create.js';
 import {

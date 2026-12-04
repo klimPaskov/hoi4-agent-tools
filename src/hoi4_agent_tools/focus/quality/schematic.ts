@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from '../../core/lazy-native.js';
 import { compareCodeUnits } from '../../core/canonical.js';
 import { RENDER_MAX_PIXELS, type RenderBudget } from '../../core/render-budget.js';
 import { DeterministicSvgTextRenderer } from '../../core/svg-text.js';
