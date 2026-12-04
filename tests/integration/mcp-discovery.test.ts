@@ -17,7 +17,8 @@ import type { ServerContext } from '../../src/hoi4_agent_tools/mcp/server/base-t
 const close: Array<() => Promise<void>> = [];
 // 105,472: raised by 1 KiB for the stated map baseline (issue 272, ADR 0090).
 // 106,880: raised by 1,408 bytes for hoi4.common_write (454-byte description, 836-byte input schema, 654-byte output schema); the list was 106,854 bytes.
-const toolsListByteBudget = 106_880;
+// 107,008: raised by 128 bytes for the baselineFingerprint description; the list is 106,930 bytes.
+const toolsListByteBudget = 107_008;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;
