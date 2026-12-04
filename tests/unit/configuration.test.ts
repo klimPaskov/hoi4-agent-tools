@@ -689,10 +689,13 @@ describe('the working folder mod (#333, D-176)', () => {
       // The short form of the folder, as a CI runner's temporary folder has (RUNNER~1).
       const { execFileSync } = await import('node:child_process');
       // Verbatim arguments: Node's quoting would hand cmd a quoted, relative-looking path.
-      const short = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${long}") do @echo %~sI`], {
-        encoding: 'utf8',
-        windowsVerbatimArguments: true,
-      }).trim();
+      // A named variable, because @types/node lacks windowsVerbatimArguments on ExecFileSyncOptions.
+      const verbatim = { encoding: 'utf8', windowsVerbatimArguments: true } as const;
+      const short = execFileSync(
+        'cmd.exe',
+        ['/d', '/c', `for %I in ("${long}") do @echo %~sI`],
+        verbatim,
+      ).trim();
       // Short names can be switched off on a volume; then there is nothing to test.
       if (
         !path.isAbsolute(short) ||
