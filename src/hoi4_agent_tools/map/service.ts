@@ -147,6 +147,32 @@ export interface MapRewritePlanResult extends MapPlanResult, StoredMapDiff {
  * Evidence of an imported reference: registered sheets, an exact or frame-fitted picture, or a
  * geography model beside the picture. Plain pictures keep their previous output.
  */
+/** Names the way out of a write that only fails on the pre-existing findings of its map. */
+export const MAP_BASELINE_REMEDY =
+  'Call a full hoi4.map_inspect (no lookupOnly), then pass its baselineFingerprint to hoi4.map_rewrite as baselineFingerprint; pre-existing errors outside the write then stop blocking it';
+
+function withBaselineRemedy(
+  error: unknown,
+  prepared: Pick<PreparedMapOperations, 'baseline' | 'plan'>,
+): unknown {
+  if (!(error instanceof ServiceError) || error.code !== 'TRANSACTION_STRUCTURE_LIMIT')
+    return error;
+  const { diagnostics, diagnosticsLimit } = error.details;
+  if (
+    prepared.baseline !== undefined ||
+    typeof diagnostics !== 'number' ||
+    typeof diagnosticsLimit !== 'number' ||
+    diagnostics <= diagnosticsLimit ||
+    // A new world replaces the whole map and has no baseline (ADR 0070).
+    prepared.plan.operations.some((operation) => operation.kind === 'create_world')
+  )
+    return error;
+  return new ServiceError(error.code, error.message, {
+    ...error.details,
+    remedy: MAP_BASELINE_REMEDY,
+  });
+}
+
 function importEvidence(
   operation: Extract<MapOperation, { kind: 'create_world' }>,
   loaded: LoadedReferenceWorld,
@@ -1569,6 +1595,18 @@ export class AgentNudger {
     return prepared.baseline === undefined ? planned : { ...planned, baseline: prepared.baseline };
   }
 
+  /** Plans the transaction; a limit hit on pre-existing findings names the stated baseline. */
+  private async planTransaction(
+    prepared: PreparedMapOperations,
+    input: Parameters<TransactionManager['plan']>[0],
+  ): Promise<TransactionManifest> {
+    try {
+      return await this.transactions.plan(input);
+    } catch (error) {
+      throw withBaselineRemedy(error, prepared);
+    }
+  }
+
   private async planPrepared(
     input: MapPlanInput,
     prepared: PreparedMapOperations,
@@ -1605,7 +1643,7 @@ export class AgentNudger {
       ...(input.artifacts ?? []),
       ...(existingReport === undefined ? [report] : []),
     ];
-    const transaction = await this.transactions.plan({
+    const transaction = await this.planTransaction(prepared, {
       workspaceId: input.workspaceId,
       ...(input.principal === undefined ? {} : { principal: input.principal }),
       operationKind: 'agent-nudger-map-changes',
