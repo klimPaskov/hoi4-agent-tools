@@ -29,7 +29,13 @@ import {
 import { ServiceError } from '../core/result.js';
 import { nearestNames } from '../reference/suggestions.js';
 import { RenderBudget } from '../core/render-budget.js';
-import { SOURCE_MAX_BYTES } from '../core/source/index.js';
+import {
+  SOURCE_MAX_BYTES,
+  assignments,
+  firstScalar,
+  parseClausewitz,
+} from '../core/source/index.js';
+import { eventWindowDefinition, type EventWindowDefinition } from './window.js';
 import { isPortablePathSegment } from '../core/workspace.js';
 import { PACKAGE_VERSION } from '../version.js';
 import { buildEventGraph, buildEventGraphAsync } from './graph.js';
@@ -124,7 +130,8 @@ export interface EventInspectResult {
 
 export interface EventRenderServiceInput {
   workspaceId: string;
-  view: EventRenderView;
+  /** `window` is rendered by `renderEventWindow`, not by the graph renderer. */
+  view: EventRenderView | 'window';
   selector?: EventSelector;
   direction?: 'upstream' | 'downstream' | 'both';
   maxDepth?: number;
@@ -1600,7 +1607,73 @@ export class EventChainViewer {
     };
   }
 
+  /**
+   * Read the window-relevant source of one event: its title, desc, picture and options, parsed
+   * from the file that defines it. The event must be defined in a scanned file.
+   */
+  public async windowDefinition(input: {
+    workspaceId: string;
+    eventId: string;
+    refresh?: boolean;
+    principal?: string;
+    signal?: AbortSignal;
+  }): Promise<{ graph: EventGraphSnapshot; definition: EventWindowDefinition }> {
+    const graph = await this.scan(input.workspaceId, {
+      ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
+      projectHelpers: false,
+      analysisMode: 'focused',
+      ...(input.principal === undefined ? {} : { principal: input.principal }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    const node = graph.nodes.find(
+      (candidate) => candidate.kind === 'event' && candidate.eventId === input.eventId,
+    );
+    if (node === undefined) {
+      throw selectorNotFound(graph, { kind: 'event', eventId: input.eventId });
+    }
+    const cached = [...this.#state.current.values()].find((entry) => entry.graph === graph);
+    const file = cached?.files.find(({ displayPath }) => displayPath === node.sourcePath);
+    if (file === undefined)
+      throw new ServiceError(
+        'EVENT_WINDOW_SOURCE_UNAVAILABLE',
+        `The source file that defines event ${input.eventId.slice(0, 256)} is no longer scanned; retry with refresh.`,
+        { eventId: input.eventId.slice(0, 256) },
+      );
+    const document = parseClausewitz(file.bytes, file.displayPath);
+    const eventType = node.metadata.eventType;
+    const candidates = assignments(document.root).filter(
+      (assignment) =>
+        assignment.key.value === eventType &&
+        assignment.value.type === 'block' &&
+        firstScalar(assignment.value, 'id')?.value === input.eventId,
+    );
+    // A duplicate ID in one file keeps the definition the graph selected, by its start offset.
+    const match =
+      candidates.find((assignment) => assignment.start === node.location?.start.offset) ??
+      candidates[0];
+    if (match?.value.type !== 'block')
+      throw new ServiceError(
+        'EVENT_WINDOW_SOURCE_UNAVAILABLE',
+        `Event ${input.eventId.slice(0, 256)} could not be read from its source file.`,
+        { eventId: input.eventId.slice(0, 256) },
+      );
+    return {
+      graph,
+      definition: eventWindowDefinition(
+        match.value,
+        input.eventId,
+        eventType as EventWindowDefinition['eventType'],
+      ),
+    };
+  }
+
   public async renderAndStore(input: EventRenderServiceInput): Promise<EventRenderServiceResult> {
+    if (input.view === 'window')
+      throw new ServiceError(
+        'EVENT_WINDOW_VIEW_MISROUTED',
+        'The window view is rendered from the GUI renderer, not the event graph renderer.',
+      );
+    const { view } = input;
     const graph = await this.scan(input.workspaceId, {
       ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
       projectHelpers: true,
@@ -1610,7 +1683,7 @@ export class EventChainViewer {
     });
     const budget = new RenderBudget();
     const renderOptions: EventRenderOptions = {
-      view: input.view,
+      view,
       budget,
       compactLayout: input.compactLayout ?? input.selector !== undefined,
       ...(input.selector === undefined ? {} : { selector: input.selector }),
@@ -1625,7 +1698,7 @@ export class EventChainViewer {
     const branches: EventRenderBundle[] = [];
     const branchNodeLimit = 240;
     const partitions =
-      input.view === 'overview' &&
+      view === 'overview' &&
       input.selector === undefined &&
       graph.nodes.length > render.selectedNodeIds.length
         ? coherentBranchPartitions(graph, branchNodeLimit, 64, input.signal)
@@ -1661,7 +1734,7 @@ export class EventChainViewer {
       branches.push(branch);
     }
     const branchGroups = partitions.groups.slice(0, branches.length);
-    const prefix = safeSlug(`event-${input.view}-${graph.revision.slice(0, 12)}`);
+    const prefix = safeSlug(`event-${view}-${graph.revision.slice(0, 12)}`);
     const manifestName = `${prefix}-manifest.json`;
     const resourceNames = {
       manifest: manifestName,
@@ -1687,7 +1760,7 @@ export class EventChainViewer {
       graph,
       'event-render',
       {
-        view: input.view,
+        view,
         selectedNodeCount: render.selectedNodeIds.length,
         omittedNodeCount: render.omittedNodeCount,
         layoutHash: render.layout.layoutHash,
@@ -1707,21 +1780,21 @@ export class EventChainViewer {
         mimeType: 'application/json',
         content: render.json,
         provenance,
-        description: `Authoritative ${input.view} event-chain render data`,
+        description: `Authoritative ${view} event-chain render data`,
       },
       {
         name: `${prefix}.svg`,
         mimeType: 'image/svg+xml',
         content: render.svg,
         provenance,
-        description: `Source-linked ${input.view} event-chain diagram`,
+        description: `Source-linked ${view} event-chain diagram`,
       },
       {
         name: `${prefix}.png`,
         mimeType: 'image/png',
         content: render.png,
         provenance,
-        description: `${input.view} event-chain image`,
+        description: `${view} event-chain image`,
       },
       ...(render.html === undefined
         ? []
@@ -1731,7 +1804,7 @@ export class EventChainViewer {
               mimeType: 'text/html',
               content: render.html,
               provenance,
-              description: `Static ${input.view} event-chain evidence`,
+              description: `Static ${view} event-chain evidence`,
             },
           ]),
       ...branches.flatMap((branch, index): ArtifactWrite[] => {
@@ -1784,7 +1857,7 @@ export class EventChainViewer {
       sourceHashes: graph.sourceHashes,
       complete: graph.complete,
       filters: {
-        view: input.view,
+        view,
         ...(input.selector === undefined ? {} : { selector: input.selector }),
         direction: input.direction ?? 'both',
         maxDepth: input.maxDepth ?? 4,
@@ -1829,7 +1902,7 @@ export class EventChainViewer {
       'application/json',
       manifestJson,
       provenance,
-      `Event-chain ${input.view} render and bounded branch manifest`,
+      `Event-chain ${view} render and bounded branch manifest`,
       input.signal,
     );
     const artifacts = [manifestArtifact, ...dataArtifacts];
