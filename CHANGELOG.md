@@ -25,6 +25,8 @@
 
 - Fixed `hoi4.event_write` writing a broken event, reported as applied and passing validation, when `body` was a whole `country_event = { ... }` block (or another event kind): the file got an event nested inside the event. The call is now refused with `EVENT_WRITE_BODY_INVALID`, which says to pass only the text between the braces. `hoi4.decision_write`, `hoi4.idea_write`, `hoi4.character_write`, `hoi4.tech_write`, `hoi4.doctrine_write` and `hoi4.common_write` refuse a body that is the whole definition (`id = { ... }`, with or without the block it sits in) the same way, `hoi4.localisation_write` refuses a `text` that is a whole `key: "..."` line, and the `body` and `text` inputs are now described in the tool schemas.
 
+- Clarified that the entries printed by `hoi4-agent-tools-setup --print-client-config` list only the core tools: the output now has a `toolProfiles` line, and the README quick start and the setup guide say how to list every tool with `HOI4_AGENT_TOOLS_PROFILES=all`.
+
 ## 4.21.0 - 2026-11-28
 
 - Fixed `hoi4.gui_inspect` and `hoi4.gui_render` reporting false unresolved references: a sprite or font of another window in the inspected window's `.gui` file, or one a kept script names, now resolves from its `.gfx` file in the game or the mod instead of being reported as missing because that file was left out of the window graph, and a static GUI text that is not in the form of a localisation key (such as `Title text here!` or `--`) is drawn as written, as the game does, instead of being reported as a missing key. A missing sprite and a missing key in key form are still reported.
