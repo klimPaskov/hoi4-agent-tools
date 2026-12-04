@@ -114,13 +114,14 @@ fn indent_unit(source: &Source<'_>, located: &[Located<'_, '_>]) -> String {
 /// Returns the `id` line to write, none when the body has its own.
 fn checked_body(kind: &str, id: &str, body: &str) -> WriteResult<Vec<String>> {
     // The probe's findings: how many `id` assignments the body has, whether the block is empty,
-    // and whether the one `id` is the event's own.
+    // whether the one `id` is the event's own, and an event block the body holds directly.
     let found = probe_one_block(kind, body, |block| {
         let own = assignments(block, Some("id"));
         let matches = own.first().is_none_or(|entry| matches!(&entry.value, Value::Scalar(s) if s.value == id));
-        (block.entries.is_empty(), own.len(), matches)
+        let nested = assignments(block, None).into_iter().find(|e| block_of(e).is_some() && EVENT_KINDS.contains(&key_of(e).as_str())).map(key_of);
+        (block.entries.is_empty(), own.len(), matches, nested)
     });
-    let (empty, count, matches) = match found {
+    let (empty, count, matches, nested) = match found {
         Ok(found) => found,
         Err(codes) => {
             return fail(
@@ -130,6 +131,17 @@ fn checked_body(kind: &str, id: &str, body: &str) -> WriteResult<Vec<String>> {
             );
         }
     };
+    // An event call belongs in `immediate`, an option or another effect block, never directly in
+    // the event, so this is a body that brought its own braces.
+    if let Some(wrapper) = nested {
+        return fail(
+            "EVENT_WRITE_BODY_INVALID",
+            format!(
+                "The body holds a whole `{wrapper} = {{ ... }}` block; pass only the text between the braces of the event {id} (title, desc, option = {{ ... }} and so on), without id"
+            ),
+            json!({ "wrapper": wrapper }),
+        );
+    }
     if empty {
         return fail("EVENT_WRITE_BODY_INVALID", "The body of an event cannot be empty", json!({}));
     }
@@ -445,6 +457,22 @@ mod tests {
         let mut stray = input(Operation::Remove, "my_events.1", None);
         stray.create_namespace = Some(true);
         assert_eq!(code(plan(&stray)), "EVENT_WRITE_NAMESPACE_UNEXPECTED");
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_the_whole_event() {
+        for kind in EVENT_KINDS {
+            let body = format!("{kind} = {{\n\tid = my_events.3\n\ttitle = z\n}}");
+            let error = plan(&input(Operation::Add, "my_events.3", Some(&body))).unwrap_err();
+            assert_eq!(error.code, "EVENT_WRITE_BODY_INVALID");
+            assert!(error.message.contains("between the braces"));
+            assert_eq!(code(plan(&input(Operation::Replace, "my_events.1", Some(&body)))), "EVENT_WRITE_BODY_INVALID");
+        }
+        let mut new_file = input(Operation::Add, "ns.1", Some("country_event = { title = x }"));
+        new_file.create_namespace = Some(true);
+        assert_eq!(code(plan_new_event_file("n.txt", &new_file)), "EVENT_WRITE_BODY_INVALID");
+        // A call inside an effect block is not a wrapped body.
+        assert!(plan(&input(Operation::Add, "my_events.3", Some("immediate = { country_event = { id = my_events.1 } }"))).is_ok());
     }
 
     #[test]

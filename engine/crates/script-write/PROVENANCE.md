@@ -19,3 +19,4 @@ Differences from the TypeScript code, on purpose:
 - Reading is the engine's TypeScript-semantics reader (`hoi4_engine::symbol_index::reader`), so diagnostics and recovery are the TypeScript parser's. Offsets are byte offsets of the decoded text, not UTF-16 offsets. The edits are the same, and the result is encoded back into the file's own encoding.
 - The unified diff stays with the TypeScript caller until the diff service moves (packet P3).
 - The tech writer's closing-brace message said "technologynologies"; it now says "technologies".
+- Every writer refuses a body that is the whole definition instead of the text between its braces (`<id> = { ... }`, alone or inside the block the kind sits in, and for events any event block directly in the body). The TypeScript planners accepted it and wrote the definition inside itself.
