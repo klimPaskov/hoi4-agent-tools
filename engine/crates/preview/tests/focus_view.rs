@@ -3,7 +3,8 @@
 //! a focus item every 96 by 130 pixels, the plaque at item + (5, 40), the icon centred on
 //! item + (87, 20), connector tiles in the column at item + 78 from item + 64 down to the bar at
 //! item + 96, the exclusive mark at the left item + (167, 52), the title centred in the box at
-//! item + (15, 58) sized 147 by 20.
+//! item + (15, 58) sized 147 by 20. The exclusive line of a wider pair follows the GUI's
+//! `national_focus_exclusive_item` container, not a capture.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,11 @@ const ICON: [u8; 4] = [200, 200, 0, 255];
 const SOLID: [u8; 4] = [1, 2, 250, 255];
 const DOTTED: [u8; 4] = [3, 250, 4, 255];
 const MARK: [u8; 4] = [250, 0, 250, 255];
+const ARROW_LEFT: [u8; 4] = [0, 180, 90, 255];
+const ARROW_RIGHT: [u8; 4] = [90, 180, 0, 255];
+const LINE: [u8; 4] = [96, 121, 149, 255];
+const LINE_OTHER_FRAME: [u8; 4] = [11, 12, 13, 255];
+const LINE_RED: [u8; 4] = [125, 66, 66, 255];
 const GLYPH: [u8; 4] = [255, 255, 255, 255];
 const BACKGROUND: [u8; 4] = [30, 30, 30, 255];
 
@@ -54,6 +60,19 @@ fn link_sheet(up: bool, down: bool, left: bool, right: bool) -> Image {
     image
 }
 
+/// An exclusive line sheet: frame 1 in `colour`, the other frames in another colour.
+fn line_sheet(colour: [u8; 4]) -> Image {
+    let mut image = Image::new(64, 16);
+    for frame in 0..4u32 {
+        let paint = if frame == 0 || colour == LINE_RED { colour } else { LINE_OTHER_FRAME };
+        for x in 0..16 {
+            set(&mut image, frame * 16 + x, 7, paint);
+            set(&mut image, frame * 16 + x, 8, paint);
+        }
+    }
+    image
+}
+
 fn write_png(root: &Path, relative: &str, image: &Image) {
     let path = root.join(relative);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -82,19 +101,32 @@ fn synthetic_game(root: &Path) {
             "spriteType = {{ name = \"GFX_focus_link_{name}\" textureFile = \"gfx/interface/focusview/focus_link_{name}.png\" noOfFrames = 4 }}\n"
         ));
     }
+    // The mark sheet: frame 1 the mark, frame 2 the left arrow at its frame's left edge, frame 3
+    // the right arrow at its right edge, as the game's sheet draws them.
     let mut mark = Image::new(96, 32);
     for y in 8..24 {
         for x in 8..24 {
             set(&mut mark, x, y, MARK);
         }
     }
+    for y in 12..20 {
+        for x in 0..4 {
+            set(&mut mark, 32 + x, y, ARROW_LEFT);
+            set(&mut mark, 64 + 28 + x, y, ARROW_RIGHT);
+        }
+    }
     write_png(root, "gfx/interface/focusview/focus_link_exclusive.png", &mark);
+    // The exclusive lines: four 16 by 16 frames, the line two pixels high at rows 7 and 8.
+    write_png(root, "gfx/interface/focusview/focus_exclusive_line1.png", &line_sheet(LINE));
+    write_png(root, "gfx/interface/focusview/focus_exclusive_line2.png", &line_sheet(LINE_RED));
     write_png(root, "gfx/interface/plaque_can_start.png", &solid(164, 50, PLAQUE_CAN_START));
     write_png(root, "gfx/interface/plaque_unavailable.png", &solid(164, 50, PLAQUE_UNAVAILABLE));
     write_png(root, "gfx/interface/goals/goal_test.png", &solid(94, 76, ICON));
     write_png(root, "gfx/interface/tiles/tiled_bg.png", &solid(192, 192, BACKGROUND));
     gfx.push_str(
         "spriteType = { name = \"GFX_focus_link_exclusive\" textureFile = \"gfx/interface/focusview/focus_link_exclusive.png\" noOfFrames = 3 }
+        corneredTileSpriteType = { name = \"GFX_focus_exclusive_line1\" textureFile = \"gfx/interface/focusview/focus_exclusive_line1.png\" noOfFrames = 4 }
+        corneredTileSpriteType = { name = \"GFX_focus_exclusive_line2\" textureFile = \"gfx/interface/focusview/focus_exclusive_line2.png\" noOfFrames = 4 }
         spriteType = { name = \"GFX_focus_can_start\" textureFile = \"gfx/interface/plaque_can_start.png\" }
         spriteType = { name = \"GFX_focus_unavailable\" textureFile = \"gfx/interface/plaque_unavailable.png\" }
         spriteType = { name = \"GFX_goal_test\" textureFile = \"gfx//interface//goals//GOAL_TEST.png\" }
@@ -110,7 +142,7 @@ fn synthetic_game(root: &Path) {
     // One 6 by 10 glyph for every letter and digit used, advancing 8 pixels.
     write_png(root, "gfx/fonts/test_font.png", &solid(8, 12, GLYPH));
     let mut fnt = String::from("info face=\"Test\" size=16\ncommon lineHeight=16 base=13 scaleW=8 scaleH=12 pages=1\npage id=0 file=\"test_font.png\"\n");
-    for c in "ABEFMOX0123456789(),".chars() {
+    for c in "ABCDEFMOX0123456789(),".chars() {
         fnt.push_str(&format!("char id={} x=0 y=0 width=6 height=10 xoffset=1 yoffset=3 xadvance=8 page=0 chnl=15\n", c as u32));
     }
     fnt.push_str("char id=32 x=0 y=0 width=0 height=0 xoffset=0 yoffset=0 xadvance=4 page=0 chnl=15\n");
@@ -205,6 +237,13 @@ fn draws_the_focus_view_where_the_game_does() {
     assert_eq!(pixel(image, ex + 167 + 8, ey + 52 + 8), MARK);
     assert_eq!(pixel(image, ex + 167 + 23, ey + 52 + 23), MARK);
     assert_eq!(rendered.report.drawn.exclusive_marks, 1);
+    // Two columns apart the container is only the mark's width: no line, the arrows under the mark
+    // (their outer pixels lie under the plaques).
+    assert_eq!(pixel(image, ex + 167 + 3, ey + 52 + 12), ARROW_LEFT);
+    assert_eq!(pixel(image, ex + 167 + 28, ey + 52 + 12), ARROW_RIGHT);
+    assert_eq!(rendered.report.drawn.exclusive_lines, 0);
+    assert_eq!(rendered.report.drawn.exclusive_pairs_without_line, 1);
+    assert_eq!(rendered.report.drawn.exclusive_pairs_without_mark, 0);
 
     // Titles: glyphs inside the name box, centred.
     let text_row = my + 58 + (20 - 16) / 2 + 3 + 4;
@@ -294,4 +333,198 @@ fn a_large_tree_is_scaled_under_the_pixel_ceiling() {
     assert_eq!(rendered.report.focuses.len(), 1000);
     assert_eq!(rendered.report.drawn.plaques, 1000);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn draws_the_exclusive_line_between_distant_focuses() {
+    let root = temporary("exline");
+    synthetic_game(&root);
+    let request = FocusRenderRequest {
+        focuses: vec![
+            // Four columns apart on one row: line, arrows and mark.
+            node("a", 0, 0, &[], &["b"]),
+            node("b", 4, 0, &[], &["a"]),
+            // On different rows: nothing drawn, counted.
+            node("c", 6, 0, &[], &["d"]),
+            node("d", 8, 1, &[], &["c"]),
+            // Two columns apart: the mark only.
+            node("e", 10, 0, &[], &["f"]),
+            node("f", 12, 0, &[], &["e"]),
+        ],
+        scale: 1.0,
+        max_pixels: None,
+    };
+    let assets = Assets::new(vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }]);
+    let rendered = render(&assets, &request).unwrap();
+    let image = &rendered.image;
+    // The container runs from a's item + 167 to b's item + 7: 224 pixels from y = item + 52.
+    let (start, finish, top) = (63 + 167, 63 + 4 * 96 + 7, 63 + 52);
+    assert_eq!(finish - start, 224);
+    // The line: from container + 16 to 16 short of its end, the frame's rows 7 and 8 at + 10.
+    let row = top + 10 + 7;
+    assert_eq!(pixel(image, start + 16, row), LINE);
+    assert_eq!(pixel(image, start + 16, row + 1), LINE);
+    assert_eq!(pixel(image, finish - 17, row), LINE);
+    assert_eq!(pixel(image, start + 15, row), BACKGROUND);
+    assert_eq!(pixel(image, finish - 16, row), BACKGROUND);
+    assert_eq!(pixel(image, start + 60, row - 1), BACKGROUND);
+    let lit = (start..finish).filter(|&x| pixel(image, x, row) == LINE).count();
+    // 192 line pixels less the 16 the mark covers in the middle.
+    assert_eq!(lit, 192 - 16);
+    // The arrows at both ends (their outer pixels lie under the plaques) and the mark centred
+    // over the line.
+    assert_eq!(pixel(image, start + 3, top + 12), ARROW_LEFT);
+    assert_eq!(pixel(image, finish - 4, top + 12), ARROW_RIGHT);
+    let mark = start + (224 - 32) / 2;
+    assert_eq!(pixel(image, mark + 8, row), MARK);
+    assert_eq!(pixel(image, mark + 23, top + 23), MARK);
+    // Only the grey line: no red line, no other frame.
+    assert!(!image.rgba.chunks_exact(4).any(|p| p == LINE_RED || p == LINE_OTHER_FRAME));
+    let drawn = &rendered.report.drawn;
+    assert_eq!((drawn.exclusive_lines, drawn.exclusive_pairs_without_line), (1, 2));
+    assert_eq!((drawn.exclusive_marks, drawn.exclusive_pairs_without_mark), (2, 1));
+    assert!(rendered.report.missing.is_empty(), "{:?}", rendered.report.missing);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_mod_replaces_the_exclusive_line() {
+    let root = temporary("exline-mod");
+    let game = root.join("game");
+    let modded = root.join("mod");
+    synthetic_game(&game);
+    write_png(&modded, "gfx/interface/focusview/focus_exclusive_line1.png", &line_sheet([5, 6, 7, 255]));
+    let layers = vec![
+        LayerRoot { name: "game".into(), path: game, replace_paths: Vec::new() },
+        LayerRoot { name: "mod".into(), path: modded, replace_paths: Vec::new() },
+    ];
+    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &["b"]), node("b", 3, 0, &[], &["a"])], scale: 1.0, max_pixels: None };
+    let rendered = render(&Assets::new(layers), &request).unwrap();
+    assert_eq!(pixel(&rendered.image, 63 + 167 + 16, 63 + 52 + 17), [5, 6, 7, 255]);
+    assert_eq!(rendered.report.drawn.exclusive_lines, 1);
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn installed_game() -> Option<PathBuf> {
+    let candidates = [
+        std::env::var_os("HOI4_GAME_DIR").map(PathBuf::from),
+        Some(PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\Hearts of Iron IV")),
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Steam/steamapps/common/Hearts of Iron IV")),
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".steam/steam/steamapps/common/Hearts of Iron IV")),
+    ];
+    candidates.into_iter().flatten().find(|p| p.join("interface/nationalfocusview.gui").is_file() && p.join("common/national_focus").is_dir())
+}
+
+/// The focuses of one tree in a game focus file, placed through `relative_position_id`; the
+/// title is the id. `offset` blocks with triggers are ignored.
+fn game_tree(path: &Path, tree_id: &str) -> Vec<FocusNode> {
+    use hoi4_syntax::{Block, Document};
+    let doc = Document::parse(fs::read(path).unwrap());
+    let blocks = |block: &Block, key: &str| -> Vec<Block> {
+        block.entries().filter(|e| doc.key(e).eq_ignore_ascii_case(key)).filter_map(|e| e.value.as_block()).cloned().collect()
+    };
+    let scalar = |block: &Block, key: &str| -> Option<String> {
+        block.entries().filter(|e| doc.key(e).eq_ignore_ascii_case(key)).find_map(|e| e.value.as_scalar()).map(|t| doc.text(t).trim().to_string())
+    };
+    let tree = blocks(&doc.root, "focus_tree").into_iter().find(|t| scalar(t, "id").as_deref() == Some(tree_id)).expect("the tree");
+    let mut nodes = Vec::new();
+    let mut relative = Vec::new();
+    for focus in blocks(&tree, "focus") {
+        let id = scalar(&focus, "id").unwrap();
+        let coordinate = |key: &str| scalar(&focus, key).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) as i32;
+        let prerequisites: Vec<Vec<String>> = blocks(&focus, "prerequisite")
+            .iter()
+            .map(|group| {
+                group
+                    .entries()
+                    .filter(|e| doc.key(e).eq_ignore_ascii_case("focus"))
+                    .filter_map(|e| e.value.as_scalar())
+                    .map(|t| doc.text(t).to_string())
+                    .collect()
+            })
+            .filter(|group: &Vec<String>| !group.is_empty())
+            .collect();
+        let exclusive = blocks(&focus, "mutually_exclusive")
+            .iter()
+            .flat_map(|group| {
+                group
+                    .entries()
+                    .filter(|e| doc.key(e).eq_ignore_ascii_case("focus"))
+                    .filter_map(|e| e.value.as_scalar())
+                    .map(|t| doc.text(t).to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        relative.push(scalar(&focus, "relative_position_id"));
+        nodes.push(FocusNode {
+            id: id.clone(),
+            x: coordinate("x"),
+            y: coordinate("y"),
+            icon: scalar(&focus, "icon"),
+            title: id,
+            state: FocusState::Auto,
+            prerequisites,
+            mutually_exclusive: exclusive,
+        });
+    }
+    // Relative positions always point at a focus defined earlier, so one pass in order resolves them.
+    for i in 0..nodes.len() {
+        if let Some(anchor) = relative[i].as_deref().and_then(|a| nodes[..i].iter().position(|n| n.id == a)) {
+            nodes[i].x += nodes[anchor].x;
+            nodes[i].y += nodes[anchor].y;
+        }
+    }
+    nodes
+}
+
+#[test]
+fn the_installed_game_draws_its_exclusive_lines() {
+    let Some(game) = installed_game() else {
+        eprintln!("skipped: no installed game (set HOI4_GAME_DIR)");
+        return;
+    };
+    let focuses = game_tree(&game.join("common/national_focus/usa.txt"), "usa_focus");
+    // The pairs the GUI's container fits a line in: one row, at least three columns apart.
+    let mut pairs = std::collections::BTreeSet::new();
+    for node in &focuses {
+        for other in &node.mutually_exclusive {
+            let Some(other) = focuses.iter().find(|f| &f.id == other) else { continue };
+            if node.y == other.y && (node.x - other.x).abs() >= 3 {
+                pairs.insert(if node.id < other.id { (&node.id, &other.id) } else { (&other.id, &node.id) });
+            }
+        }
+    }
+    let expected = pairs.len();
+    assert!(expected > 0, "the tree has exclusive pairs three or more columns apart");
+    let assets = Assets::new(hoi4_preview::layers_for(Some(&game), true, &[], None));
+    let rendered = render(&assets, &FocusRenderRequest { focuses: focuses.clone(), scale: 1.0, max_pixels: Some(400_000_000) }).unwrap();
+    let drawn = &rendered.report.drawn;
+    assert_eq!(drawn.exclusive_lines, expected, "{drawn:?}");
+    let exclusive_sprites = ["GFX_focus_exclusive_line1", "GFX_focus_link_exclusive"];
+    assert!(!rendered.report.missing.iter().any(|m| exclusive_sprites.contains(&m.name.as_str())), "{:?}", rendered.report.missing);
+    // The line's own colour, from the game's texture, lies on the line row of each pair where no
+    // focus covers it.
+    let sprite = assets.sprite("GFX_focus_exclusive_line1").unwrap().clone();
+    let texture = assets.texture(sprite.texture.as_deref().unwrap()).unwrap();
+    let colour = pixel(&texture, 8, 7);
+    assert_eq!(colour[3], 255, "the line is opaque at row 7");
+    let min_x = focuses.iter().map(|f| f.x).min().unwrap();
+    let min_y = focuses.iter().map(|f| f.y).min().unwrap();
+    let mut seen = 0;
+    for node in &focuses {
+        for other in &node.mutually_exclusive {
+            let Some(other) = focuses.iter().find(|f| &f.id == other) else { continue };
+            if node.y != other.y || other.x - node.x < 3 {
+                continue;
+            }
+            let (lx, iy) = (63 + (node.x - min_x) * 96, 63 + (node.y - min_y) * 130);
+            let (x, y) = (lx + 167 + 17, iy + 52 + 17);
+            let covered = rendered.report.focuses.iter().any(|b| x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height);
+            if !covered {
+                assert_eq!(pixel(&rendered.image, x, y), colour, "line of {} and {}", node.id, other.id);
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 0, "no line point was free of focuses");
 }
