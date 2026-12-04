@@ -97,7 +97,7 @@ pub fn plan_new_doctrine_file(path: &str, input: &DoctrineWriteInput) -> WriteRe
         return fail("DOCTRINE_WRITE_FILE_NOT_FOUND", format!("{path} does not exist, and only add can create a file"), json!({}));
     }
     let body = input.body.as_deref().unwrap_or_default();
-    assert_body_is_one_block(&input.id, body, "DOCTRINE_WRITE_BODY_INVALID", "doctrine")?;
+    assert_body_is_one_block(&input.id, body, &[], "DOCTRINE_WRITE_BODY_INVALID", "doctrine")?;
     let text = [format!("{} = {{", input.id), indented_body(body, "\t", "\n"), "}".to_string(), String::new()].join("\n");
     let decoded = Decoded::new(text.as_bytes());
     let written = Source::new(&decoded, path);
@@ -130,7 +130,7 @@ pub fn plan_doctrine_write(bytes: &[u8], path: &str, input: &DoctrineWriteInput)
     let text = source.bytes();
     let newline = source.newline();
     if let Some(body) = input.body.as_deref() {
-        assert_body_is_one_block(&input.id, body, "DOCTRINE_WRITE_BODY_INVALID", "doctrine")?;
+        assert_body_is_one_block(&input.id, body, &[], "DOCTRINE_WRITE_BODY_INVALID", "doctrine")?;
     }
     let all = definitions(&source.document.root);
     let unit = indent_unit(&source, &all);
@@ -244,6 +244,12 @@ mod tests {
         let replaced = plan(&input(Operation::Replace, "alpha_doctrine", Some("name = z"))).unwrap();
         assert!(String::from_utf8(replaced.bytes).unwrap().starts_with("# doctrines\nalpha_doctrine = {\n\tname = z\n}\n\nbeta"));
         assert_eq!(replaced.untouched_definitions, 1);
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_the_whole_definition() {
+        let body = "gamma_doctrine = { name = g }";
+        assert_eq!(code(plan(&input(Operation::Add, "gamma_doctrine", Some(body)))), "DOCTRINE_WRITE_BODY_INVALID");
     }
 
     #[test]

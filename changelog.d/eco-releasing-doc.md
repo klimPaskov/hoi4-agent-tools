@@ -1,0 +1,1 @@
+- Releasing guide: removed the one-off 4.0.0 cut-over steps, which named an old version, a script that does not exist and a local folder.
