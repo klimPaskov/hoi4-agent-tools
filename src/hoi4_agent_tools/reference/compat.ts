@@ -11,6 +11,7 @@ import {
 import type { EngineRunOptions } from '../core/engine-client.js';
 import { ServiceError } from '../core/result.js';
 import { canonicalPath, isWithin, type ResolvedWorkspace } from '../core/workspace.js';
+import { compatModFromWorkspace, resolveCompatMod, type CompatMod } from './compat-mods.js';
 import type { CompatModData, CompatCheckRequest } from '../schemas/compat.js';
 
 /**
@@ -208,7 +209,7 @@ export function compareLoadOrders(orders: [LoadOrder, LoadOrder]): ComparedOrder
     `${order.second.name} after ${order.first.name}: ${order.errors} errors, ${order.warnings} warnings, ${order.sameFile.count} files at the same path`;
   const summary =
     verdict === 'no_conflicts'
-      ? `No conflicts between ${a.first.name} and ${a.second.name} in either load order.`
+      ? `No shared definitions: no file or definition of ${a.first.name} and ${a.second.name} clashes in either load order. This is not a compatibility verdict; mode playset lists the references one mod makes that the other removes.`
       : `Conflicts. ${describe(a)}. ${describe(b)}. ${
           lessLoss === null
             ? 'Both load orders lose the same number of errors and warnings.'
@@ -261,12 +262,12 @@ export async function shippedInFolders(
   return found;
 }
 
-function modRef(workspace: ResolvedWorkspace): ModRef {
-  return { id: workspace.id, name: workspace.name };
+function modRef(mod: { id: string; name: string }): ModRef {
+  return { id: mod.id, name: mod.name };
 }
 
 /** Both mods may name a shared dependency; each is loaded once, before the pair. */
-function dependenciesFor(checked: ResolvedWorkspace, loadedBefore: ResolvedWorkspace): string[] {
+function dependenciesFor(checked: CompatMod, loadedBefore: CompatMod): string[] {
   const own = checked.dependencyRoots.filter(
     (root) => root !== loadedBefore.modRoot && root !== checked.modRoot,
   );
@@ -275,22 +276,6 @@ function dependenciesFor(checked: ResolvedWorkspace, loadedBefore: ResolvedWorks
 
 export interface CompatServices {
   runCheck?: CompatCheckRunner;
-}
-
-/** Resolve `other` to a mod workspace the principal may read, or refuse. */
-export function resolveOtherMod(
-  engine: CoreEngine,
-  workspace: ResolvedWorkspace,
-  other: string,
-  principal?: string,
-): ResolvedWorkspace {
-  const id = engine.resolver.resolveWorkspaceId(other, principal);
-  const resolved = engine.resolver.get(id, principal);
-  if (resolved.registration.kind !== 'mod')
-    throw new ServiceError('COMPAT_OTHER_NOT_A_MOD', 'The other workspace is not a mod');
-  if (resolved.id === workspace.id)
-    throw new ServiceError('COMPAT_OTHER_IS_SELF', 'The other mod is the mod being checked');
-  return resolved;
 }
 
 export async function checkModCompatibility(
@@ -302,20 +287,20 @@ export async function checkModCompatibility(
   services: CompatServices = {},
 ): Promise<CompatModData> {
   const started = Date.now();
-  const other = resolveOtherMod(engine, workspace, input.other ?? '', principal);
+  const other = await resolveCompatMod(engine, workspace, input.other ?? '', principal);
+  const self = compatModFromWorkspace(workspace);
   const runCheck = services.runCheck ?? runEngineCheck;
   const options = signal === undefined ? {} : { signal };
-  const request = (checked: ResolvedWorkspace, before: ResolvedWorkspace): EngineCheckRequest => ({
+  const request = (checked: CompatMod, before: CompatMod): EngineCheckRequest => ({
     mod: checked.modRoot,
     ...(workspace.gameRoot === undefined ? {} : { game: workspace.gameRoot }),
     dependencies: dependenciesFor(checked, before),
     includeDlc: workspace.dlcLayers.length > 0,
   });
-  // The pair is read in both orders; the engine runs are independent.
-  const [otherFirst, workspaceFirst] = await Promise.all([
-    runCheck(request(workspace, other), options),
-    runCheck(request(other, workspace), options),
-  ]);
+  // The pair is read in both orders, one run after the other: each run of a large pair holds
+  // both mods and the game in memory and uses every core, so two at once only compete.
+  const otherFirst = await runCheck(request(self, other), options);
+  const workspaceFirst = await runCheck(request(other, self), options);
   const [replaceByWorkspace, replaceByOther] = await Promise.all([
     shippedInFolders(other.modRoot, otherFirst.inputs.layers.at(-1)?.replace_paths ?? [], signal),
     shippedInFolders(

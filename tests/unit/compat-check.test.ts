@@ -26,6 +26,13 @@ import {
   overriddenVanillaFiles,
   recordSnapshot,
 } from '../../src/hoi4_agent_tools/reference/compat-patch.js';
+import {
+  checkPlaysetCompatibility,
+  missingUses,
+  sameFileWithPlayset,
+  tallyMissing,
+} from '../../src/hoi4_agent_tools/reference/compat-playset.js';
+import { isModPath, resolveCompatMod } from '../../src/hoi4_agent_tools/reference/compat-mods.js';
 import { compatCheckRequestSchema } from '../../src/hoi4_agent_tools/schemas/compat.js';
 
 const cleanup: Array<() => Promise<void>> = [];
@@ -835,5 +842,254 @@ describe('patch mode through the service', () => {
     );
     expect(data.comparison).toMatchObject({ changed: 8, omitted: 5 });
     expect(data.comparison?.files).toHaveLength(3);
+  });
+});
+
+describe('playset request and results', () => {
+  it('needs playset for mode playset and refuses it elsewhere', () => {
+    expect(compatCheckRequestSchema.safeParse({ mode: 'playset' }).success).toBe(false);
+    expect(
+      compatCheckRequestSchema.safeParse({ mode: 'playset', playset: ['a'], other: 'b' }).success,
+    ).toBe(false);
+    expect(
+      compatCheckRequestSchema.safeParse({ mode: 'mod', other: 'a', playset: ['b'] }).success,
+    ).toBe(false);
+    expect(compatCheckRequestSchema.safeParse({ mode: 'playset', playset: [] }).success).toBe(
+      false,
+    );
+    expect(
+      compatCheckRequestSchema.safeParse({ mode: 'playset', playset: Array(17).fill('a') }).success,
+    ).toBe(false);
+    expect(
+      compatCheckRequestSchema.safeParse({ mode: 'playset', playset: ['a'], from: '1' }).success,
+    ).toBe(false);
+  });
+
+  it('keeps the checked layer, sorts each finding into its kind and drops what the mod lacks alone', () => {
+    const layers = [
+      { kind: 'game', name: 'game' },
+      { kind: 'dependency', name: 'Parent' },
+      { kind: 'mod', name: 'Subject' },
+    ];
+    const withPlayset = report({
+      layers,
+      overrides: [
+        {
+          path: 'common/a.txt',
+          winner: 'Subject',
+          replaced: ['game:common/a.txt', 'Parent:common/a.txt'],
+        },
+        { path: 'common/b.txt', winner: 'Subject', replaced: ['game:common/b.txt'] },
+        { path: 'common/c.txt', winner: 'Parent', replaced: ['game:common/c.txt'] },
+      ],
+      findings: [
+        {
+          code: 'REF_MISSING_COUNTRY_TAG',
+          subject: 'SOV',
+          layer: 'Subject',
+          path: 'events/b.txt',
+          line: 9,
+        },
+        {
+          code: 'REF_MISSING_COUNTRY_TAG',
+          subject: 'SOV',
+          layer: 'Subject',
+          path: 'events/a.txt',
+          line: 4,
+        },
+        {
+          code: 'REF_MISSING_IDEOLOGY',
+          subject: 'fascism',
+          layer: 'Subject',
+          path: 'events/a.txt',
+          line: 2,
+        },
+        {
+          code: 'REF_UNKNOWN_EFFECT',
+          subject: 'typo_effect',
+          layer: 'Subject',
+          path: 'events/a.txt',
+          line: 3,
+        },
+        {
+          code: 'REF_UNKNOWN_TRIGGER',
+          subject: 'gone_trigger',
+          layer: 'Subject',
+          path: 'events/a.txt',
+          line: 5,
+        },
+        {
+          code: 'OVERRIDE_BREAKS_REFERENCE',
+          subject: 'gone_too',
+          layer: 'Subject',
+          path: 'common/x/y.txt',
+          line: 1,
+          message:
+            '`gone_too` is called here, but its definition in game:common/scripted_triggers/t.txt is unloaded',
+        },
+        // Another layer's findings and other codes are not about the checked mod's references.
+        { code: 'REF_MISSING_COUNTRY_TAG', subject: 'GER', layer: 'Parent', path: 'events/p.txt' },
+        {
+          code: 'REF_MISSING_LOCALISATION_KEY',
+          subject: 'key',
+          layer: 'Subject',
+          path: 'events/a.txt',
+        },
+      ],
+    });
+    const alone = report({
+      layers: [
+        { kind: 'game', name: 'game' },
+        { kind: 'mod', name: 'Subject' },
+      ],
+      findings: [
+        {
+          code: 'REF_UNKNOWN_EFFECT',
+          subject: 'typo_effect',
+          layer: 'Subject',
+          path: 'events/a.txt',
+          line: 3,
+        },
+      ],
+    });
+    const tallies = tallyMissing(missingUses(withPlayset), missingUses(alone));
+    const byKind = Object.fromEntries(tallies.map((tally) => [tally.kind, tally]));
+    expect(tallies.map(({ kind }) => kind)).toEqual([
+      'country_tag',
+      'ideology',
+      'focus',
+      'idea',
+      'technology',
+      'scripted_effect',
+      'scripted_trigger',
+    ]);
+    expect(byKind.country_tag).toMatchObject({
+      names: 1,
+      uses: 2,
+      missingAlone: 0,
+      items: [{ name: 'SOV', uses: 2, path: 'events/a.txt', line: 4 }],
+    });
+    expect(byKind.ideology).toMatchObject({ names: 1, uses: 1 });
+    expect(byKind.scripted_effect).toMatchObject({ names: 0, uses: 0, missingAlone: 1, items: [] });
+    expect(byKind.scripted_trigger?.items.map(({ name }) => name)).toEqual([
+      'gone_too',
+      'gone_trigger',
+    ]);
+    expect(sameFileWithPlayset(withPlayset, new Set(['Parent']))).toEqual([
+      { path: 'common/a.txt', replaces: 'Parent' },
+    ]);
+  });
+
+  it('runs the playset, then the mod alone, and refuses a duplicate or the mod itself', async () => {
+    const { engine, resolver, a, b } = await pair();
+    const requests: Array<{ mod: string; dependencies: readonly string[] | undefined }> = [];
+    const data = await checkPlaysetCompatibility(
+      engine,
+      resolver.get('alpha'),
+      compatCheckRequestSchema.parse({ mode: 'playset', playset: ['beta', 'gamma'] }),
+      undefined,
+      undefined,
+      {
+        runCheck: async (request) => {
+          requests.push({ mod: request.mod, dependencies: request.dependencies });
+          return report({
+            layers: [
+              { kind: 'game', name: 'game' },
+              ...(request.dependencies ?? []).map((dependency) => ({
+                kind: 'dependency',
+                name: path.basename(dependency),
+              })),
+              { kind: 'mod', name: 'Alpha' },
+            ],
+            findings:
+              (request.dependencies ?? []).length > 0
+                ? [
+                    {
+                      code: 'REF_MISSING_FOCUS',
+                      subject: 'GER_focus',
+                      layer: 'Alpha',
+                      path: 'events/a.txt',
+                    },
+                  ]
+                : [],
+          });
+        },
+      },
+    );
+    expect(requests).toEqual([
+      { mod: a, dependencies: [b, path.join(path.dirname(a), 'gamma')] },
+      { mod: a, dependencies: [] },
+    ]);
+    expect(data.loadOrder.map(({ id }) => id)).toEqual(['beta', 'gamma', 'alpha']);
+    expect(data).toMatchObject({ missingNames: 1, missingUses: 1 });
+    expect(data.summary).toContain('1 focuses (1 uses)');
+    const never = { runCheck: () => Promise.reject(new Error('must not run')) };
+    await expect(
+      checkPlaysetCompatibility(
+        engine,
+        resolver.get('alpha'),
+        compatCheckRequestSchema.parse({ mode: 'playset', playset: ['beta', 'beta'] }),
+        undefined,
+        undefined,
+        never,
+      ),
+    ).rejects.toMatchObject({ code: 'COMPAT_PLAYSET_DUPLICATE' });
+    await expect(
+      checkPlaysetCompatibility(
+        engine,
+        resolver.get('alpha'),
+        compatCheckRequestSchema.parse({ mode: 'playset', playset: ['alpha'] }),
+        undefined,
+        undefined,
+        never,
+      ),
+    ).rejects.toMatchObject({ code: 'COMPAT_OTHER_IS_SELF' });
+  });
+
+  it('refuses a mod path from a remote principal before reading it', async () => {
+    const { engine, resolver, root } = await pair();
+    const outside = path.join(root, 'outside');
+    await write(outside, 'descriptor.mod', 'name="Outside"\n');
+    const never = { runCheck: () => Promise.reject(new Error('must not run')) };
+    await expect(
+      checkModCompatibility(
+        engine,
+        resolver.get('alpha'),
+        compatCheckRequestSchema.parse({ mode: 'mod', other: outside }),
+        'only-alpha',
+        undefined,
+        never,
+      ),
+    ).rejects.toMatchObject({ code: 'COMPAT_OTHER_PATH_REMOTE' });
+    const local = await resolveCompatMod(engine, resolver.get('alpha'), outside);
+    expect(local).toMatchObject({ id: 'path:outside', name: 'Outside', dependencyRoots: [] });
+    // A registered mod named by its folder is that workspace.
+    expect(
+      await resolveCompatMod(engine, resolver.get('alpha'), path.join(root, 'beta')),
+    ).toMatchObject({
+      id: 'beta',
+      workspaceId: 'beta',
+    });
+    expect(isModPath('beta')).toBe(false);
+    expect(isModPath('x.mod')).toBe(true);
+  });
+
+  it('reads a launcher .mod file with a path relative to the user folder, and refuses an archive', async () => {
+    const { engine, resolver, root } = await pair();
+    await write(root, 'user/mod/local_mod/descriptor.mod', 'name="Local"\n');
+    await write(root, 'user/mod/local.mod', 'name="Local launcher"\npath="mod/local_mod"\n');
+    await write(root, 'user/mod/zipped.mod', 'name="Zipped"\narchive="mod/zipped.zip"\n');
+    const local = await resolveCompatMod(
+      engine,
+      resolver.get('alpha'),
+      path.join(root, 'user', 'mod', 'local.mod'),
+    );
+    expect(local).toMatchObject({ id: 'path:local_mod', name: 'Local' });
+    await expect(
+      resolveCompatMod(engine, resolver.get('alpha'), path.join(root, 'user', 'mod', 'zipped.mod')),
+    ).rejects.toMatchObject({ code: 'COMPAT_OTHER_ARCHIVE' });
+    await expect(
+      resolveCompatMod(engine, resolver.get('alpha'), path.join(root, 'state')),
+    ).rejects.toMatchObject({ code: 'COMPAT_OTHER_PATH_OVERLAP' });
   });
 });

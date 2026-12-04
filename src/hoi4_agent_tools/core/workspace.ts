@@ -263,7 +263,7 @@ export function isWithin(root: string, candidate: string): boolean {
   );
 }
 
-function pathsOverlap(left: string, right: string): boolean {
+export function pathsOverlap(left: string, right: string): boolean {
   return isWithin(left, right) || isWithin(right, left);
 }
 

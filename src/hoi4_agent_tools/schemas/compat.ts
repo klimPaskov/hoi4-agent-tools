@@ -6,14 +6,19 @@ export const COMPAT_DEFAULT_LIMIT = 10;
 export const COMPAT_MAX_LIMIT = 50;
 
 const buildSchema = z.string().min(1).max(64);
+/** A mod folder name or workspace id, or an absolute path to a mod folder or `.mod` file, read only. */
+const otherModSchema = z.string().min(1).max(1024);
+export const COMPAT_PLAYSET_MAX_MODS = 16;
 
 export const compatCheckRequestSchema = z
   .object({
     workspaceId: workspaceIdSchema,
-    /** mod: the mod against another mod, in both load orders. patch: the mod's overrides across game builds. */
-    mode: z.enum(['mod', 'patch']),
-    /** mod only: the other mod's folder name or workspace id. */
-    other: z.string().min(1).max(128).optional(),
+    /** mod: against another mod, both load orders. playset: after a list of mods. patch: overrides across game builds. */
+    mode: z.enum(['mod', 'playset', 'patch']),
+    /** mod only: a mod folder name or workspace id, or an absolute path to a mod folder or .mod file (read only, never registered). */
+    other: otherModSchema.optional(),
+    /** playset only: mods loaded after the game and before this mod, in load order; each as for other. */
+    playset: z.array(otherModSchema).min(1).max(COMPAT_PLAYSET_MAX_MODS).optional(),
     /** patch only: the older stored game build; default is the newest stored build other than `to`. */
     from: buildSchema.optional(),
     /** patch only: the newer game build; default is the installed build. */
@@ -25,13 +30,25 @@ export const compatCheckRequestSchema = z
   .superRefine((input, context) => {
     if (input.mode === 'mod' && input.other === undefined)
       context.addIssue({ code: 'custom', path: ['other'], message: 'mode mod needs other' });
-    if (input.mode === 'patch' && input.other !== undefined)
+    if (input.mode !== 'mod' && input.other !== undefined)
       context.addIssue({
         code: 'custom',
         path: ['other'],
         message: 'other belongs to mode mod',
       });
-    if (input.mode === 'mod' && (input.from !== undefined || input.to !== undefined))
+    if (input.mode === 'playset' && input.playset === undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['playset'],
+        message: 'mode playset needs playset',
+      });
+    if (input.mode !== 'playset' && input.playset !== undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['playset'],
+        message: 'playset belongs to mode playset',
+      });
+    if (input.mode !== 'patch' && (input.from !== undefined || input.to !== undefined))
       context.addIssue({
         code: 'custom',
         path: [input.from === undefined ? 'to' : 'from'],
@@ -91,6 +108,10 @@ export const compatModDataSchema = z
     mode: z.literal('mod'),
     workspace: modRefSchema,
     other: modRefSchema,
+    /**
+     * no_conflicts means only that no file or definition the two mods share clashes. It never
+     * means compatible: what one mod references and the other removes is mode playset's question.
+     */
     verdict: z.enum(['no_conflicts', 'conflicts']),
     /** The load order that loses less, from its error and warning counts against the other order; null when they match. */
     lessLoss: z
@@ -105,6 +126,62 @@ export const compatModDataSchema = z
       .nullable(),
     summary: z.string().max(600),
     loadOrders: z.array(loadOrderSchema).length(2),
+    notes: z.array(z.string().max(400)).max(8),
+    durationMs: z.number().int().min(0),
+  })
+  .strict();
+
+/** The reference kinds mode playset reports. */
+export const PLAYSET_REFERENCE_KINDS = [
+  'country_tag',
+  'ideology',
+  'focus',
+  'idea',
+  'technology',
+  'scripted_effect',
+  'scripted_trigger',
+] as const;
+
+export const compatPlaysetDataSchema = z
+  .object({
+    mode: z.literal('playset'),
+    workspace: modRefSchema,
+    /** After the game, in load order; this mod is last. */
+    loadOrder: z.array(modRefSchema).max(COMPAT_PLAYSET_MAX_MODS + 1),
+    /** Names this mod uses that the playset no longer defines but the game with this mod alone does. */
+    missingNames: z.number().int().min(0),
+    missingUses: z.number().int().min(0),
+    missing: z
+      .array(
+        z
+          .object({
+            kind: z.enum(PLAYSET_REFERENCE_KINDS),
+            names: z.number().int().min(0),
+            uses: z.number().int().min(0),
+            /** Names missing with this mod alone as well: the mod's own gaps, not the playset's. */
+            missingAlone: z.number().int().min(0),
+            omitted: z.number().int().min(0),
+            items: z
+              .array(
+                z
+                  .object({
+                    name: z.string().max(256),
+                    uses: z.number().int().min(1),
+                    path: z.string().max(512),
+                    line: z.number().int().min(0),
+                  })
+                  .strict(),
+              )
+              .max(COMPAT_MAX_LIMIT),
+          })
+          .strict(),
+      )
+      .length(PLAYSET_REFERENCE_KINDS.length),
+    /** This mod's files at the same path as a playset mod's file: this mod's copy wins whole. */
+    sameFile: listSchema(
+      z.object({ path: z.string().max(512), replaces: z.string().max(256) }).strict(),
+    ),
+    summary: z.string().max(600),
     notes: z.array(z.string().max(400)).max(8),
     durationMs: z.number().int().min(0),
   })
@@ -166,10 +243,12 @@ export const compatPatchDataSchema = z
 
 export const compatCheckDataSchema = z.discriminatedUnion('mode', [
   compatModDataSchema,
+  compatPlaysetDataSchema,
   compatPatchDataSchema,
 ]);
 
 export type CompatCheckRequest = z.infer<typeof compatCheckRequestSchema>;
 export type CompatModData = z.infer<typeof compatModDataSchema>;
+export type CompatPlaysetData = z.infer<typeof compatPlaysetDataSchema>;
 export type CompatPatchData = z.infer<typeof compatPatchDataSchema>;
 export type CompatCheckData = z.infer<typeof compatCheckDataSchema>;

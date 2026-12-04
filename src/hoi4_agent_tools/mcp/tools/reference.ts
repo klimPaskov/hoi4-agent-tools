@@ -203,7 +203,7 @@ export const referenceTools = [
     name: 'hoi4.compat_check',
     title: 'Check a mod against another mod or a game patch',
     description:
-      'mod: compare this mod with another in both load orders: files at the same path and who wins, duplicate ids, definitions and hooks dropped, replace_path losses, and which order loses less. patch: store the vanilla files the mod overrides and list those a game update changed. Example: {"mode":"mod","other":"my_other_mod"} or {"mode":"patch"}',
+      'mod: compare with another mod in both load orders: same-path files, duplicate ids, dropped definitions, replace_path losses (no_conflicts means no shared clash, not compatible). playset: load this mod after listed mods and list the tags, ideologies, focuses, ideas, technologies and scripted calls it uses that they no longer define. A mod is a folder name or an absolute path to a mod folder or .mod file, read only. patch: vanilla files the mod overrides that a game update changed. Example: {"mode":"playset","playset":["D:/workshop/394360/1521695605"]}',
     inputSchema: compatCheckRequestSchema,
     outputSchema: strictOperationResultSchema(compatCheckDataSchema),
     annotations: readOnly,

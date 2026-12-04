@@ -50,6 +50,7 @@ import { skillDataSchema, skillRequestSchema } from '../schemas/skill.js';
 import { inspectLocalisation } from '../localisation/inspect.js';
 import { checkModCompatibility } from './compat.js';
 import { checkPatchCompatibility } from './compat-patch.js';
+import { checkPlaysetCompatibility } from './compat-playset.js';
 import {
   compatCheckDataSchema,
   compatCheckRequestSchema,
@@ -568,7 +569,23 @@ export class ReferenceToolService {
     }
     if (name === 'hoi4.compat_check') {
       const checked = compatCheckDataSchema.parse(data);
-      result.code = checked.mode === 'mod' ? 'COMPAT_MOD_CHECKED' : 'COMPAT_PATCH_CHECKED';
+      result.code =
+        checked.mode === 'mod'
+          ? 'COMPAT_MOD_CHECKED'
+          : checked.mode === 'playset'
+            ? 'COMPAT_PLAYSET_CHECKED'
+            : 'COMPAT_PATCH_CHECKED';
+      if (checked.mode === 'playset')
+        result.validation = {
+          passed: checked.missingNames === 0,
+          checks: [
+            {
+              id: 'playset-references',
+              passed: checked.missingNames === 0,
+              message: checked.summary,
+            },
+          ],
+        };
       if (checked.mode === 'mod')
         result.validation = {
           passed: checked.verdict === 'no_conflicts',
@@ -1042,7 +1059,9 @@ export class ReferenceToolService {
   ): Promise<CompatCheckData> {
     return input.mode === 'mod'
       ? checkModCompatibility(this.engine, workspace, input, principal, signal)
-      : checkPatchCompatibility(workspace, input, signal);
+      : input.mode === 'playset'
+        ? checkPlaysetCompatibility(this.engine, workspace, input, principal, signal)
+        : checkPatchCompatibility(workspace, input, signal);
   }
 
   private async validateScript(
