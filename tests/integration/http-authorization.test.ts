@@ -232,6 +232,22 @@ describe('MCP Streamable HTTP authorization challenges', () => {
       `Bearer error="insufficient_scope", scope="hoi4:read hoi4:write", resource_metadata="${metadataUrl}"`,
     );
 
+    // A read-only token cannot add a country either: the country writer is write-scoped.
+    const countryCall = {
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: {
+        name: 'hoi4.country_write',
+        arguments: { workspaceId: 'not-registered', operation: 'remove', tag: 'ABC', apply: true },
+      },
+    };
+    const countryStepUp = await post(countryCall, readToken, sessionId);
+    expect(countryStepUp.status).toBe(403);
+    expect(countryStepUp.headers.get('www-authenticate')).toBe(
+      `Bearer error="insufficient_scope", scope="hoi4:read hoi4:write", resource_metadata="${metadataUrl}"`,
+    );
+
     const upgraded = await post(writeCall, await token('hoi4:read hoi4:write'), sessionId);
     expect(upgraded.status).toBe(403);
     expect(upgraded.headers.get('www-authenticate')).toBeNull();
