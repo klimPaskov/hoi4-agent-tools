@@ -448,3 +448,18 @@ fn calls_broken_by_an_unloaded_definition_name_the_file_and_the_cause() {
         );
     }
 }
+
+#[test]
+fn a_scope_on_a_character_that_no_longer_loads_is_a_missing_character() {
+    let dependency = write_mod("lost_character_dep", &[("common/characters/dep.txt", "characters = { DEP_leader = { name = DEP_leader } }\n")]);
+    let event = "add_namespace = t\ncountry_event = { id = t.1 title = t.1.t desc = t.1.d immediate = { DEP_leader = { set_character_flag = t } } }";
+    let run = |name: &str, descriptor: &'static str| {
+        let files: Files = Box::leak(Box::new([("descriptor.mod", descriptor), ("events/t.txt", event), ("localisation/english/t_l_english.yml", EVENT_LOC)]));
+        let target = write_mod(name, files);
+        let options = WorkspaceOptions { game: Some(game()), include_dlc: true, dependencies: vec![dependency.clone()], target: Some(target) };
+        let analysis = Analysis::run(Workspace::load(&options), Vocabulary::from_game(&game()));
+        analysis.findings.iter().filter(|f| f.subject.as_deref() == Some("DEP_leader")).map(|f| (f.code.clone(), f.line)).collect::<Vec<_>>()
+    };
+    assert_eq!(run("lost_character", "name=\"t\"\nreplace_path=\"common/characters\"\n"), [("REF_MISSING_CHARACTER".to_string(), 2)]);
+    assert_eq!(run("kept_character", "name=\"t\"\n"), []);
+}

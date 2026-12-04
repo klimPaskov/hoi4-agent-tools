@@ -108,6 +108,9 @@ pub struct Analysis {
     pub coverage: Coverage,
     pub stats: Stats,
     pub overrides: Vec<overrides::OverrideEntry>,
+    /// Characters that only files which no longer load define, so a scope on one of them is a
+    /// missing character, not an unknown command.
+    unloaded_characters: HashSet<String>,
 }
 
 /// Folders whose files only list definitions, with no effect or trigger blocks to check.
@@ -149,6 +152,29 @@ fn unloaded_scripted_names(ws: &Workspace) -> HashSet<String> {
         names.extend(defs::script_definitions(&doc, &path, index).into_iter().map(|d| d.name));
     }
     names
+}
+
+/// Ids of characters defined only in `common/characters` files that do not load (replaced by a
+/// same-path file or unloaded by `replace_path`), minus those a loaded file defines.
+fn unloaded_character_names(ws: &Workspace, index: &SymbolIndex) -> HashSet<String> {
+    let hidden: Vec<usize> = ws
+        .files
+        .iter()
+        .enumerate()
+        .filter(|(i, f)| !ws.is_loaded(*i) && f.relative.to_ascii_lowercase().starts_with("common/characters/"))
+        .map(|(i, _)| i)
+        .collect();
+    let names: Vec<Vec<String>> = hidden
+        .par_iter()
+        .map(|&i| {
+            let file = &ws.files[i];
+            let Ok(bytes) = fs::read(&file.absolute) else { return Vec::new() };
+            let doc = Document::parse(bytes);
+            let path = file.relative.to_ascii_lowercase();
+            defs::script_definitions(&doc, &path, i).into_iter().filter(|d| d.kind == Kind::Character).map(|d| d.name).collect()
+        })
+        .collect();
+    names.into_iter().flatten().filter(|n| !index.contains(Kind::Character, n)).collect()
 }
 
 pub(crate) fn parse_file(ws: &Workspace, vocab: &Vocabulary, file: usize, target: Option<usize>, unloaded: &HashSet<String>) -> Parsed {
@@ -266,6 +292,7 @@ impl Analysis {
             }
         }
         let dlc_names = known_dlc_names(&workspace);
+        let unloaded_characters = unloaded_character_names(&workspace, &index);
         let mut analysis = Analysis {
             stats: Stats {
                 layers: workspace.layers.len(),
@@ -284,6 +311,7 @@ impl Analysis {
             findings: Vec::new(),
             coverage: Coverage::default(),
             overrides: Vec::new(),
+            unloaded_characters,
         };
         analysis.coverage.vocabulary_available = analysis.vocab.has_commands();
         analysis.coverage.game_layer = analysis.workspace.game_root().is_some();
@@ -531,6 +559,9 @@ impl Analysis {
         }
         if self.index.contains(Kind::Character, &c.key) {
             return CommandClass::Resolved(Some(Kind::Character));
+        }
+        if self.unloaded_characters.contains(&c.key) {
+            return CommandClass::MissingScope(Kind::Character);
         }
         if !self.coverage.game_layer && !self.index.contains(scripted, &c.key) {
             // Without the game, a scripted effect or trigger may come from vanilla.

@@ -223,7 +223,7 @@ export async function checkPlaysetCompatibility(
     notes: [
       'Load order: the game and its DLC, the playset in the order given, then this mod. Each replace_path and each file at the same path applies as in the game.',
       "A name is missing when this mod uses it, the playset does not define it, and the game with this mod and its own dependencies does. missingAlone counts names missing in both runs: the mod's own gaps.",
-      'Only references the engine resolves in files it models are counted. Localisation, sprites, states and events are not part of this list.',
+      'Only references the engine resolves in files it models are counted. History files, country colors, values such as original_tag, localisation, sprites, states, events and characters are not part of this list.',
       'A missing tag scope is dropped at load, a missing scripted trigger makes its limit true, and the other kinds read as false or do nothing.',
     ],
     durationMs: Date.now() - started,
