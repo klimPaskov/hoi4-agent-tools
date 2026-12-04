@@ -67,6 +67,8 @@ export async function registerWorkerOperations(
       operations,
       engine,
     );
+  else if (toolName === 'hoi4.country_write')
+    (await import('../country/job-operations.js')).registerCountryWriteJobs(operations, engine);
   else if (toolName.startsWith('hoi4.map_'))
     (await import('../map/job-operations.js')).registerMapJobs(operations, engine);
   else if (toolName.startsWith('hoi4.probability_'))

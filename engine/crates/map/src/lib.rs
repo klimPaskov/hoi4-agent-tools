@@ -11,6 +11,7 @@
 //!
 //! - `map.index`: the map index of the files in the request, as counts and records.
 //! - `map.validate`: the full validation of those files, with the stated-baseline fingerprint.
+//! - `map.add_landmass` (T4): an island with relief in open sea, as a rewrite plan ([`landmass`]).
 //!
 //! Both take the scanned files from the caller: `files` lists each file's display path, relative
 //! path, root kind, load order, size and SHA-256. A file the caller scanned from disk carries its
@@ -26,11 +27,15 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod baseline;
+pub mod landmass;
 pub mod model;
 pub mod ops;
 pub mod parse;
+pub mod positions;
 pub mod quality;
+pub mod relief;
 pub mod render;
+pub mod supply;
 pub mod validate;
 pub mod write;
 
@@ -38,7 +43,7 @@ use model::{MapError, MapIndex, SourceRoots};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FileEntry {
+pub(crate) struct FileEntry {
     display_path: String,
     relative_path: String,
     root_kind: RootKind,
@@ -98,15 +103,20 @@ struct MapRequest {
     only: Option<String>,
 }
 
-fn invalid(message: impl Into<String>) -> MapError {
+pub(crate) fn invalid(message: impl Into<String>) -> MapError {
     MapError::plain("MAP_ENGINE_REQUEST_INVALID", message)
 }
 
 /// The files of a request, with their bytes cut from the payload; returns the unread rest.
 fn files_of(request: &MapRequest, payload: &[u8]) -> Result<(Vec<ScannedFile>, usize), MapError> {
-    let mut files = Vec::with_capacity(request.files.len());
+    scanned_files(&request.files, payload)
+}
+
+/// The scanned files of `entries`: read by path (refused when stale) or cut from the payload.
+pub(crate) fn scanned_files(entries: &[FileEntry], payload: &[u8]) -> Result<(Vec<ScannedFile>, usize), MapError> {
+    let mut files = Vec::with_capacity(entries.len());
     let mut at = 0usize;
-    for entry in &request.files {
+    for entry in entries {
         if let Some(path) = &entry.path {
             let bytes = std::fs::read(path).map_err(|e| MapError::plain("MAP_SOURCE_UNREADABLE", format!("cannot read {}: {e}", entry.display_path)))?;
             let stale = entry.size.is_some_and(|size| size != bytes.len() as u64) || hoi4_core::canonical::sha256_hex(&bytes) != entry.sha256;
@@ -234,4 +244,8 @@ fn respond(result: Result<Value, MapError>) -> OpResponse {
 pub fn register(registry: &mut Registry) {
     registry.add_fn("map.index", |_: &OpContext, request, payload| respond(index_op(request, payload)));
     registry.add_fn("map.validate", |_: &OpContext, request, payload| validate_response(request, payload));
+    registry.add_fn("map.add_landmass", |_: &OpContext, request, payload| match landmass::add_landmass_op(request, payload) {
+        Ok((header, bytes)) => OpResponse::ok_with_payload(header, bytes),
+        Err(error) => OpResponse { result: Err(error.to_json()), payload: Vec::new() },
+    });
 }

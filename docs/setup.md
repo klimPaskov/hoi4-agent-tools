@@ -31,6 +31,7 @@ The command prints four alternatives:
 | `codexToml`       | Codex `config.toml` through `npx`                                             |
 
 Copy one of them into your MCP client; the printed command is correct for your platform.
+The entries list only the `core` tools until you [choose more tool profiles](#choose-tool-profiles).
 The Codex entries also set `startup_timeout_sec = 120`, `tool_timeout_sec = 600` and an idle limit, because the first scan of a large mod and long renders exceed Codex's default timeouts.
 The [client examples](../examples/clients) show the same entries without your paths.
 
