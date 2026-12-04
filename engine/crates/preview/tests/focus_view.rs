@@ -237,9 +237,10 @@ fn draws_the_focus_view_where_the_game_does() {
     assert_eq!(pixel(image, ex + 167 + 8, ey + 52 + 8), MARK);
     assert_eq!(pixel(image, ex + 167 + 23, ey + 52 + 23), MARK);
     assert_eq!(rendered.report.drawn.exclusive_marks, 1);
-    // Two columns apart the container is only the mark's width: no line, the arrows under the mark.
-    assert_eq!(pixel(image, ex + 167, ey + 52 + 12), ARROW_LEFT);
-    assert_eq!(pixel(image, ex + 167 + 31, ey + 52 + 12), ARROW_RIGHT);
+    // Two columns apart the container is only the mark's width: no line, the arrows under the mark
+    // (their outer pixels lie under the plaques).
+    assert_eq!(pixel(image, ex + 167 + 3, ey + 52 + 12), ARROW_LEFT);
+    assert_eq!(pixel(image, ex + 167 + 28, ey + 52 + 12), ARROW_RIGHT);
     assert_eq!(rendered.report.drawn.exclusive_lines, 0);
     assert_eq!(rendered.report.drawn.exclusive_pairs_without_line, 1);
     assert_eq!(rendered.report.drawn.exclusive_pairs_without_mark, 0);
@@ -370,9 +371,10 @@ fn draws_the_exclusive_line_between_distant_focuses() {
     let lit = (start..finish).filter(|&x| pixel(image, x, row) == LINE).count();
     // 192 line pixels less the 16 the mark covers in the middle.
     assert_eq!(lit, 192 - 16);
-    // The arrows at both ends and the mark centred over the line.
-    assert_eq!(pixel(image, start, top + 12), ARROW_LEFT);
-    assert_eq!(pixel(image, finish - 1, top + 12), ARROW_RIGHT);
+    // The arrows at both ends (their outer pixels lie under the plaques) and the mark centred
+    // over the line.
+    assert_eq!(pixel(image, start + 3, top + 12), ARROW_LEFT);
+    assert_eq!(pixel(image, finish - 4, top + 12), ARROW_RIGHT);
     let mark = start + (224 - 32) / 2;
     assert_eq!(pixel(image, mark + 8, row), MARK);
     assert_eq!(pixel(image, mark + 23, top + 23), MARK);
