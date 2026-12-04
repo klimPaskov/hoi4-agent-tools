@@ -142,7 +142,7 @@ fn synthetic_game(root: &Path) {
     // One 6 by 10 glyph for every letter and digit used, advancing 8 pixels.
     write_png(root, "gfx/fonts/test_font.png", &solid(8, 12, GLYPH));
     let mut fnt = String::from("info face=\"Test\" size=16\ncommon lineHeight=16 base=13 scaleW=8 scaleH=12 pages=1\npage id=0 file=\"test_font.png\"\n");
-    for c in "ABEFMOX0123456789(),".chars() {
+    for c in "ABCDEFMOX0123456789(),".chars() {
         fnt.push_str(&format!("char id={} x=0 y=0 width=6 height=10 xoffset=1 yoffset=3 xadvance=8 page=0 chnl=15\n", c as u32));
     }
     fnt.push_str("char id=32 x=0 y=0 width=0 height=0 xoffset=0 yoffset=0 xadvance=4 page=0 chnl=15\n");
