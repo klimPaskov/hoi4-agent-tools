@@ -101,6 +101,12 @@ import type {
 import type { GeographyModelInput } from '../schemas/geography.js';
 import type { PreparedGeography } from './geography/preparation.js';
 import { unsupportedGeographyParts } from './relief/index.js';
+import {
+  landmassLocalisation,
+  planAddLandmass,
+  type AddLandmassOperation,
+  type PreparedLandmassMask,
+} from './landmass.js';
 import { resolvePaintedRelief } from './relief/painted-relief.js';
 import type { ReferenceWorldRaster } from './reference-world.js';
 
@@ -123,6 +129,8 @@ export interface MapPlanningContext {
   geographyModels?: ReadonlyMap<string, PreparedGeography>;
   /** Plan only the river check of `create_world.synthesisCheck`: nothing is generated or written. */
   synthesisCheck?: boolean;
+  /** `add_landmass` mask images read by the authorized workspace service, by operation id. */
+  landmassMasks?: ReadonlyMap<string, PreparedLandmassMask>;
 }
 
 export type MapOperationSteps<T> = Generator<void, T, void>;
@@ -588,6 +596,7 @@ export interface RecordWorldOutputsOperation extends MapOperationBase {
 
 export type MapOperation =
   | CreateWorldOperation
+  | AddLandmassOperation
   | RecordWorldOutputsOperation
   | AssignTerritoryOperation
   | RepartitionStatesOperation
@@ -1922,7 +1931,23 @@ function applyStateLocalisation(
   operation: SplitStateOperation,
   key: string,
 ): void {
-  const policy = (operation as unknown as { localisation?: unknown }).localisation;
+  applyEnglishLocalisationPolicy(
+    index,
+    changes,
+    operation.id,
+    (operation as unknown as { localisation?: unknown }).localisation,
+    key,
+  );
+}
+
+/** One English localisation key by an `existing` or `upsert` policy, as state creation writes it. */
+function applyEnglishLocalisationPolicy(
+  index: MapWorkspaceIndex,
+  changes: Map<string, MutableChange>,
+  operationId: string,
+  policy: unknown,
+  key: string,
+): void {
   if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
     throw new ServiceError(
       'MAP_STATE_LOCALISATION_POLICY_REQUIRED',
@@ -1993,7 +2018,7 @@ function applyStateLocalisation(
       changes,
       current.file.relativePath,
       encodeSource(text, 'utf8-bom'),
-      operation.id,
+      operationId,
       'text/yaml',
     );
     return;
@@ -2012,7 +2037,7 @@ function applyStateLocalisation(
       changes,
       relativePath,
       encodeSource(`l_english:\n${key}: "${escapedLocalisationValue(value)}"\n`, 'utf8-bom'),
-      operation.id,
+      operationId,
       'text/yaml',
     );
     return;
@@ -2023,7 +2048,7 @@ function applyStateLocalisation(
     changes,
     target.relativePath,
     appendLocalisationEntry(document, key, value),
-    operation.id,
+    operationId,
     'text/yaml',
   );
 }
@@ -6793,6 +6818,25 @@ function* planMapOperationSteps(
         const outputs = worldOutputsByPlan.get(changes);
         worldOutputsByPlan.delete(changes);
         if (outputs !== undefined) worldOutputs.push(outputs);
+      } else if (operation.kind === 'add_landmass') {
+        const landmass = planAddLandmass(
+          currentIndex(base, changes),
+          operation,
+          context.geographyModels?.get(operation.id),
+          context.landmassMasks?.get(operation.id),
+        );
+        for (const change of landmass.changes)
+          addChange(changes, change.relativePath, change.content, operation.id, change.mediaType);
+        for (const entry of landmassLocalisation(operation, landmass.summary))
+          applyEnglishLocalisationPolicy(
+            currentIndex(base, changes),
+            changes,
+            operation.id,
+            { method: 'upsert', language: 'l_english', value: entry.value, file: entry.file },
+            entry.key,
+          );
+        diagnostics.push(...landmass.diagnostics);
+        expectedChangedBounds = mergeBounds(expectedChangedBounds, landmass.bounds);
       } else if (operation.kind === 'move_state_provinces')
         applyMoveStateProvinces(base, changes, operation);
       else if (operation.kind === 'assign_territory') {

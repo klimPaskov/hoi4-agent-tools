@@ -219,7 +219,7 @@ export function engineMapOperationSync<H, T>(
   op: string,
   request: MapValidateRequest,
   schema: z.ZodType<H>,
-  fromPayload: (payload: Buffer) => T,
+  fromPayload: (payload: Buffer, header: H) => T,
 ): T {
   const located = locateEngineBinary();
   if (!('path' in located))
@@ -285,5 +285,5 @@ export function engineMapOperationSync<H, T>(
   const length = typeof announced === 'number' && Number.isSafeInteger(announced) ? announced : 0;
   if (length < 0 || answer.length < newline + 1 + length)
     throw unavailable(`hoi4-engine ${op} answered a short payload`, 'invalid_output');
-  return fromPayload(answer.subarray(newline + 1, newline + 1 + length));
+  return fromPayload(answer.subarray(newline + 1, newline + 1 + length), parsed.data);
 }

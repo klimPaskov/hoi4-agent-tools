@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -29,6 +30,7 @@ describe('MCP Streamable HTTP authorization challenges', () => {
   let configuration: ServerConfiguration;
   let handle: HttpServerHandle;
   let localUrl: string;
+  let workspaceRoot: string;
 
   beforeEach(async () => {
     const pair = await generateKeyPair('RS256');
@@ -50,15 +52,30 @@ describe('MCP Streamable HTTP authorization challenges', () => {
     }
     issuer = `http://127.0.0.1:${jwksAddress.port}/`;
 
+    // One registered workspace the fixture user may read, for write-scope checks on a real target.
+    workspaceRoot = await mkdtemp(path.join(tmpdir(), 'hoi4-http-authorization-'));
+    for (const kind of ['mod', 'game', 'runtime']) await mkdir(path.join(workspaceRoot, kind));
     configuration = serverConfigurationSchema.parse({
       version: 1,
+      serverStateRoot: path.join(workspaceRoot, 'state'),
+      storageRoots: [path.join(workspaceRoot, 'runtime')],
+      workspaces: [
+        {
+          id: 'landmass',
+          name: 'Authorization fixture',
+          root: path.join(workspaceRoot, 'mod'),
+          gameRoot: path.join(workspaceRoot, 'game'),
+          artifactRoot: path.join(workspaceRoot, 'runtime', 'artifacts'),
+          cacheRoot: path.join(workspaceRoot, 'runtime', 'cache'),
+        },
+      ],
       http: {
         host: '127.0.0.1',
         port: 0,
         publicUrl: publicResource,
         allowedOrigins: [origin],
         maxSessions: 1,
-        principals: [{ principal: 'fixture-user', workspaceIds: [] }],
+        principals: [{ principal: 'fixture-user', workspaceIds: ['landmass'] }],
         oauth: {
           issuer,
           jwksUri: `${issuer}jwks`,
@@ -83,6 +100,7 @@ describe('MCP Streamable HTTP authorization challenges', () => {
     await new Promise<void>((resolve, reject) =>
       jwksServer.close((error) => (error === undefined ? resolve() : reject(error))),
     );
+    await rm(workspaceRoot, { recursive: true, force: true });
   });
 
   async function token(
@@ -258,6 +276,75 @@ describe('MCP Streamable HTTP authorization challenges', () => {
       sessionId,
     );
     expect(originalCredentialStillWorks.status).toBe(200);
+  });
+
+  it('refuses an add_landmass write to a read-only token on a granted workspace, writing nothing', async () => {
+    const readToken = await token('hoi4:read');
+    const initialize = await post(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion,
+          capabilities: {},
+          clientInfo: { name: 'authorization-test', version: '1.0.0' },
+        },
+      },
+      readToken,
+    );
+    expect(initialize.status).toBe(200);
+    const sessionId = initialize.headers.get('mcp-session-id');
+    if (sessionId === null) throw new Error('Session ID was not returned');
+    await post(
+      { jsonrpc: '2.0', method: 'notifications/initialized', params: {} },
+      readToken,
+      sessionId,
+    );
+
+    const landmass = await post(
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'hoi4.map_rewrite',
+          arguments: {
+            workspaceId: 'landmass',
+            operations: [
+              {
+                id: 'isle',
+                kind: 'add_landmass',
+                seed: 1,
+                geography: {
+                  version: 1,
+                  lands: [
+                    {
+                      id: 'isle',
+                      kind: 'island',
+                      polygons: [
+                        [
+                          [0.7, 0.45],
+                          [0.72, 0.45],
+                          [0.72, 0.5],
+                        ],
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+      readToken,
+      sessionId,
+    );
+    expect(landmass.status).toBe(403);
+    expect(landmass.headers.get('www-authenticate')).toBe(
+      `Bearer error="insufficient_scope", scope="hoi4:read hoi4:write", resource_metadata="${metadataUrl}"`,
+    );
+    expect(await readdir(path.join(workspaceRoot, 'mod'))).toEqual([]);
   });
 
   it('rejects a different same-subject credential when neither token identifies a client', async () => {

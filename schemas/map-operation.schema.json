@@ -1910,6 +1910,70 @@
         "position"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema312"
+        },
+        "summary": {
+          "$ref": "#/$defs/__schema313"
+        },
+        "kind": {
+          "$ref": "#/$defs/__schema314"
+        },
+        "geography": {
+          "$ref": "#/$defs/__schema315"
+        },
+        "geographyPath": {
+          "$ref": "#/$defs/__schema316"
+        },
+        "maskImage": {
+          "$ref": "#/$defs/__schema317"
+        },
+        "seed": {
+          "$ref": "#/$defs/__schema320"
+        },
+        "relief": {
+          "$ref": "#/$defs/__schema321"
+        },
+        "rivers": {
+          "$ref": "#/$defs/__schema322"
+        },
+        "provinces": {
+          "$ref": "#/$defs/__schema323"
+        },
+        "continent": {
+          "$ref": "#/$defs/__schema325"
+        },
+        "states": {
+          "$ref": "#/$defs/__schema327"
+        },
+        "region": {
+          "$ref": "#/$defs/__schema331"
+        },
+        "supply": {
+          "$ref": "#/$defs/__schema332"
+        },
+        "crossings": {
+          "$ref": "#/$defs/__schema333"
+        },
+        "look": {
+          "$ref": "#/$defs/__schema336"
+        },
+        "absorbCoveredSeaProvinces": {
+          "$ref": "#/$defs/__schema337"
+        },
+        "localisation": {
+          "$ref": "#/$defs/__schema339"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false
     }
   ],
   "$defs": {
@@ -6325,6 +6389,295 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
+    },
+    "__schema312": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "__schema313": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "__schema314": {
+      "type": "string",
+      "const": "add_landmass"
+    },
+    "__schema315": {
+      "description": "Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land. Give exactly one of geography and geographyPath.",
+      "$ref": "#/$defs/__schema158"
+    },
+    "__schema316": {
+      "description": "Workspace-relative .json geography model; give exactly one of geography and geographyPath.",
+      "$ref": "#/$defs/__schema210"
+    },
+    "__schema317": {
+      "description": "A drawn island outline instead of the geography land polygon.",
+      "$ref": "#/$defs/__schema318"
+    },
+    "__schema318": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Workspace-relative PNG, TGA, DDS or BMP: every pixel that is neither black nor fully transparent is land.",
+          "$ref": "#/$defs/__schema102"
+        },
+        "x": {
+          "description": "Map pixel of the image left edge.",
+          "$ref": "#/$defs/__schema319"
+        },
+        "y": {
+          "description": "Map pixel of the image top edge.",
+          "$ref": "#/$defs/__schema319"
+        }
+      },
+      "required": [
+        "path",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "__schema319": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16383
+    },
+    "__schema320": {
+      "default": 1,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "__schema321": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "type": "string",
+          "enum": [
+            "vanilla",
+            "low",
+            "dramatic"
+          ]
+        },
+        "detail": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema322": {
+      "type": "object",
+      "properties": {
+        "density": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.04
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema323": {
+      "type": "object",
+      "properties": {
+        "landProvincePixels": {
+          "description": "Target land province size in pixels; default the mean land province of the map.",
+          "$ref": "#/$defs/__schema324"
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema324": {
+      "type": "number",
+      "minimum": 20,
+      "maximum": 1000000
+    },
+    "__schema325": {
+      "description": "Continent from continent.txt; default the continent of the nearest land province.",
+      "$ref": "#/$defs/__schema326"
+    },
+    "__schema326": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "__schema327": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "provincesPerState": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "owner": {
+          "description": "Owner and core holder; the tag must exist.",
+          "$ref": "#/$defs/__schema328"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "manpower": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "buildings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "capitalVictoryPoints": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "names": {
+          "description": "English state names in state order; default the region name, numbered.",
+          "$ref": "#/$defs/__schema329"
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema328": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]{2}$"
+    },
+    "__schema329": {
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema330"
+      }
+    },
+    "__schema330": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "__schema331": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "English region name; default Island.",
+          "$ref": "#/$defs/__schema330"
+        },
+        "weatherFromRegion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema332": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "default": false,
+          "type": "boolean"
+        },
+        "railways": {
+          "default": false,
+          "type": "boolean"
+        },
+        "railwayLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema333": {
+      "default": [],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema334"
+      }
+    },
+    "__schema334": {
+      "type": "object",
+      "properties": {
+        "fromX": {
+          "$ref": "#/$defs/__schema319"
+        },
+        "fromY": {
+          "$ref": "#/$defs/__schema319"
+        },
+        "toProvince": {
+          "$ref": "#/$defs/__schema335"
+        },
+        "throughProvince": {
+          "$ref": "#/$defs/__schema335"
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "fromX",
+        "fromY",
+        "toProvince",
+        "throughProvince"
+      ],
+      "additionalProperties": false
+    },
+    "__schema335": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "__schema336": {
+      "type": "string",
+      "enum": [
+        "vanilla-temperate",
+        "fertile",
+        "arid"
+      ]
+    },
+    "__schema337": {
+      "description": "Opt-in, off by default. A sea province the island covers whole becomes one of its land provinces, keeping its id and colour, in the island’s new strategic region; its old region file loses that id. Refused when anything uses it as sea (adjacencies, supply nodes, railways, naval building positions, states, fleets or other script references: MAP_LANDMASS_SEA_REFERENCED, each listed), when its old region would be empty (MAP_LANDMASS_REGION_EMPTY) or split (MAP_LANDMASS_REGION_SPLIT). Without it, a covered sea province is refused (MAP_LANDMASS_SEA_SPLIT).",
+      "$ref": "#/$defs/__schema338"
+    },
+    "__schema338": {
+      "type": "boolean"
+    },
+    "__schema339": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "English localisation file for the state, victory point and region names (STATE_<id>, VICTORY_POINTS_<province>, STRATEGICREGION_<id>); default localisation/english/map_landmass_<id>_l_english.yml.",
+          "$ref": "#/$defs/__schema340"
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema340": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
     }
   }
 }
