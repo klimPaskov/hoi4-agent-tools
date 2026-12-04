@@ -384,3 +384,30 @@ fn the_body_is_written_as_given_except_for_the_documented_re_indent() {
     let crlf = plan(&input("ai_strategy", Operation::Add, "t_body", Some(body)), "common/ai_strategy/t.txt", "# x\r\n").unwrap();
     assert!(text(&crlf).ends_with("t_body = {\r\n\t# keep this comment\r\n\tlog = \"two  spaces  inside\"\r\n\t    nested = { a = b }\r\n}\r\n"));
 }
+
+#[test]
+fn refuses_a_body_that_is_the_whole_definition() {
+    for (kind, id, body, folder, file) in [
+        (
+            "bop",
+            "t_first",
+            "t_first = {
+	initial_value = 0
+}",
+            "bop",
+            BOP_FILE,
+        ),
+        ("ai_strategy", "t_one", "t_one = { allowed = { always = yes } }", "ai_strategy", STRATEGY_FILE),
+        ("on_action", "on_daily", "on_actions = { on_daily = { effect = { log = \"x\" } } }", "on_actions", ON_ACTION_FILE),
+        ("on_action", "on_daily", "on_daily = { effect = { log = \"x\" } }", "on_actions", ON_ACTION_FILE),
+    ] {
+        let path = format!("common/{folder}/t.txt");
+        for operation in [Operation::Add, Operation::Replace] {
+            let found = plan(&input(kind, operation, id, Some(body)), &path, file);
+            assert_eq!(code(found), "COMMON_WRITE_BODY_INVALID", "{kind} {body}");
+        }
+    }
+    // The plan kind's own `ideas` block is part of its body, not a wrapper.
+    let own = input("ai_strategy_plan", Operation::Add, "t_plan", Some("ideas = { some_idea = 1 }"));
+    assert!(plan_common_write(b"", "common/ai_strategy_plans/t.txt", &own, true).is_ok());
+}
