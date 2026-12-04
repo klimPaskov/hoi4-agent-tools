@@ -408,3 +408,43 @@ fn a_missing_localisation_key_is_a_warning_and_scripted_text_is_information() {
     let text = literal.findings.iter().find(|f| f.code == "LOC_SCRIPTED_TEXT_LITERAL").expect("the literal text is noted");
     assert_eq!(text.severity, Severity::Info);
 }
+
+/// Every call that a replace_path or a same-path copy leaves without a definition names the lost
+/// file and what unloaded it. Each unloaded file is read once for all calls (issue 349).
+#[test]
+fn calls_broken_by_an_unloaded_definition_name_the_file_and_the_cause() {
+    let broken = |analysis: &Analysis| {
+        let mut found: Vec<(String, String, String)> = analysis
+            .findings
+            .iter()
+            .filter(|f| f.code == "OVERRIDE_BREAKS_REFERENCE")
+            .map(|f| (f.path.clone(), f.subject.clone().unwrap_or_default(), f.message.clone()))
+            .collect();
+        found.sort();
+        found
+    };
+    let replaced = analyze(
+        "breaks_reference_replace_path",
+        &[("descriptor.mod", "name=\"t\"\nreplace_path=\"common/scripted_effects\"\n"), ("common/scripted_effects/t.txt", "t_effect = { log = t }\n")],
+    );
+    let found = broken(&replaced);
+    assert_eq!(
+        found.iter().map(|(path, subject, _)| (path.as_str(), subject.as_str())).collect::<Vec<_>>(),
+        [("common/national_focus/vanilla.txt", "vanilla_effect"), ("events/vanilla_events.txt", "vanilla_effect")]
+    );
+    for (_, _, message) in &found {
+        assert_eq!(
+            message,
+            "`vanilla_effect` is called here, but its definition in game:common/scripted_effects/00_vanilla_effects.txt is unloaded by t's replace_path \"common/scripted_effects\", so the game reports it as unknown"
+        );
+    }
+    let copied = analyze("breaks_reference_copy", &[("common/scripted_effects/00_vanilla_effects.txt", "t_effect = { log = t }\n")]);
+    let found = broken(&copied);
+    assert_eq!(found.len(), 2);
+    for (_, _, message) in &found {
+        assert_eq!(
+            message,
+            "`vanilla_effect` is called here, but its definition in game:common/scripted_effects/00_vanilla_effects.txt is replaced by breaks_reference_copy:common/scripted_effects/00_vanilla_effects.txt without it, so the game reports it as unknown"
+        );
+    }
+}

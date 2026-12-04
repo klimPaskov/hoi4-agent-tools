@@ -14,7 +14,7 @@
 //!   (`OVERRIDE_BREAKS_REFERENCE`). This is how a total conversion's `replace_path` breaks the
 //!   game's own files that it left loaded.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 
 use hoi4_syntax::Document;
@@ -57,14 +57,30 @@ fn read_unit(analysis: &Analysis, file: usize) -> Option<Unit> {
     Some(Unit { definitions, hooks })
 }
 
-fn describe_unloading(analysis: &Analysis, name: &str, defined_in: &BTreeMap<&str, (usize, &Hidden)>) -> String {
+/// Definitions in a script file, without the context walk `read_unit` also runs.
+fn script_definition_names(analysis: &Analysis, file: usize) -> Vec<String> {
+    let source = &analysis.workspace.files[file];
+    let path = source.relative.to_ascii_lowercase();
+    if hoi4_syntax::grammar_for(&path) != Some(hoi4_syntax::Grammar::Script) {
+        return Vec::new();
+    }
+    let Ok(bytes) = fs::read(&source.absolute) else { return Vec::new() };
+    let doc = Document::parse(bytes);
+    defs::script_definitions(&doc, &path, file).into_iter().map(|d| d.name).collect()
+}
+
+/// Why each scripted effect or trigger name that unloaded files define no longer loads: the first
+/// unloaded file (by relative path) that defines it, and what unloaded that file. Each unloaded
+/// file is read once, so a total conversion that breaks thousands of calls stays linear.
+fn unloading_reasons(analysis: &Analysis, defined_in: &BTreeMap<&str, (usize, &Hidden)>) -> HashMap<String, String> {
+    let mut reasons = HashMap::new();
     for (relative, (index, hidden)) in defined_in {
-        let Some(unit) = read_unit(analysis, *index) else { continue };
-        if !unit.definitions.iter().any(|(_, n)| n == name) {
+        let names = script_definition_names(analysis, *index);
+        if names.is_empty() {
             continue;
         }
         let owner = &analysis.workspace.layers[analysis.workspace.files[*index].layer].name;
-        return match hidden {
+        let why = match hidden {
             Hidden::ReplacePath { by_layer, path } => {
                 format!("its definition in {owner}:{relative} is unloaded by {}'s replace_path \"{path}\"", analysis.workspace.layers[*by_layer].name)
             }
@@ -73,8 +89,11 @@ fn describe_unloading(analysis: &Analysis, name: &str, defined_in: &BTreeMap<&st
                 format!("its definition in {owner}:{relative} is replaced by {}:{} without it", analysis.workspace.layers[winner.layer].name, winner.relative)
             }
         };
+        for name in names {
+            reasons.entry(name).or_insert_with(|| why.clone());
+        }
     }
-    "its only definition is in a file that no longer loads".to_string()
+    reasons
 }
 
 pub fn run(analysis: &mut Analysis) {
@@ -251,12 +270,14 @@ pub fn run(analysis: &mut Analysis) {
             defined_in.entry(file.relative.as_str()).or_insert((index, hidden));
         }
     }
+    let has_unloaded_calls = analysis.parsed.iter().any(|p| !p.unloaded_calls.is_empty());
+    let reasons = if has_unloaded_calls { unloading_reasons(analysis, &defined_in) } else { HashMap::new() };
     for p in &analysis.parsed {
         for (name, start, end) in &p.unloaded_calls {
             if analysis.index.contains(Kind::ScriptedEffect, name) || analysis.index.contains(Kind::ScriptedTrigger, name) {
                 continue;
             }
-            let why = describe_unloading(analysis, name, &defined_in);
+            let why = reasons.get(name).map_or("its only definition is in a file that no longer loads", String::as_str);
             let mut f = analysis.finding(
                 "OVERRIDE_BREAKS_REFERENCE",
                 Severity::Error,
