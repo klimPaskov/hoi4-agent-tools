@@ -47,7 +47,18 @@ Every tool the server lists costs the agent context on every turn, so a session 
 | `map`      | The world map builder (`map_inspect`, `map_rewrite`) and the job controls                                                                                                                               |
 | `advanced` | Focus, GUI, event, technology, decision and probability editors, renders and analyses, the other inspect tools, compatibility checks and the job controls                                               |
 
-Set `HOI4_AGENT_TOOLS_PROFILES` in the client's server entry to list more, for example `"env": { "HOI4_AGENT_TOOLS_PROFILES": "core,map" }`, or `all` for every tool. The `profiles` key of the configuration file does the same for every client. A tool outside the listed profiles still answers when a call names it.
+Set `HOI4_AGENT_TOOLS_PROFILES` in the client's server entry to list more, for example `"env": { "HOI4_AGENT_TOOLS_PROFILES": "core,map" }`. The `profiles` key of the configuration file does the same for every client. A tool outside the listed profiles still answers when a call names it.
+
+Pick the profiles for the work at hand. The size of the tool list the client loads, measured on 4.22.0:
+
+| Setting         | Tools | Tool list |
+| --------------- | ----- | --------- |
+| `core`          | 13    | 24 KB     |
+| `core,map`      | 17    | 35 KB     |
+| `core,advanced` | 45    | 103 KB    |
+| `all`           | 47    | 112 KB    |
+
+A client that loads every listed definition into each turn pays that size every turn. Use `all` only in a client that loads tool definitions on demand, such as Claude Code with tool search.
 
 ### How the server picks your mod
 

@@ -57,7 +57,7 @@ You describe what you want; the agent picks the right tools.
 
    Paste the `globalInstall` block into a JSON client such as Claude Code, Claude Desktop or Cursor, or the `codexTomlGlobal` block into Codex's `config.toml`.
 
-   As printed, the entry lists the 13 core tools (documentation, script checks, localisation and skills). For all 45 tools, including the focus, event, GUI, technology and map editors, add `"env": { "HOI4_AGENT_TOOLS_PROFILES": "all" }` to the JSON server entry, or `HOI4_AGENT_TOOLS_PROFILES = "all"` inside the Codex `env` table ([tool profiles](docs/setup.md#choose-tool-profiles)).
+   As printed, the entry lists the 13 core tools (documentation, script checks, localisation and skills). Add only the profile your work needs, because every listed tool costs context on every turn. For the world map, add `"env": { "HOI4_AGENT_TOOLS_PROFILES": "core,map" }` to the JSON server entry, or `HOI4_AGENT_TOOLS_PROFILES = "core,map"` inside the Codex `env` table. For the focus, event, GUI, technology and decision editors, use `core,advanced`. Use `all` only in a client that loads tool definitions on demand, such as Claude Code with tool search, because the full list is about 112 KB of tool definitions against 24 KB for `core` ([tool profiles](docs/setup.md#choose-tool-profiles)).
 
 4. Open your mod folder as the agent's workspace and tell it what you want to build or fix.
 
