@@ -278,7 +278,8 @@ pub fn plan_common_write(bytes: &[u8], path: &str, input: &CommonWriteInput, new
 
     let edit: Replacement;
     let mut skip = None;
-    let body_checked = |code: &str| assert_body_is_one_block(id, body, code, desc.noun);
+    let containers: Vec<&str> = desc.wrapper.into_iter().collect();
+    let body_checked = |code: &str| assert_body_is_one_block(id, body, &containers, code, desc.noun);
     match input.operation {
         Operation::Add => {
             body_checked("COMMON_WRITE_BODY_INVALID")?;
@@ -335,6 +336,7 @@ pub fn plan_common_write(bytes: &[u8], path: &str, input: &CommonWriteInput, new
                     if !matches!(probe_one_block(id, body, one_block), Ok(true)) {
                         return fail("COMMON_WRITE_BODY_INVALID", "A block replacement takes exactly one block entry (key = { ... }) as its body", json!({}));
                     }
+                    body_checked("COMMON_WRITE_BODY_INVALID")?;
                     Replacement {
                         start: part_range.start,
                         end: part_range.end,

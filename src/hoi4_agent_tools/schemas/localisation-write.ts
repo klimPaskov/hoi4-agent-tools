@@ -37,7 +37,8 @@ export const localisationEntrySchema = z
       .max(2000)
       .refine((value) => !FORBIDDEN_TEXT.test(value), {
         message: 'text must be one line; write a line break as \\n',
-      }),
+      })
+      .describe('The value only, without the key and the surrounding quotes.'),
   })
   .strict();
 
@@ -82,6 +83,14 @@ export const localisationWriteRequestSchema = z
               message: `${entry.key} appears twice in entries`,
             });
           seen.add(entry.key);
+          // A whole line of the file in text would be written inside a second pair of quotes.
+          const line = /^\s*([A-Za-z0-9_.-]+):[0-9]*\s*".*"\s*$/u.exec(entry.text);
+          if (line?.[1] === entry.key)
+            context.addIssue({
+              code: 'custom',
+              path: ['entries', index, 'text'],
+              message: `text is a whole localisation line; pass only what is between the quotes of ${entry.key}`,
+            });
         }
       }
       if (value.paths !== undefined) misplaced('paths');

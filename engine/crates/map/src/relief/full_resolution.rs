@@ -1,0 +1,220 @@
+//! Ported from `src/hoi4_agent_tools/map/relief/full-resolution.ts`.
+//!
+//! Full-resolution height field (ADR 0056): the macro relief upsampled bilinearly with the macro
+//! kind as a mask, plus fractal and ridged detail weighted by the mountain footprint, plus the coast
+//! ramp. Heights stay floating point until the very end, so shading never terraces.
+//!
+//! This stage reads the macro relief through `MacroReliefView` (borrowed slices of the fields it
+//! reads); `MacroRelief::view` in `macro_relief` builds one from a synthesised relief.
+
+use super::geography::{RasterGrid, row_strips};
+use super::grid::LAND;
+use super::macro_relief::LAND_FLOOR;
+use super::math::{clamp, fractal2, lerp, ridged2, smoothstep};
+
+/// Length of the coast ramp, in pixels: land stands at the floor at the shore and free of it from here.
+pub const COAST_RAMP_PIXELS: u32 = 6;
+
+/// Four-neighbour distance of land pixels from the nearest water pixel: 1 for land next to water,
+/// up to `limit`; 0 for water and for land farther than `limit`.
+pub fn land_edge_distance(kind: &[u8], width: usize, height: usize, limit: u32) -> Vec<u8> {
+    let total = width * height;
+    let mut distance = vec![0_u8; total];
+    let mut queue = vec![0_usize; total];
+    let mut head = 0;
+    let mut tail = 0;
+    for pixel in 0..total {
+        if kind[pixel] != LAND {
+            continue;
+        }
+        let x = pixel % width;
+        let touches_water = (x > 0 && kind[pixel - 1] != LAND)
+            || (x < width - 1 && kind[pixel + 1] != LAND)
+            || (pixel >= width && kind[pixel - width] != LAND)
+            || (pixel + width < total && kind[pixel + width] != LAND);
+        if touches_water {
+            distance[pixel] = 1;
+            queue[tail] = pixel;
+            tail += 1;
+        }
+    }
+    while head < tail {
+        let pixel = queue[head];
+        head += 1;
+        let next = u32::from(distance[pixel]) + 1;
+        if next > limit {
+            continue;
+        }
+        let x = pixel % width;
+        let mut visit = |other: usize| {
+            if kind[other] == LAND && distance[other] == 0 {
+                // A `Uint8Array` store: wraps above 255 as TS does.
+                distance[other] = next as u8;
+                queue[tail] = other;
+                tail += 1;
+            }
+        };
+        if x > 0 {
+            visit(pixel - 1);
+        }
+        if x < width - 1 {
+            visit(pixel + 1);
+        }
+        if pixel >= width {
+            visit(pixel - width);
+        }
+        if pixel + width < total {
+            visit(pixel + width);
+        }
+    }
+    distance
+}
+
+/// The fields of a `MacroRelief` this stage reads.
+#[derive(Debug, Clone, Copy)]
+pub struct MacroReliefView<'a> {
+    /// Macro grid size: half the map.
+    pub width: usize,
+    pub height: usize,
+    /// 0 sea, 1 land, 2 lake, majority of the four map pixels of a cell.
+    pub kind: &'a [u8],
+    /// Final macro height of land cells (map values); 0 on water.
+    pub heights: &'a [f32],
+    /// 0 to 1: how much a cell belongs to a mountain, volcano or plateau edge.
+    pub footprint: &'a [f32],
+}
+
+/// The TS `signal` field is dropped: the engine has its own cancellation. TS names the first
+/// field `macro`, a reserved word here.
+#[derive(Debug, Clone, Copy)]
+pub struct FullResolutionInput<'a> {
+    pub macro_relief: MacroReliefView<'a>,
+    /// Full-resolution kind.
+    pub kind: &'a [u8],
+    pub width: usize,
+    pub height: usize,
+    pub seed: f64,
+    /// 0 to 1.
+    pub detail: f64,
+}
+
+/// Float heights of land at full resolution, in map values. Water pixels hold 0: their heights are
+/// a function of the distance to land and are written when the field is quantised.
+pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
+    let FullResolutionInput { macro_relief, kind, width, height, seed, .. } = *input;
+    let mw = macro_relief.width;
+    let mh = macro_relief.height;
+    let mut out = vec![0.0_f32; width * height];
+    let edge = land_edge_distance(kind, width, height, COAST_RAMP_PIXELS);
+    let wavelength = f64::max(12.0, 0.0046 * width as f64);
+    let broad = f64::max(24.0, 0.0125 * width as f64);
+    let detail_amplitude = 0.4 + 1.2 * input.detail;
+    let heights = macro_relief.heights;
+    let macro_kind = macro_relief.kind;
+    let footprints = macro_relief.footprint;
+    for strip in row_strips(RasterGrid { width, height }, 64) {
+        for y in strip.y0..strip.y1 {
+            let v = (y as f64 - 0.5) / 2.0;
+            let vy0 = clamp(v.floor(), 0.0, mh as f64 - 1.0);
+            let vy1 = if vy0 + 1.0 < mh as f64 { vy0 + 1.0 } else { vy0 };
+            let ty = clamp(v - vy0, 0.0, 1.0);
+            let (vy0, vy1) = (vy0 as usize, vy1 as usize);
+            for x in 0..width {
+                let pixel = y * width + x;
+                if kind[pixel] != LAND {
+                    continue;
+                }
+                let u = (x as f64 - 0.5) / 2.0;
+                let ux0 = clamp(u.floor(), 0.0, mw as f64 - 1.0);
+                let ux1 = if ux0 + 1.0 < mw as f64 { ux0 + 1.0 } else { ux0 };
+                let tx = clamp(u - ux0, 0.0, 1.0);
+                let (ux0, ux1) = (ux0 as usize, ux1 as usize);
+                // Masked bilinear: only land cells contribute, so the coast does not sag to zero.
+                let i00 = vy0 * mw + ux0;
+                let i10 = vy0 * mw + ux1;
+                let i01 = vy1 * mw + ux0;
+                let i11 = vy1 * mw + ux1;
+                let w00 = if macro_kind[i00] == LAND { (1.0 - tx) * (1.0 - ty) } else { 0.0 };
+                let w10 = if macro_kind[i10] == LAND { tx * (1.0 - ty) } else { 0.0 };
+                let w01 = if macro_kind[i01] == LAND { (1.0 - tx) * ty } else { 0.0 };
+                let w11 = if macro_kind[i11] == LAND { tx * ty } else { 0.0 };
+                let total = w00 + w10 + w01 + w11;
+                let (level, footprint) = if total > 1e-6 {
+                    let at = |field: &[f32], index: usize| f64::from(field[index]);
+                    (
+                        (at(heights, i00) * w00 + at(heights, i10) * w10 + at(heights, i01) * w01 + at(heights, i11) * w11) / total,
+                        (at(footprints, i00) * w00 + at(footprints, i10) * w10 + at(footprints, i01) * w01 + at(footprints, i11) * w11) / total,
+                    )
+                } else {
+                    (LAND_FLOOR + 3.0, 0.0)
+                };
+                // Detail: ridged crests and gullies in the mountains, quiet roughness on the plains.
+                let (fx, fy) = (x as f64, y as f64);
+                let warp_x = (fractal2(seed + 211.0, fx, fy, broad, 2) - 0.5) * 2.0 * wavelength * 0.9;
+                let warp_y = (fractal2(seed + 223.0, fx, fy, broad, 2) - 0.5) * 2.0 * wavelength * 0.9;
+                let ridge = ridged2(seed + 101.0, fx + warp_x, fy + warp_y, wavelength, 3);
+                let rolling = fractal2(seed + 131.0, fx, fy, broad, 3) - 0.5;
+                let amplitude = detail_amplitude * (0.5 + 5.5 * footprint);
+                let mut h = level + (ridge - 0.45) * 2.0 * amplitude + rolling * 2.0 * detail_amplitude * 0.6;
+                let near = u32::from(edge[pixel]);
+                if near > 0 && near <= COAST_RAMP_PIXELS {
+                    h = lerp(LAND_FLOOR, f64::max(h, LAND_FLOOR), smoothstep(f64::from(near - 1) / f64::from(COAST_RAMP_PIXELS - 1)));
+                }
+                out[pixel] = (if h < LAND_FLOOR { LAND_FLOOR } else { h }) as f32;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edge_distance_counts_inward_from_water() {
+        // One row: water, then eight land pixels, then water.
+        let mut kind = vec![LAND; 10];
+        kind[0] = 0;
+        kind[9] = 2;
+        assert_eq!(land_edge_distance(&kind, 10, 1, 6), vec![0, 1, 2, 3, 4, 4, 3, 2, 1, 0]);
+        assert_eq!(land_edge_distance(&kind, 10, 1, 2), vec![0, 1, 2, 0, 0, 0, 0, 2, 1, 0]);
+        assert_eq!(land_edge_distance(&[LAND; 4], 2, 2, 6), vec![0; 4]);
+    }
+
+    #[test]
+    fn heights_stay_on_land_and_above_the_floor() {
+        let (width, height) = (32, 32);
+        let (mw, mh) = (16, 16);
+        let mut kind = vec![0_u8; width * height];
+        for y in 4..28 {
+            for x in 4..28 {
+                kind[y * width + x] = LAND;
+            }
+        }
+        let macro_kind: Vec<u8> = (0..mw * mh).map(|i| if (2..14).contains(&(i % mw)) && (2..14).contains(&(i / mw)) { LAND } else { 0 }).collect();
+        let macro_heights = vec![150.0_f32; mw * mh];
+        let footprint = vec![0.5_f32; mw * mh];
+        let input = FullResolutionInput {
+            macro_relief: MacroReliefView { width: mw, height: mh, kind: &macro_kind, heights: &macro_heights, footprint: &footprint },
+            kind: &kind,
+            width,
+            height,
+            seed: 7.0,
+            detail: 0.5,
+        };
+        let out = build_full_resolution_heights(&input);
+        assert_eq!(out, build_full_resolution_heights(&input));
+        for (pixel, &h) in out.iter().enumerate() {
+            if kind[pixel] == LAND {
+                assert!(f64::from(h) >= LAND_FLOOR);
+            } else {
+                assert_eq!(h, 0.0);
+            }
+        }
+        // The shore ring stands exactly at the floor; the interior near the macro level.
+        assert_eq!(out[4 * width + 10], LAND_FLOOR as f32);
+        let centre = f64::from(out[16 * width + 16]);
+        assert!((130.0..170.0).contains(&centre), "{centre}");
+    }
+}

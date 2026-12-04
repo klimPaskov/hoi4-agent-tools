@@ -103,7 +103,7 @@ pub fn plan_new_character_file(path: &str, input: &CharacterWriteInput) -> Write
         return fail("CHARACTER_WRITE_FILE_NOT_FOUND", format!("{path} does not exist, and only add can create a file"), json!({}));
     }
     let body = input.body.as_deref().unwrap_or_default();
-    assert_body_is_one_block(&input.id, body, "CHARACTER_WRITE_BODY_INVALID", "character")?;
+    assert_body_is_one_block(&input.id, body, &["characters"], "CHARACTER_WRITE_BODY_INVALID", "character")?;
     let text =
         ["characters = {".to_string(), format!("\t{} = {{", input.id), indented_body(body, "\t\t", "\n"), "\t}".to_string(), "}".to_string(), String::new()]
             .join("\n");
@@ -138,7 +138,7 @@ pub fn plan_character_write(bytes: &[u8], path: &str, input: &CharacterWriteInpu
     let text = source.bytes();
     let newline = source.newline();
     if let Some(body) = input.body.as_deref() {
-        assert_body_is_one_block(&input.id, body, "CHARACTER_WRITE_BODY_INVALID", "character")?;
+        assert_body_is_one_block(&input.id, body, &["characters"], "CHARACTER_WRITE_BODY_INVALID", "character")?;
     }
     let unit = indent_unit(&source);
     let all = definitions(&source.document.root);
@@ -282,6 +282,13 @@ mod tests {
         assert!(String::from_utf8(replaced.bytes).unwrap().starts_with("characters = {\n\t# first\n\tONE_alpha = {\n\t\tname = other\n\t}\n"));
         let removed = plan_character_write(&added.bytes, "a.txt", &input(Operation::Remove, "ONE_gamma", None)).unwrap();
         assert_eq!(removed.bytes, FILE.as_bytes());
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_the_whole_definition() {
+        for body in ["ONE_gamma = { name = x }", "characters = { ONE_gamma = { name = x } }"] {
+            assert_eq!(code(plan(&input(Operation::Add, "ONE_gamma", Some(body)))), "CHARACTER_WRITE_BODY_INVALID");
+        }
     }
 
     #[test]
