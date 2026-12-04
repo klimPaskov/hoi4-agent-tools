@@ -706,7 +706,8 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
       ? Object.fromEntries(
           Object.entries(serviceError.details).filter(
             ([key, value]) =>
-              [
+              (key === 'remedy' && typeof value === 'string' && value.length <= 400) ||
+              ([
                 'files',
                 'filesLimit',
                 'operations',
@@ -724,9 +725,9 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
                 'retainedBytes',
                 'maximumBytes',
               ].includes(key) &&
-              typeof value === 'number' &&
-              Number.isSafeInteger(value) &&
-              value >= 0,
+                typeof value === 'number' &&
+                Number.isSafeInteger(value) &&
+                value >= 0),
           ),
         )
       : {}

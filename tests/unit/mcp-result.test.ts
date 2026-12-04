@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyServiceResult, ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
+import { publicServiceErrorDetails } from '../../src/hoi4_agent_tools/core/operation-result.js';
 import {
   errorResult,
   MAX_INLINE_ARTIFACT_LINKS,
@@ -55,6 +56,25 @@ describe('MCP error privacy', () => {
     expect(otherFailure.structuredContent).toMatchObject({
       blockers: [{ message: 'Rewrite could not be completed', details: {} }],
     });
+  });
+
+  it('keeps a short remedy string on a structure limit and drops any other text', () => {
+    const remedy = 'Call hoi4.map_inspect and pass its baselineFingerprint as baselineFingerprint';
+    const limit = { diagnostics: 120, diagnosticsLimit: 100 };
+    expect(
+      publicServiceErrorDetails(
+        new ServiceError('TRANSACTION_STRUCTURE_LIMIT', 'x', { ...limit, remedy, note: 'private' }),
+      ),
+    ).toEqual({ ...limit, remedy });
+    for (const bad of ['r'.repeat(401), 7])
+      expect(
+        publicServiceErrorDetails(
+          new ServiceError('TRANSACTION_STRUCTURE_LIMIT', 'x', { ...limit, remedy: bad }),
+        ),
+      ).toEqual(limit);
+    expect(
+      publicServiceErrorDetails(new ServiceError('TRANSACTION_STALE', 'x', { remedy })),
+    ).toEqual({});
   });
 
   it('reports rollback storage bounds without exposing journal paths or identities', () => {

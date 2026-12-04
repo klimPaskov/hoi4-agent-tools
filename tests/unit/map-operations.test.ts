@@ -4,6 +4,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
+import { publicServiceErrorDetails } from '../../src/hoi4_agent_tools/core/operation-result.js';
+import { ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
 import { sha256Bytes } from '../../src/hoi4_agent_tools/core/canonical.js';
 import type { ScannedFile } from '../../src/hoi4_agent_tools/core/scanner.js';
 import { SOURCE_TOKEN_LIMIT } from '../../src/hoi4_agent_tools/core/source/index.js';
@@ -4007,7 +4009,28 @@ describe('map writes with a stated baseline', () => {
     // Without the field the write cannot pass: the baseline alone is over the limit.
     await expect(
       nudger.plan({ workspaceId: 'map-test', operations: [unrelatedLocator] }),
-    ).rejects.toMatchObject({ code: 'TRANSACTION_STRUCTURE_LIMIT' });
+    ).rejects.toMatchObject({
+      code: 'TRANSACTION_STRUCTURE_LIMIT',
+      details: { remedy: expect.stringContaining('baselineFingerprint') },
+    });
+    // The public refusal keeps the remedy next to the limits, and names the tool to call.
+    const refusal = await nudger
+      .plan({ workspaceId: 'map-test', operations: [unrelatedLocator] })
+      .catch((error: unknown) => error as ServiceError);
+    const publicDetails = publicServiceErrorDetails(refusal as ServiceError);
+    expect(publicDetails.remedy).toContain('hoi4.map_inspect');
+    expect(publicDetails.diagnostics).toBeGreaterThan(publicDetails.diagnosticsLimit as number);
+    // A stated fingerprint that does not match is refused by the same limit but gets no remedy.
+    const stale = await nudger
+      .plan({
+        workspaceId: 'map-test',
+        operations: [unrelatedLocator],
+        baselineFingerprint: 'f'.repeat(64),
+      })
+      .catch((error: unknown) => error);
+    expect(stale).toBeInstanceOf(ServiceError);
+    expect(stale).toMatchObject({ code: 'TRANSACTION_STRUCTURE_LIMIT' });
+    expect((stale as ServiceError).details).not.toHaveProperty('remedy');
     const result = await nudger.plan({
       workspaceId: 'map-test',
       operations: [unrelatedLocator],
