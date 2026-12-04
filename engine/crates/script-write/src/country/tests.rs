@@ -336,10 +336,7 @@ fn updates_history_blocks_key_by_key() {
         politics: Some(Politics { ruling_party: "fascism".into(), last_election: None, election_frequency: Some(60), elections_allowed: None }),
         ..HistorySpec::default()
     });
-    assert_eq!(
-        text(Some("set_politics = { ruling_party = neutrality }\n"), &politics),
-        "set_politics = { ruling_party = fascism election_frequency = 60 }\n"
-    );
+    assert_eq!(text(Some("set_politics = { ruling_party = neutrality }\n"), &politics), "set_politics = { ruling_party = fascism election_frequency = 60 }\n");
     assert_eq!(code(Some("set_politics = { ruling_party = a ruling_party = b }\n"), &politics), "COUNTRY_WRITE_LAYOUT_UNSUPPORTED");
     assert_eq!(code(Some("set_politics = yes\n"), &politics), "COUNTRY_WRITE_LAYOUT_UNSUPPORTED");
 }
