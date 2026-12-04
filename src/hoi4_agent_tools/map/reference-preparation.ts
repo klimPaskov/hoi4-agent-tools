@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import {
   readReferenceImageSource,
   type ReferenceImageSource,

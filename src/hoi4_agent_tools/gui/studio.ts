@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -50,7 +50,11 @@ import { GuiAssetCatalog, parseBmFont } from './assets.js';
 import { scenarioNeedsCountryHistory } from './native-state.js';
 import { projectGuiGraphForArtifact } from './inspection-artifact.js';
 import { buildGuiScene } from './layout.js';
-import { GUI_VALIDATION_MAX_DIAGNOSTICS } from './limits.js';
+import {
+  GUI_TEXT_PACKAGE_MAX_BYTES,
+  GUI_TEXT_PACKAGE_MAX_FILES,
+  GUI_VALIDATION_MAX_DIAGNOSTICS,
+} from './limits.js';
 import {
   compareGuiImages,
   galleryDimensions,
@@ -90,8 +94,6 @@ const staticGuiDefinitionPatterns = [
   'hoi4_agent/animation_sources/**/*.json',
 ] as const;
 
-export const GUI_TEXT_PACKAGE_MAX_FILES = 32;
-export const GUI_TEXT_PACKAGE_MAX_BYTES = 16_777_216;
 const GUI_TRANSACTION_PHASE_DIAGNOSTIC_BUDGET = Math.floor(TRANSACTION_MAX_DIAGNOSTICS / 3);
 
 type GuiTextPackageFileKind = 'gui' | 'gfx' | 'scripted-gui' | 'localisation';
