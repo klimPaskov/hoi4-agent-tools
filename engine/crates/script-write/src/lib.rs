@@ -1,4 +1,5 @@
-//! Script writers: idea, character, event, decision, technology, doctrine and localisation (packet P10).
+//! Script writers: idea, character, event, decision, technology, doctrine and localisation (packet P10),
+//! and the country writer with its shared history edit (packet T1).
 //!
 //! Ported from `src/hoi4_agent_tools/ideas/, characters/, localisation/` and the `*-write` modules
 //! of event, decision, technology and doctrine; each adapted file names its source in its header
@@ -8,9 +9,11 @@
 
 pub mod character;
 pub mod common;
+pub mod country;
 pub mod decision;
 pub mod doctrine;
 pub mod event;
+pub mod history;
 pub mod idea;
 pub mod oob;
 pub mod ops;

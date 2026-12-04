@@ -23,6 +23,7 @@ pub const WRITE_SCOPED_TOOLS: [&str; 12] = [
     "hoi4.localisation_write",
     "hoi4.idea_write",
     "hoi4.character_write",
+    "hoi4.country_write",
     "hoi4.event_write",
     "hoi4.decision_write",
     "hoi4.tech_write",
@@ -132,6 +133,7 @@ mod tests {
         assert_eq!(required_scopes_for_mcp_request(&config, Some(&call("hoi4.focus_inspect"))), vec!["hoi4:read"]);
         // A read-only token reaches only the read scope, so a call of the common writer needs more.
         assert_eq!(required_scopes_for_mcp_request(&config, Some(&call("hoi4.common_write"))), vec!["hoi4:read", "hoi4:write"]);
+        assert_eq!(required_scopes_for_mcp_request(&config, Some(&call("hoi4.country_write"))), vec!["hoi4:read", "hoi4:write"]);
         let listed = json!({ "method": "tools/list", "params": { "name": "hoi4.map_rewrite" } });
         assert_eq!(required_scopes_for_mcp_request(&config, Some(&listed)), vec!["hoi4:read"]);
     }

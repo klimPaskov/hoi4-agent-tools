@@ -706,7 +706,8 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
       ? Object.fromEntries(
           Object.entries(serviceError.details).filter(
             ([key, value]) =>
-              [
+              (key === 'remedy' && typeof value === 'string' && value.length <= 400) ||
+              ([
                 'files',
                 'filesLimit',
                 'operations',
@@ -724,25 +725,94 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
                 'retainedBytes',
                 'maximumBytes',
               ].includes(key) &&
-              typeof value === 'number' &&
-              Number.isSafeInteger(value) &&
-              value >= 0,
+                typeof value === 'number' &&
+                Number.isSafeInteger(value) &&
+                value >= 0),
           ),
         )
       : {}
-    : Object.fromEntries(
-        Object.entries(serviceError.details).filter(
-          ([key]) =>
-            ![
-              'cause',
-              'stack',
-              'absolutePath',
-              'transactionId',
-              'planHash',
-              'rollbackStatus',
-            ].includes(key),
-        ),
-      );
+    : (publicDetailValue(serviceError.details, 0, new WeakSet()) as Record<string, unknown>);
+}
+
+/** Key names compare lower-case without `_` or `-`, so `Absolute_Path` and `plan-hash` match. */
+const DENIED_DETAIL_KEYS = new Set([
+  'cause',
+  'stack',
+  'stacktrace',
+  'absolutepath',
+  'transactionid',
+  'planhash',
+  'rollbackstatus',
+  'snippet',
+  'sourcetext',
+]);
+const DETAIL_MAX_DEPTH = 8;
+const DETAIL_CYCLE_MARKER = '[details omitted: cyclic]';
+const DETAIL_DEEP_MARKER = '[details omitted: nested too deeply]';
+/**
+ * An absolute host path inside text: a drive path, a UNC (`\\server\share`) or `\\?\` path, a
+ * `file://` URL, a `~/` path or a rooted path. A folder name may hold one space ("John Smith"); a path ends at `,` `;` `(` `)`, at a space followed by a word without a slash, and its last name ends at
+ * whitespace. A relative path with a slash in it never matches, because the match must start at a
+ * boundary.
+ */
+const ABSOLUTE_PATH_IN_TEXT =
+  /(?<![A-Za-z0-9_.\-/\\~:])(?:file:\/\/\/?|\\\\\?\\|\\\\|~[\\/]|[A-Za-z]:[\\/]|[\\/])(?=\S)(?:[A-Za-z]:[\\/])?(?:[^\s\\/'"`<>|*?:,;()]+(?: [^\s\\/'"`<>|*?:,;()]+)?[\\/])*[^\s\\/'"`<>|*?:,;()]*/gu;
+
+/** Text with every absolute host path reduced to its last name (or a marker when it has none). */
+export function publicDetailText(value: string): string {
+  return value.replace(ABSOLUTE_PATH_IN_TEXT, (match) => {
+    const name = /[^\\/]+$/u.exec(match)?.[0] ?? '';
+    return name.length === 0 || name.endsWith(':') ? '[host path]' : name;
+  });
+}
+
+function denied(key: string): boolean {
+  return DENIED_DETAIL_KEYS.has(key.toLowerCase().replace(/[_-]/gu, ''));
+}
+
+/**
+ * The public form of one refusal detail value at any depth: denied keys (in any case or
+ * spelling) are removed from every nested object, key names and text lose absolute host paths,
+ * and a cyclic or too deep value becomes a marker, so nothing is dropped without a trace. A
+ * `Date` becomes its ISO text, a `Map` an object, a `Set` an array and an `Error` its name and
+ * path-free message. A cut at the depth limit keeps only the marker, not the data below it.
+ */
+function publicDetailValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
+  if (typeof value === 'string') return publicDetailText(value);
+  if (value === null || typeof value !== 'object') return value;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (value instanceof Error)
+    return `${value.name}: ${publicDetailText(value.message)}`.slice(0, 300);
+  if (seen.has(value)) return DETAIL_CYCLE_MARKER;
+  if (depth >= DETAIL_MAX_DEPTH) return DETAIL_DEEP_MARKER;
+  seen.add(value);
+  try {
+    if (Array.isArray(value) || value instanceof Set)
+      return [...value].map((member: unknown) => publicDetailValue(member, depth + 1, seen));
+    const entries: [string, unknown][] =
+      value instanceof Map
+        ? [...value.entries()].map(([key, member]) => [String(key), member])
+        : Object.entries(value);
+    const result: Record<string, unknown> = {};
+    for (const [key, member] of entries) {
+      if (denied(key)) continue;
+      // Two keys can collapse to the same text once their paths are reduced.
+      const base = publicDetailText(key);
+      let name = base;
+      for (let suffix = 2; Object.hasOwn(result, name); suffix += 1) name = `${base}_${suffix}`;
+      // defineProperty, so a `__proto__` key stays data instead of changing the prototype.
+      Object.defineProperty(result, name, {
+        value: publicDetailValue(member, depth + 1, seen),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return result;
+  } finally {
+    // A shared (not cyclic) object may appear twice, so only the current path counts.
+    seen.delete(value);
+  }
 }
 
 export function errorResult(
@@ -767,7 +837,7 @@ export function errorResult(
       : serviceError.code === 'TRANSACTION_JOURNAL_LIMIT'
         ? 'The requested rewrite exceeds the bounded rollback storage allowance'
         : 'Rewrite could not be completed'
-    : serviceError.message;
+    : publicDetailText(serviceError.message);
   const publicDetails = publicServiceErrorDetails(serviceError);
   return toolResult({
     status: publicCode.includes('BLOCKED') ? 'blocked' : 'error',

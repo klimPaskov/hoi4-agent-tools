@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +18,7 @@ import {
   configurationPath,
   createEngine,
   defaultConfigurationPath,
+  withWorkingFolderMod,
 } from '../../src/hoi4_agent_tools/runtime.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { TransactionManager } from '../../src/hoi4_agent_tools/core/transactions.js';
@@ -529,5 +531,209 @@ describe('configuration loading and path selection', () => {
     } finally {
       recover.mockRestore();
     }
+  });
+});
+
+describe('the working folder mod (#333, D-176)', () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await Promise.all(
+      temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+    );
+  });
+
+  async function newMod(parent: string, name: string) {
+    const modRoot = path.join(parent, name);
+    await mkdir(path.join(modRoot, 'common', 'national_focus'), { recursive: true });
+    await writeFile(path.join(modRoot, 'descriptor.mod'), `name="${name}"\n`, 'utf8');
+    await writeFile(
+      path.join(modRoot, 'common', 'national_focus', `${name}.txt`),
+      `focus_tree = { id = ${name} focus = { id = ${name}_root x = 0 y = 0 cost = 1 } }\n`,
+      'utf8',
+    );
+    return modRoot;
+  }
+
+  /** A configuration with two discovered mods, so no single-mod fallback can answer for us. */
+  async function scratch(withStorage = true) {
+    const root = await mkdtemp(path.join(tmpdir(), 'hoi4-working-folder-'));
+    temporaryRoots.push(root);
+    const home = path.join(root, 'home');
+    await mkdir(home, { recursive: true });
+    for (const name of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']) vi.stubEnv(name, home);
+    for (const name of ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'])
+      vi.stubEnv(name, path.join(home, name.toLowerCase()));
+    vi.stubEnv('HOI4_GAME_ROOT', '');
+    const configuredRoot = path.join(root, 'configured_roots');
+    await newMod(configuredRoot, 'other_mod');
+    await newMod(configuredRoot, 'second_mod');
+    const filePath = await configurationFile({
+      version: 1,
+      serverStateRoot: path.join(root, 'state'),
+      ...(withStorage ? { workspaceStorageRoot: path.join(root, 'storage') } : {}),
+      modRoots: [configuredRoot],
+    });
+    return {
+      root,
+      configuredRoot,
+      filePath,
+      configurationBefore: await readFile(filePath, 'utf8'),
+    };
+  }
+
+  async function startIn(filePath: string, cwd: string, workingFolderMod = true) {
+    vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+    const engine = await createEngine(filePath, { workingFolderMod });
+    await engine.recovered();
+    return engine;
+  }
+
+  const ids = (engine: CoreEngine) => engine.resolver.list().map((workspace) => workspace.id);
+
+  it('answers for a new mod outside modRoots, keeps the configured ones listed, and writes no configuration', async () => {
+    const { root, filePath, configurationBefore } = await scratch();
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    const baseline = ids(await startIn(filePath, path.join(root, 'elsewhere'), false));
+    expect(baseline).toHaveLength(2);
+
+    const engine = await startIn(filePath, fresh);
+    expect(ids(engine)).toEqual([...baseline, 'auto_fresh_mod'].sort());
+    const current = engine.resolver.resolveCurrentWorkspaceId();
+    expect(current).toBe('auto_fresh_mod');
+    // A real tool path: the shared engine scans the new mod, not a configured one.
+    const snapshot = await engine.scan(current);
+    expect(snapshot.files.map(({ relativePath }) => relativePath)).toContain(
+      'common/national_focus/fresh_mod.txt',
+    );
+    expect(await readFile(filePath, 'utf8')).toBe(configurationBefore);
+  });
+
+  it('leaves configured workspaces and their storage alone when the configuration has no storage root', async () => {
+    const { root, filePath } = await scratch(false);
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    const before = await startIn(filePath, path.join(root, 'elsewhere'), false);
+    const engine = await startIn(filePath, fresh);
+    for (const workspace of before.resolver.list()) {
+      const same = engine.resolver.get(workspace.id);
+      expect(same.artifactRoot).toBe(workspace.artifactRoot);
+      expect(same.cacheRoot).toBe(workspace.cacheRoot);
+    }
+    expect(engine.resolver.config().workspaceStorageRoot).toBeUndefined();
+    // The extra workspace uses the same default as a configured one: inside its own mod.
+    // Compare canonical paths: a temporary folder may be given by its 8.3 short name.
+    expect(
+      engine.resolver.get('auto_fresh_mod').artifactRoot.startsWith(realpathSync.native(fresh)),
+    ).toBe(true);
+  });
+
+  it('changes nothing when the working folder is not a mod', async () => {
+    const { root, filePath } = await scratch();
+    const plain = path.join(root, 'notes');
+    await mkdir(plain, { recursive: true });
+    const expected = ids(await startIn(filePath, plain, false));
+    const engine = await startIn(filePath, plain);
+    expect(ids(engine)).toEqual(expected);
+    // Two mods and no default: the working folder names none.
+    expect(() => engine.resolver.resolveCurrentWorkspaceId()).toThrow(
+      expect.objectContaining({ code: 'WORKSPACE_CONTEXT_REQUIRED' }),
+    );
+    const configuration = await loadConfiguration(filePath);
+    expect(await withWorkingFolderMod(configuration, plain)).toBe(configuration);
+  });
+
+  it('adds no duplicate for a mod below a configured root, nor for a root that is itself the mod', async () => {
+    const { configuredRoot, filePath } = await scratch();
+    const baseline = ids(await startIn(filePath, configuredRoot, false));
+    const engine = await startIn(filePath, path.join(configuredRoot, 'other_mod'));
+    expect(ids(engine)).toEqual(baseline);
+    expect(engine.resolver.resolveCurrentWorkspaceId()).toBe(
+      engine.resolver.list().find(({ name }) => name === 'other_mod')!.id,
+    );
+    // A mod root that is the mod would overlap its own discovered children, so it is left alone.
+    await writeFile(path.join(configuredRoot, 'descriptor.mod'), 'name="root"\n', 'utf8');
+    const configuration = await loadConfiguration(filePath);
+    const written: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
+    expect(await withWorkingFolderMod(configuration, configuredRoot)).toBe(configuration);
+    // The user is told why, so they can fix the configuration.
+    expect(written.join('')).toContain('working_folder_mod_skipped');
+    expect(ids(await startIn(filePath, configuredRoot))).toEqual(baseline);
+  });
+
+  it('serves a mod in a hidden folder below a mod root, which discovery skips', async () => {
+    const { configuredRoot, filePath } = await scratch();
+    const hidden = await newMod(path.join(configuredRoot, '.hidden'), 'hidden_mod');
+    const engine = await startIn(filePath, hidden);
+    expect(ids(engine)).toContain('auto_hidden_mod');
+    expect(engine.resolver.resolveCurrentWorkspaceId()).toBe('auto_hidden_mod');
+  });
+
+  it('finds the working folder mod through a junction or symlink, not another mod', async () => {
+    const { root, filePath } = await scratch();
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    const link = path.join(root, 'link_to_fresh');
+    await symlink(fresh, link, 'junction');
+    const engine = await startIn(filePath, link);
+    expect(engine.resolver.resolveCurrentWorkspaceId()).toBe('auto_fresh_mod');
+  });
+
+  it.skipIf(process.platform !== 'win32')(
+    'finds the mod when the working folder is given by its 8.3 short name',
+    async () => {
+      const { configuredRoot, filePath } = await scratch();
+      const long = path.join(configuredRoot, 'other_mod');
+      // The short form of the folder, as a CI runner's temporary folder has (RUNNER~1).
+      const { execFileSync } = await import('node:child_process');
+      // Verbatim arguments: Node's quoting would hand cmd a quoted, relative-looking path.
+      const short = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${long}") do @echo %~sI`], {
+        encoding: 'utf8',
+        windowsVerbatimArguments: true,
+      }).trim();
+      // Short names can be switched off on a volume; then there is nothing to test.
+      if (
+        !path.isAbsolute(short) ||
+        short.toLowerCase() === long.toLowerCase() ||
+        !short.includes('~')
+      )
+        return;
+      const engine = await startIn(filePath, short);
+      expect(engine.resolver.resolveCurrentWorkspaceId()).toBe(
+        engine.resolver.list().find(({ name }) => name === 'other_mod')!.id,
+      );
+    },
+  );
+
+  it('does not add the working folder when the option is off', async () => {
+    const { root, filePath } = await scratch();
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    const engine = await startIn(filePath, fresh, false);
+    expect(ids(engine)).not.toContain('auto_fresh_mod');
+  });
+
+  it('serves the configuration unchanged when the extra workspace cannot be registered', async () => {
+    const { root, filePath } = await scratch();
+    const fresh = await newMod(path.join(root, 'elsewhere'), 'fresh_mod');
+    const configuration = await loadConfiguration(filePath);
+    // The registration limit makes the schema refuse one more workspace.
+    const full = {
+      ...configuration,
+      workspaces: Array.from({ length: 1_000 }, (_, index) => ({
+        id: `w${index}`,
+        name: 'w',
+        root: path.join(root, 'nowhere', `w${index}`),
+        kind: 'mod' as const,
+      })),
+    };
+    const written: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
+    expect(await withWorkingFolderMod(full as never, fresh)).toBe(full);
+    expect(written.join('')).toContain('working_folder_mod_not_added');
   });
 });
