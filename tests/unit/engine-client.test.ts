@@ -156,10 +156,10 @@ describe('engine client', () => {
   });
 
   it('names what is missing and how to get it on a platform the release does not ship for', () => {
-    // macOS on Intel has no bundled binary: the answer names the shipped platforms and the build.
-    const intelMac = missingEngineMessage('darwin', 'x64');
-    expect(intelMac).toBe(
-      "hoi4-agent-tools ships the hoi4-engine binary for macOS on Apple silicon, Linux arm64, Linux x64, Windows x64, not for darwin-x64. To use the tools that need it here, build it from the repository's engine/ folder (cargo build --release -p hoi4-engine-cli) and set HOI4_ENGINE to the binary's absolute path.",
+    // Windows on Arm has no bundled binary: the answer names the shipped platforms and the build.
+    const windowsArm = missingEngineMessage('win32', 'arm64');
+    expect(windowsArm).toBe(
+      "hoi4-agent-tools ships the hoi4-engine binary for macOS on Apple silicon, macOS on Intel, Linux arm64, Linux x64, Windows x64, not for win32-arm64. To use the tools that need it here, build it from the repository's engine/ folder (cargo build --release -p hoi4-engine-cli) and set HOI4_ENGINE to the binary's absolute path.",
     );
     // A shipped platform whose binary is gone points to a reinstall first.
     const windows = missingEngineMessage('win32', 'x64');
