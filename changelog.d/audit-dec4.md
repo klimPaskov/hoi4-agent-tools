@@ -1,0 +1,1 @@
+- Updated `cross-spawn`, `@hono/node-server`, `glob` and other locked dependencies to fixed versions, so the `npm audit --omit=dev --audit-level=high` gate passes again (critical cross-spawn advisories GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh).
