@@ -89,6 +89,24 @@ describe('absorbed sea province references', () => {
     expect(() => refuseAbsorbedSeaReferences([other], [901])).not.toThrow();
   });
 
+  it('does not count the numbers of an unparsable name list, as the base game ships them (issue 357)', () => {
+    // Shaped like the base game's FIN_names_divisions.txt: entries keyed by division number,
+    // with a break that stops the parser.
+    const names = scanned(
+      'common/units/names_divisions/FIN_names_divisions.txt',
+      'FIN_INF_01 = {\n\tname = "Divisions"\n\tordered = {\n\t\t47 = { "%d. Divisioona" }\n\t\t48 = { "%d. Divisioona" \n',
+    );
+    const ships = scanned('common/units/names_ships/AAA.txt', 'AAA = { 47 = { "x" \n');
+    const countryNames = scanned('common/names/00_names.txt', 'AAA = { male = { 47 \n');
+    for (const file of [names, ships, countryNames]) {
+      expect(absorbedSeaReferences([file], [47]).unparsable).toEqual([]);
+      expect(() => refuseAbsorbedSeaReferences([file], [47])).not.toThrow();
+    }
+    // Any other unparsable common/ script still counts.
+    const idea = scanned('common/ideas/broken.txt', 'ideas = { x = {\n\tsome_list = { 47 }\n');
+    expect(() => refuseAbsorbedSeaReferences([idea], [47])).toThrow(/do not parse/u);
+  });
+
   it('reads every common/ script, not only the map reference folders', () => {
     const helper = scanned(
       'common/scripted_guis/isle.txt',
