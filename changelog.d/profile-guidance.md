@@ -1,1 +1,0 @@
-- Docs: the README no longer sends every user to the `all` profile. It names the profile for each kind of work (`core,map` for the world map, `core,advanced` for the editors), and the setup guide lists the measured size of each tool list, from 24 KB for `core` to 112 KB for `all`.
