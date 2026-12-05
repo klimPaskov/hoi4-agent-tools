@@ -15,6 +15,7 @@ pub mod doctrine;
 pub mod event;
 pub mod history;
 pub mod idea;
+pub mod oob;
 pub mod ops;
 pub mod source;
 pub mod tech;
