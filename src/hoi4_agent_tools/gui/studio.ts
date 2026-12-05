@@ -1461,6 +1461,53 @@ export class ScriptedGuiStudio {
     return this.graphForFiles(files, `workspace:${workspaceId}`);
   }
 
+  /**
+   * The refusal for a window name no source defines. A name that is a `.gui` file name (for
+   * example `frontendmainview` for `frontendmainview.gui`) lists the windows that file holds.
+   */
+  private async windowNotFound(
+    workspaceId: string,
+    windowName: string,
+    principal?: string,
+    signal?: AbortSignal,
+  ): Promise<ServiceError> {
+    const workspace = this.resolver.get(workspaceId, principal);
+    const files = (
+      await this.scanner.scan(workspace, {
+        patterns: guiLayoutPatterns(workspace),
+        rootKinds: ['mod', 'dependency', 'fixture', 'game', 'dlc'],
+        ...(signal === undefined ? {} : { signal }),
+      })
+    ).filter(
+      ({ relativePath }) =>
+        path.posix.basename(relativePath.replaceAll('\\', '/'), '.gui').toLowerCase() ===
+        windowName.toLowerCase(),
+    );
+    const fileWindows =
+      files.length === 0
+        ? []
+        : [
+            ...new Set(
+              this.graphForFiles(files, `not-found:${workspaceId}`)
+                .graph.elements.filter(({ parentId }) => parentId === undefined)
+                .map(({ name }) => name),
+            ),
+          ].slice(0, 50);
+    const shortName = windowName.slice(0, 256);
+    return new ServiceError(
+      'GUI_WINDOW_NOT_FOUND',
+      fileWindows.length === 0
+        ? `No GUI window named ${shortName} is defined; hoi4.reference_search or hoi4.source_lookup can find window names`
+        : `No GUI window named ${shortName} is defined. It is the name of a .gui file, not of a window. That file defines these windows: ${fileWindows.join(', ')}`,
+      {
+        windowName: shortName,
+        ...(fileWindows.length === 0
+          ? {}
+          : { fileName: `${shortName}.gui`, windowsInFile: fileWindows }),
+      },
+    );
+  }
+
   private async scanWindow(
     workspaceId: string,
     windowName: string,
@@ -1959,6 +2006,14 @@ export class ScriptedGuiStudio {
       scenario,
       catalog,
     );
+    // A name that is no window draws nothing: refuse before any picture or artifact exists.
+    if (scene.diagnostics.some(({ code }) => code === 'GUI_WINDOW_MISSING'))
+      throw await this.windowNotFound(
+        input.workspaceId,
+        input.windowName,
+        input.principal,
+        input.signal,
+      );
     await renderStage(input, 'Rasterizing GUI views');
     const render = await renderGuiScene(scene, undefined, input.signal, budget);
     const fullRenderCache = new Map<string, GuiRenderResult['images'][number]>([

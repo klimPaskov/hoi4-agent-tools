@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 4.22.2 - 2026-12-05
+
+- Fix `hoi4.gui_render` answering `ok` with a flat empty picture when `windowName` names no window, for example the name of a `.gui` file such as `frontendmainview`. It now refuses with `GUI_WINDOW_NOT_FOUND` and writes no artifact, as `hoi4.gui_inspect` already did. When the name is a `.gui` file name, the refusal lists the windows that file defines (`windowsInFile`). 4.21.0, 4.22.0 and 4.22.1 all had the fault. Unknown focus and event ids were already refused (`FOCUS_TREE_NOT_FOUND`, `EVENT_NOT_FOUND`).
+
 ## 4.22.1 - 2026-12-05
 
 - Releasing guide: removed the one-off 4.0.0 cut-over steps, which named an old version, a script that does not exist and a local folder.
