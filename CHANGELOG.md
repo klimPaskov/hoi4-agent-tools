@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-## 4.22.1 - 2026-12-04
+## 4.22.1 - 2026-12-05
 
 - Releasing guide: removed the one-off 4.0.0 cut-over steps, which named an old version, a script that does not exist and a local folder.
 - Fix the stdio server taking 4 to 14 s to answer `initialize` on a loaded Windows machine, which made Claude Code show it as failed. The image library (`sharp`, with its native code), the font library (`fontkit`) and the focus tool implementations were loaded before the first message was read. They load on the first call that needs them now, and the request schemas no longer import the renderers for their limits. The startup loads 242 module files instead of 340. Measured on the same Windows machine at 100% CPU, 4.22.0 answered in 6.8 to 9.4 s and this release in 1.2 to 4.5 s.
 - Fix `hoi4.focus_render`'s game view drawing no line between mutually exclusive focuses (#355). It drew only the middle mark. Pairs more than two columns apart on one row now get the game's grey line (`GFX_focus_exclusive_line1`), an arrow at each end and the mark in the middle. They are placed by the `national_focus_exclusive_item` container of the loaded `nationalfocusview.gui`, and a mod's own sprites come before the game's. The report counts `exclusiveLines` and `exclusivePairsWithoutLine`. Limits: the game sets the line's width in code, so the render mirrors the line's left end at its right end. No in-game capture of a pair has confirmed this yet. The red line (`link2`) is not drawn, because the game's code picks it in a state a static render cannot know. Pairs on different rows are counted in the report and not drawn.
 - Docs: the README no longer sends every user to the `all` profile. It names the profile for each kind of work (`core,map` for the world map, `core,advanced` for the editors), and the setup guide lists the measured size of each tool list, from 24 KB for `core` to 112 KB for `all`.
 - `hoi4.script_validate` now flags scripted effects and triggers that take arguments (issue 338): a `$NAME$` placeholder in a definition, and a call of a helper the mod defines written with a block, such as `kb_add = { AMOUNT = 12 }`. The game rejects both at load with `Unknown effect-type`. The finding is `KNOWN_MISTAKE_SCRIPTED_ARGUMENTS` and says to set a variable before the call and read it in the body.
+- The package now ships the `hoi4-engine` binary for Intel Macs (`darwin-x64`), built natively on an Intel macOS runner and checked there by the same `--version` run as the other platforms. The full test suite does not run on an Intel Mac; the evidence is that run and the bundle check. Before, the tools that need the engine answered `ENGINE_UNAVAILABLE` on an Intel Mac.
 
 ## 4.22.0 - 2026-12-04
 
