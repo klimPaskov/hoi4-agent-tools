@@ -30,6 +30,10 @@ jobs:
           - platform: darwin-arm64
             runner: macos-latest
             machine: arm64
+          # Intel Macs: a native build on GitHub's Intel macOS runner, checked by the same smoke run.
+          - platform: darwin-x64
+            runner: macos-15-intel
+            machine: x86_64
           - platform: win32-x64
             runner: windows-latest
             machine: x86_64
