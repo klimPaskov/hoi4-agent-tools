@@ -76,10 +76,11 @@ function isFile(candidate: string): boolean {
 
 /**
  * Every platform a release ships `hoi4-engine` for (ADR 0074), as `<process.platform>-<process.arch>`.
- * Other platforms, such as macOS on Intel (`darwin-x64`), get no bundled binary.
+ * Other platforms, such as Windows on Arm (`win32-arm64`), get no bundled binary.
  */
 export const ENGINE_BUNDLE_PLATFORMS = [
   'darwin-arm64',
+  'darwin-x64',
   'linux-arm64',
   'linux-x64',
   'win32-x64',
@@ -88,6 +89,7 @@ export type EngineBundlePlatform = (typeof ENGINE_BUNDLE_PLATFORMS)[number];
 
 const PLATFORM_NAMES: Readonly<Record<EngineBundlePlatform, string>> = {
   'darwin-arm64': 'macOS on Apple silicon',
+  'darwin-x64': 'macOS on Intel',
   'linux-arm64': 'Linux arm64',
   'linux-x64': 'Linux x64',
   'win32-x64': 'Windows x64',

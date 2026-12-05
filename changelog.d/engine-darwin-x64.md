@@ -1,0 +1,1 @@
+- The package now ships the `hoi4-engine` binary for Intel Macs (`darwin-x64`), built natively on an Intel macOS runner and checked there by the same `--version` run as the other platforms. The full test suite does not run on an Intel Mac; the evidence is that run and the bundle check. Before, the tools that need the engine answered `ENGINE_UNAVAILABLE` on an Intel Mac.
