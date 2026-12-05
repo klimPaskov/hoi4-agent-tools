@@ -229,6 +229,16 @@ export function absorbedSeaScriptFile(relativePath: string): boolean {
   );
 }
 
+/**
+ * Name lists (division, ship, railway gun and country name files) key their entries by number
+ * and never name a province. The base game ships some that do not parse, such as
+ * `common/units/names_divisions/FIN_names_divisions.txt`, so their numbers are no reference
+ * (issue 357).
+ */
+function nameListFile(relativePath: string): boolean {
+  return /^common\/(?:units\/names[^/]*|names)\//iu.test(relativePath.replaceAll('\\', '/'));
+}
+
 /** Whether `text` holds `id` as a whole number token (not part of a longer number, word or decimal). */
 function namesNumber(text: string, id: number): number | undefined {
   const match = new RegExp(`(?<![\\w.])${String(id)}(?![\\w.])`, 'u').exec(text);
@@ -259,6 +269,7 @@ export function absorbedSeaReferences(
         line: nodeLocation(document, node).start.line,
       })),
     unparsable: unparsable.flatMap(({ file }) => {
+      if (nameListFile(file.relativePath)) return [];
       const text = file.bytes.toString('latin1');
       return provinces.flatMap((province) => {
         const line = namesNumber(text, province);

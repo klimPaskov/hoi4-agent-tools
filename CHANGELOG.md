@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 4.22.3 - 2026-12-05
+
+- Fix `hoi4.map_rewrite` refusing `add_landmass` on the base game's map with `REWRITE_STRUCTURE_LIMIT` (8,055 diagnostics) even with a matching `baselineFingerprint` (#357). The validation before a write left out every finding in an inherited game file, while the write copies `definition.csv`, `unitstacks.txt` and other map files into the mod, where the validation after it reports them. The base game's own findings (lake provinces in states, coastal flags, unit positions outside their province) were then counted as new errors of the write. With a stated baseline, the validation before the write now keeps inherited findings, a row of `unitstacks.txt` belongs to the province it names (as a `definition.csv` row already did), and the check after the write accepts exactly the findings the plan accepted. Writes without a baseline are judged as before.
+- `REWRITE_STRUCTURE_LIMIT` from a map write now says what it counted: `baselineStated`, the most frequent blocking codes (`blockingCodes`), and with a stated baseline `preExistingDiagnostics` and `newDiagnostics`, with a remedy in each case.
+- Fix `add_landmass` with `absorbCoveredSeaProvinces` refusing with `MAP_LANDMASS_SEA_REFERENCED` because a name list of the base game that does not parse (`common/units/names_divisions/FIN_names_divisions.txt`) holds the province's number as a division number. Unparsable division, ship and country name lists are no longer searched for province ids.
+
 ## 4.22.2 - 2026-12-05
 
 - Fix `hoi4.gui_render` answering `ok` with a flat empty picture when `windowName` names no window, for example the name of a `.gui` file such as `frontendmainview`. It now refuses with `GUI_WINDOW_NOT_FOUND` and writes no artifact, as `hoi4.gui_inspect` already did. When the name is a `.gui` file name, the refusal lists the windows that file defines (`windowsInFile`). 4.21.0, 4.22.0 and 4.22.1 all had the fault. Unknown focus and event ids were already refused (`FOCUS_TREE_NOT_FOUND`, `EVENT_NOT_FOUND`).

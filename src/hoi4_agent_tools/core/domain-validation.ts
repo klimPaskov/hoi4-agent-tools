@@ -150,7 +150,13 @@ export async function postValidateTransaction(
     });
   } else if (transaction.operationKind === 'agent-nudger-map-changes') {
     const nudger = new AgentNudger(engine);
-    const validated = await nudger.validate(transaction.workspaceId, principal, signal);
+    // A write that stated a baseline accepts after it what its plan accepted (ADR 0090, issue 357).
+    const validated = await nudger.validateWritten(
+      transaction.workspaceId,
+      transaction,
+      principal,
+      signal,
+    );
     const mapDiagnostics = attributeMapValidationDiagnostics({
       diagnostics: [...diagnostics, ...validated.validation.diagnostics],
       operations: transaction.operations,

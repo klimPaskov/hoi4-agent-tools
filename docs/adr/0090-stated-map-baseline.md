@@ -39,3 +39,13 @@ The result reports `baseline: { stated, matched, accepted, insideFootprint }`.
 - The finer object model covers province definition rows. States and strategic regions are one object per file, which matches the usual layout of one state or region per file. A file that holds several is treated as one object, so the rule errs toward blocking.
 - `hoi4.map_inspect` results gain the `baselineFingerprint` field, and `hoi4.map_rewrite` gains the optional `baselineFingerprint` input. The change is additive, so it ships in a minor version (4.20.0).
 - The Rust port of the map (ADR 0089, step 6) carries this behavior, with its tests, onto the engine.
+
+## Amendment (4.22.3, issue 357)
+
+A write on a map the mod inherits from the game copies the inherited files it changes (`definition.csv`, `unitstacks.txt` and others) into the mod. The validation before the write left out findings located in inherited files, while the validation after it reports the same findings at mod paths. So the base game's own findings counted as new errors of the write, and `add_landmass` on the base map was refused with 8,055 diagnostics.
+
+- With a matched baseline, the validation before the write includes findings in inherited files (`includeBaselineDiagnostics`).
+- A row of a unit position file (`unitstacks.txt`, the default map's `positions`) is the province it names, as a definition row is. It is touched when that province is touched.
+- The check after the write reads the plan's complete validation report and accepts exactly the findings the plan accepted, with the same 50,000 detail ceiling. If the report cannot be read, it accepts nothing.
+- A write refused by the diagnostic limit reports `baselineStated` and `blockingCodes`. With a matched baseline it also reports `preExistingDiagnostics` and `newDiagnostics`, and its remedy says which of the two blocks.
+- Writes without a stated baseline are judged as before.
