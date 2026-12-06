@@ -209,6 +209,45 @@ describe('stdio smoke: synthetic fixture', () => {
     );
   }, 300_000);
 
+  it('adds a division template to a new oob file of a temporary copy', async () => {
+    const unitsFile = path.join(rewriteGuiMod, 'common', 'units', 'smoke_units.txt');
+    await mkdir(path.dirname(unitsFile), { recursive: true });
+    await writeFile(
+      unitsFile,
+      ['sub_units = {', '\tsmoke_infantry = { combat_width = 2 group = infantry }', '}', ''].join(
+        '\n',
+      ),
+    );
+    const oobFile = path.join(rewriteGuiMod, 'history', 'units', 'smoke_oob.txt');
+    const added = await server.call('hoi4.oob_write', 'add a division template and write it', {
+      workspaceId: 'rewrite_gui',
+      operation: 'add',
+      kind: 'division_template',
+      file: 'history/units/smoke_oob.txt',
+      createFile: true,
+      template: { name: 'Smoke Division', regiments: [{ unit: 'smoke_infantry', x: 0, y: 0 }] },
+      apply: true,
+    });
+    const problems = successProblems(added);
+    ledger.record(added, 'rewrite', problems);
+    expect(problems).toEqual([]);
+    expect(added.structured.code).toBe('OOB_WRITE_APPLIED');
+    expect(await readFile(oobFile, 'utf8')).toBe(
+      [
+        'division_template = {',
+        '	name = "Smoke Division"',
+        '	regiments = {',
+        '		smoke_infantry = {',
+        '			x = 0',
+        '			y = 0',
+        '		}',
+        '	}',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  }, 300_000);
+
   it('adds a character to a temporary copy', async () => {
     const charactersFile = path.join(rewriteGuiMod, 'common', 'characters', 'smoke_characters.txt');
     await mkdir(path.dirname(charactersFile), { recursive: true });

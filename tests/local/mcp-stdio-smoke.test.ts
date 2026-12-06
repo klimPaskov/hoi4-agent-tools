@@ -85,6 +85,7 @@ local('local stdio smoke: installed game and external mod', () => {
         'hoi4.map_rewrite',
         'hoi4.localisation_write',
         'hoi4.idea_write',
+        'hoi4.oob_write',
         'hoi4.character_write',
         'hoi4.country_write',
         'hoi4.event_write',
