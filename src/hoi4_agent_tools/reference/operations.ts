@@ -466,7 +466,7 @@ export class ReferenceToolService {
             passed: served.drifted === 0,
             message:
               served.kit === null
-                ? 'The mod has no HOI4 Mod Setup lock, so the skills are served unpinned'
+                ? 'The mod has no HOI4 Agentic Setup lock, so the skills are served unpinned'
                 : served.drifted === 0
                   ? `Every served file matches kit revision ${served.kit.revision}`
                   : `${served.drifted} skills differ from kit revision ${served.kit.revision}`,

@@ -194,7 +194,7 @@ export const referenceTools = [
     name: 'hoi4.skill',
     title: "Read the mod's modding skills",
     description:
-      'List the modding skills installed in the mod, or load one by name, at the kit version HOI4 Mod Setup pinned, with its hash. A file edited since Setup installed it is refused unless acceptLocalEdits. Example: {"name":"hoi4-events"}. Returns up to 20,000 bytes of text; continue from nextOffset.',
+      'List the modding skills installed in the mod, or load one by name, at the kit version HOI4 Agentic Setup pinned, with its hash. A file edited since Setup installed it is refused unless acceptLocalEdits. Example: {"name":"hoi4-events"}. Returns up to 20,000 bytes of text; continue from nextOffset.',
     inputSchema: skillRequestSchema,
     outputSchema: strictOperationResultSchema(skillDataSchema),
     annotations: readOnly,
