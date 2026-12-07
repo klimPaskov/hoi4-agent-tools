@@ -213,7 +213,7 @@ Both modes run on the shared Rust engine (`hoi4-engine mod-index`). Without a us
 
 ## Read the mod's skills
 
-`hoi4.skill` serves the modding skills HOI4 Mod Setup installed in the mod, so every client reads the same text.
+`hoi4.skill` serves the modding skills HOI4 Agentic Setup installed in the mod, so every client reads the same text.
 Without `name` it lists them, with the description from each `SKILL.md`, the number of files, and a state.
 With `name` it loads that skill's `SKILL.md`, or another file of the skill named in `file`, such as `references/events.md`.
 
@@ -222,7 +222,7 @@ Setup's lock, `.hoi4-mod-setup/install.lock.json`, records the kit repository, r
 Each result returns the kit identity, the file's `sha256` and the `pinnedSha256` from the lock, and its state:
 
 - `pinned`: the installed bytes match the lock.
-- `edited`: the bytes differ. Loading the file fails with `SKILL_TEXT_DRIFTED` unless `acceptLocalEdits` is true, and the result's validation fails either way. Rerun HOI4 Mod Setup to restore the pinned text.
+- `edited`: the bytes differ. Loading the file fails with `SKILL_TEXT_DRIFTED` unless `acceptLocalEdits` is true, and the result's validation fails either way. Rerun HOI4 Agentic Setup to restore the pinned text.
 - `missing`: the lock names a file the mod no longer has (`SKILL_FILE_MISSING`).
 - `unpinned`: the mod has no Setup lock, so its installed skills are served with their hashes but no kit version can be checked. `kit` is `null`.
 
