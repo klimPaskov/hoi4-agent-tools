@@ -1,0 +1,1 @@
+- Updated `serde_json` in the engine lockfile to 1.0.157, which fixes RUSTSEC-2026-0649 (deserializing `RawValue` from a map skipped JSON validation) and RUSTSEC-2026-0650 (parsing a `Value` from untrusted input could overflow the stack). Nothing else changes.
