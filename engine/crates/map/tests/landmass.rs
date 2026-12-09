@@ -734,5 +734,5 @@ fn an_absorbed_sea_province_is_not_left_whole_among_smaller_provinces() {
     let median = sizes[sizes.len() / 2];
     let absorbed = raster.geometry(cell).unwrap().count;
     assert!(absorbed <= 3 * median, "absorbed province {cell} has {absorbed} pixels, median island province {median}");
-    assert!(sizes.iter().all(|&s| s * 3 >= median || s >= 4), "sliver province in {sizes:?}");
+    assert!(sizes.iter().all(|&s| s * 3 >= median), "a province under a third of the median {median} in {sizes:?}");
 }
