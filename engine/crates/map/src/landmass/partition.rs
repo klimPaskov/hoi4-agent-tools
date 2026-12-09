@@ -147,8 +147,9 @@ pub fn partition_island(
         for x in 0..ww {
             let p = at(x, y);
             // Lakes are their own provinces here: the land partition sees them as water.
-            // An absorbed sea province keeps its own shape: the new provinces fill the land around it.
-            let new_land = kind[p] == LAND && !absorbed_ids.contains(&settled_ids[p]);
+            // An absorbed sea province is split with the rest of the island's land (its id stays on
+            // the piece that covers most of it, below).
+            let new_land = kind[p] == LAND;
             window_kind[y * ww + x] = if new_land { LAND } else { SEA };
             window_elevation[y * ww + x] = if new_land { elevation[p] } else { -0.2 };
             let (mx, my) = ((window.min_x as usize + x) as f64, (window.min_y as usize + y) as f64);
@@ -188,7 +189,40 @@ pub fn partition_island(
         }
         lake_count += 1;
     }
-    let land_count = land.kind.len();
+    let land_count_all = land.kind.len();
+    // Each absorbed sea province keeps its id and colour on the partition piece that covers most
+    // of its old pixels. Every other piece gets a new id, in order.
+    let mut absorbed_piece: HashMap<usize, i64> = HashMap::new();
+    for &a in absorbed {
+        let mut overlap: BTreeMap<usize, usize> = BTreeMap::new();
+        for y in 0..wh {
+            for x in 0..ww {
+                let w = y * ww + x;
+                if land.pixel[w] >= 0 && settled_ids[at(x, y)] == a as i32 && !absorbed_piece.contains_key(&(land.pixel[w] as usize)) {
+                    *overlap.entry(land.pixel[w] as usize).or_default() += 1;
+                }
+            }
+        }
+        let best = overlap.iter().max_by_key(|(piece, count)| (**count, std::cmp::Reverse(**piece))).map(|(piece, _)| *piece);
+        let Some(piece) = best else {
+            return Err(refuse("MAP_LANDMASS_UNREPRESENTABLE", format!("The partition left no piece on absorbed sea province {a}"), json!({ "province": a })));
+        };
+        absorbed_piece.insert(piece, a);
+    }
+    let land_count = land_count_all - absorbed_piece.len();
+    // Land piece index -> final id.
+    let mut piece_id = vec![0i64; land_count_all];
+    let mut next_piece = 0i64;
+    let first_id_pending = index.definitions.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+    for (i, slot) in piece_id.iter_mut().enumerate() {
+        *slot = match absorbed_piece.get(&i) {
+            Some(&a) => a,
+            None => {
+                next_piece += 1;
+                first_id_pending + next_piece - 1
+            }
+        };
+    }
     let total = land_count + lake_count as usize;
     let first_id = index.definitions.iter().map(|d| d.id).max().unwrap_or(0) + 1;
     let last_id = first_id + total as i64 - 1;
@@ -207,7 +241,7 @@ pub fn partition_island(
             let p = at(x, y);
             let w = y * ww + x;
             if land.pixel[w] >= 0 {
-                ids[p] = (first_id + i64::from(land.pixel[w])) as i32;
+                ids[p] = piece_id[land.pixel[w] as usize] as i32;
             } else if lake_label[w] >= 0 {
                 ids[p] = (first_id + land_count as i64 + i64::from(lake_label[w])) as i32;
             }

@@ -716,3 +716,23 @@ fn refuses_to_absorb_a_province_under_a_lake() {
     });
     assert_eq!(refusal(run(&base, absorbing(&geography))), "MAP_LANDMASS_UNREPRESENTABLE");
 }
+
+/// Issue 363: an absorbed sea province is split like the rest of the island's land, so it is no
+/// larger than three times the median island province.
+#[test]
+fn an_absorbed_sea_province_is_not_left_whole_among_smaller_provinces() {
+    let base = split_row_one(&[0, 1, 2, 3, 4], &[5, 6, 7]);
+    let cell = i64::from(row_one_cell(5));
+    let before = MapIndex::build(base.clone(), SourceRoots::default()).unwrap();
+    let first_new = before.definitions.iter().map(|d| d.id).max().unwrap() + 1;
+    let answer = run(&base, absorbing(&island_geography(OVER_CELL, 0.1))).unwrap();
+    let index = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
+    let raster = index.raster.as_ref().unwrap();
+    let mut sizes: Vec<u64> =
+        index.definitions.iter().filter(|d| d.id >= first_new && d.kind == "land").filter_map(|d| raster.geometry(d.id).map(|g| g.count)).collect();
+    sizes.sort_unstable();
+    let median = sizes[sizes.len() / 2];
+    let absorbed = raster.geometry(cell).unwrap().count;
+    assert!(absorbed <= 3 * median, "absorbed province {cell} has {absorbed} pixels, median island province {median}");
+    assert!(sizes.iter().all(|&s| s * 3 >= median || s >= 4), "sliver province in {sizes:?}");
+}
