@@ -209,33 +209,62 @@ const eventInspectDataSchema = z
   })
   .strict();
 
+const eventWindowDataSchema = z
+  .object({
+    view: z.literal('window'),
+    eventId: z.string().max(256),
+    eventType: z.enum([
+      'country_event',
+      'news_event',
+      'state_event',
+      'unit_leader_event',
+      'operative_leader_event',
+    ]),
+    windowName: z.string().max(128),
+    revision: sha256Schema,
+    scenarioId: z.string().max(128),
+    optionCount: nonNegativeIntegerSchema,
+    picture: z.string().max(512).optional(),
+    width: nonNegativeIntegerSchema.optional(),
+    height: nonNegativeIntegerSchema.optional(),
+    offlineRepresentation: z.literal(true),
+    fidelityNote: z.string().max(2_000),
+    approximations: z.array(z.string().max(1_000)).max(32),
+    omittedGuiFindings: nonNegativeIntegerSchema,
+    fidelityCounts: z.record(z.string().max(64), nonNegativeIntegerSchema),
+  })
+  .strict();
+
 const eventRenderOutputSchema = strictOperationResultSchema(
-  z
-    .object({
-      view: eventRenderViewSchema,
-      analysisMode: z.enum(['full', 'focused']),
-      revision: sha256Schema,
-      graphHash: sha256Schema,
-      layoutHash: sha256Schema,
-      hashes: renderHashSchema,
-      counts: eventGraphCountsSchema.extend({
-        selectedNodes: nonNegativeIntegerSchema,
-        omittedNodes: nonNegativeIntegerSchema,
-        branchRenders: nonNegativeIntegerSchema,
-        omittedBranchRenders: nonNegativeIntegerSchema,
-      }),
-      boundary: z
-        .object({
-          direction: eventDirectionSchema,
-          maxDepth: nonNegativeIntegerSchema,
-          maxNodes: nonNegativeIntegerSchema,
-          expandHelpers: z.boolean(),
-          includeHtml: z.boolean(),
-          refresh: z.boolean(),
-        })
-        .strict(),
-    })
-    .strict(),
+  z.union([
+    eventWindowDataSchema,
+    z
+      .object({
+        view: eventRenderViewSchema.exclude(['window']),
+        analysisMode: z.enum(['full', 'focused']),
+        revision: sha256Schema,
+        graphHash: sha256Schema,
+        layoutHash: sha256Schema,
+        hashes: renderHashSchema,
+        counts: eventGraphCountsSchema.extend({
+          selectedNodes: nonNegativeIntegerSchema,
+          omittedNodes: nonNegativeIntegerSchema,
+          branchRenders: nonNegativeIntegerSchema,
+          omittedBranchRenders: nonNegativeIntegerSchema,
+        }),
+        boundary: z
+          .object({
+            direction: eventDirectionSchema,
+            maxDepth: nonNegativeIntegerSchema,
+            maxNodes: nonNegativeIntegerSchema,
+            expandHelpers: z.boolean(),
+            includeHtml: z.boolean(),
+            refresh: z.boolean(),
+          })
+          .strict(),
+      })
+      .strict(),
+  ]),
 );
 
 const eventCompareDataSchema = z

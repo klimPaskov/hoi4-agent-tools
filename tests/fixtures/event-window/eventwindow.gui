@@ -1,0 +1,258 @@
+# Project-owned minimal copy of the element layout of the vanilla interface/eventwindow.gui:
+# the four event windows and the option entry, with the vanilla names. The news window sections are
+# laid out so that picture, title, description and options stack without overlap.
+# The Title and Description text boxes carry no font, so the renderer falls back to its default.
+guiTypes = {
+	containerWindowType = {
+		name = "EventWindow"
+		position = { x=-282 y=-310 }
+		size = { width = 581 height = 427 }
+		Orientation = CENTER
+		background = { name = "Background" spriteType = "GFX_tiled_window_transparent" }
+		containerWindowType = {
+			name = "top_Window"
+			position = { x=0 y=0 }
+			size = { width = 581 height = 121 }
+			Orientation = UPPER_LEFT
+			background = { name = "Background" spriteType = "GFX_event_report_top_win" }
+			instantTextBoxType = {
+				name = "Title"
+				position = { x = 14 y = 70 }
+				borderSize = { x = 0 y = 0 }
+				text = "Title text here!"
+				maxWidth = 551
+				maxHeight = 32
+				format = centre
+			}
+			buttonType = {
+				name = "btn_minimize"
+				position = { x=10 y=45 }
+				spriteType = "GFX_event_button_minimize"
+			}
+		}
+		containerWindowType = {
+			name = "midsection"
+			position = { x=0 y=121 }
+			size = { width = 580 height = 100 }
+			Orientation = UPPER_LEFT
+			background = { name = "Background" quadTextureSprite = "GFX_event_report_tileable_midsection" }
+			instantTextBoxType = {
+				name = "Description"
+				position = { x = 31 y = 0 }
+				borderSize = { x = 0 y = 0 }
+				text = "Long text here!"
+				maxWidth = 512
+				maxHeight = 230
+				format = left
+			}
+		}
+		containerWindowType = {
+			name = "bottom_Window"
+			position = { x=0 y=221 }
+			size = { width = 581 height = 206 }
+			Orientation = UPPER_LEFT
+			background = { name = "Background" spriteType = "GFX_event_report_bottom_win" }
+			iconType = {
+				name = "event_picture"
+				spriteType = "GFX_report_event_001"
+				position = { x = 5 y = 5 }
+				Orientation = "UPPER_LEFT"
+			}
+			iconType = {
+				name = "event_pic_clip"
+				spriteType = "GFX_event_pic_clip"
+				position = { x = -3 y = 35 }
+				Orientation = "UPPER_LEFT"
+			}
+			gridBoxType = {
+				name = "options_grid"
+				position = { x = 215 y = -1 }
+				size = { width = 300 height = 30 }
+				slotsize = { width = 300 height = 47 }
+				max_slots_horizontal = 1
+				format = "UPPER_LEFT"
+			}
+		}
+	}
+	containerWindowType = {
+		name = "EventWindow_Operative"
+		position = { x=-282 y=-310 }
+		size = { width = 581 height = 427 }
+		Orientation = CENTER
+		background = { name = "Background" spriteType = "GFX_tiled_window_transparent" }
+		containerWindowType = {
+			name = "top_Window"
+			position = { x=0 y=0 }
+			size = { width = 581 height = 121 }
+			Orientation = UPPER_LEFT
+			instantTextBoxType = {
+				name = "Title"
+				position = { x = 20 y = 40 }
+				borderSize = { x = 0 y = 0 }
+				text = "Title text here!"
+				maxWidth = 320
+				maxHeight = 32
+				format = left
+			}
+		}
+		containerWindowType = {
+			name = "midsection"
+			position = { x=0 y=121 }
+			size = { width = 580 height = 235 }
+			Orientation = UPPER_LEFT
+			instantTextBoxType = {
+				name = "Description"
+				position = { x = 70 y = 150 }
+				borderSize = { x = 0 y = 0 }
+				text = "Long text here!"
+				maxWidth = 400
+				maxHeight = 350
+				format = left
+			}
+		}
+		containerWindowType = {
+			name = "bottom_Window"
+			position = { x=0 y=321 }
+			size = { width = 580 height = 200 }
+			Orientation = UPPER_LEFT
+			gridBoxType = {
+				name = "options_grid"
+				position = { x = 90 y = 120 }
+				size = { width = 300 height = 0 }
+				slotsize = { width = 300 height = 47 }
+				max_slots_horizontal = 1
+				Orientation = UPPER_LEFT
+			}
+		}
+	}
+	containerWindowType = {
+		name = "EventWindow_leader"
+		position = { x=-282 y=-310 }
+		size = { width = 581 height = 427 }
+		Orientation = CENTER
+		background = { name = "Background" spriteType = "GFX_tiled_window_transparent" }
+		containerWindowType = {
+			name = "top_Window"
+			position = { x=0 y=0 }
+			size = { width = 581 height = 121 }
+			Orientation = UPPER_LEFT
+			background = { name = "Background" spriteType = "GFX_event_report_top_win" }
+			instantTextBoxType = {
+				name = "Title"
+				position = { x = 14 y = 70 }
+				borderSize = { x = 0 y = 0 }
+				text = "Title text here!"
+				maxWidth = 551
+				maxHeight = 32
+				format = centre
+			}
+		}
+		containerWindowType = {
+			name = "midsection"
+			position = { x=0 y=121 }
+			size = { width = 580 height = 235 }
+			Orientation = UPPER_LEFT
+			background = { name = "Background" quadTextureSprite = "GFX_event_report_tileable_midsection" }
+			instantTextBoxType = {
+				name = "Description"
+				position = { x = 198 y = 0 }
+				borderSize = { x = 0 y = 0 }
+				text = "Long text here!"
+				maxWidth = 350
+				maxHeight = 350
+			}
+		}
+		containerWindowType = {
+			name = "bottom_Window"
+			position = { x=0 y=356 }
+			size = { width = 581 height = 100 }
+			Orientation = UPPER_LEFT
+			background = { name = "Background" spriteType = "GFX_event_report_bottom_win" }
+			gridBoxType = {
+				name = "options_grid"
+				position = { x = 215 y = -1 }
+				size = { width = 300 height = 30 }
+				slotsize = { width = 300 height = 47 }
+				max_slots_horizontal = 1
+				format = "UPPER_LEFT"
+			}
+		}
+	}
+	containerWindowType = {
+		name = "EventWindow_News"
+		position = { x=-282 y=-310 }
+		size = { width = 581 height = 627 }
+		Orientation = CENTER
+		background = { name = "Background" spriteType = "GFX_event_news_bg" }
+		containerWindowType = {
+			name = "top_Window"
+			position = { x=0 y=0 }
+			size = { width = 581 height = 300 }
+			Orientation = UPPER_LEFT
+			iconType = {
+				name = "event_picture"
+				spriteType = "GFX_news_event_001"
+				position = { x = 59 y = 91 }
+				Orientation = "UPPER_LEFT"
+			}
+			iconType = {
+				name = "event_picture_overlay"
+				spriteType = "GFX_event_news_pic_overlay"
+				position = { x = 59 y = 91 }
+				Orientation = "UPPER_LEFT"
+			}
+			instantTextBoxType = {
+				name = "Title"
+				position = { x = 12 y = 260 }
+				borderSize = { x = 0 y = 0 }
+				text = "Title text here!"
+				maxWidth = 490
+				maxHeight = 32
+				format = centre
+			}
+		}
+		containerWindowType = {
+			name = "midsection"
+			position = { x=0 y=300 }
+			size = { width = 580 height = 200 }
+			Orientation = UPPER_LEFT
+			instantTextBoxType = {
+				name = "Description"
+				position = { x = 39 y = 0 }
+				borderSize = { x = 0 y = 0 }
+				text = "Long text here!"
+				maxWidth = 460
+				maxHeight = 230
+				format = left
+			}
+		}
+		containerWindowType = {
+			name = "bottom_Window"
+			position = { x=0 y=500 }
+			size = { width = 581 height = 127 }
+			Orientation = UPPER_LEFT
+			gridBoxType = {
+				name = "options_grid"
+				position = { x = 80 y = -1 }
+				size = { width = 300 height = 30 }
+				slotsize = { width = 300 height = 47 }
+				max_slots_horizontal = 1
+				format = "UPPER_LEFT"
+			}
+		}
+	}
+	containerWindowType = {
+		name = "event_option_entry"
+		size = { width = 300 height = 47 }
+		background = { name = "event_option_background" spriteType = "GFX_event_option_entry" }
+		instantTextBoxType = {
+			name = "Name"
+			position = { x = 5 y = 0 }
+			maxWidth = 340
+			maxHeight = 40
+			format = center
+			vertical_alignment = center
+			alwaystransparent = yes
+		}
+	}
+}
