@@ -21,6 +21,10 @@ capEngineMemory({ label: 'script-write-parity' });
  *
  *   npx tsx scripts/script-write-parity.ts --old-root DIR --mods DIR[,DIR...] [--max-per-file 6]
  *
+ * `country_write.plan` (packet T1) is not listed: it never had a TypeScript writer to compare with.
+ * Its reference is create_world's generator, and `tests/unit/country-write-parity.test.ts` checks
+ * its new files against `generateWorld` byte for byte.
+ *
  * Run it on copies of the mods in a scratch folder, never on the real sources. The engine is
  * `HOI4_ENGINE`; the script stops when its `hello` does not list the writer operations. It reports
  * the full number of differences, and exits 1 when there is any.

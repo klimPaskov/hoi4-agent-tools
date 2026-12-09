@@ -1,5 +1,5 @@
 /** Bounded, offline reference-image interpretation. These are visual heuristics, not OCR. */
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import { z } from 'zod';
 import { ServiceError } from '../core/result.js';
 import type { RgbColor } from './bmp.js';

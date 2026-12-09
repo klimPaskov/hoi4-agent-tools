@@ -231,7 +231,7 @@ export const mapRewriteRequestSchema = z
       .regex(MAP_BASELINE_FINGERPRINT_PATTERN)
       .optional()
       .describe(
-        'Opt-in: baselineFingerprint from a full hoi4.map_inspect of the untouched map. Pre-existing errors outside the write stop blocking; a changed map is refused.',
+        'Use when the map already has many validation errors (a new mod on the vanilla map): baselineFingerprint from a full hoi4.map_inspect of the untouched map. Pre-existing errors outside the write stop blocking; a changed map is refused.',
       ),
     requestKey: backgroundRequestKeySchema.optional(),
   })

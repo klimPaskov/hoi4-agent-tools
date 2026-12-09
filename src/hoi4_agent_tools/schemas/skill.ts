@@ -31,7 +31,7 @@ const skillStateSchema = z.enum(['pinned', 'edited', 'missing', 'unpinned']);
 
 export const skillDataSchema = z
   .object({
-    /** The kit release HOI4 Mod Setup installed, or null when the mod has no Setup lock. */
+    /** The kit release HOI4 Agentic Setup installed, or null when the mod has no Setup lock. */
     kit: z
       .object({
         repository: z.string().max(200),

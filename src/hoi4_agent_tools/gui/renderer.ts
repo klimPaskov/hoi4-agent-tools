@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import { compareCodeUnits, canonicalJson, sha256Bytes } from '../core/canonical.js';
 import { comparePngImages } from '../core/image-diff.js';
 import { assertRenderDimensions, RenderBudget, RENDER_MAX_PIXELS } from '../core/render-budget.js';

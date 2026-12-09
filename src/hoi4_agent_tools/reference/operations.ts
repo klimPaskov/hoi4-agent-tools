@@ -103,6 +103,8 @@ interface IndexDerived {
   ids: Map<IdentifierKind, Set<string>>;
   effects: Set<string>;
   triggers: Set<string>;
+  /** Scripted effect and trigger names defined by the mod or a dependency, not the game. */
+  modHelpers: Set<string>;
   implicitTriggers: Map<string, string>;
 }
 const derivedByIndex = new WeakMap<object, IndexDerived>();
@@ -113,16 +115,28 @@ function indexDerived(snapshot: ScanSnapshot): IndexDerived {
   const ids = new Map<IdentifierKind, Set<string>>();
   const effects = new Set<string>();
   const triggers = new Set<string>();
+  const modHelpers = new Set<string>();
   for (const symbol of snapshot.index.symbols) {
     if (symbol.kind === 'scripted_effect') effects.add(symbol.id);
     else if (symbol.kind === 'scripted_trigger') triggers.add(symbol.id);
+    if (
+      (symbol.kind === 'scripted_effect' || symbol.kind === 'scripted_trigger') &&
+      (symbol.rootKind === 'mod' || symbol.rootKind === 'dependency')
+    )
+      modHelpers.add(symbol.id);
     const kind = identifierKinds[symbol.kind];
     if (kind === undefined) continue;
     let set = ids.get(kind);
     if (set === undefined) ids.set(kind, (set = new Set()));
     set.add(symbol.id);
   }
-  const derived = { ids, effects, triggers, implicitTriggers: implicitTriggerNames(snapshot) };
+  const derived = {
+    ids,
+    effects,
+    triggers,
+    modHelpers,
+    implicitTriggers: implicitTriggerNames(snapshot),
+  };
   derivedByIndex.set(snapshot.index, derived);
   return derived;
 }
@@ -452,7 +466,7 @@ export class ReferenceToolService {
             passed: served.drifted === 0,
             message:
               served.kit === null
-                ? 'The mod has no HOI4 Mod Setup lock, so the skills are served unpinned'
+                ? 'The mod has no HOI4 Agentic Setup lock, so the skills are served unpinned'
                 : served.drifted === 0
                   ? `Every served file matches kit revision ${served.kit.revision}`
                   : `${served.drifted} skills differ from kit revision ${served.kit.revision}`,
@@ -1123,7 +1137,10 @@ export class ReferenceToolService {
         implicitTriggers: derived.implicitTriggers,
         ...(playerText === undefined ? {} : { playerText }),
         eventPopups: this.eventPopupContext(workspaceId, snapshot),
-        knownMistakes: { eventNamespaces: this.eventNamespaces(workspaceId, snapshot) },
+        knownMistakes: {
+          eventNamespaces: this.eventNamespaces(workspaceId, snapshot),
+          modScriptedHelpers: derived.modHelpers,
+        },
       },
       identifierContext(snapshot),
     );

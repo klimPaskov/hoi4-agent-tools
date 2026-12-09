@@ -4,7 +4,7 @@
  * Disagreement above the threshold is an error diagnostic, which blocks the write but leaves the
  * preview and its evidence available.
  */
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import type { ArtifactWrite } from '../core/artifacts.js';
 import { canonicalJson } from '../core/canonical.js';
 import type { Diagnostic } from '../core/diagnostics.js';

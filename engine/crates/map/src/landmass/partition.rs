@@ -1,0 +1,429 @@
+//! The island's provinces (packet T4, new): land provinces from the shared world partition
+//! (`relief::provinces::generate_land_provinces`, the port of `generateWorldProvinces`), one lake
+//! province per lake, new ids and colours, and the coast repair the partition cannot make alone:
+//! it sees the surrounding sea as one class, but on the real map that sea is several provinces, so
+//! a 2x2 corner at the coast can show four provinces (`MAP_INVALID_X_CROSSING`).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use serde_json::json;
+
+use super::mask::{MaskFacts, PixelBounds, refuse};
+use crate::model::{MapError, MapIndex};
+use crate::relief::grid::{LAKE, LAND, SEA};
+use crate::relief::math::Rng;
+use crate::relief::noise::fractal;
+use crate::relief::provinces::{ProvinceExtent, WorldProvinceInput, generate_land_provinces};
+
+/// The HOI4 province id ceiling the base game's tools work within (`natural-lands.ts`).
+pub const MAX_PROVINCES: i64 = 65_535;
+/// Pixels around the island the partition window adds on each side.
+const WINDOW_MARGIN: u32 = 4;
+/// Largest number of corner repairs one island may need before it is refused.
+const REPAIR_LIMIT: usize = 100_000;
+
+/// A new province of the island.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewProvince {
+    pub id: i64,
+    pub rgb: [u8; 3],
+    /// `LAND` or `LAKE`.
+    pub kind: u8,
+    pub pixels: usize,
+    pub sum_x: u64,
+    pub sum_y: u64,
+}
+
+impl NewProvince {
+    pub fn center(&self) -> (f64, f64) {
+        (self.sum_x as f64 / self.pixels as f64, self.sum_y as f64 / self.pixels as f64)
+    }
+}
+
+/// The island's provinces over the whole map.
+#[derive(Debug)]
+pub struct Partition {
+    /// Province id per pixel after the write: existing ids, new ids on the island.
+    pub ids: Vec<i32>,
+    /// The island's surface after the coast repair (land pixels that became sea are 0 again).
+    pub kind: Vec<u8>,
+    pub provinces: Vec<NewProvince>,
+    /// Island pixels the coast repair gave to a neighbouring sea province.
+    pub returned_to_sea: Vec<usize>,
+    /// Existing sea provinces absorbed as land (`absorbCoveredSeaProvinces`). They keep their id
+    /// and colour and come last in `provinces`.
+    pub absorbed: BTreeSet<i64>,
+    /// Neighbouring new land provinces (by index into `provinces`), ascending.
+    pub land_neighbours: Vec<BTreeSet<usize>>,
+}
+
+/// Mean pixel count of the map's land provinces, the default island province size.
+pub fn mean_land_province_pixels(index: &MapIndex) -> f64 {
+    let Some(raster) = index.raster.as_ref() else { return 0.0 };
+    let (mut total, mut count) = (0u64, 0u64);
+    for definition in &index.definitions {
+        if definition.kind == "land"
+            && let Some(geometry) = raster.geometry(definition.id)
+        {
+            total += geometry.count;
+            count += 1;
+        }
+    }
+    if count == 0 { 0.0 } else { total as f64 / count as f64 }
+}
+
+fn mean_sea_province_pixels(index: &MapIndex) -> f64 {
+    let Some(raster) = index.raster.as_ref() else { return 0.0 };
+    let (mut total, mut count) = (0u64, 0u64);
+    for definition in &index.definitions {
+        if definition.kind == "sea"
+            && let Some(geometry) = raster.geometry(definition.id)
+        {
+            total += geometry.count;
+            count += 1;
+        }
+    }
+    if count == 0 { 0.0 } else { total as f64 / count as f64 }
+}
+
+/// Deterministic province colours the map does not use yet (never black).
+fn fresh_colours(index: &MapIndex, count: usize, seed: i64) -> Vec<[u8; 3]> {
+    let mut used: HashSet<u32> = index.definitions.iter().map(|d| d.color.packed()).collect();
+    if let Some(raster) = index.raster.as_ref() {
+        used.extend(raster.inner.unknown_colors.iter().map(|c| c.rgb));
+    }
+    used.insert(0);
+    let mut rng = Rng::new(seed as f64 + 6007.0);
+    let mut out = Vec::with_capacity(count);
+    while out.len() < count {
+        let channel = |rng: &mut Rng| (rng.next() * 256.0).floor().clamp(0.0, 255.0) as u8;
+        let rgb = [channel(&mut rng), channel(&mut rng), channel(&mut rng)];
+        let packed = (u32::from(rgb[0]) << 16) | (u32::from(rgb[1]) << 8) | u32::from(rgb[2]);
+        if used.insert(packed) {
+            out.push(rgb);
+        }
+    }
+    out
+}
+
+/// Partitions the island. `elevation` is the relief's land elevation (0..1) per map pixel.
+pub fn partition_island(
+    index: &MapIndex,
+    kind: &[u8],
+    facts: &MaskFacts,
+    elevation: &[f32],
+    seed: i64,
+    land_province_pixels: Option<f64>,
+    settled_ids: &[i32],
+) -> Result<Partition, MapError> {
+    let absorbed: &[i64] = &facts.absorbed_sea;
+    let absorbed_ids: HashSet<i32> = absorbed.iter().map(|&id| id as i32).collect();
+    let raster = index.raster.as_ref().ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", "The map has no readable provinces.bmp", json!({})))?;
+    let (width, height) = (raster.width() as usize, raster.height() as usize);
+    let target = land_province_pixels.unwrap_or_else(|| mean_land_province_pixels(index));
+    if !(target.is_finite() && target >= 20.0) {
+        return Err(refuse(
+            "MAP_LANDMASS_TOO_SMALL",
+            format!("A land province of {target} pixels is below the 20-pixel minimum"),
+            json!({ "landProvincePixels": target }),
+        ));
+    }
+    if (facts.land_pixels as f64) < target / 2.0 {
+        return Err(refuse(
+            "MAP_LANDMASS_TOO_SMALL",
+            format!("The island has {} land pixels, less than half of one {target}-pixel province", facts.land_pixels),
+            json!({ "landPixels": facts.land_pixels, "landProvincePixels": target }),
+        ));
+    }
+    // The window the partition runs on, with the map's own coordinates for noise.
+    let window = facts.bounds.grown(WINDOW_MARGIN, width as u32, height as u32);
+    let (ww, wh) = ((window.max_x - window.min_x + 1) as usize, (window.max_y - window.min_y + 1) as usize);
+    let at = |x: usize, y: usize| (window.min_y as usize + y) * width + window.min_x as usize + x;
+    let scale = width.max(height) as f64 / 6.0;
+    let mut window_kind = vec![SEA; ww * wh];
+    let mut window_elevation = vec![0f32; ww * wh];
+    let mut window_moisture = vec![0f32; ww * wh];
+    for y in 0..wh {
+        for x in 0..ww {
+            let p = at(x, y);
+            // Lakes are their own provinces here: the land partition sees them as water.
+            // An absorbed sea province keeps its own shape: the new provinces fill the land around it.
+            let new_land = kind[p] == LAND && !absorbed_ids.contains(&settled_ids[p]);
+            window_kind[y * ww + x] = if new_land { LAND } else { SEA };
+            window_elevation[y * ww + x] = if new_land { elevation[p] } else { -0.2 };
+            let (mx, my) = ((window.min_x as usize + x) as f64, (window.min_y as usize + y) as f64);
+            window_moisture[y * ww + x] = fractal(seed as f64 + 7919.0, mx, my, scale * 0.8, 4) as f32;
+        }
+    }
+    let land = generate_land_provinces(
+        &WorldProvinceInput {
+            width: ww,
+            height: wh,
+            seed,
+            kind: &window_kind,
+            elevation: &window_elevation,
+            moisture: &window_moisture,
+            land_province_pixels: target,
+            sea_province_pixels: mean_sea_province_pixels(index).max(target),
+        },
+        ProvinceExtent { width, height },
+    )?;
+    // Lakes: one province per four-connected lake.
+    let mut lake_label = vec![-1i32; ww * wh];
+    let mut lake_count = 0i32;
+    for start in 0..ww * wh {
+        if lake_label[start] >= 0 || kind[at(start % ww, start / ww)] != LAKE {
+            continue;
+        }
+        lake_label[start] = lake_count;
+        let mut queue = vec![start];
+        while let Some(p) = queue.pop() {
+            let (x, y) = (p % ww, p / ww);
+            for (q, ok) in [(p.wrapping_sub(1), x > 0), (p + 1, x + 1 < ww), (p.wrapping_sub(ww), y > 0), (p + ww, y + 1 < wh)] {
+                if ok && lake_label[q] < 0 && kind[at(q % ww, q / ww)] == LAKE {
+                    lake_label[q] = lake_count;
+                    queue.push(q);
+                }
+            }
+        }
+        lake_count += 1;
+    }
+    let land_count = land.kind.len();
+    let total = land_count + lake_count as usize;
+    let first_id = index.definitions.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+    let last_id = first_id + total as i64 - 1;
+    if last_id > MAX_PROVINCES {
+        return Err(refuse(
+            "MAP_LANDMASS_PROVINCE_LIMIT",
+            format!("The island needs {total} provinces, ids {first_id} to {last_id}, above the {MAX_PROVINCES} province id limit"),
+            json!({ "provinces": total, "firstId": first_id, "limit": MAX_PROVINCES }),
+        ));
+    }
+    let colours = fresh_colours(index, total, seed);
+    let mut ids = settled_ids.to_vec();
+    let mut final_kind = kind.to_vec();
+    for y in 0..wh {
+        for x in 0..ww {
+            let p = at(x, y);
+            let w = y * ww + x;
+            if land.pixel[w] >= 0 {
+                ids[p] = (first_id + i64::from(land.pixel[w])) as i32;
+            } else if lake_label[w] >= 0 {
+                ids[p] = (first_id + land_count as i64 + i64::from(lake_label[w])) as i32;
+            }
+        }
+    }
+    let new_id = |id: i32| -> Option<usize> { (i64::from(id) >= first_id && i64::from(id) <= last_id).then(|| (i64::from(id) - first_id) as usize) };
+    let returned = repair_coast_corners(&mut ids, &mut final_kind, width, window, new_id, |id| new_id(id).is_some() || absorbed_ids.contains(&id))?;
+    // Province records from the final raster.
+    let mut provinces: Vec<NewProvince> = (0..total)
+        .map(|i| NewProvince { id: first_id + i as i64, rgb: colours[i], kind: if i < land_count { LAND } else { LAKE }, pixels: 0, sum_x: 0, sum_y: 0 })
+        .collect();
+    // Absorbed sea provinces last, with their own id and colour.
+    for &id in absorbed {
+        let definition = index
+            .definition(id)
+            .ok_or_else(|| refuse("MAP_LANDMASS_SOURCE_UNSAFE", format!("sea province {id} has no definition"), json!({ "province": id })))?;
+        provinces.push(NewProvince { id, rgb: [definition.color.r, definition.color.g, definition.color.b], kind: LAND, pixels: 0, sum_x: 0, sum_y: 0 });
+    }
+    let slot: HashMap<i32, usize> = provinces.iter().enumerate().map(|(i, p)| (p.id as i32, i)).collect();
+    let island_slot = |id: i32| -> Option<usize> { new_id(id).or_else(|| slot.get(&id).copied()) };
+    let mut land_neighbours = vec![BTreeSet::new(); provinces.len()];
+    for y in window.min_y as usize..=window.max_y as usize {
+        for x in window.min_x as usize..=window.max_x as usize {
+            let p = y * width + x;
+            let Some(i) = island_slot(ids[p]) else { continue };
+            let province = &mut provinces[i];
+            province.pixels += 1;
+            province.sum_x += x as u64;
+            province.sum_y += y as u64;
+            for q in [p + 1, p + width] {
+                if let Some(j) = island_slot(ids[q])
+                    && j != i
+                {
+                    land_neighbours[i].insert(j);
+                    land_neighbours[j].insert(i);
+                }
+            }
+        }
+    }
+    if let Some(empty) = provinces.iter().find(|p| p.pixels == 0) {
+        return Err(refuse(
+            "MAP_LANDMASS_UNREPRESENTABLE",
+            format!("The coast repair left new province {} without pixels; reshape the island's coast", empty.id),
+            json!({ "province": empty.id }),
+        ));
+    }
+    Ok(Partition { ids, kind: final_kind, provinces, returned_to_sea: returned, absorbed: absorbed.iter().copied().collect(), land_neighbours })
+}
+
+/// The 2x2 blocks with four distinct provinces among `cells` that involve a new province.
+fn bad_blocks(ids: &[i32], width: usize, window: PixelBounds, new_id: &impl Fn(i32) -> Option<usize>) -> Vec<usize> {
+    let mut out = Vec::new();
+    for y in window.min_y as usize..window.max_y as usize {
+        for x in window.min_x as usize..window.max_x as usize {
+            let p = y * width + x;
+            if four_distinct(ids, width, p) && [p, p + 1, p + width, p + width + 1].iter().any(|&q| new_id(ids[q]).is_some()) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+fn four_distinct(ids: &[i32], width: usize, top_left: usize) -> bool {
+    let mut cell = [ids[top_left], ids[top_left + 1], ids[top_left + width], ids[top_left + width + 1]];
+    cell.sort_unstable();
+    cell[0] >= 0 && cell.windows(2).all(|w| w[0] != w[1])
+}
+
+/// Whether `id` stays one four-connected piece without pixel `removed`, within the window.
+fn stays_connected(ids: &[i32], width: usize, window: PixelBounds, id: i32, removed: usize) -> bool {
+    let mut start = None;
+    let mut count = 0usize;
+    for y in window.min_y as usize..=window.max_y as usize {
+        for x in window.min_x as usize..=window.max_x as usize {
+            let p = y * width + x;
+            if p != removed && ids[p] == id {
+                count += 1;
+                start.get_or_insert(p);
+            }
+        }
+    }
+    let Some(start) = start else { return false };
+    let mut seen = HashSet::from([start]);
+    let mut queue = vec![start];
+    while let Some(p) = queue.pop() {
+        let (x, y) = ((p % width) as u32, (p / width) as u32);
+        for (q, ok) in
+            [(p.wrapping_sub(1), x > window.min_x), (p + 1, x < window.max_x), (p.wrapping_sub(width), y > window.min_y), (p + width, y < window.max_y)]
+        {
+            if ok && q != removed && ids[q] == id && seen.insert(q) {
+                queue.push(q);
+            }
+        }
+    }
+    seen.len() == count
+}
+
+/// Repairs every four-province corner at the island's coast by giving one land pixel of the
+/// corner to a province beside it in the corner (another new land province, or the sea province
+/// it touches), only where the donor stays connected and no other corner breaks. Pixels given to
+/// the sea leave the island.
+fn repair_coast_corners(
+    ids: &mut [i32],
+    kind: &mut [u8],
+    width: usize,
+    window: PixelBounds,
+    new_id: impl Fn(i32) -> Option<usize>,
+    keeps_land: impl Fn(i32) -> bool,
+) -> Result<Vec<usize>, MapError> {
+    let mut returned = Vec::new();
+    let mut repairs = 0usize;
+    loop {
+        let blocks = bad_blocks(ids, width, window, &new_id);
+        let Some(&block) = blocks.first() else { break };
+        repairs += 1;
+        if repairs > REPAIR_LIMIT {
+            return Err(refuse("MAP_LANDMASS_UNREPRESENTABLE", "The island's coast corners could not be repaired", json!({})));
+        }
+        let cells = [block, block + 1, block + width, block + width + 1];
+        let mut fixed = false;
+        // Land pixels first in reading order, each to an orthogonal neighbour in the block.
+        'search: for &pixel in &cells {
+            let Some(_) = new_id(ids[pixel]) else { continue };
+            if kind[pixel] != LAND {
+                continue;
+            }
+            let mut candidates: Vec<i32> =
+                cells.iter().filter(|&&q| q != pixel && (q % width == pixel % width || q / width == pixel / width)).map(|&q| ids[q]).collect();
+            // Prefer another new land province over the sea, so the island keeps its pixels.
+            candidates.sort_by_key(|&id| (!keeps_land(id), id));
+            for to in candidates {
+                let from = ids[pixel];
+                if to == from || !stays_connected(ids, width, window, from, pixel) {
+                    continue;
+                }
+                ids[pixel] = to;
+                let around = [pixel.wrapping_sub(width + 1), pixel.wrapping_sub(width), pixel - 1, pixel];
+                if around.iter().all(|&tl| !four_distinct(ids, width, tl)) {
+                    if !keeps_land(to) {
+                        kind[pixel] = SEA;
+                        returned.push(pixel);
+                    }
+                    fixed = true;
+                    break 'search;
+                }
+                ids[pixel] = from;
+            }
+        }
+        if !fixed {
+            let (x, y) = (block % width, block / width);
+            return Err(refuse(
+                "MAP_LANDMASS_UNREPRESENTABLE",
+                format!(
+                    "Four provinces meet at the island's coast near {x},{y} and no single-pixel repair keeps every province connected; smooth the coast there"
+                ),
+                json!({ "x": x, "y": y }),
+            ));
+        }
+    }
+    returned.sort_unstable();
+    Ok(returned)
+}
+
+/// The coastal flags after the island, as `hoi4-engine`'s raster derives them (a land province
+/// beside a sea province and a sea province beside land, over four-neighbour pixel borders): every
+/// new land province's flag, and each affected sea province whose flag changes.
+pub struct Coastal {
+    pub new_land: BTreeSet<i64>,
+    pub sea: BTreeMap<i64, bool>,
+}
+
+/// `affected` lists every existing sea province whose pixels changed, with the bounds to scan.
+pub fn coastal_flags(index: &MapIndex, partition: &Partition, width: usize, height: usize, affected: &BTreeMap<i64, PixelBounds>) -> Coastal {
+    let new_land: HashSet<i64> = partition.provinces.iter().filter(|n| n.kind == LAND).map(|n| n.id).collect();
+    let is_land = |id: i64| new_land.contains(&id) || index.definition(id).is_some_and(|d| d.kind == "land");
+    // An absorbed sea province is island land after the write, whatever its old row says.
+    let is_sea = |id: i64| !partition.absorbed.contains(&id) && index.definition(id).is_some_and(|d| d.kind == "sea");
+    let mut coastal = Coastal { new_land: BTreeSet::new(), sea: BTreeMap::new() };
+    let neighbours = |p: usize| {
+        let (x, y) = (p % width, p / width);
+        let right = if x + 1 == width { p + 1 - width } else { p + 1 };
+        let left = if x == 0 { p + width - 1 } else { p - 1 };
+        [Some(left), Some(right), (y > 0).then(|| p - width), (y + 1 < height).then_some(p + width)]
+    };
+    // A fast range test before the set: new ids are contiguous, absorbed ones may lie below them.
+    let first = partition.provinces.iter().map(|p| p.id).min().unwrap_or(0);
+    let last = partition.provinces.iter().map(|p| p.id).max().unwrap_or(-1);
+    for (p, &id) in partition.ids.iter().enumerate() {
+        let id = i64::from(id);
+        if id < first || id > last || !new_land.contains(&id) || coastal.new_land.contains(&id) {
+            continue;
+        }
+        if neighbours(p).into_iter().flatten().any(|q| is_sea(i64::from(partition.ids[q]))) {
+            coastal.new_land.insert(id);
+        }
+    }
+    for (&id, scan) in affected {
+        // An absorbed sea province is island land now; its flag is set with the new land's.
+        if partition.absorbed.contains(&id) {
+            continue;
+        }
+        let Some(definition) = index.definition(id) else { continue };
+        let mut derived = false;
+        'scan: for y in scan.min_y as usize..=scan.max_y as usize {
+            for x in scan.min_x as usize..=scan.max_x as usize {
+                let p = y * width + x;
+                if i64::from(partition.ids[p]) == id && neighbours(p).into_iter().flatten().any(|q| is_land(i64::from(partition.ids[q]))) {
+                    derived = true;
+                    break 'scan;
+                }
+            }
+        }
+        if derived != definition.coastal {
+            coastal.sea.insert(id, derived);
+        }
+    }
+    coastal
+}

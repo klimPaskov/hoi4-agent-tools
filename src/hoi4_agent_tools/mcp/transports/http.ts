@@ -64,6 +64,7 @@ const WRITE_SCOPED_TOOLS = new Set([
   'hoi4.localisation_write',
   'hoi4.idea_write',
   'hoi4.character_write',
+  'hoi4.country_write',
   'hoi4.event_write',
   'hoi4.decision_write',
   'hoi4.tech_write',

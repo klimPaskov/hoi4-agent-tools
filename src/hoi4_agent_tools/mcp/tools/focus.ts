@@ -4,10 +4,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { z } from 'zod/v4';
 import type { CoreEngine, ScanSnapshot } from '../../core/engine.js';
-import {
-  computeFocusVisualRevisions as computeCoreFocusVisualRevisions,
-  type FocusVisualRevision,
-  type FocusVisualRevisionSelector,
+import type {
+  FocusVisualRevision,
+  FocusVisualRevisionSelector,
 } from '../../focus/tool-operations.js';
 import {
   focusLayoutDeltaSchema,
@@ -251,7 +250,7 @@ const artifactProducing = {
 export type { FocusVisualRevision, FocusVisualRevisionSelector };
 
 /** Compatibility wrapper retained for callers that supplied the signal separately. */
-export function computeFocusVisualRevisions(
+export async function computeFocusVisualRevisions(
   engine: CoreEngine,
   context: ServerContext,
   workspaceId: string,
@@ -259,6 +258,9 @@ export function computeFocusVisualRevisions(
   selectors: readonly FocusVisualRevisionSelector[],
   signal?: AbortSignal,
 ): Promise<FocusVisualRevision[]> {
+  // Loaded on first use: the focus renderer and its libraries are not needed to answer `initialize`.
+  const { computeFocusVisualRevisions: computeCoreFocusVisualRevisions } =
+    await import('../../focus/tool-operations.js');
   return computeCoreFocusVisualRevisions(
     engine,
     {

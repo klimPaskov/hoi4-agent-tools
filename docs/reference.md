@@ -106,15 +106,16 @@ File mode also applies a short, reviewed list of mistakes that the game accepts 
 Each finding is `KNOWN_MISTAKE_<RULE>` with the symptom and the fix in its message.
 A finding that makes a definition not work (`error`) sets `valid` to `false`; the others are warnings.
 
-| Rule                             | Status  | Flags                                                                                                       |
-| -------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
-| `event_namespace_missing`        | error   | An event id whose namespace no events file declares with `add_namespace` (the game logs "Malformed token"). |
-| `event_numeric_id_invalid`       | error   | An event number that is not a whole number from 0 to 99999, so events share an internal id.                 |
-| `event_triggered_only_with_mtth` | warning | `mean_time_to_happen` on an `is_triggered_only = yes` event, which never runs the timer.                    |
-| `event_fires_every_day`          | warning | An automatic, repeatable event with no `mean_time_to_happen` or one of a day or less.                       |
-| `news_event_not_major`           | warning | A `news_event` without `major = yes`, or one that also sets `fire_only_once = yes`.                         |
-| `event_date_window_too_tight`    | warning | An automatic event whose `date` bounds are less than the 20-day trigger check apart.                        |
-| `temp_variable_scope_prefix`     | warning | A scope prefix such as `ROOT.amount` on a variable the file only sets as a temporary variable.              |
+| Rule                             | Status  | Flags                                                                                                                                                                                                                                  |
+| -------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event_namespace_missing`        | error   | An event id whose namespace no events file declares with `add_namespace` (the game logs "Malformed token").                                                                                                                            |
+| `event_numeric_id_invalid`       | error   | An event number that is not a whole number from 0 to 99999, so events share an internal id.                                                                                                                                            |
+| `event_triggered_only_with_mtth` | warning | `mean_time_to_happen` on an `is_triggered_only = yes` event, which never runs the timer.                                                                                                                                               |
+| `event_fires_every_day`          | warning | An automatic, repeatable event with no `mean_time_to_happen` or one of a day or less.                                                                                                                                                  |
+| `news_event_not_major`           | warning | A `news_event` without `major = yes`, or one that also sets `fire_only_once = yes`.                                                                                                                                                    |
+| `event_date_window_too_tight`    | warning | An automatic event whose `date` bounds are less than the 20-day trigger check apart.                                                                                                                                                   |
+| `temp_variable_scope_prefix`     | warning | A scope prefix such as `ROOT.amount` on a variable the file only sets as a temporary variable.                                                                                                                                         |
+| `scripted_arguments`             | error   | A `$NAME$` placeholder in a scripted effect or trigger, or a block call such as `kb_add = { AMOUNT = 12 }` of a helper the mod defines. Scripted helpers take no arguments, so set a variable before the call and read it in the body. |
 
 The rules come from the offline wiki's Event modding "Common mistakes" and Data structures pages; each rule in `src/hoi4_agent_tools/reference/known-mistakes.json` names its source page, heading and item, and has a detector that reads the parsed file.
 `hoi4.reference_context` lists the rules of the requested surface as `knownMistakes` (id, title and fix) so an author can read them before editing, and `hoi4.error_log` adds `knownMistake` to a logged message that a rule explains.
@@ -212,7 +213,7 @@ Both modes run on the shared Rust engine (`hoi4-engine mod-index`). Without a us
 
 ## Read the mod's skills
 
-`hoi4.skill` serves the modding skills HOI4 Mod Setup installed in the mod, so every client reads the same text.
+`hoi4.skill` serves the modding skills HOI4 Agentic Setup installed in the mod, so every client reads the same text.
 Without `name` it lists them, with the description from each `SKILL.md`, the number of files, and a state.
 With `name` it loads that skill's `SKILL.md`, or another file of the skill named in `file`, such as `references/events.md`.
 
@@ -221,7 +222,7 @@ Setup's lock, `.hoi4-mod-setup/install.lock.json`, records the kit repository, r
 Each result returns the kit identity, the file's `sha256` and the `pinnedSha256` from the lock, and its state:
 
 - `pinned`: the installed bytes match the lock.
-- `edited`: the bytes differ. Loading the file fails with `SKILL_TEXT_DRIFTED` unless `acceptLocalEdits` is true, and the result's validation fails either way. Rerun HOI4 Mod Setup to restore the pinned text.
+- `edited`: the bytes differ. Loading the file fails with `SKILL_TEXT_DRIFTED` unless `acceptLocalEdits` is true, and the result's validation fails either way. Rerun HOI4 Agentic Setup to restore the pinned text.
 - `missing`: the lock names a file the mod no longer has (`SKILL_FILE_MISSING`).
 - `unpinned`: the mod has no Setup lock, so its installed skills are served with their hashes but no kit version can be checked. `kit` is `null`.
 

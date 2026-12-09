@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { create as createFont } from 'fontkit';
+import { createFont } from './lazy-native.js';
 import type { Font } from 'fontkit';
 import { compareCodeUnits, hashCanonical, sha256Bytes } from './canonical.js';
 
