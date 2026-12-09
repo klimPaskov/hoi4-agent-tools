@@ -61,22 +61,30 @@ export async function renderEventWindow(
       { eventId: eventId.slice(0, 256) },
     );
   const model = buildEventWindowModel(definition);
-  const rendered = await studio.renderAndStore({
-    generatedScenarios: { enabled: false },
-    workspaceId: input.workspaceId,
-    windowName: model.windowName,
-    scenario: model.scenario,
-    ...(input.principal === undefined ? {} : { principal: input.principal }),
-    ...(input.signal === undefined ? {} : { signal: input.signal }),
-  });
-  // A workspace without the game folder or a mod copy of interface/eventwindow.gui renders an
-  // empty scene and a GUI_WINDOW_MISSING finding. Say what is missing instead of an empty image.
-  if (rendered.validation.diagnostics.some(({ code }) => code === 'GUI_WINDOW_MISSING'))
-    throw new ServiceError(
+  const unavailable = (): ServiceError =>
+    new ServiceError(
       'EVENT_WINDOW_GUI_UNAVAILABLE',
       `No scanned interface file defines ${model.windowName}. The window comes from the game's interface/eventwindow.gui, so configure the game folder for this workspace.`,
       { windowName: model.windowName },
     );
+  const rendered = await studio
+    .renderAndStore({
+      generatedScenarios: { enabled: false },
+      workspaceId: input.workspaceId,
+      windowName: model.windowName,
+      scenario: model.scenario,
+      ...(input.principal === undefined ? {} : { principal: input.principal }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    })
+    .catch((error: unknown) => {
+      throw error instanceof ServiceError && error.code === 'GUI_WINDOW_NOT_FOUND'
+        ? unavailable()
+        : error;
+    });
+  // A workspace without the game folder or a mod copy of interface/eventwindow.gui renders an
+  // empty scene and a GUI_WINDOW_MISSING finding. Say what is missing instead of an empty image.
+  if (rendered.validation.diagnostics.some(({ code }) => code === 'GUI_WINDOW_MISSING'))
+    throw unavailable();
   const cropped = rendered.render.images.find(({ variant }) => variant === 'cropped');
   const full = rendered.render.images.find(({ variant }) => variant === 'full');
   const image = cropped ?? full;
