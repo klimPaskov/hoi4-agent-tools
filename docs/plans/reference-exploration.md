@@ -1,16 +1,15 @@
 # Repository comparison for local HOI4 references
 
-Five repositories were reviewed at the pinned commits below. They provide examples for narrow source lookup, documentation search, and map validation. They are design references, not dependencies or permission to copy third-party source into this server.
+Four repositories were reviewed at the pinned commits below. They provide examples for narrow source lookup, documentation search, and map validation. They are design references, not dependencies or permission to copy third-party source into this server.
 
 | Repository                                                                                                     | Useful example                                                                      | Application here                                                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [paradox-script-mcp](https://github.com/106-/paradox-script-mcp/tree/e6aff2c35d29d89ec1810ff8f6490d84a2c66ced) | `list_symbols`, line lookup, and nested structure reads avoid whole-file responses. | Use the existing lossless parser and `SymbolIndex` for bounded source lookup. Its reviewed snapshot declared no license and warns that some syntax is unsupported. |
-| [clausewitz-mcp](https://github.com/jacklenzotti/clausewitz-mcp/tree/11724f3608f58c63d7882f075645cb5c19050680) | Exact lookup of generated trigger, effect, scope, and modifier documentation.       | Prefer installed game documentation; allow a user-provided, versioned `script_docs` source without launching the game.                                             |
 | [RHoiScribe](https://github.com/czxieddan/RHoiScribe/tree/b2a1473975d924e7d1648959bcc03e5c244c30b7)            | On-demand guidance, source-linked diagnostics, and scope inspection.                | Keep retrieval narrow and diagnostics tied to source. Its AGPL-3.0 implementation and game-launch route are outside this product.                                  |
 | [HOI4-MCP](https://github.com/cpntodd/HOI4-MCP/tree/e7101f6bee5b6536c965e05935659af4a7220cc5)                  | Local vanilla index, ID checks, and project rules.                                  | Extend the shared index and return cited rules; avoid a second database, GPL-3.0 code, fuzzy edits, logs, and game launch.                                         |
 | [HOI4-Map-Editor](https://github.com/AdriianCOE/HOI4-Map-Editor/tree/8531064bde12bd84425e714804916f36bf1ff669) | Candidate validation, dated history preservation, and interrupted-save recovery.    | Check those cases in the existing map inspect/render/rewrite path. Confirm the fork's full license and notices before any code reuse.                              |
 
-The five projects' READMEs and feature guides were reviewed on 2026-09-26. None of the four knowledge-layer projects supplied a dedicated cited search over a user's offline Paradox Wiki snapshot. This server's local reference tools address that gap: `hoi4.reference_context` selects relevant sections, `hoi4.reference_search` finds them, `hoi4.reference_read` opens bounded spans, and `hoi4.source_lookup` finds exact source precedents. Installed documentation is the primary syntax authority; an optional offline wiki adds broader guidance. [ADR 0036](../adr/0036-local-reference-retrieval.md) records the architecture, and the [reference benchmark](../research/reference-benchmark.md) records measured retrieval behavior.
+The four projects' READMEs and feature guides were reviewed on 2026-09-26. None of the three knowledge-layer projects supplied a dedicated cited search over a user's offline Paradox Wiki snapshot. This server's local reference tools address that gap: `hoi4.reference_context` selects relevant sections, `hoi4.reference_search` finds them, `hoi4.reference_read` opens bounded spans, and `hoi4.source_lookup` finds exact source precedents. Installed documentation is the primary syntax authority; an optional offline wiki adds broader guidance. [ADR 0036](../adr/0036-local-reference-retrieval.md) records the architecture, and the [reference benchmark](../research/reference-benchmark.md) records measured retrieval behavior.
 
 For example, a GUI task can ask `reference_context` for scripted GUI material, read the returned installed-game and wiki sections, then use `source_lookup` to inspect one vanilla control definition. The domain inspector and renderer still provide layout evidence; reference retrieval does not establish in-game behavior. Citations should retain path, line span, and revision, and missing or omitted sources remain explicit.
 
@@ -20,8 +19,8 @@ The reference service ships code and schemas without copied wiki pages, installe
 
 ## Source-level review and implementation
 
-The five default-branch commits were checked again on 2026-10-03 and still matched the pinned revisions above.
-The review included `src/paradox_script_mcp/tools/structure.py`, `clausewitz_mcp/validate.py`, RHoiScribe's CWT feature guide, HOI4-MCP's learned-rule representation, and the map editor's sparse-ID design and tests description.
+The four default-branch commits were checked again on 2026-10-03 and still matched the pinned revisions above.
+The review included `src/paradox_script_mcp/tools/structure.py`, RHoiScribe's CWT feature guide, HOI4-MCP's learned-rule representation, and the map editor's sparse-ID design and tests description.
 No implementation code from these projects was imported.
 
 | Idea                           | Decision and evidence                                                                                                                                                                                                     |
@@ -36,10 +35,10 @@ Richer CWT parameter/type validation and line-to-owner symbol discovery remain u
 They require separate compatibility and performance work rather than being implied by the native-command checker.
 The current tool contract, tests and measured limits are documented in [ADR 0039](../adr/0039-source-navigation-and-native-command-checks.md), [the reference guide](../reference.md), and [the benchmark](../research/reference-benchmark.md).
 
-## Live-testing and mistake-capture review (2026-10-11)
+## Mistake-capture review (2026-10-11)
 
-Two more projects were reviewed from their repository pages, source listings and the named files: [smerss/Clausewitz-MCP](https://github.com/smerss/Clausewitz-MCP) (MIT, Python; plays the Linux build by reading process memory and posting commands to the game's command queue) and a second pass over [cpntodd/HOI4-MCP](https://github.com/cpntodd/HOI4-MCP) (GPL-3.0, Python), concentrating on `learning/db.py`, `detector.py`, `seeder.py` and the `record_mistake`, `resolve_mistake`, `get_learned_rules`, `export_learned_rules`, `import_learned_rules` and `session_review` tools.
-Nothing was copied from either; every row below is a reimplementation of an idea.
+A second pass over [cpntodd/HOI4-MCP](https://github.com/cpntodd/HOI4-MCP) (GPL-3.0, Python), concentrating on `learning/db.py`, `detector.py`, `seeder.py` and the `record_mistake`, `resolve_mistake`, `get_learned_rules`, `export_learned_rules`, `import_learned_rules` and `session_review` tools.
+Nothing was copied from it; every row below is a reimplementation of an idea.
 
 ### cpntodd/HOI4-MCP: mistake capture and resolution
 
@@ -55,20 +54,3 @@ Nothing was copied from either; every row below is a reimplementation of an idea
 | GPL-3.0 licence                                                                                 | No code or rule text copied; the rule wording is original and cites the wiki.                                                                                                                                                                                                                                                                                                           |
 
 The shipped rules are `event_triggered_only_with_mtth`, `event_fires_every_day`, `news_event_not_major`, `event_date_window_too_tight`, `event_namespace_missing`, `event_numeric_id_invalid` and `temp_variable_scope_prefix`.
-
-### smerss/Clausewitz-MCP: live testing and game interaction
-
-The project drives Linux Hearts of Iron IV through recovered binary layouts, so its transport does not apply to this Windows, interface-driven server.
-Its safety lessons do, and they are tracked in the HOI4 Live Tools repository (`docs/reference-review.md` there) because that server owns game interaction.
-
-| Idea                                                                           | Decision                                                                                                                              |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Verify legality and read back the effect of every command                      | Already a rule of HOI4 Live Tools: each action re-reads the screen or state and reports what changed.                                 |
-| Idempotent toggles (pause is a toggle, so send it only when the state differs) | Already so for time control and for plan execute and hold.                                                                            |
-| Waits that always return by a day limit                                        | `hoi4_advance` is bounded by `days` and stops on decision points.                                                                     |
-| Refuse to act when the played country cannot be resolved                       | Already so for the campaign tools (stale telemetry is ignored).                                                                       |
-| Gate irreversible actions behind an explicit confirmation                      | Already so for declaring war and shutting the game down; the console and cheats are refused in campaign mode.                         |
-| A `doctor` command that locates the install                                    | `python -m hoi4_live selftest` is the equivalent offline check.                                                                       |
-| Short, readable diagnosis of the game's own error messages                     | Added: `hoi4_logs` attaches the documented fix to the four event messages above.                                                      |
-| Do not re-issue a movement order every tick; ironman and multiplayer detection | Recorded as precise follow-ups in the Live Tools review; both need live verification that cannot be done while campaigns are running. |
-| Process-memory reads, command-queue posting, attack and encirclement planning  | Not applicable: Linux-only, patch-fragile, and superhuman play is a stated non-goal.                                                  |
