@@ -1,0 +1,1 @@
+- Docs: the reference-exploration plan no longer reviews the retired external live-testing option or a second same-named documentation project, and the changelog line that mentioned the first is reworded. Live game testing belongs to HOI4 Live Tools.

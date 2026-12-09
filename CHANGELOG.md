@@ -455,7 +455,7 @@ Not published: release validation stopped before publication because the authore
 
 ### Documentation
 
-- Add a troubleshooting guide with the error codes and their fixes, the tool audit and the review of smerss/Clausewitz-MCP and cpntodd/HOI4-MCP under `docs/plans`, a worked example that builds and reshapes a world in the map guide, and a section on adding a known mistake to the development guide.
+- Add a troubleshooting guide with the error codes and their fixes, the tool audit and the review of cpntodd/HOI4-MCP under `docs/plans`, a worked example that builds and reshapes a world in the map guide, and a section on adding a known mistake to the development guide.
 
 ### Breaking changes
 
