@@ -735,4 +735,11 @@ fn an_absorbed_sea_province_is_not_left_whole_among_smaller_provinces() {
     let absorbed = raster.geometry(cell).unwrap().count;
     assert!(absorbed <= 3 * median, "absorbed province {cell} has {absorbed} pixels, median island province {median}");
     assert!(sizes.iter().all(|&s| s * 3 >= median), "a province under a third of the median {median} in {sizes:?}");
+    // No sliver state: every new state holds at least a third of the median state's land.
+    let states: Vec<i64> = answer.header["summary"]["states"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap()).collect();
+    let mut state_sizes: Vec<u64> =
+        states.iter().map(|&s| index.state(s).unwrap().provinces.iter().filter_map(|&p| raster.geometry(p).map(|g| g.count)).sum()).collect();
+    state_sizes.sort_unstable();
+    let state_median = state_sizes[state_sizes.len() / 2];
+    assert!(state_sizes.iter().all(|&s| s * 3 >= state_median), "a state under a third of the median {state_median} in {state_sizes:?}");
 }
