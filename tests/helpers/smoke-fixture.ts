@@ -76,6 +76,11 @@ export async function buildSyntheticSmokeWorkspace(
     ),
     path.join(mod, 'localisation', 'english', 'synthetic_gui_l_english.yml'),
   );
+  // The focus fixture's sprite file has the same name; without this copy the window has no sprites or font.
+  await cp(
+    path.join(fixtureRoot, 'gui', 'workspace', 'interface', 'synthetic_acceptance.gfx'),
+    path.join(mod, 'interface', 'synthetic_gui.gfx'),
+  );
   await mkdir(path.join(mod, 'paradox_wiki'), { recursive: true });
   await writeFile(
     path.join(mod, 'paradox_wiki', 'Event modding - Hearts of Iron 4 Wiki.md'),

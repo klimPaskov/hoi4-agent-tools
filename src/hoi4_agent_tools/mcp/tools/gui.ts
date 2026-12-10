@@ -106,7 +106,7 @@ export const guiTaskTools = [
     name: 'hoi4.gui_render',
     title: 'Preview a window',
     description:
-      'Preview a window at different resolutions and states. Shows control regions, element hierarchy and layout problems; unknown visibility stays unresolved. Example: {"windowName":"my_window","scenario":{"id":"normal","flags":{"my_flag":true}}}. Images and reports are linked resources.',
+      'Preview a window at different resolutions and states. Shows control regions, element hierarchy and layout problems; unknown visibility stays unresolved. A render missing a sprite or font answers blocked with data.incomplete true and keeps the images. Example: {"windowName":"my_window","scenario":{"id":"normal","flags":{"my_flag":true}}}. Images and reports are linked resources.',
     inputSchema: guiRenderRequestSchema,
     outputSchema: guiRenderOutputSchema,
     annotations: artifactProducing,
