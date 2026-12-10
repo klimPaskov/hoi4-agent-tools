@@ -7,7 +7,7 @@ import { RenderBudget, RENDER_MAX_PIXELS } from '../core/render-budget.js';
 import { sharedResidentEngine } from '../core/resident-engine.js';
 import { renderFocusGameView, type FocusGameViewOutcome } from './game-render.js';
 import { gameViewBundle, storeGameViewArtifacts } from './game-view-output.js';
-import { emptyServiceResult, ServiceError } from '../core/result.js';
+import { emptyServiceResult, markIncompleteRender, ServiceError } from '../core/result.js';
 import { parseClausewitz } from '../core/source/index.js';
 import {
   autonomousResultArtifacts,
@@ -1152,6 +1152,7 @@ async function renderGameViewOnly(
   result.code = 'FOCUS_RASTERIZED';
   setInlineFilesScanned(result, [plan.provenance.sourcePath]);
   result.diagnostics = diagnostics.slice(0, 100);
+  markIncompleteRender(result, diagnostics);
   result.artifacts = stored.map(publicArtifactLink);
   const structure = validationFromDiagnostics(diagnostics);
   result.validation = {
@@ -1244,6 +1245,7 @@ export async function renderFocus(
       ),
     );
     result.diagnostics = diagnostics.slice(0, 100);
+    markIncompleteRender(result, diagnostics);
     result.artifacts = rendered.artifacts.map(publicArtifactLink);
     result.validation = validationFromDiagnostics(diagnostics);
     await context.progress(4, 4, `Continuous focus ${outputName} complete`);
@@ -1387,6 +1389,7 @@ export async function renderFocus(
     ),
   );
   result.diagnostics = diagnostics.slice(0, 100);
+  markIncompleteRender(result, diagnostics);
   result.artifacts = rendered.artifacts.map(publicArtifactLink);
   const structure = validationFromDiagnostics(diagnostics);
   result.validation = {
