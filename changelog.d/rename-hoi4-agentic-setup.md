@@ -1,1 +1,0 @@
-- HOI4 Mod Setup is now called HOI4 Agentic Setup. The `hoi4.skill` tool and skill resource descriptions, the skill lock messages, the README and the reference docs use the new name. The Setup lock path `.hoi4-mod-setup/install.lock.json` and the Setup repository URL are unchanged.
