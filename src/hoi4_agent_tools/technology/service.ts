@@ -279,12 +279,12 @@ export async function scanTechnologySources(
   );
   if (renderOnly && scopePath !== undefined) {
     // A scoped render reads the named file or folder for technology definitions instead of every
-    // definition in the mod and the game. Interface, sprite and localisation sources stay whole,
-    // because the screen layout and the icons come from them.
+    // definition in the mod and the game. Folder tags, interface, sprite and localisation sources
+    // stay whole, because the folder kind, the screen layout and the icons come from them.
     patterns = [
       ...patterns.filter(
         (pattern) =>
-          !/^common\/(?:technologies|technology_tags|technology_sharing|doctrines|units|buildings|abilities|combat_tactics)/u.test(
+          !/^common\/(?:technologies|doctrines|units|buildings|abilities|combat_tactics)/u.test(
             pattern,
           ),
       ),
