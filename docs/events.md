@@ -88,7 +88,30 @@ Example `explain_path` arguments, which explain the route from one event to anot
 
 ## Render
 
-`hoi4.event_render` produces deterministic, source-linked views of a chain. The exact `view` values are `overview`, `neighborhood`, `options`, `entries`, `reachability`, `timing`, `state`, `targets`, `scope`, `terminals`, and `unresolved`. JSON is the authoritative graph; SVG and PNG provide visual review, with HTML available for bundled navigation when requested.
+`hoi4.event_render` produces deterministic, source-linked views of a chain. The exact `view` values are `overview`, `neighborhood`, `options`, `entries`, `reachability`, `timing`, `state`, `targets`, `scope`, `terminals`, `unresolved`, and `window`. JSON is the authoritative graph; SVG and PNG provide visual review, with HTML available for bundled navigation when requested.
+
+### Event window preview
+
+`view: "window"` draws the popup a player sees for one event. It needs a selector of kind `event`, and the workspace must have the game's `interface/eventwindow.gui` in its scan (the game folder, or a mod copy). The tool reads the event's own source and renders the vanilla window through the GUI renderer, so the result carries the GUI renderer's PNG and SVG artifacts and the cropped window as an inline image.
+
+```json
+{ "view": "window", "selector": { "kind": "event", "eventId": "namespace.1" } }
+```
+
+The window follows the event type: `country_event` and `state_event` use `EventWindow`, `news_event` uses `EventWindow_News`, `unit_leader_event` uses `EventWindow_leader`, and `operative_leader_event` uses `EventWindow_Operative`. The first three show the event's `picture`. The leader and operative windows have no event picture, so `picture` is not drawn there. Title, description and option names are localisation keys, resolved from the scanned localisation.
+
+The result is an offline representation (`offlineRepresentation: true`), never an in-game capture. Its `fidelityNote` and `approximations` list what the preview does not reproduce:
+
+- The engine stretches the description section to fit its text and positions the options dynamically. The preview keeps the window's source layout.
+- With several `desc` or `title` blocks, the preview shows the first one without a `trigger`, or the first one when all have triggers, and reports the choice as `EVENT_WINDOW_TEXT_VARIANT_APPROXIMATED`. Triggers are not evaluated.
+- Every option is listed, including options with a `trigger` (`EVENT_WINDOW_OPTION_TRIGGERS_NOT_EVALUATED`).
+- An option without `name` gets the engine's default text in the game. The preview leaves it empty and warns with `EVENT_WINDOW_OPTION_NAME_MISSING`.
+- An event without `picture` is drawn without a picture (`EVENT_WINDOW_PICTURE_MISSING`, info). A picture that no `.gfx` file defines is a warning (`EVENT_WINDOW_PICTURE_SPRITE_MISSING`).
+- Leader portraits, operative portraits and agency logos show their default art.
+
+The window layout is the game's, so the GUI renderer's layout lint of it (resolution drift and the like) is left out of the diagnostics and counted in `omittedGuiFindings`. If no scanned interface file defines the window, the tool answers `EVENT_WINDOW_GUI_UNAVAILABLE`.
+
+A hidden event (`hidden = yes` or `hide_window = yes`) opens no window, so the tool answers `EVENT_WINDOW_HIDDEN_BLOCKED` and renders nothing.
 
 Large overview requests return a compact overview plus bounded branch JSON/SVG/PNG resources and a coverage manifest. The manifest indexes every generated data artifact by canonical MCP resource URI, including artifacts omitted from the compact tool response. Follow those links instead of asking the agent to reason from one unreadable all-node image.
 

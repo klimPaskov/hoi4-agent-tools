@@ -16,7 +16,13 @@ export const techWriteRequestSchema = z
     /** add only: create the file named by file when the mod has no such common/technologies file. */
     createFile: z.boolean().optional(),
     /** The text between the technology braces. Required by add and replace, refused by remove. */
-    body: z.string().max(32_000).optional(),
+    body: z
+      .string()
+      .max(32_000)
+      .optional()
+      .describe(
+        'Only the text between the technology braces, not the whole tech_id = {...} block.',
+      ),
     /** The common/technologies file. Omit it for replace and remove, and for an add when the mod has one technologynologies file. */
     file: workspaceRelativePathSchema.max(512).optional(),
     apply: z

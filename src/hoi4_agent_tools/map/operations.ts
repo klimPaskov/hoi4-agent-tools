@@ -8,6 +8,7 @@ import {
   sha256Bytes,
 } from '../core/canonical.js';
 import type { Diagnostic } from '../core/diagnostics.js';
+import { publicServiceErrorDetails } from '../core/operation-result.js';
 import { ServiceError } from '../core/result.js';
 import type { ScannedFile } from '../core/scanner.js';
 import {
@@ -69,6 +70,7 @@ import {
   type CountryTagCatalog,
   WORLD_COUNTRY_TAG_FILE,
 } from './world-context.js';
+import { FALLBACK_SUPPORTED_VERSION } from '../core/workspace.js';
 import {
   planWorldOutputs,
   refreshWorldOutputs,
@@ -100,6 +102,12 @@ import type {
 import type { GeographyModelInput } from '../schemas/geography.js';
 import type { PreparedGeography } from './geography/preparation.js';
 import { unsupportedGeographyParts } from './relief/index.js';
+import {
+  landmassLocalisation,
+  planAddLandmass,
+  type AddLandmassOperation,
+  type PreparedLandmassMask,
+} from './landmass.js';
 import { resolvePaintedRelief } from './relief/painted-relief.js';
 import type { ReferenceWorldRaster } from './reference-world.js';
 
@@ -122,6 +130,10 @@ export interface MapPlanningContext {
   geographyModels?: ReadonlyMap<string, PreparedGeography>;
   /** Plan only the river check of `create_world.synthesisCheck`: nothing is generated or written. */
   synthesisCheck?: boolean;
+  /** `add_landmass` mask images read by the authorized workspace service, by operation id. */
+  landmassMasks?: ReadonlyMap<string, PreparedLandmassMask>;
+  /** The installed game's `<major>.<minor>.*`, for a descriptor.mod this plan creates. */
+  supportedVersion?: string;
 }
 
 export type MapOperationSteps<T> = Generator<void, T, void>;
@@ -587,6 +599,7 @@ export interface RecordWorldOutputsOperation extends MapOperationBase {
 
 export type MapOperation =
   | CreateWorldOperation
+  | AddLandmassOperation
   | RecordWorldOutputsOperation
   | AssignTerritoryOperation
   | RepartitionStatesOperation
@@ -1921,7 +1934,23 @@ function applyStateLocalisation(
   operation: SplitStateOperation,
   key: string,
 ): void {
-  const policy = (operation as unknown as { localisation?: unknown }).localisation;
+  applyEnglishLocalisationPolicy(
+    index,
+    changes,
+    operation.id,
+    (operation as unknown as { localisation?: unknown }).localisation,
+    key,
+  );
+}
+
+/** One English localisation key by an `existing` or `upsert` policy, as state creation writes it. */
+function applyEnglishLocalisationPolicy(
+  index: MapWorkspaceIndex,
+  changes: Map<string, MutableChange>,
+  operationId: string,
+  policy: unknown,
+  key: string,
+): void {
   if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) {
     throw new ServiceError(
       'MAP_STATE_LOCALISATION_POLICY_REQUIRED',
@@ -1992,7 +2021,7 @@ function applyStateLocalisation(
       changes,
       current.file.relativePath,
       encodeSource(text, 'utf8-bom'),
-      operation.id,
+      operationId,
       'text/yaml',
     );
     return;
@@ -2011,7 +2040,7 @@ function applyStateLocalisation(
       changes,
       relativePath,
       encodeSource(`l_english:\n${key}: "${escapedLocalisationValue(value)}"\n`, 'utf8-bom'),
-      operation.id,
+      operationId,
       'text/yaml',
     );
     return;
@@ -2022,7 +2051,7 @@ function applyStateLocalisation(
     changes,
     target.relativePath,
     appendLocalisationEntry(document, key, value),
-    operation.id,
+    operationId,
     'text/yaml',
   );
 }
@@ -5925,13 +5954,17 @@ const STARTING_SCENARIO_REPLACED_ROOTS = [
 ] as const;
 
 /** Add replace_path lines to descriptor.mod, creating a minimal descriptor when none exists. */
-function descriptorWithReplacePaths(index: MapWorkspaceIndex, roots: readonly string[]): Buffer {
+function descriptorWithReplacePaths(
+  index: MapWorkspaceIndex,
+  roots: readonly string[],
+  supportedVersion = FALLBACK_SUPPORTED_VERSION,
+): Buffer {
   const existing = index.sourceFiles.find(
     (file) => file.rootKind === 'mod' && normalizeRelative(file.relativePath) === 'descriptor.mod',
   );
   const textValue =
     existing === undefined
-      ? 'version="1.0"\nname="New World"\nsupported_version="1.*"\n'
+      ? `version="1.0"\nname="New World"\nsupported_version="${supportedVersion}"\n`
       : existing.bytes.toString('utf8');
   const newline = textValue.includes('\r\n') ? '\r\n' : '\n';
   const present = new Set(
@@ -6256,7 +6289,7 @@ function applyCreateWorld(
     addChange(
       changes,
       'descriptor.mod',
-      descriptorWithReplacePaths(base, roots),
+      descriptorWithReplacePaths(base, roots, context.supportedVersion),
       operation.id,
       'text/plain',
     );
@@ -6792,6 +6825,25 @@ function* planMapOperationSteps(
         const outputs = worldOutputsByPlan.get(changes);
         worldOutputsByPlan.delete(changes);
         if (outputs !== undefined) worldOutputs.push(outputs);
+      } else if (operation.kind === 'add_landmass') {
+        const landmass = planAddLandmass(
+          currentIndex(base, changes),
+          operation,
+          context.geographyModels?.get(operation.id),
+          context.landmassMasks?.get(operation.id),
+        );
+        for (const change of landmass.changes)
+          addChange(changes, change.relativePath, change.content, operation.id, change.mediaType);
+        for (const entry of landmassLocalisation(operation, landmass.summary))
+          applyEnglishLocalisationPolicy(
+            currentIndex(base, changes),
+            changes,
+            operation.id,
+            { method: 'upsert', language: 'l_english', value: entry.value, file: entry.file },
+            entry.key,
+          );
+        diagnostics.push(...landmass.diagnostics);
+        expectedChangedBounds = mergeBounds(expectedChangedBounds, landmass.bounds);
       } else if (operation.kind === 'move_state_provinces')
         applyMoveStateProvinces(base, changes, operation);
       else if (operation.kind === 'assign_territory') {
@@ -6873,7 +6925,7 @@ function* planMapOperationSteps(
         operationId: operation.id,
         ...(Object.keys(serviceError.details).length === 0
           ? {}
-          : { details: serviceError.details }),
+          : { details: publicServiceErrorDetails(serviceError) }),
       };
       blockers.push(blocker);
       diagnostics.push({
@@ -6925,7 +6977,7 @@ function* planMapOperationSteps(
         operationId: lastOperation.id,
         ...(Object.keys(serviceError.details).length === 0
           ? {}
-          : { details: serviceError.details }),
+          : { details: publicServiceErrorDetails(serviceError) }),
       });
       diagnostics.push({
         code: serviceError.code,

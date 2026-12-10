@@ -18,7 +18,11 @@ export const ideaWriteRequestSchema = z
     /** add only: create the file named by file when the mod has no such common/ideas file. */
     createFile: z.boolean().optional(),
     /** The text between the idea braces. Required by add and replace, refused by remove. */
-    body: z.string().max(32_000).optional(),
+    body: z
+      .string()
+      .max(32_000)
+      .optional()
+      .describe('Only the text between the idea braces, not the whole idea_id = {...} block.'),
     /** The common/ideas file. Omit it for replace and remove, and for an add into a category that one file defines. */
     file: workspaceRelativePathSchema.max(512).optional(),
     apply: z

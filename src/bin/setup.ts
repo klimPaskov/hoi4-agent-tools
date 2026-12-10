@@ -319,6 +319,8 @@ function printClientConfig(configPath: string): void {
     `${JSON.stringify(
       {
         note: 'Review and paste one example into your MCP client; this utility does not edit client settings.',
+        toolProfiles:
+          'As printed, an entry lists only the core tools. To list every tool, add HOI4_AGENT_TOOLS_PROFILES=all to the env of the server entry; see docs/setup.md, Choose tool profiles.',
         generic: { mcpServers: { hoi4_agent_tools: common } },
         globalInstall: { mcpServers: { hoi4_agent_tools: installed } },
         codexToml: npxToml,

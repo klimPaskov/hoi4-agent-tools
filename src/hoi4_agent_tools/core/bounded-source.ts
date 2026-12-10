@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdtemp, open, realpath, rmdir, unlink, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp from './lazy-native.js';
 import { TemporaryDirectoryLifetime, sweepTemporaryDirectories } from './temporary-directories.js';
 
 export const REFERENCE_SOURCE_MAX_BYTES = 1_073_741_824;

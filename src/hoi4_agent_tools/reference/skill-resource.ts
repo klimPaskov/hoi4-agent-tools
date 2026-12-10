@@ -14,7 +14,7 @@ export const skillResourceDefinition = {
   uriTemplate: 'hoi4-agent://workspace/{workspaceId}/skill/{name}',
   title: 'HOI4 modding skill',
   description:
-    "A skill's SKILL.md at the kit version HOI4 Mod Setup pinned for the mod; _meta carries its sha256 and kit revision. An edited file is refused; read it with hoi4.skill and acceptLocalEdits. Use workspace current for the client's mod.",
+    "A skill's SKILL.md at the kit version HOI4 Agentic Setup pinned for the mod; _meta carries its sha256 and kit revision. An edited file is refused; read it with hoi4.skill and acceptLocalEdits. Use workspace current for the client's mod.",
   mimeType: 'text/markdown',
 };
 

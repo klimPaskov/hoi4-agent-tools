@@ -28,7 +28,13 @@ export const eventWriteRequestSchema = z
     /** add only: create the file named by file when the mod has no such events file. */
     createFile: z.boolean().optional(),
     /** The text between the event braces, without the id line. Required by add and replace, refused by remove. */
-    body: z.string().max(32_000).optional(),
+    body: z
+      .string()
+      .max(32_000)
+      .optional()
+      .describe(
+        'Only the text between the event braces (title, desc, option = {...}), without id; not a country_event = {...} block.',
+      ),
     /** The events file. Omit it for replace and remove, and for an add when one file holds the namespace. */
     file: workspaceRelativePathSchema.max(512).optional(),
     apply: z

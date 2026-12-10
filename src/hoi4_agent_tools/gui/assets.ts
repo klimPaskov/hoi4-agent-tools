@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { create as createFont } from 'fontkit';
+import { createFont } from '../core/lazy-native.js';
 import type { Font } from 'fontkit';
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import { compareCodeUnits, hashCanonical } from '../core/canonical.js';
 import { RenderBudget, RENDER_MAX_DECODED_PIXELS } from '../core/render-budget.js';
 import { ServiceError } from '../core/result.js';

@@ -229,6 +229,39 @@ describe('stdio smoke: synthetic fixture', () => {
     );
   }, 300_000);
 
+  it('adds a country to a temporary copy', async () => {
+    const tagsFile = path.join(rewriteGuiMod, 'common', 'country_tags', 'smoke_tags.txt');
+    await mkdir(path.dirname(tagsFile), { recursive: true });
+    await writeFile(tagsFile, 'SMA = "countries/Smoke A.txt"\n');
+    const added = await server.call('hoi4.country_write', 'add a country and write it', {
+      workspaceId: 'rewrite_gui',
+      operation: 'add',
+      tag: 'SMK',
+      name: 'Smoke Land',
+      graphicalCulture: { gfx: 'western_european_gfx', twoD: 'western_european_2d' },
+      color: { r: 10, g: 20, b: 30 },
+      history: {
+        capital: 1,
+        politics: { rulingParty: 'neutrality' },
+        popularities: [{ ideology: 'neutrality', value: 100 }],
+      },
+      apply: true,
+    });
+    const problems = successProblems(added);
+    ledger.record(added, 'rewrite', problems);
+    expect(problems).toEqual([]);
+    expect(added.structured.code).toBe('COUNTRY_WRITE_APPLIED');
+    expect(await readFile(tagsFile, 'utf8')).toBe(
+      'SMA = "countries/Smoke A.txt"\nSMK = "countries/SMK - Smoke Land.txt"\n',
+    );
+    expect(
+      await readFile(
+        path.join(rewriteGuiMod, 'history', 'countries', 'SMK - Smoke Land.txt'),
+        'utf8',
+      ),
+    ).toContain('capital = 1');
+  }, 300_000);
+
   it('adds an event to a temporary copy', async () => {
     const eventsFile = path.join(rewriteGuiMod, 'events', 'smoke_events.txt');
     await mkdir(path.dirname(eventsFile), { recursive: true });

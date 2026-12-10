@@ -457,6 +457,33 @@ describe('a new world', () => {
     continentNames: ['Aster', 'Brum', 'Corvel'],
   };
 
+  // The game rejects supported_version="1.*" as an invalid supported_version.
+  it.each([
+    ['the installed game version', '{"rawVersion":"1.21.3.0"}', '1.21.*'],
+    ['1.20.* when the game states no version', undefined, '1.20.*'],
+    ['1.20.* when the stated version cannot be read', '{"rawVersion":"next"}', '1.20.*'],
+  ])(
+    'creates a descriptor.mod that supports %s',
+    async (_name, settings, supported) => {
+      const { nudger } = await workspace(
+        { 'common/marker.txt': '' },
+        {
+          ...baseMap(),
+          ...(settings === undefined ? {} : { 'launcher-settings.json': settings }),
+        },
+      );
+      const preview = await nudger.previewRewriteWithDiff({
+        workspaceId: 'derived',
+        operations: [mapOperationSchema.parse(world) as MapOperation],
+      });
+      const descriptor = preview.plan.changes.find(
+        ({ relativePath }) => relativePath === 'descriptor.mod',
+      );
+      expect(descriptor?.content?.toString()).toContain(`supported_version="${supported}"\n`);
+    },
+    120_000,
+  );
+
   it('generates a complete, valid map with countries, history and derived data', async () => {
     const { scan } = await workspace({
       'descriptor.mod': 'name="World"' + String.fromCharCode(10),

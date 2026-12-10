@@ -30,7 +30,7 @@ import {
   type TransactionManager,
   type TransactionManifest,
 } from '../core/transactions.js';
-import type { WorkspaceResolver } from '../core/workspace.js';
+import { gameSupportedVersion, type WorkspaceResolver } from '../core/workspace.js';
 import { PACKAGE_VERSION } from '../version.js';
 import {
   MAP_PROVINCE_GEOMETRY_SELECTOR_LIMIT,
@@ -63,6 +63,8 @@ import {
   type PreparedGeography,
 } from './geography/preparation.js';
 import { WORLD_OUTPUT_MANIFEST } from './world-outputs.js';
+import { readLandmassMask } from './landmass-source.js';
+import type { PreparedLandmassMask } from './landmass.js';
 import type { ReferenceSourceEvidence } from '../core/bounded-source.js';
 import {
   renderMap,
@@ -145,6 +147,90 @@ export interface MapRewritePlanResult extends MapPlanResult, StoredMapDiff {
  * Evidence of an imported reference: registered sheets, an exact or frame-fitted picture, or a
  * geography model beside the picture. Plain pictures keep their previous output.
  */
+/** Names the way out of a write that only fails on the pre-existing findings of its map. */
+export const MAP_BASELINE_REMEDY =
+  'Call a full hoi4.map_inspect (no lookupOnly), then pass its baselineFingerprint to hoi4.map_rewrite as baselineFingerprint; pre-existing errors outside the write then stop blocking it';
+
+/** Names the way out of a write whose stated baseline no longer matches the source. */
+export const MAP_BASELINE_STALE_REMEDY =
+  'The baselineFingerprint does not match the current map source (the source changed since it was taken, or it came from another map), so no pre-existing finding was set aside; call a full hoi4.map_inspect (no lookupOnly) again and pass its new baselineFingerprint';
+
+/** The most frequent blocking codes of a refused map write, as `CODE x count` (issue 357). */
+function blockingCodeSummary(diagnostics: readonly Diagnostic[]): string {
+  const counts = new Map<string, number>();
+  for (const { code } of diagnostics) counts.set(code, (counts.get(code) ?? 0) + 1);
+  return [...counts]
+    .sort(
+      ([leftCode, left], [rightCode, right]) =>
+        right - left || compareCodeUnits(leftCode, rightCode),
+    )
+    .slice(0, 6)
+    .map(([code, count]) => `${code} x ${String(count)}`)
+    .join(', ')
+    .slice(0, 400);
+}
+
+/**
+ * A map write refused by the transaction's diagnostic limit says what it counted and the way out
+ * (issue 357): without a stated baseline, the remedy is to state one; with a stale baseline, the
+ * remedy is to take a new one; with a matched baseline, the split of pre-existing and new blocking
+ * findings, their most frequent codes, and what to change.
+ */
+function withBaselineRemedy(
+  error: unknown,
+  prepared: Pick<PreparedMapOperations, 'baseline' | 'plan' | 'validation'>,
+): unknown {
+  if (!(error instanceof ServiceError) || error.code !== 'TRANSACTION_STRUCTURE_LIMIT')
+    return error;
+  const { diagnostics, diagnosticsLimit } = error.details;
+  if (
+    typeof diagnostics !== 'number' ||
+    typeof diagnosticsLimit !== 'number' ||
+    diagnostics <= diagnosticsLimit ||
+    // A new world replaces the whole map and has no baseline (ADR 0070).
+    prepared.plan.operations.some((operation) => operation.kind === 'create_world')
+  )
+    return error;
+  const hard = prepared.validation.diagnostics.filter(
+    ({ severity }) => severity === 'error' || severity === 'blocker',
+  );
+  if (prepared.baseline === undefined)
+    return new ServiceError(error.code, error.message, {
+      ...error.details,
+      baselineStated: false,
+      blockingCodes: blockingCodeSummary(hard),
+      remedy: MAP_BASELINE_REMEDY,
+    });
+  // A stale baseline counts every pre-existing finding as new, so the limit is reached first
+  // and the refusal must say why.
+  if (!prepared.baseline.matched)
+    return new ServiceError(error.code, error.message, {
+      ...error.details,
+      baselineStated: true,
+      baselineMatched: false,
+      blockingCodes: blockingCodeSummary(hard),
+      remedy: MAP_BASELINE_STALE_REMEDY,
+    });
+  const preExisting = hard.filter(
+    ({ details }) => details?.attributionStatus === 'pre-existing-baseline',
+  );
+  const added = hard.filter(
+    ({ details }) => details?.attributionStatus !== 'pre-existing-baseline',
+  );
+  const remedy =
+    added.length > 0
+      ? `The write itself adds ${String(added.length)} blocking findings (${blockingCodeSummary(added)}); fix the operation inputs, or split the change into smaller writes`
+      : `Every blocking finding existed before the write, on objects it touches (${blockingCodeSummary(preExisting)}); fix those objects in a separate write first, or leave them untouched`;
+  return new ServiceError(error.code, error.message, {
+    ...error.details,
+    baselineStated: true,
+    preExistingDiagnostics: preExisting.length,
+    newDiagnostics: added.length,
+    blockingCodes: blockingCodeSummary(added.length > 0 ? added : preExisting),
+    remedy: remedy.slice(0, 400),
+  });
+}
+
 function importEvidence(
   operation: Extract<MapOperation, { kind: 'create_world' }>,
   loaded: LoadedReferenceWorld,
@@ -972,6 +1058,8 @@ export class AgentNudger {
     includeAppearance = false,
     includeBorderInputs = false,
     includeContinentReferences = false,
+    includeLandmass = false,
+    includeCommonScripts = false,
   ): Promise<MapScanSnapshot> {
     const { files, sourceRoots } = await this.scanSources(
       workspaceId,
@@ -982,6 +1070,8 @@ export class AgentNudger {
       includeAppearance,
       includeBorderInputs,
       includeContinentReferences,
+      includeLandmass,
+      includeCommonScripts,
     );
     const revision = hashCanonical(
       files.map(({ displayPath, loadOrder, sha256 }) => ({ displayPath, loadOrder, sha256 })),
@@ -1004,6 +1094,8 @@ export class AgentNudger {
     includeAppearance = false,
     includeBorderInputs = false,
     includeContinentReferences = false,
+    includeLandmass = false,
+    includeCommonScripts = false,
   ) {
     signal?.throwIfAborted();
     const workspace = this.resolver.get(workspaceId, principal);
@@ -1110,6 +1202,40 @@ export class AgentNudger {
           signal,
         )
       : undefined;
+    // add_landmass edits every raster of the map from whichever root holds it (the base game's
+    // included) and checks owners and state categories against the mod's definitions.
+    const landmassSnapshot = includeLandmass
+      ? await this.engine.scanFiles(
+          workspaceId,
+          {
+            patterns: [
+              'common/state_category/**/*.txt',
+              'common/country_tags/*.txt',
+              ...sourceRoots.map.flatMap((root) => {
+                const normalized = normalizeSourceRoot(root);
+                return [
+                  ...['heightmap', 'terrain', 'rivers', 'trees', 'cities', 'world_normal'].map(
+                    (name) => `${normalized}/${name}.bmp`,
+                  ),
+                  `${normalized}/terrain/colormap_rgb_cityemissivemask_a.dds`,
+                  `${normalized}/terrain/colormap_water_*.dds`,
+                ];
+              }),
+            ],
+          },
+          principal,
+          signal,
+        )
+      : undefined;
+    // Every common/ script, read when an island may absorb a sea province: any of them may name it.
+    const commonScriptSnapshot = includeCommonScripts
+      ? await this.engine.scanFiles(
+          workspaceId,
+          { patterns: ['common/**/*.txt'] },
+          principal,
+          signal,
+        )
+      : undefined;
     // Scripts that may name a continent, read when a new world drops the inherited continents.
     const continentSnapshot = includeContinentReferences
       ? await this.engine.scanFiles(
@@ -1141,6 +1267,9 @@ export class AgentNudger {
           ),
       ),
     ];
+    for (const file of [...(landmassSnapshot?.files ?? []), ...(commonScriptSnapshot?.files ?? [])])
+      if (!collected.some((existing) => existing.displayPath === file.displayPath))
+        collected.push(file);
     const collectedPaths = new Set(collected.map(({ displayPath }) => displayPath));
     const files = [
       ...collected,
@@ -1150,6 +1279,89 @@ export class AgentNudger {
         left.loadOrder - right.loadOrder || compareCodeUnits(left.displayPath, right.displayPath),
     );
     return { files, sourceRoots };
+  }
+
+  /**
+   * The post-write validation of a map write. A write whose plan accepted pre-existing findings
+   * under a stated baseline (ADR 0090) accepts the same findings after it: the plan's complete
+   * validation report names them, and the written map is validated with the same detail ceiling.
+   * Every other finding, and every finding of a write without an accepted baseline, is judged as
+   * before. A report that cannot be read accepts nothing (issue 357).
+   */
+  async validateWritten(
+    workspaceId: string,
+    planned: { diagnostics: readonly Diagnostic[]; artifacts: readonly ArtifactLink[] },
+    principal?: string,
+    signal?: AbortSignal,
+  ): Promise<{ validation: MapValidationResult; accepted: number }> {
+    const acceptedInPlan = planned.diagnostics.some(
+      ({ details }) => details?.attributionStatus === 'accepted-baseline',
+    );
+    const report = planned.artifacts.find(
+      ({ name }) =>
+        name === 'map-validation.json' ||
+        (name.startsWith('map-validation.json.') && name.endsWith('.chunks.json')),
+    );
+    let accepted: Set<string> | undefined;
+    if (acceptedInPlan && report !== undefined) {
+      try {
+        const read = await this.artifacts.readLogical(
+          this.resolver.get(workspaceId, principal),
+          report.uri,
+          { mimeType: 'application/json', maxBytes: 268_435_456, maxChunks: 65_536 },
+          signal,
+        );
+        const parsed = JSON.parse(read.bytes.toString('utf8')) as { diagnostics?: unknown };
+        if (Array.isArray(parsed.diagnostics))
+          accepted = new Set(
+            (parsed.diagnostics as Diagnostic[])
+              .filter(({ details }) => details?.attributionStatus === 'accepted-baseline')
+              .map(diagnosticFingerprint),
+          );
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
+        accepted = undefined;
+      }
+    }
+    if (accepted === undefined || accepted.size === 0)
+      return {
+        validation: (await this.validate(workspaceId, principal, signal)).validation,
+        accepted: 0,
+      };
+    const snapshot = await this.scan(workspaceId, principal, signal);
+    const raw = await validateMapAsync(snapshot.index, {
+      diagnosticLimit: MAP_BASELINE_DIAGNOSTIC_LIMIT,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    let count = 0;
+    const diagnostics = raw.diagnostics.map((diagnostic): Diagnostic => {
+      if (
+        (diagnostic.severity !== 'error' && diagnostic.severity !== 'blocker') ||
+        !accepted.has(diagnosticFingerprint(diagnostic))
+      )
+        return diagnostic;
+      count += 1;
+      return {
+        ...diagnostic,
+        severity: 'warning',
+        details: {
+          ...diagnostic.details,
+          attributionStatus: 'accepted-baseline',
+          baselineSeverity: diagnostic.severity,
+        },
+      };
+    });
+    const checks = mapValidationChecks(diagnostics);
+    return {
+      validation: {
+        diagnostics,
+        checks,
+        passed:
+          checks.every(({ passed }) => passed) &&
+          !diagnostics.some(({ severity }) => severity === 'error' || severity === 'blocker'),
+      },
+      accepted: count,
+    };
   }
 
   async validate(
@@ -1222,7 +1434,9 @@ export class AgentNudger {
         (operation) =>
           operation.kind === 'renumber_map_entity' ||
           operation.kind === 'remap_map_references' ||
-          'remapReferences' in operation,
+          'remapReferences' in operation ||
+          // An absorbed sea province must not be named by fleets, events or other scripts.
+          (operation.kind === 'add_landmass' && operation.absorbCoveredSeaProvinces === true),
       ),
       // record_world_outputs needs every world output scanned, as create_world does.
       operations.some(
@@ -1237,6 +1451,11 @@ export class AgentNudger {
       operations.some(
         (operation) =>
           operation.kind === 'create_world' && operation.inheritedContinents === 'drop',
+      ),
+      operations.some((operation) => operation.kind === 'add_landmass'),
+      operations.some(
+        (operation) =>
+          operation.kind === 'add_landmass' && operation.absorbCoveredSeaProvinces === true,
       ),
     );
     const referenceWorlds = new Map<string, PreparedReferenceWorld>();
@@ -1270,11 +1489,30 @@ export class AgentNudger {
     }
     const geographyModels = new Map<string, PreparedGeography>();
     for (const operation of operations) {
-      if (operation.kind !== 'create_world' || !operationHasGeography(operation)) continue;
+      const landmass = operation.kind === 'add_landmass';
+      if ((operation.kind !== 'create_world' && !landmass) || !operationHasGeography(operation))
+        continue;
+      // An island's geography uses the frame of the map it is added to.
+      const bitmap = snapshot.index.provinceBitmap;
+      if (landmass && bitmap === undefined)
+        throw new ServiceError(
+          'MAP_LANDMASS_SOURCE_UNSAFE',
+          'The map has no readable provinces.bmp, so an island cannot be placed on it',
+        );
       const geography = await prepareGeography(
         this.resolver,
         workspaceId,
-        operation,
+        landmass
+          ? {
+              id: operation.id,
+              width: bitmap!.width,
+              height: bitmap!.height,
+              geography: operation.geography,
+              geographyPath: operation.geographyPath,
+              // A drawn mask supplies the island's coast, so the model declares no land.
+              ...(operation.maskImage === undefined ? {} : { reference: operation.maskImage }),
+            }
+          : operation,
         principal,
         signal,
       );
@@ -1312,9 +1550,28 @@ export class AgentNudger {
         sha256,
       })),
     );
+    const landmassMasks = new Map<string, PreparedLandmassMask>();
+    for (const operation of operations) {
+      if (operation.kind !== 'add_landmass' || operation.maskImage === undefined) continue;
+      const mask = await readLandmassMask(
+        this.resolver,
+        workspaceId,
+        operation.maskImage.path,
+        principal,
+        signal,
+      );
+      landmassMasks.set(operation.id, mask.prepared);
+      snapshot.referenceSources ??= [];
+      snapshot.referenceSources.push(mask.evidence);
+    }
+    const supportedVersion = await gameSupportedVersion(
+      this.resolver.get(workspaceId, principal).gameRoot,
+    );
     const plan = await planMapOperationsAsync(snapshot.index, operations, signal, {
+      ...(supportedVersion === undefined ? {} : { supportedVersion }),
       referenceWorlds,
       geographyModels,
+      landmassMasks,
       ...(synthesisCheck ? { synthesisCheck: true } : {}),
     });
     // Model diagnostics (including warnings of a model that is otherwise usable) travel with the plan.
@@ -1375,6 +1632,11 @@ export class AgentNudger {
       ? { passed: true, diagnostics: [], checks: [] }
       : await validateMapAsync(snapshot.index, {
           ...limit,
+          // A write copies inherited map files (the base game's definition.csv, unitstacks.txt)
+          // into the mod, and the validation after it reports their findings at mod paths. The
+          // stated baseline must hold those findings too, or the base game's own errors count as
+          // new ones of the write (issue 357).
+          ...(acceptBaseline ? { includeBaselineDiagnostics: true } : {}),
           ...(signal === undefined ? {} : { signal }),
         });
     // A new world has nothing to compare its bitmap format and pixels with.
@@ -1483,6 +1745,18 @@ export class AgentNudger {
     return prepared.baseline === undefined ? planned : { ...planned, baseline: prepared.baseline };
   }
 
+  /** Plans the transaction; a limit hit on pre-existing findings names the stated baseline. */
+  private async planTransaction(
+    prepared: PreparedMapOperations,
+    input: Parameters<TransactionManager['plan']>[0],
+  ): Promise<TransactionManifest> {
+    try {
+      return await this.transactions.plan(input);
+    } catch (error) {
+      throw withBaselineRemedy(error, prepared);
+    }
+  }
+
   private async planPrepared(
     input: MapPlanInput,
     prepared: PreparedMapOperations,
@@ -1519,7 +1793,7 @@ export class AgentNudger {
       ...(input.artifacts ?? []),
       ...(existingReport === undefined ? [report] : []),
     ];
-    const transaction = await this.transactions.plan({
+    const transaction = await this.planTransaction(prepared, {
       workspaceId: input.workspaceId,
       ...(input.principal === undefined ? {} : { principal: input.principal }),
       operationKind: 'agent-nudger-map-changes',
