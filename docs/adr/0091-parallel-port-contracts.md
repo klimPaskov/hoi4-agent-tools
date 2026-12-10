@@ -66,3 +66,13 @@ Each crate also gets its `[workspace.dependencies]` alias and a dependency of th
 **One writer per artifact root.** The engine's publication lock and claims do not exclude the TypeScript `ArtifactStore`, whose queue lock is in-process. Until the TypeScript store is removed (ADR 0089 step 9), only one implementation may write a given root: the Node server does not call the engine's artifact operations yet, and the first adapter that does must route every write of that root through the engine.
 
 **Minimum Rust version 1.89**, for `std::fs::File::lock`, which the publication lock uses.
+
+## Amendment (2026-12-10, D-341): one operation per tool
+
+Agent Tools 5.0.0 is due on 12 December 2026 (maintainer decision D-341), and the Rust server answers no tool yet. So that every packet and the server packet build against one shape from today, each MCP tool is answered by exactly one engine operation, `tool.<name>` (`hoi4-core::tool::tool_op_name`, for example `tool.focus_inspect` for `hoi4.focus_inspect`).
+
+- **Owner.** The crate that owns the tool's domain registers its tool operations in its own `register`. Tools whose main answer already comes from the `hoi4-engine` crate (`localisation_inspect`, `idea_inspect`, `system_inspect`, `unit_inspect`, `asset_inspect`, `mod_index`, `source_lookup`) are registered by the `reference` packet, which calls into `hoi4-engine`.
+- **Request.** `hoi4-core::tool::ToolRequest`: the arguments already checked against the tool's input schema, and the resolved workspace (`ToolWorkspace`, the fields of `ResolvedWorkspace` in `core/workspace.ts`).
+- **Answer.** The `OperationResult` object the TypeScript service returns before `toolResult` shapes it, or an error with the same upper-case code. The server packet owns the MCP shaping (`core/operation-result.ts`, `mcp/server/result.ts`), the input and output schemas, workspace resolution, jobs and tasks, prompts and resources.
+- **Writers** apply their own `RewritePlan` through `hoi4-txn`, so a write tool is still one call that writes or refuses.
+- **The TypeScript side moves first.** A packet switches the tool's TypeScript handler to call `tool.<name>` through `callEngineOperation`, with no fallback, and the tool's existing tests pass unchanged against the engine (ADR 0089, steps 2 and 3). The Rust server then dispatches `tools/call` to the same operation, so the same answer is checked twice: by the TypeScript tests now, and by the benchmark side by side with Node 4.22.3 (D-342) once the server serves the tool.
