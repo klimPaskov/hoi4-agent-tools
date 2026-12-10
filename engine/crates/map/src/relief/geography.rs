@@ -9,9 +9,8 @@
 //! the map width; heights are 0..1 of the relief scale. `GeographyFrame` carries the pixel size so
 //! consumers can rasterise without re-deriving any aspect ratio.
 //!
-//! Only the feature kinds relief reads are held: seas, lands, regions, ranges, passes, volcanoes,
-//! plateaus, rivers, lakes, biomes and the climate. Straits, sites, roads and places of a TS JSON
-//! dump are ignored when it is read. Every type (de)serialises in the TS JSON shape, with typed
+//! Every feature kind of the TS model is held: seas, lands, regions, ranges, passes, volcanoes,
+//! plateaus, rivers, lakes, biomes, straits, sites, roads, places and the climate. Every type (de)serialises in the TS JSON shape, with typed
 //! arrays as plain number arrays (`Array.from`).
 
 // The clamps mirror the TS comparisons and `Math.min`/`Math.max` one for one: `f64::clamp`
@@ -442,6 +441,10 @@ kind_tag!(PlateauTag, "plateau");
 kind_tag!(RiverTag, "river");
 kind_tag!(LakeTag, "lake");
 kind_tag!(BiomeTag, "biome");
+kind_tag!(StraitTag, "strait");
+kind_tag!(SiteTag, "site");
+kind_tag!(RoadTag, "road");
+kind_tag!(PlaceTag, "place");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -739,6 +742,117 @@ pub struct ResolvedBiome {
     pub z: f64,
 }
 
+/// `ResolvedStraitEnd`, tagged by `type`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum ResolvedStraitEnd {
+    #[serde(rename_all = "camelCase")]
+    Point {
+        x: f64,
+        y: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        land_id: Option<String>,
+    },
+    Land {
+        id: String,
+    },
+}
+
+/// `ends`: `declared` when the input named the ends, `derived` when they are the lands nearest the
+/// path ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StraitEnds {
+    Declared,
+    Derived,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StraitRule {
+    Open,
+    ArmyClosed,
+    NavyClosed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedStrait {
+    pub id: String,
+    pub kind: StraitTag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub between: [ResolvedStraitEnd; 2],
+    pub ends: StraitEnds,
+    /// The channel centre line through the water, when the input gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<Vec<GeoPoint>>,
+    pub rule: StraitRule,
+    pub width: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedSite {
+    pub id: String,
+    pub kind: SiteTag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// A `GeographySiteKind` of the geography schema.
+    pub site_kind: String,
+    pub at: GeoPoint,
+    pub importance: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// What a `mine` site yields: a `GeographyResource` of the geography schema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    pub on_water: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lake_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedRoad {
+    pub id: String,
+    pub kind: RoadTag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub path: ResolvedPolyline,
+    pub importance: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedPlace {
+    pub id: String,
+    pub kind: PlaceTag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// A `GeographyPlaceKind` of the geography schema.
+    pub place_kind: String,
+    pub at: GeoPoint,
+    /// What the model says is under the point: `land`, `lake`, `sea` or `open-water`.
+    pub surface: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ClimateTemperature {
     pub warm: f64,
@@ -812,6 +926,14 @@ pub struct ResolvedGeography {
     pub lakes: Vec<ResolvedLake>,
     /// Ordered by ascending `z`, then id: later entries win.
     pub biomes: Vec<ResolvedBiome>,
+    #[serde(default)]
+    pub straits: Vec<ResolvedStrait>,
+    #[serde(default)]
+    pub sites: Vec<ResolvedSite>,
+    #[serde(default)]
+    pub roads: Vec<ResolvedRoad>,
+    #[serde(default)]
+    pub places: Vec<ResolvedPlace>,
     pub climate: ResolvedClimate,
     /// Vertices of every ring and path in the model.
     pub point_count: f64,
@@ -840,6 +962,10 @@ impl ResolvedGeography {
             rivers: Vec::new(),
             lakes: Vec::new(),
             biomes: Vec::new(),
+            straits: Vec::new(),
+            sites: Vec::new(),
+            roads: Vec::new(),
+            places: Vec::new(),
             climate: ResolvedClimate::undeclared(),
             point_count: 0.0,
         }
@@ -849,7 +975,7 @@ impl ResolvedGeography {
     /// `GEOGRAPHY_FEATURE_KINDS` order, so a later kind would win a (resolution-rejected) clash.
     pub fn kind_of(&self, id: &str) -> Option<GeographyFeatureKind> {
         use GeographyFeatureKind as K;
-        let lists: [(K, bool); 10] = [
+        let lists: [(K, bool); 14] = [
             (K::Sea, self.seas.iter().any(|f| f.id == id)),
             (K::Land, self.lands.iter().any(|f| f.id == id)),
             (K::Region, self.regions.iter().any(|f| f.id == id)),
@@ -860,6 +986,10 @@ impl ResolvedGeography {
             (K::River, self.rivers.iter().any(|f| f.id == id)),
             (K::Lake, self.lakes.iter().any(|f| f.id == id)),
             (K::Biome, self.biomes.iter().any(|f| f.id == id)),
+            (K::Strait, self.straits.iter().any(|f| f.id == id)),
+            (K::Site, self.sites.iter().any(|f| f.id == id)),
+            (K::Road, self.roads.iter().any(|f| f.id == id)),
+            (K::Place, self.places.iter().any(|f| f.id == id)),
         ];
         lists.iter().rev().find(|(_, present)| *present).map(|(kind, _)| *kind)
     }
@@ -877,6 +1007,10 @@ impl ResolvedGeography {
         ids.extend(self.rivers.iter().map(|f| f.id.as_str()));
         ids.extend(self.lakes.iter().map(|f| f.id.as_str()));
         ids.extend(self.biomes.iter().map(|f| f.id.as_str()));
+        ids.extend(self.straits.iter().map(|f| f.id.as_str()));
+        ids.extend(self.sites.iter().map(|f| f.id.as_str()));
+        ids.extend(self.roads.iter().map(|f| f.id.as_str()));
+        ids.extend(self.places.iter().map(|f| f.id.as_str()));
         ids.sort_unstable();
         ids.dedup();
         ids.len()
@@ -930,6 +1064,26 @@ impl ResolvedGeography {
     /// `get('biome', id)`.
     pub fn get_biome(&self, id: &str) -> Option<&ResolvedBiome> {
         (self.kind_of(id) == Some(GeographyFeatureKind::Biome)).then(|| last_with_id(&self.biomes, id, |f| &f.id)).flatten()
+    }
+
+    /// `get('strait', id)`.
+    pub fn get_strait(&self, id: &str) -> Option<&ResolvedStrait> {
+        (self.kind_of(id) == Some(GeographyFeatureKind::Strait)).then(|| last_with_id(&self.straits, id, |f| &f.id)).flatten()
+    }
+
+    /// `get('site', id)`.
+    pub fn get_site(&self, id: &str) -> Option<&ResolvedSite> {
+        (self.kind_of(id) == Some(GeographyFeatureKind::Site)).then(|| last_with_id(&self.sites, id, |f| &f.id)).flatten()
+    }
+
+    /// `get('road', id)`.
+    pub fn get_road(&self, id: &str) -> Option<&ResolvedRoad> {
+        (self.kind_of(id) == Some(GeographyFeatureKind::Road)).then(|| last_with_id(&self.roads, id, |f| &f.id)).flatten()
+    }
+
+    /// `get('place', id)`.
+    pub fn get_place(&self, id: &str) -> Option<&ResolvedPlace> {
+        (self.kind_of(id) == Some(GeographyFeatureKind::Place)).then(|| last_with_id(&self.places, id, |f| &f.id)).flatten()
     }
 
     /// The first land (by id) containing the point, if any.

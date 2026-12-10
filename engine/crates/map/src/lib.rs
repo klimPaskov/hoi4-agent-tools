@@ -37,6 +37,7 @@ pub mod relief;
 pub mod render;
 pub mod supply;
 pub mod validate;
+pub mod world;
 pub mod write;
 
 use model::{MapError, MapIndex, SourceRoots};
