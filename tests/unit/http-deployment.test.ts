@@ -234,6 +234,7 @@ describe('Streamable HTTP deployment policy', () => {
       'hoi4.gui_rewrite',
       'hoi4.map_rewrite',
       'hoi4.common_write',
+      'hoi4.country_write',
     ];
     for (const name of writeTools) {
       expect(

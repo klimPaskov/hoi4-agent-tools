@@ -103,7 +103,7 @@ pub fn plan_new_technology_file(path: &str, input: &TechWriteInput) -> WriteResu
         return fail("TECH_WRITE_FILE_NOT_FOUND", format!("{path} does not exist, and only add can create a file"), json!({}));
     }
     let body = input.body.as_deref().unwrap_or_default();
-    assert_body_is_one_block(&input.id, body, "TECH_WRITE_BODY_INVALID", "technology")?;
+    assert_body_is_one_block(&input.id, body, &["technologies"], "TECH_WRITE_BODY_INVALID", "technology")?;
     let text =
         ["technologies = {".to_string(), format!("\t{} = {{", input.id), indented_body(body, "\t\t", "\n"), "\t}".to_string(), "}".to_string(), String::new()]
             .join("\n");
@@ -138,7 +138,7 @@ pub fn plan_technology_write(bytes: &[u8], path: &str, input: &TechWriteInput) -
     let text = source.bytes();
     let newline = source.newline();
     if let Some(body) = input.body.as_deref() {
-        assert_body_is_one_block(&input.id, body, "TECH_WRITE_BODY_INVALID", "technology")?;
+        assert_body_is_one_block(&input.id, body, &["technologies"], "TECH_WRITE_BODY_INVALID", "technology")?;
     }
     let unit = indent_unit(&source);
     let all = definitions(&source.document.root);
@@ -278,6 +278,13 @@ mod tests {
         assert!(String::from_utf8(replaced.bytes).unwrap().starts_with("technologies = {\n\t# first\n\ttech_alpha = {\n\t\tname = other\n\t}\n"));
         let removed = plan_technology_write(&added.bytes, "a.txt", &input(Operation::Remove, "tech_gamma", None)).unwrap();
         assert_eq!(removed.bytes, FILE.as_bytes());
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_the_whole_definition() {
+        for body in ["tech_gamma = { name = x }", "technologies = { tech_gamma = { name = x } }"] {
+            assert_eq!(code(plan(&input(Operation::Add, "tech_gamma", Some(body)))), "TECH_WRITE_BODY_INVALID");
+        }
     }
 
     #[test]

@@ -29,14 +29,36 @@ pub struct FocusView {
     pub link_begin: (i32, i32),
     pub link_end: (i32, i32),
     pub link_offset: (i32, i32),
-    /// The exclusive mark: container position and the offsets from the left and right items.
+    /// The exclusive link (`national_focus_exclusive_item`): container position and the offsets
+    /// from the left and right items. The container runs from the left item + `exclusive_offset`
+    /// to the right item + `exclusive_offset_left`, the width the game sets by code.
     pub exclusive_item: (i32, i32),
     pub exclusive_offset: (i32, i32),
     pub exclusive_offset_left: (i32, i32),
+    /// The container's icons: the line (`link1`), the arrow at each end (`left`, `right`) and the
+    /// mark in the middle (`mid`).
+    pub exclusive_line: Icon,
+    pub exclusive_left: Icon,
+    pub exclusive_right: Icon,
+    pub exclusive_mid: Icon,
     /// Top-left of the focus grid inside the tree window (`grid`).
     pub grid: (i32, i32),
     /// The tree window's two background sprites, drawn in order.
     pub backgrounds: Vec<String>,
+}
+
+/// An `iconType` of the view: its sprite, frame (1-based) and position in its container.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Icon {
+    pub sprite: String,
+    pub frame: u32,
+    pub position: (i32, i32),
+}
+
+impl Icon {
+    fn new(sprite: &str, frame: u32, position: (i32, i32)) -> Icon {
+        Icon { sprite: sprite.into(), frame, position }
+    }
 }
 
 impl Default for FocusView {
@@ -56,6 +78,10 @@ impl Default for FocusView {
             exclusive_item: (-5, 28),
             exclusive_offset: (172, 24),
             exclusive_offset_left: (12, 24),
+            exclusive_line: Icon::new("GFX_focus_exclusive_line1", 1, (16, 10)),
+            exclusive_left: Icon::new("GFX_focus_link_exclusive", 2, (0, 0)),
+            exclusive_right: Icon::new("GFX_focus_link_exclusive", 3, (0, 0)),
+            exclusive_mid: Icon::new("GFX_focus_link_exclusive", 1, (0, 0)),
             grid: (50, 50),
             backgrounds: vec!["GFX_tiled_bg".into(), "GFX_tiled_focus_bg".into()],
         }
@@ -109,8 +135,27 @@ impl FocusView {
                 *target = p;
             }
         }
-        if let Some(p) = position("national_focus_exclusive_item") {
-            view.exclusive_item = p;
+        if let Some(item) = named(&doc, root, "national_focus_exclusive_item") {
+            if let Some(p) = pair(&doc, item, "position") {
+                view.exclusive_item = p;
+            }
+            for (name, target) in [
+                ("link1", &mut view.exclusive_line),
+                ("left", &mut view.exclusive_left),
+                ("right", &mut view.exclusive_right),
+                ("mid", &mut view.exclusive_mid),
+            ] {
+                let Some(icon) = named(&doc, item, name) else { continue };
+                if let Some(sprite) = scalar(&doc, icon, "spriteType").or_else(|| scalar(&doc, icon, "quadTextureSprite")) {
+                    target.sprite = sprite;
+                }
+                if let Some(frame) = scalar(&doc, icon, "frame").and_then(|v| v.parse().ok()) {
+                    target.frame = frame;
+                }
+                if let Some(p) = pair(&doc, icon, "position") {
+                    target.position = p;
+                }
+            }
         }
         if let Some(item) = named(&doc, root, "national_focus_item") {
             if let Some(size) = pair(&doc, item, "size") {

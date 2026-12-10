@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::character::{self, CharacterWriteInput};
 use crate::common::{self, CommonWriteInput};
+use crate::country::{self, CountryWriteInput};
 use crate::decision::{self, DecisionWriteInput};
 use crate::doctrine::{self, DoctrineWriteInput};
 use crate::event::{self, EventWriteInput};
@@ -144,8 +145,18 @@ fn common_plan(_: &OpContext, request: &Value, payload: &[u8]) -> OpResponse {
     respond(common::plan_common_write(payload, &request.path, &request.input, request.new_file).map(|plan| (plan.to_json(), plan.bytes)))
 }
 
+fn country_plan(_: &OpContext, request: &Value, payload: &[u8]) -> OpResponse {
+    let request = match parse::<CountryWriteInput>(request) {
+        Ok(request) => request,
+        Err(response) => return response,
+    };
+    let source = if request.new_file { None } else { Some(payload) };
+    respond(country::plan_country_write(source, &request.path, &request.input).map(|plan| (plan.to_json(), plan.bytes)))
+}
+
 pub fn register(registry: &mut Registry) {
     registry.add_fn("common.block_write.plan", common_plan);
+    registry.add_fn("country_write.plan", country_plan);
     registry.add_fn("event_write.plan", event_plan);
     registry.add_fn("event_write.contents", event_contents);
     registry.add_fn("tech_write.plan", tech_plan);

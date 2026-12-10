@@ -6,7 +6,7 @@ import {
   autonomousResultArtifacts,
   type TransactionExecutionResult,
 } from '../core/transaction-execution.js';
-import { emptyServiceResult, ServiceError } from '../core/result.js';
+import { emptyServiceResult, markIncompleteRender, ServiceError } from '../core/result.js';
 import { setInlineFilesScanned } from '../core/operation-result.js';
 import type { TransactionManifest } from '../core/transactions.js';
 import type {
@@ -307,6 +307,14 @@ export async function inspectGui(
   return result;
 }
 
+/** Errors that leave the picture without a sprite, texture, font or whole element. */
+const PICTURE_PART_MISSING_CODES: ReadonlySet<string> = new Set([
+  'GUI_MISSING_SPRITE',
+  'GUI_MISSING_TEXTURE',
+  'GUI_MISSING_FONT',
+  'GUI_KEY_REFUSED_BY_ENGINE',
+]);
+
 export async function renderGui(
   studio: ScriptedGuiStudio,
   input: GuiRenderToolRequest,
@@ -376,6 +384,7 @@ export async function renderGui(
   result.diagnostics = inlineDiagnostics(diagnostics);
   result.artifacts = rendered.artifacts.map(publicArtifactLink);
   result.validation = validationSummary({ diagnostics, checks: rendered.validation.checks });
+  markIncompleteRender(result, diagnostics, PICTURE_PART_MISSING_CODES);
   await context.progress(4, 4, 'GUI render complete');
   return result;
 }

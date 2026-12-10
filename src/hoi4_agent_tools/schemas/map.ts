@@ -8,6 +8,7 @@ import {
 } from '../map/limits.js';
 import { workspaceRelativePathSchema } from './common.js';
 import { geographyModelSchema, geographyPathSchema } from './geography.js';
+import { addLandmassOperationSchema } from './landmass.js';
 import { referenceSheetsDocumentSchema, referenceSheetsPathSchema } from './reference-sheets.js';
 
 const identifier = z.string().min(1).max(256);
@@ -1670,6 +1671,7 @@ export const mapOperationSchema = z.discriminatedUnion('kind', [
       position: z.tuple([z.number(), z.number(), z.number()]),
     })
     .strict(),
+  addLandmassOperationSchema,
 ]);
 
 export const mapAllocationRequestSchema = z.discriminatedUnion('kind', [

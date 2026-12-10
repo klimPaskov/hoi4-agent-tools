@@ -170,12 +170,18 @@ export interface CollectedMapReferences {
   unparsable: Array<{ file: ScannedFile; diagnostics: Diagnostic[] }>;
 }
 
-/** Collect every numbered map reference in the active (unshadowed) script files given. */
-export function collectMapScriptReferences(files: readonly ScannedFile[]): CollectedMapReferences {
+/**
+ * Collect every numbered map reference in the active (unshadowed) script files given. `accept` picks
+ * the script files read (by default the folders of `MAP_REFERENCE_SCRIPT_PATTERNS`).
+ */
+export function collectMapScriptReferences(
+  files: readonly ScannedFile[],
+  accept: (relativePath: string) => boolean = mapReferenceScriptFile,
+): CollectedMapReferences {
   const references: MapScriptReference[] = [];
   const unparsable: CollectedMapReferences['unparsable'] = [];
   const active = files
-    .filter((file) => file.shadowedBy === undefined && mapReferenceScriptFile(file.relativePath))
+    .filter((file) => file.shadowedBy === undefined && accept(file.relativePath))
     .sort(
       (left, right) =>
         left.loadOrder - right.loadOrder || compareCodeUnits(left.displayPath, right.displayPath),

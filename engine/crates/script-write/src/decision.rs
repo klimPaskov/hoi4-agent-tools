@@ -125,7 +125,7 @@ pub fn plan_new_decision_file(path: &str, input: &DecisionWriteInput) -> WriteRe
         return fail("DECISION_WRITE_CATEGORY_REQUIRED", "a new file needs the category block the decision goes in", json!({}));
     };
     let body = input.body.as_deref().unwrap_or_default();
-    assert_body_is_one_block(&input.id, body, "DECISION_WRITE_BODY_INVALID", "decision")?;
+    assert_body_is_one_block(&input.id, body, &[], "DECISION_WRITE_BODY_INVALID", "decision")?;
     let text =
         [format!("{category} = {{"), format!("\t{} = {{", input.id), indented_body(body, "\t\t", "\n"), "\t}".to_string(), "}".to_string(), String::new()]
             .join("\n");
@@ -162,7 +162,7 @@ pub fn plan_decision_write(bytes: &[u8], path: &str, input: &DecisionWriteInput)
     let newline = source.newline();
     let located = definitions(&source.document.root);
     if let Some(body) = input.body.as_deref() {
-        assert_body_is_one_block(&input.id, body, "DECISION_WRITE_BODY_INVALID", "decision")?;
+        assert_body_is_one_block(&input.id, body, &[], "DECISION_WRITE_BODY_INVALID", "decision")?;
     }
     let unit = indent_unit(&source, &located);
     let existing: Vec<&Located> = located.iter().filter(|l| l.decision.key.value == input.id).collect();
@@ -373,6 +373,13 @@ mod tests {
         assert_eq!(String::from_utf8(result.bytes).unwrap(), format!("{FILE}\nother_category = {{\n\td_one = {{\n\t\ticon = x\n\t}}\n}}\n"));
         i.operation = Operation::Replace;
         assert_eq!(code(plan(&i)), "DECISION_WRITE_CATEGORY_UNEXPECTED");
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_the_whole_definition() {
+        for body in ["x_one = { icon = x }", "my_category = { x_one = { icon = x } }"] {
+            assert_eq!(code(plan(&input(Operation::Add, "x_one", Some("my_category"), Some(body)))), "DECISION_WRITE_BODY_INVALID");
+        }
     }
 
     #[test]

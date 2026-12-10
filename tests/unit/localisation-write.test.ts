@@ -534,3 +534,14 @@ describe('localisation write result size', () => {
     expect(JSON.stringify(wire.structuredContent)).not.toContain('MCP_RESPONSE_TRUNCATED');
   });
 });
+
+describe('localisation text', () => {
+  it('refuses a whole localisation line in place of the value', () => {
+    const parse = (text: string) =>
+      localisationWriteRequestSchema.safeParse({ mode: 'add', entries: [{ key: 'a_key', text }] });
+    expect(parse('a_key:0 "My text"').success).toBe(false);
+    expect(parse(' a_key: "My text"').success).toBe(false);
+    expect(parse('"My text"').success).toBe(true);
+    expect(parse('other_key: "My text"').success).toBe(true);
+  });
+});

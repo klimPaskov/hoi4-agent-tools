@@ -18,7 +18,13 @@ export const decisionWriteRequestSchema = z
     /** add only: create the file named by file when the mod has no such common/decisions file. */
     createFile: z.boolean().optional(),
     /** The text between the decision braces. Required by add and replace, refused by remove. */
-    body: z.string().max(32_000).optional(),
+    body: z
+      .string()
+      .max(32_000)
+      .optional()
+      .describe(
+        'Only the text between the decision braces, not the whole decision_id = {...} block.',
+      ),
     /** The common/decisions file. Omit it for replace and remove, and for an add into a category that one file defines. */
     file: workspaceRelativePathSchema.max(512).optional(),
     apply: z

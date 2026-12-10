@@ -77,7 +77,8 @@ function provinceIdsIn(value: unknown, into: number[]): void {
  *
  * A finding belongs to the objects its location and related locations name, and to the provinces
  * its details name. A location in an unchanged file is untouched. A location in a changed
- * province definition file is the province on that row, untouched when the write changes neither
+ * province definition or unit position file (`unitstacks.txt`, the default map's `positions`)
+ * is the province on that row, untouched when the write changes neither
  * that row nor that province's pixels. Every other location in a changed file is touched, and so
  * is a finding that names no object at all: what cannot be shown to lie outside the write lies
  * inside it.
@@ -114,15 +115,21 @@ export function mapWriteFootprint(
       }
     }
   }
-  // The rows of every definition file, by path and one-based line, in the source after the write.
+  // The province of every row of a definition or unit position file, by path and one-based line,
+  // in the source after the write. A write that adds provinces copies these files into the mod
+  // and appends rows, so a row of an untouched province is untouched (issue 357).
   const definitionRows = new Map<string, Map<number, number>>();
-  for (const definition of after.definitionsAcrossRoots) {
-    const path = normalizePath(definition.document.file.displayPath);
-    if (path === undefined) continue;
+  const addRow = (displayPath: string, line: number, province: number): void => {
+    const path = normalizePath(displayPath);
+    if (path === undefined) return;
     const rows = definitionRows.get(path) ?? new Map<number, number>();
-    rows.set(definition.line, definition.id);
+    rows.set(line, province);
     definitionRows.set(path, rows);
-  }
+  };
+  for (const definition of after.definitionsAcrossRoots)
+    addRow(definition.document.file.displayPath, definition.line, definition.id);
+  for (const position of after.unitPositions)
+    addRow(position.document.file.displayPath, position.line, position.provinceId);
   const provinceTouched = (id: number): boolean => allProvinces || touchedProvinces.has(id);
   return {
     changedPaths,
