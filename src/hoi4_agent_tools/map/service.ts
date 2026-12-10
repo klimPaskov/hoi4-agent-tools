@@ -30,7 +30,7 @@ import {
   type TransactionManager,
   type TransactionManifest,
 } from '../core/transactions.js';
-import type { WorkspaceResolver } from '../core/workspace.js';
+import { gameSupportedVersion, type WorkspaceResolver } from '../core/workspace.js';
 import { PACKAGE_VERSION } from '../version.js';
 import {
   MAP_PROVINCE_GEOMETRY_SELECTOR_LIMIT,
@@ -1550,7 +1550,11 @@ export class AgentNudger {
       snapshot.referenceSources ??= [];
       snapshot.referenceSources.push(mask.evidence);
     }
+    const supportedVersion = await gameSupportedVersion(
+      this.resolver.get(workspaceId, principal).gameRoot,
+    );
     const plan = await planMapOperationsAsync(snapshot.index, operations, signal, {
+      ...(supportedVersion === undefined ? {} : { supportedVersion }),
       referenceWorlds,
       geographyModels,
       landmassMasks,
