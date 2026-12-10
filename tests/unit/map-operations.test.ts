@@ -4020,7 +4020,7 @@ describe('map writes with a stated baseline', () => {
     const publicDetails = publicServiceErrorDetails(refusal as ServiceError);
     expect(publicDetails.remedy).toContain('hoi4.map_inspect');
     expect(publicDetails.diagnostics).toBeGreaterThan(publicDetails.diagnosticsLimit as number);
-    // A stated fingerprint that does not match is refused by the same limit but gets no remedy.
+    // A stated fingerprint that does not match is refused by the same limit, and says it is stale.
     const stale = await nudger
       .plan({
         workspaceId: 'map-test',
@@ -4030,7 +4030,11 @@ describe('map writes with a stated baseline', () => {
       .catch((error: unknown) => error);
     expect(stale).toBeInstanceOf(ServiceError);
     expect(stale).toMatchObject({ code: 'TRANSACTION_STRUCTURE_LIMIT' });
-    expect((stale as ServiceError).details).not.toHaveProperty('remedy');
+    expect(publicServiceErrorDetails(stale as ServiceError)).toMatchObject({
+      baselineStated: true,
+      baselineMatched: false,
+      remedy: expect.stringContaining('does not match') as unknown,
+    });
     const result = await nudger.plan({
       workspaceId: 'map-test',
       operations: [unrelatedLocator],
