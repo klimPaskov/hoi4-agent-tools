@@ -151,15 +151,34 @@ export interface MapRewritePlanResult extends MapPlanResult, StoredMapDiff {
 export const MAP_BASELINE_REMEDY =
   'Call a full hoi4.map_inspect (no lookupOnly), then pass its baselineFingerprint to hoi4.map_rewrite as baselineFingerprint; pre-existing errors outside the write then stop blocking it';
 
+/** The most frequent blocking codes of a refused map write, as `CODE x count` (issue 357). */
+function blockingCodeSummary(diagnostics: readonly Diagnostic[]): string {
+  const counts = new Map<string, number>();
+  for (const { code } of diagnostics) counts.set(code, (counts.get(code) ?? 0) + 1);
+  return [...counts]
+    .sort(
+      ([leftCode, left], [rightCode, right]) =>
+        right - left || compareCodeUnits(leftCode, rightCode),
+    )
+    .slice(0, 6)
+    .map(([code, count]) => `${code} x ${String(count)}`)
+    .join(', ')
+    .slice(0, 400);
+}
+
+/**
+ * A map write refused by the transaction's diagnostic limit says what it counted and the way out
+ * (issue 357): without a stated baseline, the remedy is to state one; with a matched baseline, the
+ * split of pre-existing and new blocking findings, their most frequent codes, and what to change.
+ */
 function withBaselineRemedy(
   error: unknown,
-  prepared: Pick<PreparedMapOperations, 'baseline' | 'plan'>,
+  prepared: Pick<PreparedMapOperations, 'baseline' | 'plan' | 'validation'>,
 ): unknown {
   if (!(error instanceof ServiceError) || error.code !== 'TRANSACTION_STRUCTURE_LIMIT')
     return error;
   const { diagnostics, diagnosticsLimit } = error.details;
   if (
-    prepared.baseline !== undefined ||
     typeof diagnostics !== 'number' ||
     typeof diagnosticsLimit !== 'number' ||
     diagnostics <= diagnosticsLimit ||
@@ -167,9 +186,34 @@ function withBaselineRemedy(
     prepared.plan.operations.some((operation) => operation.kind === 'create_world')
   )
     return error;
+  const hard = prepared.validation.diagnostics.filter(
+    ({ severity }) => severity === 'error' || severity === 'blocker',
+  );
+  if (prepared.baseline === undefined)
+    return new ServiceError(error.code, error.message, {
+      ...error.details,
+      baselineStated: false,
+      blockingCodes: blockingCodeSummary(hard),
+      remedy: MAP_BASELINE_REMEDY,
+    });
+  if (!prepared.baseline.matched) return error;
+  const preExisting = hard.filter(
+    ({ details }) => details?.attributionStatus === 'pre-existing-baseline',
+  );
+  const added = hard.filter(
+    ({ details }) => details?.attributionStatus !== 'pre-existing-baseline',
+  );
+  const remedy =
+    added.length > 0
+      ? `The write itself adds ${String(added.length)} blocking findings (${blockingCodeSummary(added)}); fix the operation inputs, or split the change into smaller writes`
+      : `Every blocking finding existed before the write, on objects it touches (${blockingCodeSummary(preExisting)}); fix those objects in a separate write first, or leave them untouched`;
   return new ServiceError(error.code, error.message, {
     ...error.details,
-    remedy: MAP_BASELINE_REMEDY,
+    baselineStated: true,
+    preExistingDiagnostics: preExisting.length,
+    newDiagnostics: added.length,
+    blockingCodes: blockingCodeSummary(added.length > 0 ? added : preExisting),
+    remedy: remedy.slice(0, 400),
   });
 }
 
@@ -1223,6 +1267,89 @@ export class AgentNudger {
     return { files, sourceRoots };
   }
 
+  /**
+   * The post-write validation of a map write. A write whose plan accepted pre-existing findings
+   * under a stated baseline (ADR 0090) accepts the same findings after it: the plan's complete
+   * validation report names them, and the written map is validated with the same detail ceiling.
+   * Every other finding, and every finding of a write without an accepted baseline, is judged as
+   * before. A report that cannot be read accepts nothing (issue 357).
+   */
+  async validateWritten(
+    workspaceId: string,
+    planned: { diagnostics: readonly Diagnostic[]; artifacts: readonly ArtifactLink[] },
+    principal?: string,
+    signal?: AbortSignal,
+  ): Promise<{ validation: MapValidationResult; accepted: number }> {
+    const acceptedInPlan = planned.diagnostics.some(
+      ({ details }) => details?.attributionStatus === 'accepted-baseline',
+    );
+    const report = planned.artifacts.find(
+      ({ name }) =>
+        name === 'map-validation.json' ||
+        (name.startsWith('map-validation.json.') && name.endsWith('.chunks.json')),
+    );
+    let accepted: Set<string> | undefined;
+    if (acceptedInPlan && report !== undefined) {
+      try {
+        const read = await this.artifacts.readLogical(
+          this.resolver.get(workspaceId, principal),
+          report.uri,
+          { mimeType: 'application/json', maxBytes: 268_435_456, maxChunks: 65_536 },
+          signal,
+        );
+        const parsed = JSON.parse(read.bytes.toString('utf8')) as { diagnostics?: unknown };
+        if (Array.isArray(parsed.diagnostics))
+          accepted = new Set(
+            (parsed.diagnostics as Diagnostic[])
+              .filter(({ details }) => details?.attributionStatus === 'accepted-baseline')
+              .map(diagnosticFingerprint),
+          );
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
+        accepted = undefined;
+      }
+    }
+    if (accepted === undefined || accepted.size === 0)
+      return {
+        validation: (await this.validate(workspaceId, principal, signal)).validation,
+        accepted: 0,
+      };
+    const snapshot = await this.scan(workspaceId, principal, signal);
+    const raw = await validateMapAsync(snapshot.index, {
+      diagnosticLimit: MAP_BASELINE_DIAGNOSTIC_LIMIT,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    let count = 0;
+    const diagnostics = raw.diagnostics.map((diagnostic): Diagnostic => {
+      if (
+        (diagnostic.severity !== 'error' && diagnostic.severity !== 'blocker') ||
+        !accepted.has(diagnosticFingerprint(diagnostic))
+      )
+        return diagnostic;
+      count += 1;
+      return {
+        ...diagnostic,
+        severity: 'warning',
+        details: {
+          ...diagnostic.details,
+          attributionStatus: 'accepted-baseline',
+          baselineSeverity: diagnostic.severity,
+        },
+      };
+    });
+    const checks = mapValidationChecks(diagnostics);
+    return {
+      validation: {
+        diagnostics,
+        checks,
+        passed:
+          checks.every(({ passed }) => passed) &&
+          !diagnostics.some(({ severity }) => severity === 'error' || severity === 'blocker'),
+      },
+      accepted: count,
+    };
+  }
+
   async validate(
     workspaceId: string,
     principal?: string,
@@ -1487,6 +1614,11 @@ export class AgentNudger {
       ? { passed: true, diagnostics: [], checks: [] }
       : await validateMapAsync(snapshot.index, {
           ...limit,
+          // A write copies inherited map files (the base game's definition.csv, unitstacks.txt)
+          // into the mod, and the validation after it reports their findings at mod paths. The
+          // stated baseline must hold those findings too, or the base game's own errors count as
+          // new ones of the write (issue 357).
+          ...(acceptBaseline ? { includeBaselineDiagnostics: true } : {}),
           ...(signal === undefined ? {} : { signal }),
         });
     // A new world has nothing to compare its bitmap format and pixels with.

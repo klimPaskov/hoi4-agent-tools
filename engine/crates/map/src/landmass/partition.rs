@@ -147,8 +147,9 @@ pub fn partition_island(
         for x in 0..ww {
             let p = at(x, y);
             // Lakes are their own provinces here: the land partition sees them as water.
-            // An absorbed sea province keeps its own shape: the new provinces fill the land around it.
-            let new_land = kind[p] == LAND && !absorbed_ids.contains(&settled_ids[p]);
+            // An absorbed sea province is split with the rest of the island's land (its id stays on
+            // the piece that covers most of it, below).
+            let new_land = kind[p] == LAND;
             window_kind[y * ww + x] = if new_land { LAND } else { SEA };
             window_elevation[y * ww + x] = if new_land { elevation[p] } else { -0.2 };
             let (mx, my) = ((window.min_x as usize + x) as f64, (window.min_y as usize + y) as f64);
@@ -188,7 +189,44 @@ pub fn partition_island(
         }
         lake_count += 1;
     }
-    let land_count = land.kind.len();
+    let land_count_pieces = land.kind.len();
+    // Each absorbed sea province keeps its id and colour on the partition piece that covers most
+    // of its old pixels. Every other piece gets a new id, in order.
+    let mut absorbed_piece: HashMap<usize, i64> = HashMap::new();
+    for &a in absorbed {
+        let mut overlap: BTreeMap<usize, usize> = BTreeMap::new();
+        for y in 0..wh {
+            for x in 0..ww {
+                let w = y * ww + x;
+                if land.pixel[w] >= 0 && settled_ids[at(x, y)] == a as i32 && !absorbed_piece.contains_key(&(land.pixel[w] as usize)) {
+                    *overlap.entry(land.pixel[w] as usize).or_default() += 1;
+                }
+            }
+        }
+        let best = overlap.iter().max_by_key(|(piece, count)| (**count, std::cmp::Reverse(**piece))).map(|(piece, _)| *piece);
+        let Some(piece) = best else {
+            return Err(refuse("MAP_LANDMASS_UNREPRESENTABLE", format!("The partition left no piece on absorbed sea province {a}"), json!({ "province": a })));
+        };
+        absorbed_piece.insert(piece, a);
+    }
+    // Compactness: a piece under a third of the target size is merged into the neighbouring piece it
+    // shares the longest border with, smallest first. A piece that holds an absorbed sea province
+    // is only ever a receiver.
+    let (pixel, absorbed_piece, land_count_all) = merge_small_pieces(&land.pixel, land_count_pieces, ww, wh, target / 3.0, absorbed_piece);
+    let land_count = land_count_all - absorbed_piece.len();
+    // Land piece index -> final id.
+    let mut piece_id = vec![0i64; land_count_all];
+    let mut next_piece = 0i64;
+    let first_id_pending = index.definitions.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+    for (i, slot) in piece_id.iter_mut().enumerate() {
+        *slot = match absorbed_piece.get(&i) {
+            Some(&a) => a,
+            None => {
+                next_piece += 1;
+                first_id_pending + next_piece - 1
+            }
+        };
+    }
     let total = land_count + lake_count as usize;
     let first_id = index.definitions.iter().map(|d| d.id).max().unwrap_or(0) + 1;
     let last_id = first_id + total as i64 - 1;
@@ -206,8 +244,8 @@ pub fn partition_island(
         for x in 0..ww {
             let p = at(x, y);
             let w = y * ww + x;
-            if land.pixel[w] >= 0 {
-                ids[p] = (first_id + i64::from(land.pixel[w])) as i32;
+            if pixel[w] >= 0 {
+                ids[p] = piece_id[pixel[w] as usize] as i32;
             } else if lake_label[w] >= 0 {
                 ids[p] = (first_id + land_count as i64 + i64::from(lake_label[w])) as i32;
             }
@@ -255,6 +293,70 @@ pub fn partition_island(
         ));
     }
     Ok(Partition { ids, kind: final_kind, provinces, returned_to_sea: returned, absorbed: absorbed.iter().copied().collect(), land_neighbours })
+}
+
+/// Merges every land piece smaller than `minimum` pixels into the neighbour it shares the longest
+/// border with (smallest first, ties to the lowest label). Returns the relabelled pixels (labels
+/// 0..n), the absorbed-province pieces under their new labels and n. A piece in `keep` is never
+/// merged away.
+fn merge_small_pieces(pixel: &[i32], pieces: usize, ww: usize, wh: usize, minimum: f64, keep: HashMap<usize, i64>) -> (Vec<i32>, HashMap<usize, i64>, usize) {
+    let mut size = vec![0usize; pieces];
+    let mut border: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); pieces];
+    for y in 0..wh {
+        for x in 0..ww {
+            let a = pixel[y * ww + x];
+            if a < 0 {
+                continue;
+            }
+            size[a as usize] += 1;
+            for (nx, ny) in [(x + 1, y), (x, y + 1)] {
+                if nx < ww && ny < wh {
+                    let b = pixel[ny * ww + nx];
+                    if b >= 0 && b != a {
+                        *border[a as usize].entry(b as usize).or_default() += 1;
+                        *border[b as usize].entry(a as usize).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    let mut into: Vec<usize> = (0..pieces).collect();
+    let mut alive = vec![true; pieces];
+    loop {
+        let donor =
+            (0..pieces).filter(|&i| alive[i] && (size[i] as f64) < minimum && !keep.contains_key(&i) && !border[i].is_empty()).min_by_key(|&i| (size[i], i));
+        let Some(d) = donor else { break };
+        let (receiver, _) =
+            border[d].iter().max_by_key(|(j, count)| (**count, std::cmp::Reverse(**j))).map(|(j, c)| (*j, *c)).expect("a donor has a neighbour");
+        let moved = std::mem::take(&mut border[d]);
+        for (j, count) in moved {
+            border[j].remove(&d);
+            if j != receiver {
+                *border[j].entry(receiver).or_default() += count;
+                *border[receiver].entry(j).or_default() += count;
+            }
+        }
+        size[receiver] += size[d];
+        alive[d] = false;
+        into[d] = receiver;
+    }
+    let resolve = |mut i: usize| {
+        while into[i] != i {
+            i = into[i];
+        }
+        i
+    };
+    let mut label = vec![usize::MAX; pieces];
+    let mut count = 0usize;
+    for i in 0..pieces {
+        if alive[i] {
+            label[i] = count;
+            count += 1;
+        }
+    }
+    let relabelled = pixel.iter().map(|&a| if a < 0 { -1 } else { label[resolve(a as usize)] as i32 }).collect();
+    let keep = keep.into_iter().map(|(piece, id)| (label[resolve(piece)], id)).collect();
+    (relabelled, keep, count)
 }
 
 /// The 2x2 blocks with four distinct provinces among `cells` that involve a new province.

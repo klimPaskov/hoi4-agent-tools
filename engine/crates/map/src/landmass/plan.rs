@@ -639,6 +639,36 @@ fn declared_country_tags(index: &MapIndex) -> BTreeSet<String> {
     tags
 }
 
+/// A state group under a third of the median group's land is merged into the neighbouring group it
+/// shares the most province borders with, smallest first, so the coast gets no sliver states. A
+/// group with no neighbour stays.
+fn merge_small_state_groups(groups: &mut Vec<Vec<usize>>, partition: &Partition) {
+    let pixels = |g: &Vec<usize>| g.iter().map(|&i| partition.provinces[i].pixels).sum::<usize>();
+    if groups.len() < 2 {
+        return;
+    }
+    let mut sizes: Vec<usize> = groups.iter().map(&pixels).collect();
+    sizes.sort_unstable();
+    let minimum = sizes[sizes.len() / 2] / 3;
+    loop {
+        let Some(small) = (0..groups.len()).filter(|&g| pixels(&groups[g]) < minimum).min_by_key(|&g| (pixels(&groups[g]), g)) else { return };
+        let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
+        for &i in &groups[small] {
+            for &j in &partition.land_neighbours[i] {
+                if let Some(other) = (0..groups.len()).find(|&g| g != small && groups[g].contains(&j)) {
+                    *shared.entry(other).or_default() += 1;
+                }
+            }
+        }
+        let Some((&receiver, _)) = shared.iter().max_by_key(|(g, count)| (**count, std::cmp::Reverse(**g))) else {
+            return;
+        };
+        let moved = groups.remove(small);
+        let receiver = if receiver > small { receiver - 1 } else { receiver };
+        groups[receiver].extend(moved);
+    }
+}
+
 /// The new states: land provinces grown into clusters (`growClusters`), each capital its largest
 /// province, ids from the map's highest state id up.
 fn plan_states(index: &MapIndex, request: &AddLandmass, partition: &Partition) -> Result<Vec<StateDraft>, MapError> {
@@ -655,6 +685,7 @@ fn plan_states(index: &MapIndex, request: &AddLandmass, partition: &Partition) -
         by_cluster.entry(cluster).or_default().push(member as usize);
     }
     let mut groups: Vec<Vec<usize>> = by_cluster.into_values().collect();
+    merge_small_state_groups(&mut groups, partition);
     groups.sort_by_key(|g| g.iter().copied().min().unwrap_or(0));
     let first_state = index.state_ids().max().unwrap_or(0) + 1;
     let total_land: f64 = land.iter().map(|&i| partition.provinces[i].pixels as f64).sum();
