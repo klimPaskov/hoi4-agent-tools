@@ -295,7 +295,13 @@ dependencies = [
 name = "hoi4-focus-write"
 version = "0.1.0"
 dependencies = [
+ "hoi4-artifacts",
  "hoi4-core",
+ "hoi4-engine",
+ "hoi4-focus-layout",
+ "hoi4-preview",
+ "hoi4-syntax",
+ "hoi4-txn",
  "serde",
  "serde_json",
 ]
