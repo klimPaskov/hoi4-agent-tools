@@ -153,7 +153,7 @@ export const MAP_BASELINE_REMEDY =
 
 /** Names the way out of a write whose stated baseline no longer matches the source. */
 export const MAP_BASELINE_STALE_REMEDY =
-  'The baselineFingerprint does not match the current map source (it was taken before the source changed), so no pre-existing finding was set aside; call a full hoi4.map_inspect (no lookupOnly) again and pass its new baselineFingerprint';
+  'The baselineFingerprint does not match the current map source (the source changed since it was taken, or it came from another map), so no pre-existing finding was set aside; call a full hoi4.map_inspect (no lookupOnly) again and pass its new baselineFingerprint';
 
 /** The most frequent blocking codes of a refused map write, as `CODE x count` (issue 357). */
 function blockingCodeSummary(diagnostics: readonly Diagnostic[]): string {
@@ -172,8 +172,9 @@ function blockingCodeSummary(diagnostics: readonly Diagnostic[]): string {
 
 /**
  * A map write refused by the transaction's diagnostic limit says what it counted and the way out
- * (issue 357): without a stated baseline, the remedy is to state one; with a matched baseline, the
- * split of pre-existing and new blocking findings, their most frequent codes, and what to change.
+ * (issue 357): without a stated baseline, the remedy is to state one; with a stale baseline, the
+ * remedy is to take a new one; with a matched baseline, the split of pre-existing and new blocking
+ * findings, their most frequent codes, and what to change.
  */
 function withBaselineRemedy(
   error: unknown,
