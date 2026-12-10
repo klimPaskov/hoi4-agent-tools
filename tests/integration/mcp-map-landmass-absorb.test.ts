@@ -260,10 +260,13 @@ describe('add_landmass mask image refusals', () => {
 
   it('adds an island drawn as a mask image', async () => {
     const { client, modRoot } = await maskFixture();
+    const countRows = async () =>
+      (await readFile(path.join(modRoot, 'map/definition.csv'), 'utf8')).trimEnd().split(/\r?\n/u)
+        .length;
+    const rowsBefore = await countRows();
     const result = await rewrite(client, masked({ path: 'mask.bmp', x: 300, y: 100 }));
     expect(result.content?.status, JSON.stringify(result.content?.blockers)).toBe('ok');
-    const definitions = await readFile(path.join(modRoot, 'map/definition.csv'), 'utf8');
-    expect(definitions.trimEnd().split(/\r?\n/u).length).toBeGreaterThan(57);
+    expect(await countRows()).toBeGreaterThan(rowsBefore);
   }, 300_000);
 
   it('refuses a path outside the mod, an unsupported format, an oversized file and a mask past the map', async () => {
