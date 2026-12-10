@@ -675,7 +675,12 @@ impl<'a> Walker<'a> {
                         let key = self.doc.key(entry);
                         if !IDEA_KEYS.iter().any(|k| k.eq_ignore_ascii_case(&key)) {
                             let t = self.doc.token(entry.key);
-                            self.facts.unknown_idea_keys.push(ModifierUse { key: self.text(entry.key), start: t.start, end: t.end, context: self.context.clone() });
+                            self.facts.unknown_idea_keys.push(ModifierUse {
+                                key: self.text(entry.key),
+                                start: t.start,
+                                end: t.end,
+                                context: self.context.clone(),
+                            });
                         }
                     }
                 }
