@@ -151,6 +151,10 @@ export interface MapRewritePlanResult extends MapPlanResult, StoredMapDiff {
 export const MAP_BASELINE_REMEDY =
   'Call a full hoi4.map_inspect (no lookupOnly), then pass its baselineFingerprint to hoi4.map_rewrite as baselineFingerprint; pre-existing errors outside the write then stop blocking it';
 
+/** Names the way out of a write whose stated baseline no longer matches the source. */
+export const MAP_BASELINE_STALE_REMEDY =
+  'The baselineFingerprint does not match the current map source (it was taken before the source changed), so no pre-existing finding was set aside; call a full hoi4.map_inspect (no lookupOnly) again and pass its new baselineFingerprint';
+
 /** The most frequent blocking codes of a refused map write, as `CODE x count` (issue 357). */
 function blockingCodeSummary(diagnostics: readonly Diagnostic[]): string {
   const counts = new Map<string, number>();
@@ -196,7 +200,16 @@ function withBaselineRemedy(
       blockingCodes: blockingCodeSummary(hard),
       remedy: MAP_BASELINE_REMEDY,
     });
-  if (!prepared.baseline.matched) return error;
+  // A stale baseline counts every pre-existing finding as new, so the limit is reached first
+  // and the refusal must say why.
+  if (!prepared.baseline.matched)
+    return new ServiceError(error.code, error.message, {
+      ...error.details,
+      baselineStated: true,
+      baselineMatched: false,
+      blockingCodes: blockingCodeSummary(hard),
+      remedy: MAP_BASELINE_STALE_REMEDY,
+    });
   const preExisting = hard.filter(
     ({ details }) => details?.attributionStatus === 'pre-existing-baseline',
   );

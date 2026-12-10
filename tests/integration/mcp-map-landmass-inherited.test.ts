@@ -187,4 +187,15 @@ describe('add_landmass on an inherited map with pre-existing findings (issue 357
     expect(details.blockingCodes).toEqual(expect.stringContaining('MAP_UNIT_POSITION_INVALID'));
     await expect(readFile(path.join(modRoot, 'map', 'unitstacks.txt'))).rejects.toThrow();
   }, 300_000);
+
+  it('says so when the stated baseline is stale, and writes nothing', async () => {
+    const { client, modRoot } = await fixture();
+    const refused = await rewrite(client, 'a'.repeat(64));
+    expect(refused.isError).toBe(true);
+    expect(refused.content?.code).toBe('REWRITE_STRUCTURE_LIMIT');
+    const details = refused.content?.blockers[0]?.details ?? {};
+    expect(details).toMatchObject({ baselineStated: true, baselineMatched: false });
+    expect(details.remedy).toEqual(expect.stringContaining('does not match'));
+    await expect(readFile(path.join(modRoot, 'map', 'unitstacks.txt'))).rejects.toThrow();
+  }, 300_000);
 });
