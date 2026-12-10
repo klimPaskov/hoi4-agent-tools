@@ -707,6 +707,8 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
           Object.entries(serviceError.details).filter(
             ([key, value]) =>
               (key === 'remedy' && typeof value === 'string' && value.length <= 400) ||
+              (key === 'blockingCodes' && typeof value === 'string' && value.length <= 400) ||
+              (key === 'baselineStated' && typeof value === 'boolean') ||
               ([
                 'files',
                 'filesLimit',
@@ -720,6 +722,8 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
                 'diagnosticsLimit',
                 'checks',
                 'checksLimit',
+                'preExistingDiagnostics',
+                'newDiagnostics',
                 'requestedWorkBytes',
                 'plannedJournalBytes',
                 'retainedBytes',
