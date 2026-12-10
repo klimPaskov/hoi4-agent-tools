@@ -6,7 +6,8 @@ import {
 } from '../core/render-budget.js';
 import { ServiceError } from '../core/result.js';
 import { SOURCE_MAX_BYTES } from '../core/source/index.js';
-import { GUI_TEXT_PACKAGE_MAX_FILES, GuiHelperDocumentSchema } from '../gui/index.js';
+import { GuiHelperDocumentSchema } from '../gui/helpers.js';
+import { GUI_TEXT_PACKAGE_MAX_FILES } from '../gui/limits.js';
 import { GuiGeneratedScenarioOptionsSchema, GuiPreviewScenarioSchema } from '../gui/scenario.js';
 import {
   backgroundRequestKeySchema,

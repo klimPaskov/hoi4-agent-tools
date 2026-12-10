@@ -4,10 +4,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { z } from 'zod/v4';
 import type { CoreEngine, ScanSnapshot } from '../../core/engine.js';
-import {
-  computeFocusVisualRevisions as computeCoreFocusVisualRevisions,
-  type FocusVisualRevision,
-  type FocusVisualRevisionSelector,
+import type {
+  FocusVisualRevision,
+  FocusVisualRevisionSelector,
 } from '../../focus/tool-operations.js';
 import {
   focusLayoutDeltaSchema,
@@ -251,7 +250,7 @@ const artifactProducing = {
 export type { FocusVisualRevision, FocusVisualRevisionSelector };
 
 /** Compatibility wrapper retained for callers that supplied the signal separately. */
-export function computeFocusVisualRevisions(
+export async function computeFocusVisualRevisions(
   engine: CoreEngine,
   context: ServerContext,
   workspaceId: string,
@@ -259,6 +258,9 @@ export function computeFocusVisualRevisions(
   selectors: readonly FocusVisualRevisionSelector[],
   signal?: AbortSignal,
 ): Promise<FocusVisualRevision[]> {
+  // Loaded on first use: the focus renderer and its libraries are not needed to answer `initialize`.
+  const { computeFocusVisualRevisions: computeCoreFocusVisualRevisions } =
+    await import('../../focus/tool-operations.js');
   return computeCoreFocusVisualRevisions(
     engine,
     {
@@ -285,7 +287,7 @@ export const focusTaskTools = [
     name: 'hoi4.focus_render',
     title: 'Preview a focus tree or continuous palette',
     description:
-      'Render a focus tree in the in-game style (right-angle connectors) and return it inline, with close-ups of the worst places; cropBranchIds and cropFocusIds add more. Look before you judge a layout: metrics cannot see composition. Also exports PNG with icons, HTML, SVG and JSON as linked artifacts. Example: {"relativePath":"common/national_focus/my_tree.txt","treeId":"my_focus_tree"}.',
+      'Render a focus tree in the in-game style (right-angle connectors) and return it inline, with close-ups of the worst places; cropBranchIds and cropFocusIds add more. Look before you judge a layout: metrics cannot see composition. Also exports PNG with icons, HTML, SVG and JSON as linked artifacts. A render with an error, such as a missing icon, answers blocked with data.incomplete true and keeps the picture. Example: {"relativePath":"common/national_focus/my_tree.txt","treeId":"my_focus_tree"}.',
     inputSchema: focusRenderRequestSchema,
     outputSchema: focusRenderOutputSchema,
     annotations: artifactProducing,

@@ -104,6 +104,8 @@ export function knownMistakeForLogMessage(
 export interface KnownMistakeContext {
   /** Every namespace declared with `add_namespace` in any active events file. */
   eventNamespaces?: ReadonlySet<string>;
+  /** Names of the scripted effects and triggers the mod (or a dependency) defines, never the game's. */
+  modScriptedHelpers?: ReadonlySet<string>;
 }
 
 type Detector = (
@@ -187,6 +189,37 @@ function dateBounds(trigger: BlockNode): { lower?: number; upper?: number } {
 }
 
 const TRIGGER_CHECK_DAYS = 20;
+
+const PLACEHOLDER = /\$[A-Za-z_]\w*\$/gu;
+
+/** Every assignment below `block`, at any depth. */
+function descendants(block: BlockNode): AssignmentNode[] {
+  const found: AssignmentNode[] = [];
+  for (const entry of block.entries) {
+    if (entry.type === 'assignment') {
+      found.push(entry);
+      if (entry.value.type === 'block') found.push(...descendants(entry.value));
+    } else if (entry.type === 'block') found.push(...descendants(entry));
+  }
+  return found;
+}
+
+/** Unquoted `$NAME$` placeholders in a definition's keys and values (quoted text is localisation). */
+function placeholdersOf(definition: AssignmentNode): string[] {
+  const names = new Set<string>();
+  const scan = (node: { value: string; quoted: boolean }): void => {
+    if (!node.quoted) for (const match of node.value.matchAll(PLACEHOLDER)) names.add(match[0]);
+  };
+  const nodes = [
+    definition,
+    ...(definition.value.type === 'block' ? descendants(definition.value) : []),
+  ];
+  for (const node of nodes) {
+    scan(node.key);
+    if (node.value.type === 'scalar') scan(node.value);
+  }
+  return [...names];
+}
 
 const detectors: Readonly<Record<string, Detector>> = {
   event_triggered_only_with_mtth: (document) =>
@@ -318,6 +351,29 @@ const detectors: Readonly<Record<string, Detector>> = {
     }
     return findings;
   },
+
+  scripted_arguments: (document, family, context) => {
+    const findings: Array<{ node: AssignmentNode; message: string }> = [];
+    const definitions = family === 'scripted_effects' || family === 'scripted_triggers';
+    const top = new Set<AssignmentNode>(definitions ? assignmentsOf(document.root) : []);
+    for (const helper of top) {
+      const names = placeholdersOf(helper);
+      if (names.length > 0)
+        findings.push({
+          node: helper,
+          message: `${helper.key.value} uses ${names.join(', ')}, but scripted effects and triggers take no arguments`,
+        });
+    }
+    const helpers = context.modScriptedHelpers;
+    if (helpers === undefined || helpers.size === 0) return findings;
+    for (const call of descendants(document.root))
+      if (!top.has(call) && call.value.type === 'block' && helpers.has(call.key.value))
+        findings.push({
+          node: call,
+          message: `${call.key.value} is called with a block, but a scripted effect or trigger takes no arguments`,
+        });
+    return findings;
+  },
 };
 
 /** The rule ids that have a detector. */
@@ -332,6 +388,14 @@ const ruleFamilies: Readonly<Record<string, readonly string[] | 'any'>> = {
   event_namespace_missing: ['events'],
   event_numeric_id_invalid: ['events'],
   temp_variable_scope_prefix: 'any',
+  scripted_arguments: [
+    'events',
+    'decisions',
+    'national_focus',
+    'on_actions',
+    'scripted_effects',
+    'scripted_triggers',
+  ],
 };
 
 export interface KnownMistakeFinding extends PlayerTextFinding {

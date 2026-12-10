@@ -1,13 +1,15 @@
 //! The national focus view as the game draws it: the tree window's background, each focus's
-//! plaque, icon and title, the connector tiles between prerequisites and the mark between
-//! mutually exclusive focuses.
+//! plaque, icon and title, the connector tiles between prerequisites and the exclusive link
+//! (line, end arrows and mark) between mutually exclusive focuses.
 //!
 //! Geometry comes from `interface/nationalfocusview.gui` ([`FocusView`]) and was checked against
 //! in-game screenshots of game 1.19.4.1 at the default UI scale (hoi4-factory run27): plaques,
 //! icons, connector tiles and the exclusive mark land on the same pixels, and titles on the same
 //! box. Not modelled: focus states other than "can start" and "unavailable" (no save is read),
-//! `available` and `bypass` triggers, joint-focus plaques, the shine and glow animations, and
-//! exclusive marks between focuses on different rows or more than two columns apart.
+//! `available` and `bypass` triggers, joint-focus plaques, the shine and glow animations, the
+//! red exclusive line (`link2`, chosen by game state), and exclusive links between focuses on
+//! different rows. The exclusive line and end arrows of pairs more than two columns apart follow
+//! the GUI's container but have not been compared with an in-game capture.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -102,6 +104,11 @@ pub struct Drawn {
     pub exclusive_marks: usize,
     /// Mutually exclusive pairs the game draws no mark for, or that this renderer cannot place.
     pub exclusive_pairs_without_mark: usize,
+    /// Lines drawn between mutually exclusive focuses on one row more than two columns apart.
+    pub exclusive_lines: usize,
+    /// Mutually exclusive pairs with no line: two columns apart (only the mark fits), on
+    /// different rows or too close, or the line sprite is missing.
+    pub exclusive_pairs_without_line: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -378,8 +385,14 @@ pub fn render(assets: &Assets, request: &FocusRenderRequest) -> Result<FocusRend
         builder.drawn.link_tiles += 1;
     }
 
-    // Exclusive marks between focuses on one row, two columns apart (the case the in-game check
-    // confirmed); other pairs are counted, not drawn.
+    // Exclusive links between focuses on one row (`national_focus_exclusive_item`). The container
+    // runs from the left item + `exclusive_offset` to the right item + `exclusive_offset_left`
+    // (32 pixels at two columns apart, where only the mark fits). Inside it, in the GUI's order:
+    // the line from `link1`'s position to as far from the right end, the left arrow at the left
+    // end, the right arrow at the right end and the mark in the middle. `link1` is the grey line
+    // (the industrial organisation view names the same sprite `line_grey`); `link2`, the red one,
+    // is chosen by code in a state no static render can know, so it is not drawn. Pairs on
+    // different rows, or too close for the container, are counted, not drawn.
     let mut pairs: Vec<(&FocusNode, &FocusNode)> = Vec::new();
     for node in &request.focuses {
         for other in &node.mutually_exclusive {
@@ -395,16 +408,47 @@ pub fn render(assets: &Assets, request: &FocusRenderRequest) -> Result<FocusRend
         let (rx, _) = item_of(right);
         let start = lx + view.exclusive_offset.0 + view.exclusive_item.0;
         let finish = rx + view.exclusive_offset_left.0 + view.exclusive_item.0;
-        if left.y != right.y || finish - start < 0 {
+        let width = finish - start;
+        if left.y != right.y || width < 0 {
             builder.drawn.exclusive_pairs_without_mark += 1;
+            builder.drawn.exclusive_pairs_without_line += 1;
             continue;
         }
-        let Some((image, sprite)) = builder.sprite("GFX_focus_link_exclusive", Some(&left.id)) else { continue };
-        let mark = frame_rect(&image, sprite.frames, 1);
         let y = ly + view.exclusive_offset.1 + view.exclusive_item.1;
-        let x = start + (finish - start - mark.width) / 2;
-        builder.ops.push(Op::Blit { image, source: mark, x, y });
-        builder.drawn.exclusive_marks += 1;
+        let line = &view.exclusive_line;
+        let length = width - 2 * line.position.0;
+        let mut lined = false;
+        if length > 0
+            && let Some((image, sprite)) = builder.sprite(&line.sprite, Some(&left.id))
+        {
+            // A cornered tile without borders: the frame repeated along the line at its own height.
+            let source = frame_rect(&image, sprite.frames, line.frame);
+            let target = Rect::new(start + line.position.0, y + line.position.1, length, source.height);
+            builder.ops.push(Op::Tile { image, source, target });
+            builder.drawn.exclusive_lines += 1;
+            lined = true;
+        }
+        if !lined {
+            builder.drawn.exclusive_pairs_without_line += 1;
+        }
+        for (icon, end) in [(&view.exclusive_left, Some(false)), (&view.exclusive_right, Some(true)), (&view.exclusive_mid, None)] {
+            let Some((image, sprite)) = builder.sprite(&icon.sprite, Some(&left.id)) else {
+                if end.is_none() {
+                    builder.drawn.exclusive_pairs_without_mark += 1;
+                }
+                continue;
+            };
+            let source = frame_rect(&image, sprite.frames, icon.frame);
+            let x = match end {
+                Some(false) => start,
+                Some(true) => finish - source.width,
+                None => start + (width - source.width) / 2,
+            };
+            builder.ops.push(Op::Blit { image, source, x: x + icon.position.0, y: y + icon.position.1 });
+            if end.is_none() {
+                builder.drawn.exclusive_marks += 1;
+            }
+        }
     }
 
     // Focus items: plaque, icon, title.

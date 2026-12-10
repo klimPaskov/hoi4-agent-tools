@@ -170,6 +170,14 @@ pub fn footprint<'n>(before: &MapIndex, after: &MapIndex, changed_paths: HashSet
         let Some(path) = normalize(&after.documents[definition.document].path) else { continue };
         definition_rows.entry(path).or_default().insert(definition.line, definition.id);
     }
+    // A unit position row is the province it names, as a definition row is (issue 357): a write
+    // that adds provinces copies `unitstacks.txt` into the mod and appends rows.
+    for position in &after.unit_positions {
+        let Some(path) = normalize(&after.documents[position.document].path) else { continue };
+        if position.province_id.fract() == 0.0 {
+            definition_rows.entry(path).or_default().insert(position.line, position.province_id as i64);
+        }
+    }
     Footprint { changed_paths, touched_provinces: touched, all_provinces: all, definition_rows, normalize: Box::new(normalize) }
 }
 

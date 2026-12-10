@@ -44,6 +44,7 @@ describe('the reviewed known-mistake list', () => {
     expect(activeKnownMistakes('event').length).toBeGreaterThan(3);
     expect(activeKnownMistakes('decision').map(({ id }) => id)).toEqual([
       'temp_variable_scope_prefix',
+      'scripted_arguments',
     ]);
     expect(activeKnownMistakes(undefined, rules).some(({ id }) => id === 'old_engine_bug')).toBe(
       false,
@@ -186,6 +187,41 @@ describe('known-mistake detectors', () => {
       codes(
         'scripted_effects',
         'a = { set_temp_variable = { n = 1 } set_variable = { n = 1 } b = { c = ROOT.n } }\n',
+      ),
+    ).toEqual([]);
+  });
+
+  it('flags helper arguments in definitions and block calls of mod helpers only (#338)', () => {
+    const parse = (source: string) => parseClausewitz(Buffer.from(source), 'e.txt');
+    const run = (family: string, source: string, helpers: string[] = ['kb_add']) =>
+      knownMistakeFindings(family, parse(source), { modScriptedHelpers: new Set(helpers) }).filter(
+        ({ rule }) => rule.id === 'scripted_arguments',
+      );
+    const definition = 'kb_add = {\n\tadd_to_variable = { kb_var = $AMOUNT$ }\n}\n';
+    expect(run('scripted_effects', definition).map(({ code }) => code)).toEqual([
+      'KNOWN_MISTAKE_SCRIPTED_ARGUMENTS',
+    ]);
+    expect(run('scripted_triggers', 'kb_t = { check_variable = { v > $LIMIT$ } }\n')).toHaveLength(
+      1,
+    );
+    // The definition itself is not a call, and a body that reads a variable is fine.
+    expect(run('scripted_effects', 'kb_add = { add_to_variable = { kb_var = amount } }\n')).toEqual(
+      [],
+    );
+    // Quoted text and files outside the helper folders keep their placeholders.
+    expect(run('scripted_effects', 'kb_x = { custom_effect_tooltip = "$X$" }\n')).toEqual([]);
+    expect(run('events', 'country_event = { id = a.1 title = $X$ }\n')).toEqual([]);
+    const call = 'country_event = { id = a.1 immediate = { kb_add = { AMOUNT = 12 } } }\n';
+    expect(run('events', call)).toHaveLength(1);
+    expect(run('events', call.replace('{ AMOUNT = 12 }', 'yes'))).toEqual([]);
+    // Engine effects that take a block are never flagged, and without helpers no call is.
+    const engine =
+      'country_event = { id = a.1 immediate = { add_to_variable = { kb_var = 1 } country_event = { id = a.2 } } }\n';
+    expect(run('events', engine)).toEqual([]);
+    expect(run('events', call, [])).toEqual([]);
+    expect(
+      knownMistakeFindings('events', parse(call)).filter(
+        ({ rule }) => rule.id === 'scripted_arguments',
       ),
     ).toEqual([]);
   });

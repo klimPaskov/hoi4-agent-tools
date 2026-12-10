@@ -273,6 +273,34 @@ static IDEA: Schema = role(
     Slot::Skip,
     Role::Idea,
 );
+/// Every key the base game's own `common/ideas/` files use inside an idea (all 24 of them, read
+/// from the files of Hearts of Iron IV 1.20). Another key is a parse error in the game.
+const IDEA_KEYS: &[&str] = &[
+    "allowed",
+    "picture",
+    "modifier",
+    "removal_cost",
+    "allowed_civil_war",
+    "traits",
+    "name",
+    "research_bonus",
+    "ai_will_do",
+    "available",
+    "equipment_bonus",
+    "visible",
+    "targeted_modifier",
+    "ledger",
+    "cancel",
+    "cost",
+    "do_effect",
+    "on_remove",
+    "on_add",
+    "rule",
+    "cancel_if_invalid",
+    "allowed_to_remove",
+    "level",
+    "default",
+];
 static IDEA_CATEGORY: Schema = schema(&[], Slot::Schema(&IDEA));
 static IDEAS_BODY: Schema = schema(&[], Slot::Schema(&IDEA_CATEGORY));
 static IDEAS_FILE: Schema = schema(&[("ideas", Slot::Schema(&IDEAS_BODY))], Slot::Skip);
@@ -549,6 +577,8 @@ pub struct FileFacts {
     pub events: Vec<EventFacts>,
     pub focuses: Vec<FocusFacts>,
     pub modifiers: Vec<ModifierUse>,
+    /// Keys inside an idea that the game's own ideas never use, with the idea as the context.
+    pub unknown_idea_keys: Vec<ModifierUse>,
     /// `(on_action, hook value)` pairs: `events:<id>`, `random_events:<id>` or `effect:<n>`.
     pub hooks: Vec<(String, String, u32)>,
 }
@@ -639,6 +669,20 @@ impl<'a> Walker<'a> {
                 if let Some(owner) = owner {
                     let prefix = if schema.role == Role::Decision { "decision" } else { "idea" };
                     self.context = Some(format!("{prefix}:{}", self.doc.key(owner)));
+                }
+                if schema.role == Role::Idea && self.collect_references {
+                    for entry in block.entries() {
+                        let key = self.doc.key(entry);
+                        if !IDEA_KEYS.iter().any(|k| k.eq_ignore_ascii_case(&key)) {
+                            let t = self.doc.token(entry.key);
+                            self.facts.unknown_idea_keys.push(ModifierUse {
+                                key: self.text(entry.key),
+                                start: t.start,
+                                end: t.end,
+                                context: self.context.clone(),
+                            });
+                        }
+                    }
                 }
             }
             Role::OnAction => {

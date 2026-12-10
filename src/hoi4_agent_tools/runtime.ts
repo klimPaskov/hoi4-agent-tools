@@ -9,7 +9,7 @@ import {
 import { canonicalJson } from './core/canonical.js';
 import { CoreEngine } from './core/engine.js';
 import { ServiceError } from './core/result.js';
-import { WorkspaceResolver } from './core/workspace.js';
+import { WorkspaceResolver, canonicalPath, isWithin } from './core/workspace.js';
 import { CONFIG_VERSION } from './version.js';
 import { sweepTemporaryDirectories } from './core/temporary-directories.js';
 import {
@@ -280,6 +280,95 @@ export async function automaticConfiguration(
   });
 }
 
+/**
+ * Serve the working folder as one extra mod workspace when it is itself a mod (it has a
+ * `descriptor.mod` and passes the mod detection) and no workspace already serves it
+ * (maintainer decision D-176). Configured workspaces and their storage stay exactly as they are,
+ * the configuration on disk is never written, and a working folder that is not a mod changes
+ * nothing. Only the extra workspace gets storage of its own, outside the mod.
+ *
+ * Skipped, because the server's own checks would refuse the overlap and fail to start: a folder
+ * that contains a configured workspace or mod root (a mod root that is itself the mod included).
+ * A folder inside a configured workspace, or inside a direct child of a mod root, is already
+ * served by that workspace.
+ */
+export async function withWorkingFolderMod(
+  configuration: ServerConfiguration,
+  start = process.cwd(),
+): Promise<ServerConfiguration> {
+  const folder = path.resolve(start);
+  if (
+    !(await isFile(path.join(folder, 'descriptor.mod'))) ||
+    (await isLikelyGameRoot(folder)) ||
+    !(await isLikelyModRoot(folder))
+  )
+    return configuration;
+  const canonicalOrLexical = async (value: string): Promise<string> =>
+    canonicalPath(value).catch(() => path.resolve(value));
+  try {
+    const canonical = await canonicalPath(folder);
+    for (const workspace of configuration.workspaces) {
+      const root = await canonicalOrLexical(workspace.root);
+      if (isWithin(canonical, root) && !isWithin(root, canonical))
+        reportWorkingFolderNote(
+          'working_folder_mod_skipped',
+          'The working folder is a mod that contains a configured workspace, so it is not served as an extra workspace.',
+        );
+      if (isWithin(root, canonical) || isWithin(canonical, root)) return configuration;
+    }
+    for (const modRoot of configuration.modRoots) {
+      const root = await canonicalOrLexical(modRoot);
+      if (isWithin(canonical, root)) {
+        reportWorkingFolderNote(
+          'working_folder_mod_skipped',
+          'The working folder is a mod that is, or contains, a configured mod root, so it is not served as an extra workspace. Point modRoots at its parent folder, or pass workspaceId.',
+        );
+        return configuration;
+      }
+      if (!isWithin(root, canonical)) continue;
+      // Discovery serves every real, non-hidden folder directly below a mod root.
+      const child = path.relative(root, canonical).split(path.sep)[0] ?? '';
+      const status = await lstat(path.join(root, child)).catch(() => undefined);
+      if (!child.startsWith('.') && status?.isDirectory() === true && !status.isSymbolicLink())
+        return configuration;
+    }
+    const storage = automaticStorageRoots();
+    const baseId = automaticWorkspaceId(canonical);
+    const taken = new Set(configuration.workspaces.map((workspace) => workspace.id));
+    let id = baseId;
+    for (let suffix = 2; taken.has(id); suffix += 1) id = `${baseId}_${suffix}`;
+    // Storage stays the default: <mod>/.hoi4-agent without a configured storage root, as for a
+    // configured workspace, or under the configured storage root. No global setting changes.
+    return serverConfigurationSchema.parse({
+      ...configuration,
+      // Only a configuration with neither workspaces nor mod roots lacks a state root, so no
+      // existing mod (configured or discovered) has its storage moved by this.
+      ...(configuration.serverStateRoot === undefined &&
+      configuration.workspaces.length === 0 &&
+      configuration.modRoots.length === 0
+        ? { serverStateRoot: storage.serverStateRoot }
+        : {}),
+      workspaces: [
+        ...configuration.workspaces,
+        { id, name: path.basename(canonical), root: canonical },
+      ],
+    });
+  } catch {
+    // The registration limit, a configuration that needs a state root, or an unreadable folder:
+    // serve what is configured, and say so.
+    reportWorkingFolderNote(
+      'working_folder_mod_not_added',
+      'The working folder is a mod but could not be added as an extra workspace (registration limit reached, no server state root, or unreadable folder); only the configured workspaces are served.',
+    );
+    return configuration;
+  }
+}
+
+/** A note on stderr (never stdout) about the working-folder mod, without host paths. */
+function reportWorkingFolderNote(event: string, message: string): void {
+  process.stderr.write(`${canonicalJson({ level: 'warn', event, message })}\n`);
+}
+
 async function configurationExists(configPath: string): Promise<boolean> {
   try {
     return (await stat(configPath)).isFile();
@@ -315,6 +404,11 @@ export interface CreateEngineOptions {
    * HTTP server does.
    */
   defaultProfiles?: readonly ProfileSelection[];
+  /**
+   * Serve the working folder as an extra workspace when it is a mod outside the configured
+   * roots ({@link withWorkingFolderMod}). The stdio entry sets it; the HTTP server does not.
+   */
+  workingFolderMod?: boolean;
 }
 
 async function loadStartupConfiguration(configPath: string): Promise<ServerConfiguration> {
@@ -389,6 +483,8 @@ export async function createEngine(
   // The command-line servers read a fetched docs pack from the user's data folder by default.
   if (configuration.docsRoot === undefined)
     configuration = { ...configuration, docsRoot: defaultDocsRoot() };
+  if (options.workingFolderMod === true && startupError === undefined)
+    configuration = await withWorkingFolderMod(configuration);
   if (!background) {
     const resolver = await WorkspaceResolver.create(configuration);
     await sweepTemporaryDirectoriesOf(resolver);

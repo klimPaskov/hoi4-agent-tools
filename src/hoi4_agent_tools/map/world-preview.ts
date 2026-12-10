@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import type { ArtifactProvenance, ArtifactWrite } from '../core/artifacts.js';
 import { canonicalJson } from '../core/canonical.js';
 import type { Diagnostic } from '../core/diagnostics.js';

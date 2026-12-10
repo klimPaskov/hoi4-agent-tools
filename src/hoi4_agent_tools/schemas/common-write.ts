@@ -16,7 +16,11 @@ export const commonWriteRequestSchema = z
     /** The definition: a top-level key of the file, or the on_action name for kind on_action. */
     id: z.string().regex(/^[A-Za-z_][A-Za-z0-9_.-]{0,255}$/u),
     /** The text between the braces of the definition (for on_action, of the on_action key). Required by add and replace, refused by remove. Raw script: it must parse, and it is written byte for byte. */
-    body: z.string().max(64_000).optional(),
+    body: z
+      .string()
+      .max(64_000)
+      .optional()
+      .describe('Only the text between the definition braces, not the whole id = {...} block.'),
     /** on_action only: the child block of the on_action key that replace or remove acts on, counted from 0. */
     blockIndex: z.number().int().min(0).max(10_000).optional(),
     /** add only: create the file named by file when the mod has no such file. */

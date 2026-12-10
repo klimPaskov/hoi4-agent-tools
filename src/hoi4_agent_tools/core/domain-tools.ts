@@ -13,6 +13,7 @@ import {
 } from '../schemas/gui-requests.js';
 import { characterWriteRequestSchema } from '../schemas/character-write.js';
 import { commonWriteRequestSchema } from '../schemas/common-write.js';
+import { countryWriteRequestSchema } from '../schemas/country-write.js';
 import { decisionWriteRequestSchema } from '../schemas/decision-write.js';
 import { doctrineWriteRequestSchema } from '../schemas/doctrine-write.js';
 import { techWriteRequestSchema } from '../schemas/tech-write.js';
@@ -56,6 +57,7 @@ export const DOMAIN_TOOL_NAMES = [
   'hoi4.localisation_write',
   'hoi4.idea_write',
   'hoi4.character_write',
+  'hoi4.country_write',
   'hoi4.event_write',
   'hoi4.decision_write',
   'hoi4.tech_write',
@@ -91,6 +93,7 @@ export const DOMAIN_TOOL_ARGUMENT_SCHEMAS: Record<
   'hoi4.localisation_write': localisationWriteRequestSchema,
   'hoi4.idea_write': ideaWriteRequestSchema,
   'hoi4.character_write': characterWriteRequestSchema,
+  'hoi4.country_write': countryWriteRequestSchema,
   'hoi4.event_write': eventWriteRequestSchema,
   'hoi4.decision_write': decisionWriteRequestSchema,
   'hoi4.tech_write': techWriteRequestSchema,
@@ -117,6 +120,7 @@ export const MUTATION_TOOL_NAMES: ReadonlySet<string> = new Set([
   'hoi4.localisation_write',
   'hoi4.idea_write',
   'hoi4.character_write',
+  'hoi4.country_write',
   'hoi4.event_write',
   'hoi4.decision_write',
   'hoi4.tech_write',

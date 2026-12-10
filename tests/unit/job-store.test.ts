@@ -20,6 +20,10 @@ import {
   type JobUpdate,
 } from '../../src/hoi4_agent_tools/core/job-store.js';
 import { ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
+import {
+  errorResult,
+  publicServiceErrorDetails,
+} from '../../src/hoi4_agent_tools/core/operation-result.js';
 import { ServerState } from '../../src/hoi4_agent_tools/core/server-state.js';
 import { PACKAGE_VERSION } from '../../src/hoi4_agent_tools/version.js';
 
@@ -701,6 +705,154 @@ describe('job failure details (#327)', () => {
       code: 'SYNTHETIC_REFUSAL',
       message: 'Refused',
     });
+  });
+
+  it('filters nested denied keys and absolute paths from the stored record and the inline answer (#332)', () => {
+    const hostPath =
+      process.platform === 'win32'
+        ? 'C:\\Users\\me\\mod\\events\\a.txt'
+        : '/home/me/mod/events/a.txt';
+    const details = {
+      files: ['events/a.txt', hostPath],
+      relative: 'common/national_focus/x.txt',
+      nested: {
+        absolutePath: hostPath,
+        cause: 'secret',
+        snippet: 'source text',
+        keep: { stack: 'trace', where: `failed at ${hostPath}: bad`, count: 2 },
+      },
+      list: [{ cause: 'x', name: 'n' }, [{ transactionId: 't', ok: true }]],
+    };
+    const failure = jobFailureFromError(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', details));
+    expect(failure.details).toEqual({
+      files: ['events/a.txt', 'a.txt'],
+      relative: 'common/national_focus/x.txt',
+      nested: { keep: { where: 'failed at a.txt: bad', count: 2 } },
+      list: [{ name: 'n' }, [{ ok: true }]],
+    });
+    const stored = JSON.stringify(failure);
+    for (const leaked of ['secret', 'source text', 'trace', 'Users', '/home/me', 'transactionId'])
+      expect(stored).not.toContain(leaked);
+    const inline = JSON.stringify(
+      errorResult(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', details)),
+    );
+    for (const leaked of ['secret', 'source text', 'trace', 'Users', '/home/me', 'transactionId'])
+      expect(inline).not.toContain(leaked);
+    // Filtering twice gives the same details, so a stored job rebuilds the same envelope.
+    expect(
+      jobFailureFromError(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', failure.details!))
+        .details,
+    ).toEqual(failure.details);
+  });
+
+  it.each([
+    ['a drive path', 'failed C:\\Users\\me\\mod\\a.txt now', 'failed a.txt now'],
+    ['a drive path with spaces', 'C:\\Users\\John Smith\\mod\\a.txt', 'a.txt'],
+    ['a UNC path', '\\\\server\\share\\mods\\a.txt', 'a.txt'],
+    ['a long path prefix', '\\\\?\\C:\\Users\\me\\a.txt', 'a.txt'],
+    ['a file URL', 'file:///home/me/mods/x.txt', 'x.txt'],
+    ['a file URL with a drive', 'file:///C:/Users/me/a.txt', 'a.txt'],
+    ['a home path', 'read ~/mods/x.txt', 'read x.txt'],
+    ['a rooted path', 'open /home/me/mod/events/a.txt: bad', 'open a.txt: bad'],
+  ])('reduces %s to its last name (#332)', (_name, text, expected) => {
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { text, list: [text] }),
+    );
+    expect(details).toEqual({ text: expected, list: [expected] });
+    for (const leaked of ['Users', 'John', 'server', 'home', 'mods/', 'share'])
+      expect(JSON.stringify(details)).not.toContain(leaked);
+  });
+
+  it.each([
+    ['see /home/me/a.txt and events/b.txt for details', 'see a.txt and events/b.txt for details'],
+    ['failed at /home/me/mod, retry common/x.txt', 'failed at mod, retry common/x.txt'],
+    ['path=/home/me/a.txt;next=/home/me/b.txt', 'path=a.txt;next=b.txt'],
+    ['in (/home/me/a.txt) or C:\\Users\\me\\b.txt.', 'in (a.txt) or b.txt.'],
+  ])('ends a path at punctuation and prose, not at the next path (#332): %s', (text, expected) => {
+    expect(
+      publicServiceErrorDetails(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { text })),
+    ).toEqual({ text: expected });
+  });
+
+  it('keeps a __proto__ key as data and does not change the prototype (#332)', () => {
+    const details = publicServiceErrorDetails(
+      new ServiceError(
+        'SYNTHETIC_REFUSAL',
+        'Refused',
+        JSON.parse('{"__proto__":{"polluted":1},"nested":{"__proto__":2}}') as Record<
+          string,
+          unknown
+        >,
+      ),
+    );
+    expect(Object.keys(details)).toEqual(['__proto__', 'nested']);
+    expect(Object.getPrototypeOf(details)).toBe(Object.prototype);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(JSON.stringify(details)).toBe('{"__proto__":{"polluted":1},"nested":{"__proto__":2}}');
+  });
+
+  it('keeps relative paths and ordinary slashes in text (#332)', () => {
+    const details = { path: 'common/national_focus/x.txt', note: 'on/off and a / b and c/d' };
+    expect(
+      publicServiceErrorDetails(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', details)),
+    ).toEqual(details);
+  });
+
+  it('removes denied keys in any case or spelling, and reduces paths used as keys (#332)', () => {
+    const hostPath = process.platform === 'win32' ? 'C:\\Users\\me\\a.txt' : '/home/me/a.txt';
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', {
+        Cause: 'x',
+        STACK: 'x',
+        AbsolutePath: 'x',
+        absolute_path: 'x',
+        'plan-hash': 'x',
+        plan_hash: 'x',
+        nested: { Transaction_Id: 'x', keep: 1 },
+        byPath: { [hostPath]: 1, ['/other/a.txt']: 2 },
+      }),
+    );
+    expect(details).toEqual({ nested: { keep: 1 }, byPath: { 'a.txt': 1, 'a.txt_2': 2 } });
+  });
+
+  it('keeps dates, maps, sets and errors readable and path-free (#332)', () => {
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', {
+        when: new Date(0),
+        map: new Map([['k', 1]]),
+        set: new Set(['a']),
+        error: new Error('bad /home/me/x.txt'),
+      }),
+    );
+    expect(details).toEqual({
+      when: '1970-01-01T00:00:00.000Z',
+      map: { k: 1 },
+      set: ['a'],
+      error: 'Error: bad x.txt',
+    });
+  });
+
+  it('removes absolute paths from the stored and inline message (#332)', () => {
+    const error = new ServiceError('SYNTHETIC_REFUSAL', 'Cannot read C:\\Users\\me\\mod\\a.txt');
+    expect(jobFailureFromError(error).message).toBe('Cannot read a.txt');
+    expect(JSON.stringify(errorResult(error))).not.toContain('Users');
+  });
+
+  it('replaces cyclic and too deep details with a marker instead of dropping them (#332)', () => {
+    const cyclic: Record<string, unknown> = { name: 'loop' };
+    cyclic.self = cyclic;
+    let deep: Record<string, unknown> = { leaf: true };
+    for (let level = 0; level < 20; level += 1) deep = { inner: deep };
+    const shared = { ok: 1 };
+    const details = publicServiceErrorDetails(
+      new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { cyclic, deep, a: shared, b: shared }),
+    );
+    expect((details.cyclic as Record<string, unknown>).self).toBe('[details omitted: cyclic]');
+    expect(JSON.stringify(details.deep)).toContain('[details omitted: nested too deeply]');
+    expect(details).toMatchObject({ a: { ok: 1 }, b: { ok: 1 } });
+    expect(
+      jobFailureFromError(new ServiceError('SYNTHETIC_REFUSAL', 'Refused', { cyclic })),
+    ).toMatchObject({ details: { cyclic: { name: 'loop', self: '[details omitted: cyclic]' } } });
   });
 
   it('cuts oversized details to a deterministic marked shape within the limit', () => {

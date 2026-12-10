@@ -11,7 +11,7 @@ import {
   secureId,
   type JsonValue,
 } from './canonical.js';
-import { publicServiceErrorDetails } from './operation-result.js';
+import { publicDetailText, publicServiceErrorDetails } from './operation-result.js';
 import { ServiceError } from './result.js';
 import { retryWindowsSharing, type SharingRetryOptions } from './windows-sharing.js';
 import type { ServerState } from './server-state.js';
@@ -100,7 +100,7 @@ export function jobFailureFromError(error: ServiceError): JobFailure {
   const details = boundedJobFailureDetails(publicServiceErrorDetails(error));
   return {
     code: error.code,
-    message: error.message,
+    message: publicDetailText(error.message),
     ...(details === undefined ? {} : { details }),
   };
 }

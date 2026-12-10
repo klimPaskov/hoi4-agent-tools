@@ -149,6 +149,25 @@
           "item": "Scoping only exists for regular variables."
         }
       ]
+    },
+    {
+      "id": "scripted_arguments",
+      "status": "active",
+      "severity": "error",
+      "surfaces": ["event", "decision", "focus"],
+      "title": "Arguments on a scripted effect or trigger",
+      "mistake": "A scripted effect or trigger definition uses a $NAME$ placeholder, or a call passes arguments in a block, such as kb_add = { AMOUNT = 12 }.",
+      "symptom": "The game logs \"Invalid effect 'AMOUNT'\" and \"Unknown effect-type: AMOUNT\", then \"Unexpected token\" for the rest of the enclosing block, and the argument never reaches the body.",
+      "fix": "Set a variable before the call, such as set_temp_variable = { amount = 12 }, call the helper with name = yes, and read the variable in its body.",
+      "sources": [
+        {
+          "kind": "game_doc",
+          "page": "Game 1.20.1 vanilla scripts",
+          "heading": "common/scripted_effects and common/scripted_triggers",
+          "item": "No definition uses a $NAME$ placeholder and no call passes a block."
+        }
+      ],
+      "logPattern": "Unknown effect-type: "
     }
   ]
 }
