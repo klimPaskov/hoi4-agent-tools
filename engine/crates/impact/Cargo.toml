@@ -1,6 +1,6 @@
 [package]
 name = "hoi4-impact"
-description = "Impact, mechanic and scenario tests and the condition model (packet P8)"
+description = "Impact, mechanic, package and scenario tests and their shared scan snapshot (packet at5-impact)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,18 @@ publish.workspace = true
 
 [dependencies]
 hoi4-core.workspace = true
+hoi4-engine.workspace = true
+hoi4-artifacts.workspace = true
+hoi4-conditions.workspace = true
+hoi4-decision.workspace = true
+rayon.workspace = true
+sha2.workspace = true
+indexmap = { version = "2", features = ["serde"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

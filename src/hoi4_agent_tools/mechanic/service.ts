@@ -1,3 +1,4 @@
+import { callToolOperation } from '../core/tool-engine.js';
 import { analysisSourceEvidence } from '../core/analysis-evidence.js';
 import { publicArtifactLink } from '../core/artifacts.js';
 import { canonicalJson, hashCanonical } from '../core/canonical.js';
@@ -108,7 +109,27 @@ export function runMechanicCase(snapshot: ScanSnapshot, test: MechanicCase) {
 export class MechanicAnalyzer {
   constructor(private readonly engine: CoreEngine) {}
 
+  /** The tool on the Rust engine (ADR 0091): the engine scans, analyses and links the report. */
   async test(input: MechanicServiceInput) {
+    const { principal, signal, workspaceId, refresh, ...rest } = input as typeof input & {
+      refresh?: boolean;
+    };
+    const workspace = this.engine.resolver.get(workspaceId, principal);
+    if (refresh) this.engine.invalidate(workspaceId);
+    const config = this.engine.resolver.config();
+    return callToolOperation({
+      op: 'tool.mechanic_test',
+      workspace,
+      arguments: JSON.parse(JSON.stringify(rest)) as Record<string, unknown>,
+      scanMaxFiles: config.scanMaxFiles,
+      scanMaxBytes: config.scanMaxBytes,
+      scanMaxFileBytes: config.scanMaxFileBytes,
+      signal,
+    });
+  }
+
+  /** The TypeScript reference implementation, kept for the parity script only. */
+  async testOnNode(input: MechanicServiceInput) {
     const workspace = this.engine.resolver.get(input.workspaceId, input.principal);
     if (input.refresh) this.engine.invalidate(input.workspaceId);
     const snapshot = await this.engine.scan(input.workspaceId, {}, input.principal, input.signal);
