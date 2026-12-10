@@ -111,6 +111,33 @@ async function discoverDlcLayers(gameRoot: string): Promise<DlcLayer[]> {
   );
 }
 
+/**
+ * `supported_version` for a new descriptor.mod when the installed game's version cannot be read.
+ * The game rejects `1.*` as an invalid supported_version.
+ */
+export const FALLBACK_SUPPORTED_VERSION = '1.20.*';
+
+/** `<major>.<minor>.*` of `rawVersion` in the installed game's `launcher-settings.json`. */
+export async function gameSupportedVersion(
+  gameRoot: string | undefined,
+): Promise<string | undefined> {
+  if (gameRoot === undefined) return undefined;
+  try {
+    const settings = path.join(gameRoot, 'launcher-settings.json');
+    const metadata = await lstat(settings);
+    if (!metadata.isFile() || metadata.size > MAX_DESCRIPTOR_BYTES) return undefined;
+    const parsed = JSON.parse(
+      (await readFile(settings, 'utf8')).replace(/^\uFEFF/u, ''),
+    ) as unknown;
+    const raw = (parsed as { rawVersion?: unknown } | null)?.rawVersion;
+    if (typeof raw !== 'string') return undefined;
+    const match = /^(\d{1,4})\.(\d{1,4})(?:\.|$)/u.exec(raw);
+    return match === null ? undefined : `${match[1]}.${match[2]}.*`;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ModDescriptor {
   name?: string;
   version?: string;
