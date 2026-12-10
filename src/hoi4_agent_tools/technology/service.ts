@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { escape as globEscape } from 'glob';
 import { inspectHelperExpansion } from '../core/helper-expansion.js';
 import type {
   HelperExpansionRequest,
@@ -103,6 +104,7 @@ export interface TechnologyAnalysisResult {
 export interface TechnologyRenderServiceInput extends RenderProgress {
   workspaceId: string;
   view: TechnologyRenderView;
+  relativePath?: string;
   folderId?: string;
   technologyId?: string;
   categoryId?: string;
@@ -248,6 +250,17 @@ export function technologyScanPatterns(
   ].sort(compareCodeUnits);
 }
 
+/** The glob that names exactly one technology file, or every text file under one folder. */
+export function technologyScopePattern(scopePath: string): string {
+  const normalized = scopePath
+    .replaceAll('\\', '/')
+    .replace(/^(?:\.\/)+/u, '')
+    .replace(/\/+$/u, '');
+  return /\.txt$/iu.test(normalized)
+    ? globEscape(normalized)
+    : `${globEscape(normalized)}/**/*.txt`;
+}
+
 export async function scanTechnologySources(
   engine: CoreEngine,
   workspaceId: string,
@@ -255,14 +268,29 @@ export async function scanTechnologySources(
   principal?: string,
   signal?: AbortSignal,
   renderOnly = false,
+  scopePath?: string,
 ): Promise<ScanSnapshot> {
-  const patterns = technologyScanPatterns(workspace).filter(
+  let patterns = technologyScanPatterns(workspace).filter(
     (pattern) =>
       !renderOnly ||
       !/^(?:events|history|common\/(?:national_focus|decisions|scripted_effects|on_actions|ideas|characters))\//u.test(
         pattern,
       ),
   );
+  if (renderOnly && scopePath !== undefined) {
+    // A scoped render reads the named file or folder for technology definitions instead of every
+    // definition in the mod and the game. Interface, sprite and localisation sources stay whole,
+    // because the screen layout and the icons come from them.
+    patterns = [
+      ...patterns.filter(
+        (pattern) =>
+          !/^common\/(?:technologies|technology_tags|technology_sharing|doctrines|units|buildings|abilities|combat_tactics)/u.test(
+            pattern,
+          ),
+      ),
+      technologyScopePattern(scopePath),
+    ].sort(compareCodeUnits);
+  }
   const snapshot = await engine.scan(workspaceId, { patterns }, principal, signal);
   return {
     ...snapshot,
@@ -750,6 +778,7 @@ export class TechnologyTreeViewer {
       principal?: string;
       signal?: AbortSignal;
       renderOnly?: boolean;
+      scopePath?: string;
     } = {},
   ): Promise<TechnologyGraphSnapshot> {
     options.signal?.throwIfAborted();
@@ -763,6 +792,7 @@ export class TechnologyTreeViewer {
       options.principal,
       options.signal,
       options.renderOnly,
+      options.scopePath,
     );
     const analysisMode =
       workspace.roots.some(({ kind }) => kind === 'game') || snapshot.files.length > 1_000
@@ -829,6 +859,10 @@ export class TechnologyTreeViewer {
     if (options.renderOnly === true)
       graph.analysisBoundary.assumptions.push(
         'Folder renders scan technology definitions, layouts, unlock targets and assets; inbound grants and references require technology inspection.',
+      );
+    if (options.renderOnly === true && options.scopePath !== undefined)
+      graph.analysisBoundary.assumptions.push(
+        `The render read technology definitions only from ${options.scopePath}; technologies, units and buildings defined elsewhere are not resolved.`,
       );
     this.#state.current.set(workspaceId, { generation, snapshot, assetFiles, graph });
     rememberGraph(this.#state, graph);
@@ -972,6 +1006,7 @@ export class TechnologyTreeViewer {
     await renderStage(input, 'Indexing technology view sources');
     const graph = await this.scan(input.workspaceId, {
       renderOnly: input.view === 'folder',
+      ...(input.relativePath === undefined ? {} : { scopePath: input.relativePath }),
       ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
       ...(input.principal === undefined ? {} : { principal: input.principal }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),

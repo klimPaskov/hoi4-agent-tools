@@ -117,6 +117,12 @@ export const technologyRenderRequestSchema = z
   .object({
     workspaceId: workspaceIdSchema,
     view: technologyRenderViewSchema.exclude(['comparison']),
+    /**
+     * A technology file or a folder of them, such as `common/technologies/my_mod.txt`. The render
+     * then reads only that source for technology definitions, so a mod's file renders without
+     * indexing the whole game. Technologies defined outside it show as unresolved.
+     */
+    relativePath: workspaceRelativePathSchema.optional(),
     folderId: technologyIdSchema.optional(),
     technologyId: technologyIdSchema.optional(),
     categoryId: technologyIdSchema.optional(),

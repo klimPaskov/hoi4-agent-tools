@@ -92,6 +92,8 @@ interface RenderNode {
   placement?: TechnologyPlacement;
   layoutSize?: 'small' | 'large' | 'unknown';
   iconSprite?: string;
+  /** Why the icon sprite did not resolve, for the tooltip. The picture shows a placeholder. */
+  iconStatus?: string;
   itemBackgroundSprite?: string;
   iconPosition?: { x: number; y: number; centered: boolean };
   designTeamIcon?: { sprite: string; x: number; y: number };
@@ -180,9 +182,6 @@ function technologyNode(
     subtitle: [
       technology.startYear === undefined ? undefined : `year ${technology.startYear}`,
       technology.researchCost === undefined ? undefined : `cost ${technology.researchCost}`,
-      technology.icon.status === 'resolved'
-        ? undefined
-        : technology.icon.status.replaceAll('_', ' '),
     ]
       .filter((value): value is string => value !== undefined)
       .join(' · '),
@@ -191,6 +190,9 @@ function technologyNode(
     sourceLine: technology.source.location.start.line,
     layoutSize: placement?.layoutSize ?? technology.layoutSize,
     iconSprite: technology.icon.sprite,
+    ...(technology.icon.status === 'resolved'
+      ? {}
+      : { iconStatus: technology.icon.status.replaceAll('_', ' ') }),
     ...(itemLayout?.backgroundSprite === undefined
       ? {}
       : { itemBackgroundSprite: itemLayout.backgroundSprite }),
@@ -877,8 +879,12 @@ function svgFor(
   yearAxis?: 'horizontal' | 'vertical',
   folderView = false,
 ): { svg: string; width: number; height: number } {
+  const text = new DeterministicSvgTextRenderer();
+  const modeText = sourceAccurate ? 'Source placement' : 'Analysis view, not the in-game screen';
   const maximumX = Math.max(
     PADDING + LARGE_NODE_WIDTH,
+    // The heading is part of the picture, so the canvas is at least as wide as the heading.
+    folderView ? 0 : PADDING + Math.max(text.measure(titleText, 24), text.measure(modeText, 12)),
     ...positioned.map(({ x, width }) => x + width),
     ...positioned.flatMap(({ x, subTechnologies }) =>
       (subTechnologies ?? []).flatMap(({ slot }) =>
@@ -915,7 +921,6 @@ function svgFor(
       },
     );
   const byId = new Map(positioned.map((node) => [node.id, node]));
-  const text = new DeterministicSvgTextRenderer();
   const panel = folderView ? backgrounds.find(({ name }) => name === 'folder_panel') : undefined;
   const panelDimensions = panel === undefined ? undefined : spriteDimensions[panel.sprite];
   const panelUri = panel === undefined ? undefined : iconDataUris[panel.sprite];
@@ -980,7 +985,8 @@ function svgFor(
         : `M ${x1} ${y1} V ${(y1 + y2) / 2} H ${x2} V ${y2}`;
       return `<path d="${route}" fill="none" stroke="#242523" stroke-width="6"/><path d="${route}" fill="none" stroke="${colour}" stroke-width="3"${dash}><title>${escapeXml(edge.kind)}</title></path>`;
     }
-    return `<path d="M ${x1} ${y1} C ${middle} ${y1}, ${middle} ${y2}, ${x2} ${y2}" fill="none" stroke="${colour}" stroke-width="2" marker-end="url(#tech-arrow)"${dash}><title>${escapeXml(edge.kind)}</title></path>`;
+    const route = `M ${x1} ${y1} H ${middle} V ${y2} H ${x2}`;
+    return `<path d="${route}" fill="none" stroke="#0a1118" stroke-width="6" stroke-linejoin="round"/><path d="${route}" fill="none" stroke="${colour}" stroke-width="3" stroke-linejoin="round" marker-end="url(#tech-arrow)"${dash}><title>${escapeXml(edge.kind)}</title></path>`;
   });
   const nodeSvg = positioned.map((node) => {
     if (folderView && node.placement !== undefined) {
@@ -1061,13 +1067,22 @@ function svgFor(
     const small = node.layoutSize === 'small';
     const iconDataUri = node.iconSprite === undefined ? undefined : iconDataUris[node.iconSprite];
     const compactIcon = iconDataUri !== undefined && small && node.width <= SMALL_NODE_WIDTH;
+    // A technology whose sprite does not resolve keeps its icon slot with a placeholder glyph, so
+    // the tile reads as a technology and the reason sits in the tooltip, not in the picture.
+    const placeholderIcon =
+      iconDataUri === undefined &&
+      !small &&
+      (node.kind === 'technology' || node.kind === 'legacy_doctrine');
     const iconSize =
       iconDataUri === undefined
-        ? 0
+        ? placeholderIcon
+          ? Math.max(1, Math.min(56, node.height - 16))
+          : 0
         : compactIcon
           ? Math.max(1, Math.min(node.width - 12, node.height - 12))
           : Math.max(1, Math.min(64, node.height - 16, Math.floor(node.width * 0.36)));
-    const textInset = iconDataUri === undefined ? (small ? 6 : 12) : iconSize + 18;
+    const textInset =
+      iconDataUri === undefined && !placeholderIcon ? (small ? 6 : 12) : iconSize + 18;
     const availableTextWidth = Math.max(1, node.width - textInset - (small ? 6 : 12));
     const labelLimit = small ? 12 : 34;
     const label =
@@ -1100,10 +1115,22 @@ function svgFor(
             Math.max(1, text.measure(small ? 'SMALL' : subtitle, small ? 8 : 11)),
           ),
         });
+    const placeholderX = node.x + 8;
+    const placeholderY = node.y + (node.height - iconSize) / 2;
+    const placeholderCentre = { x: placeholderX + iconSize / 2, y: placeholderY + iconSize / 2 };
     const iconSvg =
-      iconDataUri === undefined
-        ? ''
-        : `<image href="${escapeXml(iconDataUri)}" x="${node.x + (compactIcon ? 6 : 8)}" y="${node.y + (node.height - iconSize) / 2}" width="${iconSize}" height="${iconSize}" preserveAspectRatio="xMidYMid meet"/>`;
+      iconDataUri !== undefined
+        ? `<image href="${escapeXml(iconDataUri)}" x="${node.x + (compactIcon ? 6 : 8)}" y="${node.y + (node.height - iconSize) / 2}" width="${iconSize}" height="${iconSize}" preserveAspectRatio="xMidYMid meet"/>`
+        : placeholderIcon
+          ? `<g data-icon-placeholder="true"><rect x="${placeholderX}" y="${placeholderY}" width="${iconSize}" height="${iconSize}" rx="3" fill="#0b141c" stroke="${colour.stroke}" stroke-opacity="0.55" stroke-width="1.5"/><circle cx="${placeholderCentre.x}" cy="${placeholderCentre.y}" r="${iconSize * 0.26}" fill="none" stroke="${colour.stroke}" stroke-opacity="0.8" stroke-width="${Math.max(2, iconSize * 0.09)}"/><circle cx="${placeholderCentre.x}" cy="${placeholderCentre.y}" r="${iconSize * 0.08}" fill="${colour.stroke}" fill-opacity="0.8"/>${[
+              0, 45, 90, 135,
+            ]
+              .map(
+                (angle) =>
+                  `<rect x="${placeholderCentre.x - iconSize * 0.05}" y="${placeholderCentre.y - iconSize * 0.37}" width="${iconSize * 0.1}" height="${iconSize * 0.74}" rx="1" fill="${colour.stroke}" fill-opacity="0.8" transform="rotate(${angle} ${placeholderCentre.x} ${placeholderCentre.y})"/>`,
+              )
+              .join('')}</g>`
+          : '';
     const layoutAttribute =
       node.layoutSize === undefined ? '' : ` data-layout-size="${node.layoutSize}"`;
     const iconAttribute =
@@ -1117,7 +1144,7 @@ function svgFor(
         `<g data-subtechnology-id="${escapeXml(id)}" data-slot-index="${slot.index}" data-icon-sprite="${escapeXml(iconSprite ?? '')}"><rect x="${x}" y="${y}" width="${slot.size.width}" height="${slot.size.height}" rx="3" fill="#23364b" stroke="#91a9bd" stroke-width="1"/>${image === undefined ? '' : `<image href="${escapeXml(image)}" x="${x + 2}" y="${y + 2}" width="${Math.max(1, slot.size.width - 4)}" height="${Math.max(1, slot.size.height - 4)}" preserveAspectRatio="xMidYMid meet"/>`}<title>${escapeXml(id)}</title></g>`,
       ];
     });
-    return `<g data-node-id="${escapeXml(node.id)}"${node.scenarioStatus === undefined ? '' : ` data-scenario-status="${node.scenarioStatus}"`}${layoutAttribute}${iconAttribute}${node.sourcePath === undefined ? '' : ` data-source-path="${escapeXml(node.sourcePath)}" data-source-line="${node.sourceLine ?? 1}"`}><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="8" fill="${colour.fill}" stroke="${colour.stroke}" stroke-width="2"/><title>${escapeXml(`${node.id}${node.layoutSize === undefined ? '' : ` · ${node.layoutSize} layout`}${node.sourcePath === undefined ? '' : ` · ${node.sourcePath}:${node.sourceLine ?? 1}`}`)}</title>${iconSvg}${labelSvg}${subtitleSvg}${subTechnologySvg.join('')}</g>`;
+    return `<g data-node-id="${escapeXml(node.id)}"${node.scenarioStatus === undefined ? '' : ` data-scenario-status="${node.scenarioStatus}"`}${layoutAttribute}${iconAttribute}${node.sourcePath === undefined ? '' : ` data-source-path="${escapeXml(node.sourcePath)}" data-source-line="${node.sourceLine ?? 1}"`}><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="4" fill="${colour.fill}" stroke="${colour.stroke}" stroke-width="2"/><rect x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}" rx="4" fill="url(#tech-sheen)"/><rect x="${node.x + 3}" y="${node.y + 3}" width="${node.width - 6}" height="${node.height - 6}" rx="2" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/><title>${escapeXml(`${node.id}${node.layoutSize === undefined ? '' : ` · ${node.layoutSize} layout`}${node.sourcePath === undefined ? '' : ` · ${node.sourcePath}:${node.sourceLine ?? 1}`}${node.iconStatus === undefined ? '' : ` · icon: ${node.iconStatus}`}`)}</title>${iconSvg}${labelSvg}${subtitleSvg}${subTechnologySvg.join('')}</g>`;
   });
   const title = text.render(titleText, {
     x: PADDING,
@@ -1126,14 +1153,17 @@ function svgFor(
     fill: '#f5f8fa',
     weight: 700,
   });
-  const mode = text.render(
-    sourceAccurate ? 'SOURCE-ACCURATE PLACEMENT' : 'GENERATED ANALYSIS LAYOUT',
-    { x: PADDING, y: 66, fontSize: 12, fill: sourceAccurate ? '#79d29b' : '#e0b66b', weight: 600 },
-  );
+  const mode = text.render(modeText, {
+    x: PADDING,
+    y: 66,
+    fontSize: 12,
+    fill: sourceAccurate ? '#79d29b' : '#8fa3b3',
+    weight: 600,
+  });
   return {
     width,
     height,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(titleText)}"><defs><marker id="tech-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8298ad"/></marker>${panelPattern}${text.definitions()}</defs><rect width="100%" height="100%" fill="${panelPattern === '' ? (folderView ? '#171715' : '#0d1721') : 'url(#tech-folder-panel)'}"/><g>${backgroundSvg.join('')}</g>${folderView ? '' : title + mode}<g>${yearGuideSvg.join('')}</g><g>${edgeSvg.join('')}</g><g>${nodeSvg.join('')}</g></svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(titleText)}"><defs><marker id="tech-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8298ad"/></marker><linearGradient id="tech-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.02"/><stop offset="1" stop-color="#000000" stop-opacity="0.22"/></linearGradient>${panelPattern}${text.definitions()}</defs><rect width="100%" height="100%" fill="${panelPattern === '' ? (folderView ? '#171715' : '#0d1721') : 'url(#tech-folder-panel)'}"/><g>${backgroundSvg.join('')}</g>${folderView ? '' : title + mode}<g>${yearGuideSvg.join('')}</g><g>${edgeSvg.join('')}</g><g>${nodeSvg.join('')}</g></svg>`,
   };
 }
 
