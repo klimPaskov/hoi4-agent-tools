@@ -92,6 +92,11 @@ const descriptions: Readonly<Record<string, Description>> = {
     fix: "Use the DLC's exact name as the game lists it.",
     weight: 50,
   },
+  LINT_IDEA_UNKNOWN_KEY: {
+    title: 'Ideas with a key the game does not read',
+    fix: 'Remove the key. To hide an idea write it inside hidden_ideas or give it ledger = hidden.',
+    weight: 60,
+  },
   LINT_FLAG_NEVER_SET: {
     title: 'Flags checked but never set',
     fix: 'Set the flag somewhere, or correct its name; flags built at run time from parameters are counted here too.',

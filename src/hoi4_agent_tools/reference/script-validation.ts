@@ -15,6 +15,7 @@ import type {
 } from '../schemas/script-validation.js';
 import { repeatedPopupFindings, type EventPopupDefinition } from './event-popups.js';
 import { playerTextFindings, playerTextPosition, type PlayerTextContext } from './player-text.js';
+import { ideaKeyFindings } from './idea-keys.js';
 import { knownMistakeFindings, type KnownMistakeContext } from './known-mistakes.js';
 import { editDistance } from './suggestions.js';
 import { publicReferenceSection, type ReferenceService, type ReferenceSection } from './service.js';
@@ -274,6 +275,7 @@ export function scriptRoots(
             add(blockOf(entry), 'effect', UNKNOWN_SCOPE);
     return { family: 'on_actions', roots };
   }
+  if (file.startsWith('common/ideas/')) return { family: 'ideas', roots };
   return { family: 'unsupported', roots };
 }
 const booleanCommands = new Set(['AND', 'OR', 'NOT', 'XOR', 'NAND', 'NOR']);
@@ -742,6 +744,21 @@ export async function validateScript(
       suggestions: [],
     });
   }
+  if (plan.family === 'ideas')
+    for (const finding of ideaKeyFindings(document)) {
+      const position = playerTextPosition(documentPath, document.lineIndex, finding);
+      findings.push({
+        code: finding.code,
+        status: finding.status,
+        command: finding.command.slice(0, 256),
+        kind: 'definition',
+        scope: UNKNOWN_SCOPE,
+        line: position.line,
+        column: position.column,
+        message: finding.message.slice(0, 500),
+        suggestions: [],
+      });
+    }
   const knownMistakes =
     plan.family === 'snippet' || plan.family === 'unsupported' ? undefined : file?.knownMistakes;
   if (knownMistakes !== undefined)

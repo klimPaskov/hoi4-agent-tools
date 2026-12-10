@@ -177,6 +177,15 @@ const CASES: &[Case] = &[
         valid: &[("common/scripted_triggers/t.txt", "t_trigger = { has_dlc = \"Fixture Pack\" }\n")],
     },
     Case {
+        code: "LINT_IDEA_UNKNOWN_KEY",
+        invalid: &[("common/ideas/t.txt", "ideas = { country = { t_idea = { picture = generic_navy_bonus hidden = yes modifier = { } } } }
+")],
+        valid: &[
+            ("common/ideas/t.txt", "ideas = { country = { t_idea = { picture = generic_navy_bonus ledger = hidden removal_cost = -1 modifier = { } } } hidden_ideas = { t_hidden = { modifier = { } } } }
+"),
+        ],
+    },
+    Case {
         code: "LINT_DUPLICATE_DEFINITION",
         invalid: &[("common/scripted_effects/a.txt", "t_effect = { log = a }\n"), ("common/scripted_effects/b.txt", "t_effect = { log = b }\n")],
         valid: &[("common/scripted_effects/a.txt", "t_effect = { log = a }\n"), ("common/scripted_effects/b.txt", "t_other = { log = b }\n")],

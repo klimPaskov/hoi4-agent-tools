@@ -11,6 +11,7 @@
 //! | `LINT_UNKNOWN_MODIFIER` | A modifier block uses a key the game does not document |
 //! | `LINT_FLAG_NEVER_SET` | A flag is checked but no loaded file ever sets it (Hagane dead-flag rule) |
 //! | `LINT_FLAG_NEVER_CHECKED` | A flag is set but no loaded file ever checks it (Hagane dead-flag rule) |
+//! | `LINT_IDEA_UNKNOWN_KEY` | An idea holds a key no base-game idea uses; `hidden` there is a game parse error (error), any other key a warning |
 //! | `LINT_UNKNOWN_DLC` | `has_dlc` names a DLC the game does not know (Hagane DLC rule) |
 //! | `LINT_DUPLICATE_DEFINITION` | The checked layer defines the same event, scripted effect or trigger, focus, idea, decision, character or technology twice (error), or the same sprite or localisation key in one language twice (warning, the later one wins) |
 //! | `LINT_DUPLICATE_ACROSS_LAYERS` | A dependency or the game defines the same id in a file the mod does not replace, so both load (error for events, whose ids collide; warning otherwise) |
@@ -31,6 +32,7 @@ pub const LINT_CODES: &[&str] = &[
     "LINT_FLAG_NEVER_SET",
     "LINT_FLAG_NEVER_CHECKED",
     "LINT_UNKNOWN_DLC",
+    "LINT_IDEA_UNKNOWN_KEY",
     "LINT_DUPLICATE_DEFINITION",
     "LINT_DUPLICATE_ACROSS_LAYERS",
 ];
@@ -42,6 +44,7 @@ pub fn run(analysis: &mut Analysis) {
     modifiers(analysis);
     flags(analysis);
     dlc(analysis);
+    idea_keys(analysis);
     duplicates(analysis);
 }
 
@@ -197,6 +200,28 @@ fn derived_modifier(analysis: &Analysis, key: &str) -> bool {
     DERIVED_MODIFIERS.iter().any(|(prefix, kind, suffix)| {
         key.strip_prefix(prefix).and_then(|rest| rest.strip_suffix(suffix)).is_some_and(|name| !name.is_empty() && analysis.index.contains(*kind, name))
     })
+}
+
+fn idea_keys(analysis: &mut Analysis) {
+    let mut out = Vec::new();
+    for p in analysis.target_parsed() {
+        for k in p.facts.iter().flat_map(|f| f.unknown_idea_keys.iter()) {
+            let hidden = k.key.eq_ignore_ascii_case("hidden");
+            let (severity, message) = if hidden {
+                (
+                    Severity::Error,
+                    "`hidden` is not a key of an idea, and the game stops reading the file at it (\"Unexpected token: hidden\"). Write the idea inside `hidden_ideas = { ... }` or give it `ledger = hidden`".to_string(),
+                )
+            } else {
+                (Severity::Warning, format!("`{}` is not a key any base-game idea uses, so the game may refuse the idea", k.key))
+            };
+            let mut f = analysis.finding("LINT_IDEA_UNKNOWN_KEY", severity, message, p.file, k.start, k.end);
+            f.subject = Some(k.key.clone());
+            f.context = k.context.clone();
+            out.push(f);
+        }
+    }
+    analysis.findings.extend(out);
 }
 
 fn modifiers(analysis: &mut Analysis) {
