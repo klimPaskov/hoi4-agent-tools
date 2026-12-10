@@ -708,7 +708,8 @@ export function publicServiceErrorDetails(serviceError: ServiceError): Record<st
             ([key, value]) =>
               (key === 'remedy' && typeof value === 'string' && value.length <= 400) ||
               (key === 'blockingCodes' && typeof value === 'string' && value.length <= 400) ||
-              (key === 'baselineStated' && typeof value === 'boolean') ||
+              ((key === 'baselineStated' || key === 'baselineMatched') &&
+                typeof value === 'boolean') ||
               ([
                 'files',
                 'filesLimit',
