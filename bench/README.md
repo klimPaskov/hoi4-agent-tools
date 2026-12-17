@@ -44,6 +44,41 @@ The synthetic suite writes to `.tmp/bench/`. The real suite keeps its results, r
 
 The one-time head-to-head with cpntodd/HOI4-MCP (decision M-7) has its own driver in `scripts/bench/hoi4-mcp/` and its result in [docs/research/hoi4-mcp-head-to-head-2026-11-01.md](../docs/research/hoi4-mcp-head-to-head-2026-11-01.md). That result predates the accuracy fixes.
 
+## Comparing servers (Agent Tools 5.0.0, decision D-342)
+
+The Rust tool is not finished if it is slower or fails more often than the Node server on the same inputs. The same harness measures both, with no second driver:
+
+```sh
+# one server, same report as always
+npm run bench -- --server "C:/path/hoi4-agent-tools.exe" --label rust
+
+# Node against Rust, one table per tool
+npm run bench -- --compare --candidate "C:/path/hoi4-agent-tools.exe" --out <folder>
+npm run bench -- --compare --reference "node C:/path/dist/bin/stdio.js" --candidate "<command>" --runs 3 --repeat 5
+```
+
+`--server`, `--reference` and `--candidate` take a command line (quote a path with spaces), or `source` for the TypeScript server of this checkout, which is the default reference. `HOI4_BENCH_SERVER`, `HOI4_BENCH_REFERENCE` and `HOI4_BENCH_CANDIDATE` set them from the environment. The server reads the same `HOI4_AGENT_CONFIG` file and `HOI4_AGENT_TOOLS_PROFILES=all` as the Node server, and the Node side needs `HOI4_ENGINE` as usual. A candidate whose program does not exist is reported as not run, and a tool the server does not list is reported as not served. Neither counts as a failure.
+
+Per run the report adds:
+
+- **start-up:** milliseconds from process start to the `initialize` answer and to the `tools/list` answer;
+- **memory:** the resident size of the whole process tree after start-up with nothing called (idle), the largest size seen between calls, and the largest per-process peaks the system reports. The tree is sampled between calls only, so sampling never disturbs a timing;
+- **failures per tool:** `failed` is a wrong answer, `error` is no usable answer, split into `timeout` (no answer within `--call-timeout` seconds, default 120), `crash` (the server stopped; it is started again and the run goes on) and `protocol` (the server refused or broke the exchange).
+
+`--compare` runs the synthetic suite `--runs` times (default 3) on each server, alternating, so cold figures come from fresh servers. Each case runs once unmeasured and then `--repeat` times (default 5) measured. The table has one row per tool:
+
+- **cold p95:** the first call of the tool on a freshly started server, in the fixed order the suite runs, p95 over the runs;
+- **warm p95:** the repeated calls, pooled over the runs;
+- **memory after:** the size of the server's process tree right after the tool's last case. One server serves every tool, so this is the size it had grown to, not memory the tool owns;
+- **correct and failures:** cases whose assertions all hold, wrong answers, errors, timeouts and crashes;
+- **verdict:** speed is `slower` when the candidate is slower than the reference by more than 10 percent and 5 ms warm, or 20 percent and 25 ms cold, `faster` by the same margins the other way, else `equal`. Reliability compares the share of case executions that failed.
+
+It writes `compare.md` and `runs.json` (every run, raw) to `--out`. The lead keeps the tables in `.work/at-rust/bench/` of the hoi4-factory repository and runs the command again as packets land.
+
+### Every tool has a case
+
+`cases/synthetic.json` measures all 47 tools of the Node server. A tool that needs a world, a job or a throw-away copy has its own synthetic workspace (`synthetic_world`, `synthetic_new_world`, `synthetic_focus_copy`, `synthetic_gui_copy` in `corpus.json`), built from the project's fixtures in a temporary folder. A case may start a background job first (`setupJob`, for the job tools) or take an id from another call (`setupCall`, for `hoi4.reference_read`); the setup call is not timed. A case with `repeatCap` is called at most that often, so a slow render does not dominate a comparison run; `repeatCap: 1` also skips the unmeasured call, so the case is timed once and has a cold figure only. A rewrite tool without a preview mode (focus and GUI rewrite) writes its throw-away copy once and then answers `unchanged`; both results count as correct.
+
 ## Gates
 
 - **CI:** `tests/integration/bench-synthetic.test.ts` runs the synthetic suite on Linux, Windows and macOS. It fails when a case that passed in `baselines/synthetic.json` fails, an inline answer moves into an artifact, or a sweep finds more false positives. It also fails when a case newly passes but the baseline was not updated, so a fix cannot silently regress later. Latency is not gated in CI, because CI machines vary.
