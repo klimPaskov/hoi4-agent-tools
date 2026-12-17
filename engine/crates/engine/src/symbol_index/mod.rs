@@ -457,6 +457,9 @@ fn selected_definition_files(files: &[ScannedFile]) -> Result<DefinitionSelectio
 }
 
 fn read(file: &ScannedFile) -> Result<Vec<u8>, BuildError> {
+    if let Some(bytes) = &file.memory {
+        return Ok(bytes.as_ref().clone());
+    }
     fs::read(&file.absolute).map_err(|e| BuildError { code: "SCAN_READ_FAILED", message: format!("cannot read {}: {e}", file.display) })
 }
 
@@ -611,6 +614,13 @@ impl SymbolIndex {
     /// (`SymbolIndex.references` of the TypeScript index), under its two-million ceiling.
     pub fn build_for(roots: Vec<Root>, patterns: &Patterns, limits: Limits, want: References<'_>) -> Result<SymbolIndex, BuildError> {
         let files = scan::scan(&roots, patterns, limits)?;
+        SymbolIndex::build_over(roots, files, want)
+    }
+
+    /// [`SymbolIndex::build_for`] over files that are already selected (in load order, with
+    /// `shadowed_by` set), some of which may exist only in memory (`ScannedFile::memory`): the
+    /// index of a proposed-source overlay, built as `SymbolIndex.build(files)` was in TypeScript.
+    pub fn build_over(roots: Vec<Root>, files: Vec<ScannedFile>, want: References<'_>) -> Result<SymbolIndex, BuildError> {
         let mut index = SymbolIndex { roots, files, complete: true, ..SymbolIndex::default() };
         let (definitions, skipped_defaults) = selected_definition_files(&index.files)?;
         for (file, reasons) in skipped_defaults {

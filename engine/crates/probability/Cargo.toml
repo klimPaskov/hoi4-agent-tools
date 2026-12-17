@@ -12,6 +12,8 @@ publish.workspace = true
 hoi4-core.workspace = true
 hoi4-conditions.workspace = true
 hoi4-engine.workspace = true
+hoi4-artifacts.workspace = true
+sha2.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
@@ -19,6 +21,8 @@ indexmap = { version = "2", features = ["serde"] }
 num-bigint = "0.4"
 num-integer = "0.1"
 num-traits = "0.2"
+png.workspace = true
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts"] }
 
 [lints]
 workspace = true

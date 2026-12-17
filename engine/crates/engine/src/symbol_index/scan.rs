@@ -105,6 +105,9 @@ pub struct ScannedFile {
     pub size: u64,
     /// The file of a higher load order at the same path (compared without case), if any.
     pub shadowed_by: Option<usize>,
+    /// The bytes of a file that exists only in memory (a file of a proposed-source overlay): the
+    /// index reads these instead of `absolute`. `None` for every scanned file.
+    pub memory: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 /// A refused scan: the TypeScript error code and a message.
@@ -406,6 +409,7 @@ pub fn scan(roots: &[Root], patterns: &Patterns, limits: Limits) -> Result<Vec<S
                 relative,
                 size,
                 shadowed_by: None,
+                memory: None,
             });
         }
     }

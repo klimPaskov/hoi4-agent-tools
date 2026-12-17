@@ -18,6 +18,7 @@ pub mod sequence;
 pub mod simulation;
 pub mod source_analysis;
 pub mod summaries;
+pub mod tool;
 pub mod sweep;
 pub mod value_eval;
 
@@ -26,4 +27,5 @@ use hoi4_core::ops::Registry;
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
     ops::register(registry);
+    tool::register(registry);
 }
