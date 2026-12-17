@@ -13,7 +13,8 @@
 //! JavaScript slice could), so a name that ends in an astral character is cut one character
 //! short.
 
-use hoi4_conditions::corpus::{Corpus, TextStore};
+use hoi4_conditions::corpus::{Corpus, Provider, TextStore};
+use hoi4_conditions::shared::Shared;
 use hoi4_conditions::model::{Map, Scenario, ScopeBinding};
 use hoi4_core::files::{RootKind, ScannedFile};
 use serde::{Deserialize, Serialize};
@@ -377,9 +378,15 @@ fn decision_files(inventory: &Inventory<'_>, id: &str) -> Vec<String> {
 
 /// The read side of `DecisionAnalyzer.inspect`.
 pub fn inspect(request: &InspectRequest) -> Result<InspectOutput, Refusal> {
+    inspect_with(request, None)
+}
+
+/// [`inspect`] with the texts and documents of the files kept by `shared` between requests.
+pub fn inspect_with(request: &InspectRequest, shared: Option<&Shared<'_>>) -> Result<InspectOutput, Refusal> {
     require_valid(request)?;
+    let provider: Option<&dyn Provider<'_>> = shared.map(|shared| shared as &dyn Provider<'_>);
     let before_store = TextStore::new(request.baseline.files.clone());
-    let before_corpus = Corpus::new(&before_store);
+    let before_corpus = Corpus::with_provider(&before_store, provider);
     let before = Snapshot::build(&facts(&request.baseline), &before_corpus)?;
     let id = request.id.as_deref();
     let full = View::full(&before.inventory);
@@ -406,7 +413,7 @@ pub fn inspect(request: &InspectRequest) -> Result<InspectOutput, Refusal> {
                 return Err(Refusal::new("DECISION_REQUEST_INVALID", "Decision comparison crosses workspace boundaries"));
             }
             let after_store = TextStore::new(proposed.files.clone());
-            let after_corpus = Corpus::new(&after_store);
+            let after_corpus = Corpus::with_provider(&after_store, provider);
             let after = Snapshot::build(&facts(proposed), &after_corpus)?;
             proposed_subject = ai_subject(&after, id.unwrap_or_default());
             let comparison = compare_decision_scenarios(&before, &after, id.unwrap_or_default(), &scenarios)?;

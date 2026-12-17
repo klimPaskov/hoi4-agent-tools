@@ -5,7 +5,7 @@
 //! crate's `PROVENANCE.md`. The TypeScript service keeps workspace scanning, result assembly,
 //! rendering and artifacts, and calls the operations registered here (ADR 0089).
 
-pub use hoi4_conditions::{condition, corpus, definitions, pos, rational, scenario_state};
+pub use hoi4_conditions::{condition, corpus, definitions, pos, rational, scenario_state, shared};
 
 pub mod adapters;
 pub mod compare;

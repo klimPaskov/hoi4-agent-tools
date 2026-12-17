@@ -183,9 +183,16 @@ try {
     const workspace = resolver.get('parity');
     const before = await engine.scan('parity', {});
     const tallies = { inventory: newTally(), inspect: newTally(), compare: newTally() };
+    // Time per step and side (milliseconds), so a slow step shows where the time goes.
+    const phases: Record<string, { typescriptMs: number; engineMs: number }> = {
+      inventory: { typescriptMs: 0, engineMs: 0 },
+      inspect: { typescriptMs: 0, engineMs: 0 },
+      compare: { typescriptMs: 0, engineMs: 0 },
+    };
     const started = performance.now();
     const inventory = decisionSourceInventory(before);
     const typescriptInventoryMs = Math.round(performance.now() - started);
+    phases.inventory!.typescriptMs = typescriptInventoryMs;
     const engineStarted = performance.now();
     const inventoryAnswer = await inspectDecisionOnEngine({
       mode: 'inventory',
@@ -197,6 +204,7 @@ try {
       signal: undefined,
     });
     const engineInventoryMs = Math.round(performance.now() - engineStarted);
+    phases.inventory!.engineMs = engineInventoryMs;
     record(tallies.inventory, 'inventory', inventoryAnalysis(inventory), inventoryAnswer.analysis);
     record(
       tallies.inventory,
@@ -220,10 +228,13 @@ try {
     const step = Math.max(1, Math.floor(ids.length / Math.max(1, sampleCount)));
     const sampled = ids.filter((_, index) => index % step === 0).slice(0, sampleCount);
     for (const id of sampled) {
+      const tsInspectStarted = performance.now();
       const expected = scenarios.map((scenario) => ({
         scenarioId: scenario.id,
         inspection: inspectDecisionScenario(before, id, scenario),
       }));
+      phases.inspect!.typescriptMs += Math.round(performance.now() - tsInspectStarted);
+      const engineInspectStarted = performance.now();
       const actual = await inspectDecisionOnEngine({
         mode: 'inspect',
         id,
@@ -233,6 +244,7 @@ try {
         expectedRevision: undefined,
         signal: undefined,
       });
+      phases.inspect!.engineMs += Math.round(performance.now() - engineInspectStarted);
       record(tallies.inspect, id, expected, actual.analysis);
     }
     for (const id of sampled.slice(0, 6)) {
@@ -243,7 +255,10 @@ try {
       const overlay = buildProposedSourceOverlay(before, workspace, [
         { relativePath: file.relativePath, content: `${original}\n# parity\n` },
       ]);
+      const tsCompareStarted = performance.now();
       const expected = compareDecisionScenarios(before, overlay.snapshot, id, scenarios);
+      phases.compare!.typescriptMs += Math.round(performance.now() - tsCompareStarted);
+      const engineCompareStarted = performance.now();
       const actual = await inspectDecisionOnEngine({
         mode: 'compare',
         id,
@@ -253,6 +268,7 @@ try {
         expectedRevision: undefined,
         signal: undefined,
       });
+      phases.compare!.engineMs += Math.round(performance.now() - engineCompareStarted);
       record(tallies.compare, id, expected, actual.analysis);
     }
     const corpusDiffers = Object.values(tallies).some(({ differing }) => differing > 0);
@@ -261,6 +277,9 @@ try {
       decisions: inventory.decisions.length,
       typescriptInventoryMs,
       engineInventoryMs,
+      typescriptMs: Object.values(phases).reduce((sum, { typescriptMs }) => sum + typescriptMs, 0),
+      engineMs: Object.values(phases).reduce((sum, { engineMs }) => sum + engineMs, 0),
+      phases,
       sections: tallies,
       differs: corpusDiffers,
     };

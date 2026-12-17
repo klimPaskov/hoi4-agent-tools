@@ -12,3 +12,4 @@ pub mod model;
 pub mod pos;
 pub mod rational;
 pub mod scenario_state;
+pub mod shared;

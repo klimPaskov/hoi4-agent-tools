@@ -20,9 +20,10 @@ use serde_json::{Value, json};
 
 use crate::adapters::probability_adapter;
 use crate::compare::{AcceptanceBand, ComparisonSide, compare_probability_results};
-use crate::corpus::{Corpus, TextStore};
+use crate::corpus::{Corpus, Provider, TextStore};
 use crate::custom_pool::{custom_pool_scenarios, custom_surface};
 use crate::definitions::Definitions;
+use crate::shared::{Shared, with_shared};
 use crate::evaluation::{evaluate_exact_candidates, evaluate_surface_scenarios};
 use crate::model::{AdapterId, CustomWeightedPoolManifest, Provenance, SamplingMethod, Scenario, ScenarioAnalysis, ScenarioSet, WeightedSurface};
 use crate::sequence::{SequenceError, analyze_sequence};
@@ -176,22 +177,24 @@ pub fn inspection_surface(surface: &WeightedSurface<'_>, definitions: &Definitio
 /// The corpus, inline source and definitions of a request, lent to `then`.
 fn with_sources<T>(
     selection: &SourceSelection,
+    shared: &Shared<'_>,
     then: impl for<'a, 't> FnOnce(&'a Corpus<'t>, Option<&'a crate::model::SourceDocument<'a>>, &SourceInput) -> T,
 ) -> T {
     let store = TextStore::new(selection.files.clone());
-    let corpus = Corpus::new(&store);
+    let provider: &dyn Provider<'_> = shared;
+    let corpus = Corpus::with_provider(&store, Some(provider));
     let source = selection.source.clone().unwrap_or_default();
     let inline_source = InlineSource::from_input(&source);
     let inline_document = inline_source.as_ref().map(|inline| inline.document());
     then(&corpus, inline_document.as_ref(), &source)
 }
 
-fn inventory(request: &Value) -> OpResponse {
+fn inventory(request: &Value, shared: &Shared<'_>) -> OpResponse {
     let selection: SourceSelection = match parse("probability.inventory", request) {
         Ok(selection) => selection,
         Err(error) => return error,
     };
-    with_sources(&selection, |corpus, inline, source| {
+    with_sources(&selection, shared, |corpus, inline, source| {
         match inventory_weighted_surfaces(corpus, &selection.revision, source, inline, &selection.candidate_pool, None) {
             Ok(inventory) => to_json(&inventory),
             Err(error) => service_error(error),
@@ -209,36 +212,46 @@ fn resolve<'a, 't: 'a>(
         let hash = selection.source_hash.clone().unwrap_or_default();
         return Ok((AdapterId::CustomWeightedPool, custom_surface(manifest, &selection.revision, &hash)));
     }
-    let adapter = resolve_source_backed_adapter(corpus, &selection.revision, source, inline, &selection.candidate_pool, selection.adapter)?;
-    let surface = discover_weighted_surface(corpus, &selection.revision, adapter, source, inline, &selection.candidate_pool)?;
+    // A requested adapter is discovered once and its surface kept. Only an empty surface or an
+    // unmatched identifier goes on to `resolve_source_backed_adapter`, which builds the refusal
+    // that names the adapters that do have weighted blocks here.
+    if let Some(requested) = selection.adapter.filter(|requested| *requested != AdapterId::CustomWeightedPool) {
+        match phase("discover", || discover_weighted_surface(corpus, &selection.revision, requested, source, inline, &selection.candidate_pool)) {
+            Ok(surface) => return Ok((requested, surface)),
+            Err(error) if error.code == "PROBABILITY_SURFACE_EMPTY" || error.code == "PROBABILITY_IDENTIFIER_NOT_FOUND" => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let adapter = phase("resolve_adapter", || resolve_source_backed_adapter(corpus, &selection.revision, source, inline, &selection.candidate_pool, selection.adapter))?;
+    let surface = phase("discover", || discover_weighted_surface(corpus, &selection.revision, adapter, source, inline, &selection.candidate_pool))?;
     Ok((adapter, surface))
 }
 
-fn surface(request: &Value) -> OpResponse {
+fn surface(request: &Value, shared: &Shared<'_>) -> OpResponse {
     let selection: SourceSelection = match parse("probability.surface", request) {
         Ok(selection) => selection,
         Err(error) => return error,
     };
-    with_sources(&selection, |corpus, inline, source| match resolve(&selection, corpus, inline, source) {
+    with_sources(&selection, shared, |corpus, inline, source| match resolve(&selection, corpus, inline, source) {
         Ok((adapter, surface)) => {
-            let definitions = Definitions::build(corpus);
+            let definitions = phase("defs", || Definitions::build(corpus));
             answer(json!({ "adapter": adapter, "surface": inspection_surface(&surface, &definitions) }))
         }
         Err(error) => service_error(error),
     })
 }
 
-fn evaluate(request: &Value) -> OpResponse {
+fn evaluate(request: &Value, shared: &Shared<'_>) -> OpResponse {
     let request: EvaluateRequest = match parse("probability.evaluate", request) {
         Ok(request) => request,
         Err(error) => return error,
     };
-    with_sources(&request.selection, |corpus, inline, source| match resolve(&request.selection, corpus, inline, source) {
+    with_sources(&request.selection, shared, |corpus, inline, source| match resolve(&request.selection, corpus, inline, source) {
         Ok((adapter, surface)) => {
-            let definitions = Definitions::build(corpus);
-            let scenarios = evaluate_surface_scenarios(&surface, &request.scenarios, &definitions, request.horizon_days);
+            let definitions = phase("defs", || Definitions::build(corpus));
+            let scenarios = phase("evaluate", || evaluate_surface_scenarios(&surface, &request.scenarios, &definitions, request.horizon_days));
             match serde_json::to_value(&scenarios) {
-                Ok(scenarios) => answer(json!({ "adapter": adapter, "surface": inspection_surface(&surface, &definitions), "scenarios": scenarios })),
+                Ok(scenarios) => { let inspected = phase("inspect", || inspection_surface(&surface, &definitions)); phase("answer", || answer(json!({ "adapter": adapter, "surface": inspected, "scenarios": scenarios }))) }
                 Err(error) => OpResponse::error("internal", error.to_string()),
             }
         }
@@ -247,14 +260,29 @@ fn evaluate(request: &Value) -> OpResponse {
 }
 
 pub fn register(registry: &mut Registry) {
-    registry.add_fn("probability.sweep", |_, request, _| sweep(request));
-    registry.add_fn("probability.simulate", |_, request, _| simulate(request));
+    registry.add_fn("probability.sweep", |_, request, _| {
+        let request = request.clone();
+        with_shared(move |shared| traced("sweep", || sweep(&request, shared)))
+    });
+    registry.add_fn("probability.simulate", |_, request, _| {
+        let request = request.clone();
+        with_shared(move |shared| traced("simulate", || simulate(&request, shared)))
+    });
     registry.add_fn("probability.sequence", |_, request, _| sequence(request));
     registry.add_fn("probability.custom_pool", |_, request, _| custom_pool(request));
     registry.add_fn("probability.compare", |_, request, _| compare(request));
-    registry.add_fn("probability.inventory", |_, request, _| inventory(request));
-    registry.add_fn("probability.surface", |_, request, _| surface(request));
-    registry.add_fn("probability.evaluate", |_, request, _| evaluate(request));
+    registry.add_fn("probability.inventory", |_, request, _| {
+        let request = request.clone();
+        with_shared(move |shared| traced("inventory", || inventory(&request, shared)))
+    });
+    registry.add_fn("probability.surface", |_, request, _| {
+        let request = request.clone();
+        with_shared(move |shared| traced("surface", || surface(&request, shared)))
+    });
+    registry.add_fn("probability.evaluate", |_, request, _| {
+        let request = request.clone();
+        with_shared(move |shared| traced("evaluate", || evaluate(&request, shared)))
+    });
     // Fixed so the catalogue cannot drift from the TypeScript one unnoticed: `probability.adapters`
     // answers the Rust catalogue for the parity check.
     registry.add_fn("probability.adapters", |_, _, _| {
@@ -278,14 +306,14 @@ struct SweepWire {
     find_rank_reversals: bool,
 }
 
-fn sweep(request: &Value) -> OpResponse {
+fn sweep(request: &Value, shared: &Shared<'_>) -> OpResponse {
     let request: SweepWire = match parse("probability.sweep", request) {
         Ok(request) => request,
         Err(error) => return error,
     };
-    with_sources(&request.selection, |corpus, inline, source| match resolve(&request.selection, corpus, inline, source) {
+    with_sources(&request.selection, shared, |corpus, inline, source| match resolve(&request.selection, corpus, inline, source) {
         Ok((_, surface)) => {
-            let definitions = Definitions::build(corpus);
+            let definitions = phase("defs", || Definitions::build(corpus));
             let sweep_request = SweepRequest {
                 paths: request.paths.clone(),
                 steps: request.steps,
@@ -318,14 +346,14 @@ struct SimulateWire {
     rare_outcome_minimum_observations: f64,
 }
 
-fn simulate(request: &Value) -> OpResponse {
+fn simulate(request: &Value, shared: &Shared<'_>) -> OpResponse {
     let request: SimulateWire = match parse("probability.simulate", request) {
         Ok(request) => request,
         Err(error) => return error,
     };
-    with_sources(&request.selection, |corpus, inline, source| match resolve(&request.selection, corpus, inline, source) {
+    with_sources(&request.selection, shared, |corpus, inline, source| match resolve(&request.selection, corpus, inline, source) {
         Ok((_, surface)) => {
-            let definitions = Definitions::build(corpus);
+            let definitions = phase("defs", || Definitions::build(corpus));
             match simulate_surface(
                 &surface,
                 &request.scenarios,
@@ -444,4 +472,43 @@ fn compare(request: &Value) -> OpResponse {
         Err(error) => return error,
     };
     to_json(&compare_probability_results(&side(&request.before), &side(&request.after), &request.acceptance_bands))
+}
+
+// TEMP trace (removed before the commit).
+thread_local! {
+    static PHASES: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn phase<T>(label: &str, run: impl FnOnce() -> T) -> T {
+    let started = std::time::Instant::now();
+    let value = run();
+    PHASES.with(|phases| phases.borrow_mut().push((label.to_string(), started.elapsed().as_millis() as u64)));
+    value
+}
+
+fn traced(op: &str, run: impl FnOnce() -> OpResponse) -> OpResponse {
+    use std::sync::atomic::Ordering::Relaxed;
+    let Ok(path) = std::env::var("HOI4_P7_TRACE") else { return run() };
+    crate::corpus::TRACE_LOAD_NS.store(0, Relaxed);
+    crate::corpus::TRACE_PARSE_NS.store(0, Relaxed);
+    crate::corpus::TRACE_FILES_LOADED.store(0, Relaxed);
+    crate::corpus::TRACE_BYTES_LOADED.store(0, Relaxed);
+    PHASES.with(|phases| phases.borrow_mut().clear());
+    let started = std::time::Instant::now();
+    let response = run();
+    let phases = PHASES.with(|phases| phases.borrow().iter().map(|(label, ms)| format!("{label}={ms}")).collect::<Vec<_>>().join(" "));
+    let line = format!(
+        "{op} total_ms={} load_ms={} parse_ms={} files={} bytes={} reply_bytes={} {phases}\n",
+        started.elapsed().as_millis(),
+        crate::corpus::TRACE_LOAD_NS.load(Relaxed) / 1_000_000,
+        crate::corpus::TRACE_PARSE_NS.load(Relaxed) / 1_000_000,
+        crate::corpus::TRACE_FILES_LOADED.load(Relaxed),
+        crate::corpus::TRACE_BYTES_LOADED.load(Relaxed),
+        response.payload.len(),
+    );
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = file.write_all(line.as_bytes());
+    }
+    response
 }

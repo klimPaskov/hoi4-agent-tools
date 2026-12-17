@@ -341,10 +341,19 @@ try {
       sweep: newTally(),
     };
     const timing = { typescriptMs: 0, engineMs: 0 };
-    const clock = async <T>(kind: 'typescriptMs' | 'engineMs', run: () => Promise<T> | T) => {
+    // Time per step and side, so a slow step shows where the time goes.
+    const phases: Record<string, { typescriptMs: number; engineMs: number }> = {};
+    const clock = async <T>(
+      kind: 'typescriptMs' | 'engineMs',
+      run: () => Promise<T> | T,
+      phase = 'other',
+    ) => {
       const started = performance.now();
       const result = await run();
-      timing[kind] += Math.round(performance.now() - started);
+      const elapsed = performance.now() - started;
+      timing[kind] += Math.round(elapsed);
+      const entry = (phases[phase] ??= { typescriptMs: 0, engineMs: 0 });
+      entry[kind] += Math.round(elapsed);
       return result;
     };
 
@@ -368,10 +377,16 @@ try {
     }
 
     const selector = { source: {}, candidatePool: [] as string[] };
-    const expectedInventory = await clock('typescriptMs', () =>
-      inventoryWeightedSurfaces(snapshot, {}, []),
+    const expectedInventory = await clock(
+      'typescriptMs',
+      () => inventoryWeightedSurfaces(snapshot, {}, []),
+      'inventory',
     );
-    const actualInventory = await clock('engineMs', () => inventoryOnEngine(snapshot, selector));
+    const actualInventory = await clock(
+      'engineMs',
+      () => inventoryOnEngine(snapshot, selector),
+      'inventory',
+    );
     recordInventory(
       tallies.inventory,
       expectedInventory as unknown as Json,
@@ -381,8 +396,10 @@ try {
     for (const entry of expectedInventory.adapters) {
       if (entry.candidateCount === 0) continue;
       const adapterId: ProbabilityAdapterId = entry.adapterId;
-      const surface = await clock('typescriptMs', () =>
-        discoverWeightedSurface(snapshot, adapterId, {}, []),
+      const surface = await clock(
+        'typescriptMs',
+        () => discoverWeightedSurface(snapshot, adapterId, {}, []),
+        'surface',
       );
       // A whole-domain answer can outgrow what one response may carry, so large adapters are
       // evaluated in chunks of candidates, selected with `candidatePool` on both sides.
@@ -392,12 +409,25 @@ try {
       for (let offset = 0; offset === 0 || offset < allIds.length; offset += chunkSize) {
         const chunk = allIds.length <= chunkSize ? [] : allIds.slice(offset, offset + chunkSize);
         const chunkSelector = { ...selector, adapter: adapterId, candidatePool: chunk };
+        // The TypeScript side discovers the chunk's surface too, as the engine call does.
         const chunkSurface =
-          chunk.length === 0 ? surface : discoverWeightedSurface(snapshot, adapterId, {}, chunk);
-        const expectedSurface = await clock('typescriptMs', () =>
-          tsInspectionSurface(chunkSurface, definitions),
+          chunk.length === 0
+            ? surface
+            : await clock(
+                'typescriptMs',
+                () => discoverWeightedSurface(snapshot, adapterId, {}, chunk),
+                'surface',
+              );
+        const expectedSurface = await clock(
+          'typescriptMs',
+          () => tsInspectionSurface(chunkSurface, definitions),
+          'surface',
         );
-        const actualSurface = await clock('engineMs', () => surfaceOnEngine(snapshot, chunkSelector));
+        const actualSurface = await clock(
+          'engineMs',
+          () => surfaceOnEngine(snapshot, chunkSelector),
+          'surface',
+        );
         recordSurface(
           tallies.surfaces,
           `${adapterId}#${offset}:surface`,
@@ -413,12 +443,16 @@ try {
           },
         ];
         const tsStarted = performance.now();
-        const expectedScenarios = await clock('typescriptMs', () =>
-          evaluateSurfaceScenarios(chunkSurface, scenarios, definitions, 365),
+        const expectedScenarios = await clock(
+          'typescriptMs',
+          () => evaluateSurfaceScenarios(chunkSurface, scenarios, definitions, 365),
+          'evaluate',
         );
         const tsEnd = performance.now();
-        const actualScenarios = await clock('engineMs', () =>
-          evaluateOnEngine(snapshot, chunkSelector, scenarios, 365),
+        const actualScenarios = await clock(
+          'engineMs',
+          () => evaluateOnEngine(snapshot, chunkSelector, scenarios, 365),
+          'evaluate',
         );
         process.stderr.write(
           `${corpus.id}: ${adapterId} ${chunkSurface.candidates.length} candidates, evaluate typescript ${Math.round(tsEnd - tsStarted)} ms, engine ${Math.round(performance.now() - tsEnd)} ms, node heap ${Math.round(process.memoryUsage().heapUsed / 1e6)} MB
@@ -455,22 +489,33 @@ try {
         const source = { identifier };
         let narrow: ReturnType<typeof discoverWeightedSurface>;
         try {
+          // The engine's simulate call discovers the surface itself, so the TypeScript side is
+          // charged for its own discovery too.
+          const started = performance.now();
           narrow = discoverWeightedSurface(snapshot, adapterId, source, []);
+          const elapsed = Math.round(performance.now() - started);
+          timing.typescriptMs += elapsed;
+          (phases.simulate ??= { typescriptMs: 0, engineMs: 0 }).typescriptMs += elapsed;
         } catch {
           continue;
         }
         const narrowSelector = { source, candidatePool: [] as string[], adapter: adapterId };
-        const simulated = await clock('typescriptMs', () =>
-          simulateSurface(narrow, scenarios, definitions, 64, 7, 0.95, 'latin_hypercube', 5),
+        const simulated = await clock(
+          'typescriptMs',
+          () => simulateSurface(narrow, scenarios, definitions, 64, 7, 0.95, 'latin_hypercube', 5),
+          'simulate',
         );
-        const simulatedOnEngine = await clock('engineMs', () =>
-          simulateOnEngine(snapshot, narrowSelector, scenarios, {
-            samples: 64,
-            seed: 7,
-            confidenceLevel: 0.95,
-            samplingMethod: 'latin_hypercube',
-            rareOutcomeMinimumObservations: 5,
-          }),
+        const simulatedOnEngine = await clock(
+          'engineMs',
+          () =>
+            simulateOnEngine(snapshot, narrowSelector, scenarios, {
+              samples: 64,
+              seed: 7,
+              confidenceLevel: 0.95,
+              samplingMethod: 'latin_hypercube',
+              rareOutcomeMinimumObservations: 5,
+            }),
+          'simulate',
         );
         record(
           tallies.simulation,
@@ -483,19 +528,29 @@ try {
           const request = { paths: numeric, steps: 3, pairwise: true, findRankReversals: true };
           let expectedSweep: unknown;
           try {
-            const { defaultedRanges, ...rest } = sweepSurface(
-              narrow,
-              [scenarios[1]!],
-              definitions,
-              request,
+            expectedSweep = await clock(
+              'typescriptMs',
+              () => {
+                const { defaultedRanges, ...rest } = sweepSurface(
+                  narrow,
+                  [scenarios[1]!],
+                  definitions,
+                  request,
+                );
+                return { sweep: rest, defaultedRanges };
+              },
+              'sweep',
             );
-            expectedSweep = { sweep: rest, defaultedRanges };
           } catch (error) {
             expectedSweep = { refused: (error as { code?: string }).code ?? 'error' };
           }
           let actualSweep: unknown;
           try {
-            actualSweep = await sweepOnEngine(snapshot, narrowSelector, [scenarios[1]!], request);
+            actualSweep = await clock(
+              'engineMs',
+              () => sweepOnEngine(snapshot, narrowSelector, [scenarios[1]!], request),
+              'sweep',
+            );
           } catch (error) {
             actualSweep = { refused: (error as { code?: string }).code ?? 'error' };
           }
@@ -503,7 +558,7 @@ try {
         }
       }
     }
-    const entry: Json = { files: snapshot.files.length, ...timing, sections: tallies };
+    const entry: Json = { files: snapshot.files.length, ...timing, phases, sections: tallies };
     const corpusFailed = Object.values(tallies).some(
       (tally) => tally.other > 0 || (!allowResolved && tally.differing > 0),
     );
