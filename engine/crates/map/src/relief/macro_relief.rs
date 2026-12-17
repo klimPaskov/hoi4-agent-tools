@@ -291,7 +291,6 @@ fn base_relief(kind: &[u8], elevation: &[f32], mw: usize, mh: usize, seed: f64) 
 // Plateaus
 
 #[allow(clippy::too_many_arguments)] // Mirrors the TS signature.
-#[allow(clippy::too_many_arguments)]
 fn apply_plateau(
     plateau: &ResolvedPlateau,
     heights: &mut [f32],
