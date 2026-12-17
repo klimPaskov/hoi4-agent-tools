@@ -11,6 +11,7 @@ mod mechanic;
 mod model;
 mod overlay;
 mod package;
+mod scenario;
 mod semantic;
 mod snapshot;
 mod suggestions;
@@ -25,4 +26,5 @@ pub fn register(registry: &mut Registry) {
     impact::register(registry);
     package::register(registry);
     mechanic::register(registry);
+    scenario::register(registry);
 }

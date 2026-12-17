@@ -247,7 +247,7 @@ pub(crate) fn check_in(workspace: &ToolWorkspace, snapshot: &Snapshot, manifest_
         && expected != snapshot.revision
     {
         return Err(ServiceError::new("PACKAGE_SOURCE_STALE", "Package source revision changed")
-            .with("expectedRevision", expected.as_str())
+            .with("expectedRevision", expected)
             .with("observedRevision", snapshot.revision.as_str()));
     }
     let mut results = indexed_checks(snapshot, &manifest);

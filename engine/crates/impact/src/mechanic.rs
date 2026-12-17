@@ -281,7 +281,7 @@ fn select_source<'a>(snapshot: &Snapshot, corpus: &'a Corpus<'_>, decisions: &'a
         let decision = decisions.iter().find(|decision| decision.id == selector.id);
         let path = decision.map(|decision| decision.path.clone()).unwrap_or_default();
         let block = decision.and_then(|decision| match decision.fields.get(Field::CompleteEffect).first() {
-            Some(Assignment { value: Node::Block(block), .. }) => Some(*block),
+            Some(Assignment { value: Node::Block(block), .. }) => Some(block),
             _ => None,
         });
         return match block {
@@ -397,8 +397,10 @@ pub fn lazy_file(file: &ScannedFile) -> ScannedFile {
     }
 }
 
+/// A JavaScript `RangeError`: the tool boundary reports it as an internal error, the scenario suite
+/// reads its message.
 fn range_error(message: &str) -> ServiceError {
-    crate::wire::internal_error("RangeError", message)
+    ServiceError::new("RangeError", message)
 }
 
 /// `runMechanicCase`: the report fields of the case.
@@ -498,7 +500,7 @@ fn run(request: &Value) -> Outcome<ServiceResult> {
     }
     let mut report = serde_json::Map::new();
     report.insert("schemaVersion".into(), json!("mechanic-test.v1"));
-    report.extend(run_mechanic_case(&snapshot, &arguments.test)?);
+    report.extend(run_mechanic_case(&snapshot, &arguments.test).map_err(|error| if error.code == "RangeError" { crate::wire::internal_error("RangeError", &error.message) } else { error })?);
     let report = Value::Object(report);
     let report_hash = hash_canonical(&report);
     let evidence = analysis_source_evidence(&snapshot, None, &BTreeMap::new());
