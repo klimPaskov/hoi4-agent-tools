@@ -248,4 +248,5 @@ pub fn register(registry: &mut Registry) {
         Ok((header, bytes)) => OpResponse::ok_with_payload(header, bytes),
         Err(error) => OpResponse { result: Err(error.to_json()), payload: Vec::new() },
     });
+    quality::register(registry);
 }
