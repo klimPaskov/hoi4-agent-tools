@@ -20,7 +20,8 @@ use crate::val::Value as Compact;
 
 use crate::algorithms::{self, Boundary, Direction, PathOptions};
 use crate::graph::Graph;
-use crate::graph_build;
+use crate::cache;
+use crate::graph_build::{self, list};
 use crate::inspect;
 use crate::source_analysis;
 
@@ -318,6 +319,13 @@ struct GraphRequest {
     project_helpers: bool,
     #[serde(default)]
     analysis_mode: Option<String>,
+    /// Keep the built graph in the engine cache, keyed by workspace, revision and shape, so later
+    /// `event.inspect` calls name it instead of sending it.
+    #[serde(default)]
+    hold: bool,
+    /// Answer with the graph JSON in the payload (default). Without it only the header comes back.
+    #[serde(default = "yes")]
+    respond_graph: bool,
 }
 
 fn yes() -> bool {
@@ -346,6 +354,9 @@ pub fn register_graph(registry: &mut Registry) {
             }
             None => request.fragments,
         };
+        let (hold, respond_graph) = (request.hold, request.respond_graph);
+        let held_key = (request.workspace_id.clone(), request.revision.clone());
+        let shape = cache::Shape { analysis_mode: request.analysis_mode.clone().unwrap_or_else(|| "full".into()), project_helpers: request.project_helpers };
         let input = graph_build::Input {
             fragments,
             files: request.files.into_iter().map(|file| (file.display_path, file.sha256)).collect(),
@@ -366,9 +377,21 @@ pub fn register_graph(registry: &mut Registry) {
                 }
                 let graph = built.graph;
                 let started = Instant::now();
-                let mut response = payload_response("graph", &graph, 1, Value::Object(timings.clone()));
+                let (node_count, edge_count) = (list(&graph, "nodes").len(), list(&graph, "edges").len());
+                let held = std::sync::Arc::new(cache::CachedGraph::new(held_key.1.clone(), shape, graph));
+                if hold {
+                    cache::hold(&held_key.0, held.clone());
+                }
+                let mut response = if respond_graph {
+                    payload_response("graph", &held.graph, 1, Value::Object(timings.clone()))
+                } else {
+                    OpResponse::ok(json!({
+                        "payload": "none", "count": 1, "nodeCount": node_count, "edgeCount": edge_count, "held": hold,
+                        "timingsMs": Value::Object(timings.clone())
+                    }))
+                };
                 // Freeing the value tree takes seconds on a large graph; do it off the response path.
-                std::thread::spawn(move || drop(graph));
+                std::thread::spawn(move || drop(held));
                 timings.insert("serialize".into(), json!(started.elapsed().as_millis() as u64));
                 if let Ok(header) = response.result.as_mut() {
                     header["timingsMs"] = Value::Object(timings);
@@ -389,7 +412,18 @@ pub fn register_graph(registry: &mut Registry) {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InspectRequest {
-    graph_payload: (usize, usize),
+    /// The graph as JSON in the frame payload. Without it the engine reads the graph it holds for
+    /// `workspaceId`, `revision` and the shape.
+    #[serde(default)]
+    graph_payload: Option<(usize, usize)>,
+    #[serde(default)]
+    workspace_id: Option<String>,
+    #[serde(default)]
+    revision: Option<String>,
+    #[serde(default)]
+    analysis_mode: Option<String>,
+    #[serde(default = "yes")]
+    project_helpers: bool,
     params: inspect::Request,
 }
 
@@ -405,16 +439,30 @@ pub fn register_inspect(registry: &mut Registry) {
             Ok(request) => request,
             Err(error) => return error,
         };
-        let (offset, length) = request.graph_payload;
-        let Some(bytes) = payload.get(offset..offset.saturating_add(length)) else {
-            return OpResponse::error("invalid_request", "the graph payload ends past the end of the frame");
-        };
-        let graph: Compact = match serde_json::from_slice(bytes) {
-            Ok(graph) => graph,
-            Err(error) => return OpResponse::error("invalid_request", format!("the graph is not JSON: {error}")),
-        };
         let started = Instant::now();
-        match inspect::inspect(&graph, &request.params) {
+        let outcome = match request.graph_payload {
+            Some((offset, length)) => {
+                let Some(bytes) = payload.get(offset..offset.saturating_add(length)) else {
+                    return OpResponse::error("invalid_request", "the graph payload ends past the end of the frame");
+                };
+                let graph: Compact = match serde_json::from_slice(bytes) {
+                    Ok(graph) => graph,
+                    Err(error) => return OpResponse::error("invalid_request", format!("the graph is not JSON: {error}")),
+                };
+                inspect::inspect(&graph, &request.params)
+            }
+            None => {
+                let (Some(workspace_id), Some(revision)) = (&request.workspace_id, &request.revision) else {
+                    return OpResponse::error("invalid_request", "event.inspect needs graphPayload, or workspaceId and revision of a held graph");
+                };
+                let shape = cache::Shape { analysis_mode: request.analysis_mode.clone().unwrap_or_else(|| "full".into()), project_helpers: request.project_helpers };
+                let Some(held) = cache::get(workspace_id, revision, &shape) else {
+                    return OpResponse::error("EVENT_GRAPH_NOT_HELD", "the engine holds no graph of this workspace revision; build it with event.graph and hold: true");
+                };
+                inspect::inspect_held(&held, &request.params)
+            }
+        };
+        match outcome {
             Ok(inspection) => {
                 let answered = started.elapsed().as_millis() as u64;
                 let mut body = crate::val::Map::new();

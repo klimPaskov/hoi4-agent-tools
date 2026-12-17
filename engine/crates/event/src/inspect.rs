@@ -368,6 +368,16 @@ pub fn inspect_with_limit(graph: &Value, request: &Request, scan_limit: usize) -
 /// whole-graph passes. A pass that reaches the second is refused, never cut short silently.
 pub fn inspect_with_limits(graph: &Value, request: &Request, scan_limit: usize, work_limit: u64) -> Result<Inspection, Refusal> {
     let query = Query::new(graph).map_err(|error| refuse("invalid_request", format!("the graph is malformed: {error}")))?.with_work_limit(work_limit);
+    inspect_query(graph, request, scan_limit, query)
+}
+
+/// `inspect` over a graph the engine holds (its typed view is read once and kept).
+pub fn inspect_held(held: &crate::cache::CachedGraph, request: &Request) -> Result<Inspection, Refusal> {
+    let query = held.query().map_err(|error| refuse("invalid_request", format!("the graph is malformed: {error}")))?;
+    inspect_query(&held.graph, request, SCAN_FULL_GRAPH_RECORD_LIMIT, query)
+}
+
+fn inspect_query(graph: &Value, request: &Request, scan_limit: usize, query: Query<'_>) -> Result<Inspection, Refusal> {
     let answered = answer(graph, request, scan_limit, &query);
     if let Some(blocked) = query.work_blocked() {
         return Err(failed(blocked));

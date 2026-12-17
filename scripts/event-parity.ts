@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
@@ -54,6 +55,9 @@ const { values } = parseArgs({
     'skip-graph': { type: 'boolean' },
     'skip-inspect': { type: 'boolean' },
     'only-graph': { type: 'boolean' },
+    bench: { type: 'string' },
+    cases: { type: 'string' },
+    label: { type: 'string' },
     out: { type: 'string' },
   },
 });
@@ -290,8 +294,8 @@ function sameValue(left: unknown, right: unknown): boolean {
   }
 }
 
-/** The mode queries of one graph, answered by TypeScript and by the engine's event.inspect. */
-async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<string[]> {
+/** The inspect cases one graph supports: every mode, with and without selectors, refusals included. */
+function inspectCases(graph: EventGraphSnapshot): Array<[string, InspectParams]> {
   const events = graph.nodes.filter((node) => node.kind === 'event' && node.eventId !== undefined);
   const first = events[0];
   const last = events.at(-1);
@@ -478,7 +482,23 @@ async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<
       'impact of a helper',
       { mode: 'impact', impactSubject: { kind: 'helper', name: helper.label } },
     ]);
-  const graphJson = Buffer.from(canonicalJson(graph), 'utf8');
+  return cases;
+}
+
+/** A graph the engine holds, named the way `event.inspect` finds it. */
+interface HeldGraph {
+  workspaceId: string;
+  revision: string;
+  projectHelpers: boolean;
+}
+
+/** The mode queries of one graph, answered by TypeScript and by the engine's event.inspect over the graph it holds. */
+async function inspectParity(
+  graph: EventGraphSnapshot,
+  label: string,
+  held: HeldGraph,
+): Promise<string[]> {
+  const cases = inspectCases(graph);
   const failed: string[] = [];
   const tooLarge: string[] = [];
   const uncompared: string[] = [];
@@ -488,8 +508,13 @@ async function inspectParity(graph: EventGraphSnapshot, label: string): Promise<
     ran += 1;
     const outcome = await engine.request(
       'event.inspect',
-      { graphPayload: [0, graphJson.length], params },
-      graphJson,
+      {
+        workspaceId: held.workspaceId,
+        revision: held.revision,
+        projectHelpers: held.projectHelpers,
+        params,
+      },
+      Buffer.alloc(0),
       { timeoutMs: 1_800_000 },
     );
     let actual: unknown;
@@ -687,8 +712,8 @@ for (const pass of values['only-graph'] === true ? [] : ([0, 1] as const)) {
     }
   });
 }
-if (values['skip-graph'] !== true) {
-  const snapshot: ScanSnapshot = (() => {
+function makeSnapshot(): ScanSnapshot {
+  {
     const index = SymbolIndex.build(files);
     return {
       workspaceId: 'synthetic',
@@ -707,53 +732,175 @@ if (values['skip-graph'] !== true) {
       skippedSourceCount: index.skippedSourceCount,
       diagnostics: index.diagnostics,
     };
-  })();
+  }
+}
+/** The `event.graph` request that analyzes the covered files in the engine and builds (and holds) the graph. */
+function graphRequest(
+  snapshot: ScanSnapshot,
+  projectHelpers: boolean,
+  respondGraph: boolean,
+): { body: Record<string, unknown>; payload: Buffer; covered: number } {
+  const catalog = catalogFor(snapshot);
+  const covered = activeFiles(snapshot).filter(
+    (file) => shouldAnalyzeEventFile(file) && !snapshot.index.isSourceSkipped(file.displayPath),
+  );
+  // One request: the engine reads the files by path, analyzes them and builds the graph, so no
+  // fragments cross the pipe.
+  const described = entries(covered);
+  return {
+    covered: covered.length,
+    payload: described.payload,
+    body: {
+      analyze: {
+        files: described.files,
+        context: wire({
+          knownEventIds: catalog.eventIds,
+          knownEventTypes: catalog.eventTypes,
+          knownHelperIds: catalog.helperIds,
+          knownDecisionIds: catalog.decisionIds,
+          activeEventPaths: catalog.activeEventPaths,
+          retainedEventPaths: catalog.retainedEventPaths,
+          activeHelperPaths: catalog.activeHelperPaths,
+          activeDecisionPaths: catalog.activeDecisionPaths,
+          inventoryComplete: snapshot.complete,
+        }),
+      },
+      files: activeFiles(snapshot).map(({ displayPath, sha256 }) => ({ displayPath, sha256 })),
+      workspaceId: snapshot.workspaceId,
+      revision: snapshot.revision,
+      complete: snapshot.complete,
+      skippedSourceCount: snapshot.skippedSourceCount,
+      skippedSources: snapshot.skippedSources,
+      diagnostics: snapshot.diagnostics,
+      projectHelpers,
+      hold: true,
+      respondGraph,
+    },
+  };
+}
+
+/** The highest working set the engine process reached, in MB (Windows only). */
+function enginePeakMb(): number | undefined {
+  if (process.platform !== 'win32') return undefined;
+  const result = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      "(Get-Process hoi4-engine -ErrorAction SilentlyContinue | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB",
+    ],
+    { encoding: 'utf8' },
+  );
+  const peak = Number.parseFloat(result.stdout.trim());
+  return Number.isFinite(peak) ? Math.round(peak) : undefined;
+}
+
+/**
+ * Time and peak memory of one side on one corpus. `--bench ts` builds the graph and answers every
+ * case in TypeScript, as the Node server does, and writes the case list to `--cases FILE`.
+ * `--bench rust` reads that list, has the engine analyze, build and hold the graph, and answers each
+ * case from the held graph, parsing each answer as the server would. Both include the work the
+ * server does before asking the engine (the catalog) and neither includes the scan, which is shared.
+ */
+async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
+  const projectHelpers = true;
+  const perCase: Array<{ name: string; ms: number; bytes: number }> = [];
+  let graphMs: number;
+  let covered = 0;
+  const heapBefore = Math.round(process.resourceUsage().maxRSS / 1024);
+  if (side === 'ts') {
+    const started = performance.now();
+    const graph = buildEventGraph(snapshot, { projectHelpers });
+    graphMs = performance.now() - started;
+    covered = graph.nodes.length;
+    const cases = inspectCases(graph);
+    if (values.cases !== undefined) {
+      const { writeFile } = await import('node:fs/promises');
+      await writeFile(values.cases, JSON.stringify(cases));
+    }
+    for (const [name, params] of cases) {
+      const caseStarted = performance.now();
+      let bytes = 0;
+      try {
+        bytes = JSON.stringify(eventInspectOutcome(graph, params)).length;
+      } catch (error) {
+        // A refusal is an answer too; its text is what the server would send.
+        bytes = String((error as Error).message).length;
+      }
+      perCase.push({ name, ms: performance.now() - caseStarted, bytes });
+    }
+  } else {
+    if (values.cases === undefined) throw new Error('--bench rust needs --cases FILE from --bench ts');
+    const cases = JSON.parse(await readFile(values.cases, 'utf8')) as Array<[string, InspectParams]>;
+    const started = performance.now();
+    const request = graphRequest(snapshot, projectHelpers, false);
+    covered = request.covered;
+    const outcome = await engine.request('event.graph', request.body, request.payload, {
+      timeoutMs: 1_800_000,
+    });
+    graphMs = performance.now() - started;
+    if (!outcome.ok) throw new Error(`engine unavailable: ${JSON.stringify(outcome)}`);
+    process.stderr.write(`engine graph ${JSON.stringify(outcome.response.result)}\n`);
+    for (const [name, params] of cases) {
+      const caseStarted = performance.now();
+      const answer = await engine.request(
+        'event.inspect',
+        {
+          workspaceId: snapshot.workspaceId,
+          revision: snapshot.revision,
+          projectHelpers,
+          params,
+        },
+        Buffer.alloc(0),
+        { timeoutMs: 1_800_000 },
+      );
+      let bytes = 0;
+      if (answer.ok && answer.response.payload.length > 0) {
+        bytes = answer.response.payload.length;
+        // The server parses the answer before it shapes the MCP result.
+        if (bytes < HARNESS_COMPARE_LIMIT_BYTES) JSON.parse(answer.response.payload.toString('utf8'));
+      }
+      perCase.push({ name, ms: performance.now() - caseStarted, bytes });
+    }
+  }
+  const casesMs = perCase.reduce((sum, item) => sum + item.ms, 0);
+  const slowest = [...perCase].sort((a, b) => b.ms - a.ms).slice(0, 3);
+  process.stdout.write(
+    `${JSON.stringify({
+      bench: side,
+      label: values.label,
+      files: covered,
+      graphMs: Math.round(graphMs),
+      casesMs: Math.round(casesMs),
+      cases: perCase.length,
+      slowest: slowest.map(({ name, ms }) => `${name} ${Math.round(ms)} ms`),
+      nodeMaxRssMb: Math.max(heapBefore, Math.round(process.resourceUsage().maxRSS / 1024)),
+      enginePeakWorkingSetMb: side === 'rust' ? enginePeakMb() : undefined,
+    })}\n`,
+  );
+}
+
+if (values.bench !== undefined) {
+  await bench(makeSnapshot(), values.bench);
+  engine.close();
+  process.exit(0);
+}
+if (values['skip-graph'] !== true) {
+  const snapshot = makeSnapshot();
   const graphFailures: string[] = [];
   for (const projectHelpers of [true, false]) {
-    const catalog = catalogFor(snapshot);
-    const covered = activeFiles(snapshot).filter(
-      (file) => shouldAnalyzeEventFile(file) && !snapshot.index.isSourceSkipped(file.displayPath),
-    );
-    // One request: the engine reads the files by path, analyzes them and builds the graph, so no
-    // fragments cross the pipe.
-    const described = entries(covered);
+    const request = graphRequest(snapshot, projectHelpers, true);
     const graphStarted = performance.now();
-    const outcome = await engine.request(
-      'event.graph',
-      {
-        analyze: {
-          files: described.files,
-          context: wire({
-            knownEventIds: catalog.eventIds,
-            knownEventTypes: catalog.eventTypes,
-            knownHelperIds: catalog.helperIds,
-            knownDecisionIds: catalog.decisionIds,
-            activeEventPaths: catalog.activeEventPaths,
-            retainedEventPaths: catalog.retainedEventPaths,
-            activeHelperPaths: catalog.activeHelperPaths,
-            activeDecisionPaths: catalog.activeDecisionPaths,
-            inventoryComplete: snapshot.complete,
-          }),
-        },
-        files: activeFiles(snapshot).map(({ displayPath, sha256 }) => ({ displayPath, sha256 })),
-        workspaceId: snapshot.workspaceId,
-        revision: snapshot.revision,
-        complete: snapshot.complete,
-        skippedSourceCount: snapshot.skippedSourceCount,
-        skippedSources: snapshot.skippedSources,
-        diagnostics: snapshot.diagnostics,
-        projectHelpers,
-      },
-      described.payload,
-      { timeoutMs: 1_800_000 },
-    );
+    const outcome = await engine.request('event.graph', request.body, request.payload, {
+      timeoutMs: 1_800_000,
+    });
     const graphMs = performance.now() - graphStarted;
     if (!outcome.ok) throw new Error(`engine unavailable: ${JSON.stringify(outcome)}`);
     const typescriptStarted = performance.now();
     const typescriptGraph = buildEventGraph(snapshot, { projectHelpers });
     const typescriptMs = performance.now() - typescriptStarted;
     process.stdout.write(
-      `timing projectHelpers=${projectHelpers}: engine ${Math.round(graphMs)} ms for ${covered.length} files and ${Math.round(outcome.response.payload.length / 1048576)} MB of graph (${JSON.stringify((outcome.response.result as { timingsMs?: unknown }).timingsMs)}), TypeScript ${Math.round(typescriptMs)} ms (node rss ${Math.round(process.memoryUsage().rss / 1048576)} MB)\n`,
+      `timing projectHelpers=${projectHelpers}: engine ${Math.round(graphMs)} ms for ${request.covered} files and ${Math.round(outcome.response.payload.length / 1048576)} MB of graph (${JSON.stringify((outcome.response.result as { timingsMs?: unknown }).timingsMs)}), TypeScript ${Math.round(typescriptMs)} ms (node rss ${Math.round(process.memoryUsage().rss / 1048576)} MB)\n`,
     );
     graphFailures.push(...compareGraphs(typescriptGraph, outcome.response.payload, projectHelpers));
     compared += 1;
@@ -761,6 +908,7 @@ if (values['skip-graph'] !== true) {
       for (const failure of await inspectParity(
         typescriptGraph,
         `projectHelpers=${projectHelpers}`,
+        { workspaceId: snapshot.workspaceId, revision: snapshot.revision, projectHelpers },
       ))
         graphFailures.push(failure);
     }

@@ -32,20 +32,24 @@ pub struct CachedGraph {
     pub revision: String,
     pub shape: Shape,
     pub graph: Value,
-    pub typed: Arc<Graph>,
+    typed: OnceLock<Arc<Graph>>,
     hash: OnceLock<String>,
 }
 
 impl CachedGraph {
-    /// Holds `graph` with its typed view.
-    pub fn new(revision: String, shape: Shape, graph: Value) -> Result<CachedGraph, serde_json::Error> {
-        let typed = Query::typed_view(&graph)?;
-        Ok(CachedGraph { revision, shape, graph, typed, hash: OnceLock::new() })
+    /// Holds `graph`; its typed view is read on the first query that needs it.
+    pub fn new(revision: String, shape: Shape, graph: Value) -> CachedGraph {
+        CachedGraph { revision, shape, graph, typed: OnceLock::new(), hash: OnceLock::new() }
     }
 
     /// A query over the held graph.
-    pub fn query(&self) -> Query<'_> {
-        Query::with_typed(&self.graph, self.typed.clone())
+    pub fn query(&self) -> Result<Query<'_>, serde_json::Error> {
+        if let Some(typed) = self.typed.get() {
+            return Ok(Query::with_typed(&self.graph, typed.clone()));
+        }
+        let typed = Query::typed_view(&self.graph)?;
+        let typed = self.typed.get_or_init(|| typed).clone();
+        Ok(Query::with_typed(&self.graph, typed))
     }
 
     /// The semantic graph hash, computed once.
@@ -89,13 +93,19 @@ pub fn get(workspace_id: &str, revision: &str, shape: &Shape) -> Option<Arc<Cach
 /// Holds a graph and returns the held copy. A graph of the same revision and shape is replaced.
 pub fn put(workspace_id: &str, graph: CachedGraph) -> Arc<CachedGraph> {
     let held = Arc::new(graph);
+    hold(workspace_id, held.clone());
+    held
+}
+
+/// Holds an already shared graph.
+pub fn hold(workspace_id: &str, held: Arc<CachedGraph>) {
     let mut store = lock();
     store.clock += 1;
     let clock = store.clock;
     let workspace = store.workspaces.entry(workspace_id.to_string()).or_insert_with(|| Workspace { used: clock, graphs: Vec::new() });
     workspace.used = clock;
     workspace.graphs.retain(|other| !(other.revision == held.revision && other.shape == held.shape));
-    workspace.graphs.insert(0, held.clone());
+    workspace.graphs.insert(0, held);
     workspace.graphs.truncate(PER_WORKSPACE);
     while store.workspaces.len() > WORKSPACES {
         let oldest = store.workspaces.iter().min_by_key(|(_, workspace)| workspace.used).map(|(id, _)| id.clone());
@@ -104,7 +114,6 @@ pub fn put(workspace_id: &str, graph: CachedGraph) -> Arc<CachedGraph> {
             None => break,
         };
     }
-    held
 }
 
 /// The held graph of a workspace by revision alone, newest shape first (a comparison names the
@@ -138,7 +147,7 @@ mod tests {
     }
 
     fn hold(workspace: &str, revision: &str, mode: &str) -> Arc<CachedGraph> {
-        put(workspace, CachedGraph::new(revision.to_string(), shape(mode), graph(revision)).unwrap())
+        put(workspace, CachedGraph::new(revision.to_string(), shape(mode), graph(revision)))
     }
 
     #[test]
@@ -174,6 +183,6 @@ mod tests {
         let held = hold("cache-hash", "r1", "full");
         let first = held.graph_hash().to_string();
         assert_eq!(first, held.graph_hash());
-        assert!(held.query().nodes().is_empty());
+        assert!(held.query().unwrap().nodes().is_empty());
     }
 }
