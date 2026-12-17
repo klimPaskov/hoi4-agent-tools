@@ -742,4 +742,18 @@ fn an_absorbed_sea_province_is_not_left_whole_among_smaller_provinces() {
     state_sizes.sort_unstable();
     let state_median = state_sizes[state_sizes.len() / 2];
     assert!(state_sizes.iter().all(|&s| s * 3 >= state_median), "a state under a third of the median {state_median} in {state_sizes:?}");
+    // No new province has a one-pixel corridor, a hole or a second piece for the map check to report.
+    let new_land: Vec<i64> = index.definitions.iter().filter(|d| d.id >= first_new && d.kind == "land").map(|d| d.id).chain([cell]).collect();
+    let flagged: Vec<(i64, &str)> = new_land
+        .iter()
+        .flat_map(|&id| {
+            [
+                raster.thin.contains(&id).then_some((id, "one-pixel corridor")),
+                raster.holes.get(&id).is_some_and(|&h| h > 0).then_some((id, "hole")),
+                raster.components.get(&id).is_some_and(|&c| c > 1).then_some((id, "second piece")),
+            ]
+        })
+        .flatten()
+        .collect();
+    assert!(flagged.is_empty(), "new provinces the map check flags: {flagged:?}");
 }
