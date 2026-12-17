@@ -211,3 +211,71 @@ describe('the climate of create_world (issue 265)', () => {
     ).toBe(false);
   });
 });
+
+describe('the trees of create_world (issue 382)', () => {
+  /** Land in three bands from left to right: forest, wet plains, desert. */
+  function banded(climate?: WorldSpec['climate']): WorldSpec {
+    const base = spec(climate === undefined ? {} : { climate });
+    const surface = base.referenceSurface!;
+    for (let y = 8; y < SIZE - 8; y += 1)
+      for (let x = 64; x < 192; x += 1) {
+        const p = y * SIZE + x;
+        surface.terrain[p] = x < 106 ? 1 : x < 149 ? 0 : 2;
+        surface.moisture[p] = x < 149 ? 0.8 : 0.1;
+      }
+    return base;
+  }
+
+  function trees(input: WorldSpec): { image: BmpImage; at: (x: number, y: number) => number } {
+    const result = generateWorld(input, context);
+    const image = BmpImage.decode(
+      result.files.find(({ relativePath }) => relativePath === 'map/trees.bmp')!.content,
+    );
+    // Tree pixel at a fraction of the map.
+    const at = (x: number, y: number) =>
+      image.paletteIndexAt(Math.floor(x * image.width), Math.floor(y * image.height));
+    return { image, at };
+  }
+
+  function band(
+    at: (x: number, y: number) => number,
+    x0: number,
+    x1: number,
+    y0: number,
+    y1: number,
+  ): number[] {
+    const found: number[] = [];
+    for (let y = y0; y < y1; y += 0.01) for (let x = x0; x < x1; x += 0.005) found.push(at(x, y));
+    return found;
+  }
+
+  it('grows trees by climate: cold types in the north, tropical in the south, none on desert', () => {
+    const { at } = trees(
+      banded({
+        temperatureRamp: [
+          { y: 0, temperature: -2 },
+          { y: 1, temperature: 28 },
+        ],
+      }),
+    );
+    // Forest band, x 0.26 to 0.40 of the map.
+    const north = band(at, 0.27, 0.4, 0.06, 0.25).filter((index) => index > 0);
+    const south = band(at, 0.27, 0.4, 0.87, 0.96).filter((index) => index > 0);
+    expect(north.length).toBeGreaterThan(50);
+    expect(south.length).toBeGreaterThan(50);
+    expect(north.every((index) => index === 5 || index === 6)).toBe(true);
+    expect(south.every((index) => index === 28 || index === 29)).toBe(true);
+    // Desert band, x 0.6 to 0.74: bare.
+    expect(band(at, 0.6, 0.74, 0.06, 0.95).every((index) => index === 0)).toBe(true);
+    // Wet plains carry open woodland, thinner than the forest.
+    const plains = band(at, 0.43, 0.57, 0.06, 0.95);
+    const plainsShare = plains.filter((index) => index > 0).length / plains.length;
+    const forest = band(at, 0.27, 0.4, 0.06, 0.95);
+    const forestShare = forest.filter((index) => index > 0).length / forest.length;
+    expect(plainsShare).toBeGreaterThan(0.05);
+    expect(plainsShare).toBeLessThan(forestShare);
+    // At least four tree types across the climates.
+    const used = new Set([...forest, ...plains].filter((index) => index > 0));
+    expect(used.size).toBeGreaterThanOrEqual(4);
+  });
+});

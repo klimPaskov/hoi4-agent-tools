@@ -1,0 +1,1 @@
+- `create_world` grows trees by climate (#382). Cold and temperate types grow in the north, tropical types in the south, a dry-belt type between them, and marsh trees on marshes. Open woodland now grows on wet plains and along rivers, so a world no longer carries a fifth of the base game's tree cover in a single type. Deserts, mountains, ice and high ground stay bare.
