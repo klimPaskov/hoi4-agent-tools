@@ -55,7 +55,11 @@ type OobTarget = { file: ScannedFile } | { newPath: string };
 
 function newOobFilePath(file: string): string {
   const relative = file.replaceAll('\\', '/').replace(/^\.\//u, '');
-  if (!/^history\/units\/[^/\\:*?"<>|]+\.txt$/iu.test(relative) || relative.includes('..'))
+  if (
+    !/^history\/units\/[^/\\:*?"<>|]+\.txt$/iu.test(relative) ||
+    /\p{Cc}/u.test(relative) ||
+    relative.includes('..')
+  )
     fail(
       'OOB_WRITE_FILE_INVALID',
       `${file} is not a .txt file directly under history/units, so a new oob file cannot go there`,

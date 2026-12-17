@@ -9,7 +9,7 @@ use super::render::{self, Node};
 use super::{DivisionSelect, Facts, Kind, OobPlan, OobWriteInput, Operation};
 use crate::idea::remove_edit;
 use crate::source::{
-    Decoded, Entry, Replacement, Source, WriteResult, apply_replacements, assignments, blank, block_of, fail, line_indent, line_start, scalar_of,
+    Block, Decoded, Entry, Replacement, Source, WriteResult, apply_replacements, assignments, blank, block_of, fail, key_of, line_indent, line_start, scalar_of,
 };
 
 /// The plan that creates a new `history/units` file holding one new block.
@@ -175,6 +175,83 @@ fn blank_text(bytes: &[u8]) -> bool {
     bytes.iter().all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
 }
 
+/// The keys each kind of block can hold when this writer renders it, as paths from the block;
+/// `*` stands for any key (a sub-unit, an equipment or an air base). A replace rewrites the whole
+/// block, so an old block with any other key (`priority`, `is_locked`, `override_model`,
+/// `creator` and others the game knows) is refused instead of losing that key.
+fn writable_paths(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::DivisionTemplate => &["name", "division_names_group", "regiments.*.x", "regiments.*.y", "support.*.x", "support.*.y"],
+        Kind::Division => &[
+            "division_name.is_name_ordered",
+            "division_name.name_order",
+            "location",
+            "division_template",
+            "start_experience_factor",
+            "start_equipment_factor",
+            "force_equipment_variants.*.owner",
+            "force_equipment_variants.*.amount",
+            "force_equipment_variants.*.version_name",
+        ],
+        Kind::Fleet => &[
+            "name",
+            "naval_base",
+            "task_force.name",
+            "task_force.location",
+            "task_force.ship.name",
+            "task_force.ship.definition",
+            "task_force.ship.pride_of_the_fleet",
+            "task_force.ship.equipment.*.owner",
+            "task_force.ship.equipment.*.amount",
+            "task_force.ship.equipment.*.version_name",
+        ],
+        Kind::AirWings => &["*.owner", "*.amount", "*.version_name"],
+    }
+}
+
+/// Whether `path` is one of `patterns` (a scalar) or leads into one (a block).
+fn path_is_writable(path: &[String], patterns: &[&str], is_block: bool) -> bool {
+    patterns.iter().any(|pattern| {
+        let parts: Vec<&str> = pattern.split('.').collect();
+        let fits = |len: usize| path.iter().zip(&parts[..len]).all(|(key, part)| *part == "*" || part == key);
+        if is_block { parts.len() > path.len() && fits(path.len()) } else { parts.len() == path.len() && fits(path.len()) }
+    })
+}
+
+/// The first key of the old block that a replace could not write back, with its line.
+fn unwritable_key(entry: &Entry<'_>, patterns: &[&str]) -> Option<(String, u32)> {
+    fn walk(block: &Block<'_>, path: &mut Vec<String>, patterns: &[&str]) -> Option<(String, u32)> {
+        for child in assignments(block, None) {
+            path.push(key_of(child));
+            let inner = block_of(child);
+            let found = if !path_is_writable(path, patterns, inner.is_some()) {
+                Some((path.join("."), child.key.line))
+            } else {
+                inner.and_then(|inner| walk(inner, path, patterns))
+            };
+            path.pop();
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
+    }
+    walk(block_of(entry)?, &mut Vec::new(), patterns)
+}
+
+/// Refuses a replace that would drop a key of the old block the writer cannot represent.
+fn check_replace(entry: &Entry<'_>, kind: Kind, what: &str) -> WriteResult<()> {
+    match unwritable_key(entry, writable_paths(kind)) {
+        None => Ok(()),
+        Some((key, line)) => Err(layout(
+            format!(
+                "{what} holds `{key}` (line {line}), which this writer cannot write back, so a replace would delete it; edit the block by hand, or remove and add it"
+            ),
+            json!({ "key": key, "line": line }),
+        )),
+    }
+}
+
 fn replace_entry(source: &Source<'_>, entry: &Entry<'_>, node: &Node, unit: &str, description: String) -> Replacement {
     let range = source.entry_range(entry);
     let indent = line_indent(source.bytes(), range.start);
@@ -278,6 +355,7 @@ fn plan_template(source: &Source<'_>, input: &OobWriteInput, facts: &Facts, unit
             };
             let range = source.entry_range(entry);
             if input.operation == Operation::Replace {
+                check_replace(entry, Kind::DivisionTemplate, &format!("The division template {name}"))?;
                 let node = render::template(input.template.as_ref().expect("checked by input_shape"));
                 return Ok(Edit {
                     id: name.clone(),
@@ -335,6 +413,7 @@ fn plan_division(source: &Source<'_>, input: &OobWriteInput, unit: &str) -> Writ
     };
     let range = source.entry_range(entry);
     if input.operation == Operation::Replace {
+        check_replace(entry, Kind::Division, &format!("The division {id}"))?;
         let node = render::division(input.division.as_ref().expect("checked by input_shape"));
         return Ok(Edit { id: id.clone(), edit: replace_entry(source, entry, &node, unit, format!("replace the division {id}")), skip: Some(range.start) });
     }
@@ -376,6 +455,7 @@ fn plan_fleet(source: &Source<'_>, input: &OobWriteInput, unit: &str) -> WriteRe
             };
             let range = source.entry_range(entry);
             if input.operation == Operation::Replace {
+                check_replace(entry, Kind::Fleet, &format!("The fleet {name}"))?;
                 let node = render::fleet(input.fleet.as_ref().expect("checked by input_shape"));
                 return Ok(Edit {
                     id: name.clone(),
@@ -425,6 +505,7 @@ fn plan_air_wings(source: &Source<'_>, input: &OobWriteInput, unit: &str) -> Wri
             };
             let range = source.entry_range(entry);
             if input.operation == Operation::Replace {
+                check_replace(entry, Kind::AirWings, &format!("The air wings of {key}"))?;
                 let node = render::air_wings(input.air_wings.as_ref().expect("checked by input_shape"));
                 return Ok(Edit {
                     id: key.clone(),

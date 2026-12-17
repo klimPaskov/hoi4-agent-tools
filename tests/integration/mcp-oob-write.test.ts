@@ -350,6 +350,7 @@ describe('hoi4.oob_write through an MCP client', () => {
       'history/other/x.txt',
       'history/units/x.yml',
       'history/units/sub/x.txt',
+      'history/units/a\nb.txt',
     ]) {
       const refused = await call({ ...base, file: bad, apply: true });
       expect(refused.status, bad).toBe('error');

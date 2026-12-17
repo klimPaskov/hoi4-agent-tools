@@ -113,6 +113,31 @@ fn replaces_exactly_one_block() {
 }
 
 #[test]
+fn a_replace_refuses_to_drop_a_key_it_cannot_write_back() {
+    let template = json!({ "operation": "replace", "kind": "division_template", "template": { "name": "Infantry Division", "regiments": [{ "unit": "infantry", "x": 0, "y": 0 }] } });
+    for (from, to, key) in [
+        ("\tdivision_names_group = TST_01\n", "\tdivision_names_group = TST_01\n\tpriority = 2\n", "priority"),
+        ("\tdivision_names_group = TST_01\n", "\tdivision_names_group = TST_01\n\tis_locked = yes\n", "is_locked"),
+        ("\t\tinfantry = { x = 0 y = 0 }\n", "\t\tinfantry = { x = 0 y = 0 override_model = x }\n", "regiments.infantry.override_model"),
+    ] {
+        let error = plan_in(&FILE.replacen(from, to, 1), template.clone()).err().expect("refused");
+        assert_eq!(error.code, "OOB_WRITE_LAYOUT_UNSUPPORTED");
+        assert!(error.message.contains(&format!("`{key}`")), "{}", error.message);
+    }
+    let with_creator = FILE.replace("{ owner = \"TST\" amount = 20 }", "{ owner = \"TST\" creator = \"TST\" amount = 20 }");
+    let wings = json!({ "location": "10", "equipment": [{ "equipment": "fighter_equipment_2", "owner": "TST", "amount": 9 }] });
+    assert_eq!(code(plan_in(&with_creator, json!({ "operation": "replace", "kind": "air_wings", "airWings": wings }))), "OOB_WRITE_LAYOUT_UNSUPPORTED");
+    let flagship = FILE.replace("definition = destroyer", "definition = destroyer start_experience_factor = 0.5");
+    let fleet = json!({ "operation": "replace", "kind": "fleet", "target": "First Fleet", "fleet": { "name": "First Fleet", "navalBase": 200 } });
+    assert_eq!(code(plan_in(&flagship, fleet.clone())), "OOB_WRITE_LAYOUT_UNSUPPORTED");
+    // Removing the block is still allowed: nothing is rewritten.
+    let remove = json!({ "operation": "remove", "kind": "fleet", "target": "First Fleet" });
+    assert!(plan_in(&flagship, remove).is_ok());
+    // The keys it can write back do not block a replace.
+    assert!(plan_in(FILE, fleet).is_ok());
+}
+
+#[test]
 fn add_then_remove_gives_back_the_original_bytes() {
     let cases = [
         (
