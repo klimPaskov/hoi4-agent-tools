@@ -1,14 +1,10 @@
 import { z } from 'zod/v4';
 import type { CoreEngine } from './engine.js';
-import { JobService } from './job-service.js';
-import type { JobRecord } from './job-store.js';
-import { emptyServiceResult, ServiceError } from './result.js';
+import { callEngineOperation } from './engine-operation.js';
+import { ServiceError } from './result.js';
 import { errorResult, strictOperationResultSchema, toolResult } from './operation-result.js';
-import {
-  requireOperationScope,
-  resolveOperationWorkspaceId,
-  type OperationContext,
-} from './operation-context.js';
+import { resolveOperationWorkspaceId, type OperationContext } from './operation-context.js';
+import type { ResolvedWorkspace } from './workspace.js';
 import { workspaceIdSchema } from '../schemas/common.js';
 
 const jobIdSchema = z.string().regex(/^job_[a-f0-9]{64}$/u);
@@ -55,39 +51,40 @@ export function isJobControlTool(name: string): name is JobControlName {
   return name === 'hoi4.job_inspect' || name === 'hoi4.job_cancel';
 }
 
-function statusResult(record: JobRecord) {
-  const result = emptyServiceResult(record.scope.workspaceId, {
-    jobId: record.id,
-    toolName: record.request.toolName,
-    status: record.status,
-    revision: record.revision,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    cancelRequested: record.cancelRequested,
-    resultReady: record.result !== undefined,
-    ...(record.progress === undefined ? {} : { progress: record.progress }),
-    ...(record.failure === undefined ? {} : { failure: record.failure }),
-  });
-  result.code = record.status === 'failed' ? 'JOB_FAILED' : 'JOB_STATUS';
-  if (record.status === 'failed') {
-    result.status = 'error';
-    result.validation.passed = false;
-    const { code, message, details } = record.failure!;
-    result.blockers = [{ code, message, ...(details === undefined ? {} : { details }) }];
-  } else if (record.status === 'cancelled') {
-    result.status = 'blocked';
-    result.code = 'JOB_CANCELLED';
-    result.validation.passed = false;
-  }
-  return result;
+/** Bounded control traffic never acquires execution capacity or starts a worker. */
+/**
+ * The answer of `tool.job_inspect` and `tool.job_cancel`: the status as an operation result, or,
+ * for a completed job, the stored tool result with the job entry in `_meta`.
+ */
+const jobControlAnswerSchema = z.union([
+  z.object({ operationResult: z.record(z.string(), z.json()) }).strict(),
+  z.object({ toolResult: z.record(z.string(), z.json()) }).strict(),
+]);
+
+/** The workspace as the engine's tool contract names it (`ToolWorkspace` in hoi4-core). */
+function engineWorkspace(workspace: ResolvedWorkspace): Record<string, unknown> {
+  return {
+    id: workspace.id,
+    name: workspace.name,
+    modRoot: workspace.modRoot,
+    ...(workspace.gameRoot === undefined ? {} : { gameRoot: workspace.gameRoot }),
+    dependencyRoots: workspace.dependencyRoots,
+    dlcLayers: workspace.dlcLayers,
+    artifactRoot: workspace.artifactRoot,
+    cacheRoot: workspace.cacheRoot,
+    writeEnabled: workspace.writeEnabled,
+    workspaceIdentity: workspace.workspaceIdentity,
+    ownerIdentity: workspace.ownerIdentity,
+  };
 }
 
-/** Bounded control traffic never acquires execution capacity or starts a worker. */
+/**
+ * Bounded control traffic never acquires execution capacity or starts a worker. The persistent
+ * job store, its authorization checks and the status shaping live in the engine (`hoi4-jobs`);
+ * this class resolves the workspace and the caller and forwards the call, with no fallback.
+ */
 export class JobControlService {
-  constructor(
-    private readonly engine: CoreEngine,
-    private jobsPromise?: Promise<JobService>,
-  ) {}
+  constructor(private readonly engine: CoreEngine) {}
 
   async call(
     name: JobControlName,
@@ -105,29 +102,25 @@ export class JobControlService {
         parsed.workspaceId,
         signal,
       );
-      this.jobsPromise ??= JobService.create(this.engine.resolver);
-      const jobs = await this.jobsPromise;
-      const record = await jobs.get(workspaceId, parsed.jobId, context.principal, signal);
-      if (name === 'hoi4.job_cancel') {
-        if (record.request.mutation) requireOperationScope(context, 'hoi4:write');
-        return toolResult(
-          statusResult(await jobs.cancel(workspaceId, record.id, context.principal, signal)),
+      const state = this.engine.resolver.serverState();
+      if (state === undefined)
+        throw new ServiceError(
+          'JOB_STORAGE_UNAVAILABLE',
+          'Persistent jobs require operator-owned server state',
         );
-      }
-      if (record.status !== 'completed') return toolResult(statusResult(record));
-      if (record.result === undefined)
-        throw new ServiceError('JOB_RESULT_MISSING', 'Completed job has no authenticated result');
-      return {
-        ...record.result,
-        _meta: {
-          ...z.record(z.string(), z.json()).parse(record.result._meta ?? {}),
-          'io.github.klimPaskov/hoi4-agent-tools/job': {
-            jobId: record.id,
-            status: record.status,
-            revision: record.revision,
-          },
+      const { result } = await callEngineOperation({
+        op: name === 'hoi4.job_cancel' ? 'tool.job_cancel' : 'tool.job_inspect',
+        body: {
+          arguments: { workspaceId, jobId: parsed.jobId },
+          workspace: engineWorkspace(this.engine.resolver.get(workspaceId, context.principal)),
+          ...(context.principal === undefined ? {} : { principal: context.principal }),
+          ...(context.scopes === undefined ? {} : { scopes: [...context.scopes] }),
+          serverStateRoot: state.root,
         },
-      };
+        result: jobControlAnswerSchema,
+        ...(signal === undefined ? {} : { options: { signal } }),
+      });
+      return 'toolResult' in result ? result.toolResult : toolResult(result.operationResult as never);
     } catch (error) {
       if (signal?.aborted) throw error;
       return errorResult(error, workspaceId);

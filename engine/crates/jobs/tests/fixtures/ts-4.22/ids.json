@@ -1,0 +1,21 @@
+{
+  "scope": {
+    "workspaceId": "synthetic",
+    "workspaceIdentity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "rootFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "principal": "alice"
+  },
+  "ids": {
+    "queued": "job_333cc97e6e7a6adcdbc281e32e87d669f31d88df3d62d09f495cd5284e9ad151",
+    "completed": "job_c9f7fdf90f438d7ca2004d2d99cd90a45bc2a91a0e6572e95eb5d5e49888cc3b",
+    "running": "job_1fa4f916541178363f472580c7cdead2a7a375845d4ab44fe48dcdadd09b8e51",
+    "failed": "job_134f00e0f8349250372e508a7331b84697c0e49a2a461c5d994d93a10264f94b"
+  },
+  "toolVersion": "4.22.3",
+  "owner": {
+    "token": "worker_3dff90cb-cb6e-4b91-bd0d-ea70997670a4",
+    "pid": 36880,
+    "host": "fixture-host",
+    "processStartedAt": "2026-12-10T16:23:37.657Z"
+  }
+}

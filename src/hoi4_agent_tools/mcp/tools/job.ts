@@ -1,7 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { CoreEngine } from '../../core/engine.js';
-import type { JobService } from '../../core/job-service.js';
 import {
   JobControlService,
   jobReferenceSchema,
@@ -46,9 +45,8 @@ export function registerJobTools(
   server: McpServer,
   engine: CoreEngine,
   context: ServerContext,
-  service?: Promise<JobService>,
 ): void {
-  const controls = new JobControlService(engine, service);
+  const controls = new JobControlService(engine);
   for (const { name, ...definition } of jobControlTools) {
     server.registerTool(name, definition, async (input, extra) => {
       try {
