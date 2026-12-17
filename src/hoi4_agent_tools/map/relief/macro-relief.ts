@@ -120,6 +120,11 @@ export interface MacroRelief {
    * the corridor, falling across its soft edge). Absent when the model declares no pass.
    */
   readonly passCap?: PassCaps | undefined;
+  /**
+   * 1 on the land cells of a plateau with a cliff edge, where the coast may rise as a cliff; every
+   * other coast eases down to the shore (issue 264). Absent when no plateau has a cliff edge.
+   */
+  readonly coastCliff?: Uint8Array | undefined;
   readonly ranges: readonly RangeTable[];
   readonly scale: number;
 }
@@ -243,6 +248,7 @@ function applyPlateau(
   scale: number,
   seed: number,
   footprint: Float32Array,
+  coastCliff: Uint8Array | undefined,
 ): void {
   const area: ResolvedArea = plateau.area;
   const x0 = Math.max(0, Math.floor(area.bounds.x0 * mw) - 2);
@@ -279,6 +285,7 @@ function applyPlateau(
       const next = heights[index]! + (Math.max(LAND_FLOOR, target) - heights[index]!) * weight;
       heights[index] = next;
       footprint[index] = Math.max(footprint[index]!, 3.2 * weight * (1 - weight));
+      if (coastCliff !== undefined) coastCliff[index] = 1;
     }
 }
 
@@ -805,9 +812,22 @@ export function synthesizeMacroRelief(input: MacroReliefInput): MacroRelief {
   const base = baseRelief(kind, elevation, mw, mh, seed);
   const heights = Float32Array.from(base);
   const footprint = new Float32Array(mw * mh);
+  const coastCliff = geography.plateaus.some((plateau) => plateau.edge === 'cliff')
+    ? new Uint8Array(mw * mh)
+    : undefined;
   for (const plateau of geography.plateaus) {
     input.signal?.throwIfAborted();
-    applyPlateau(plateau, heights, kind, mw, mh, scale, seed, footprint);
+    applyPlateau(
+      plateau,
+      heights,
+      kind,
+      mw,
+      mh,
+      scale,
+      seed,
+      footprint,
+      plateau.edge === 'cliff' ? coastCliff : undefined,
+    );
   }
   const targets: RangeTargets = {
     delta: new Float32Array(mw * mh),
@@ -847,6 +867,7 @@ export function synthesizeMacroRelief(input: MacroReliefInput): MacroRelief {
     crest: targets.crest,
     barrier: targets.barrier,
     ...(passCap === undefined ? {} : { passCap }),
+    ...(coastCliff === undefined ? {} : { coastCliff }),
     ranges,
     scale,
   };

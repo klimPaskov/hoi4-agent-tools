@@ -15,6 +15,26 @@ use super::math::{clamp, fractal2, lerp, ridged2, smoothstep};
 /// Length of the coast ramp, in pixels: land stands at the floor at the shore and free of it from here.
 pub const COAST_RAMP_PIXELS: u32 = 6;
 
+/// How far inland, in pixels, the coast still limits the height: beyond it the coast has no effect.
+/// Land rises at most `COAST_RISE_PER_PIXEL` per pixel of distance from the shore inside it, so a
+/// high table meeting the sea eases down to the shore instead of standing as a cliff (issue 264).
+pub const COAST_EASE_PIXELS: u32 = 48;
+/// Most a coast rises per pixel inland, in map height values, unless a cliff plateau asks for more.
+pub const COAST_RISE_PER_PIXEL: f64 = 3.5;
+/// Width of the soft minimum that joins the coast limit to the land's own height.
+const COAST_EASE_SOFTNESS: f64 = 6.0;
+
+/// Smooth minimum of `a` and `b`: equal to the smaller one when they differ by `k` or more, and
+/// rounded within `k` of each other. Plain arithmetic, so it gives the same bits as the TS.
+pub fn soft_min(a: f64, b: f64, k: f64) -> f64 {
+    let d = (a - b).abs();
+    if d >= k {
+        return f64::min(a, b);
+    }
+    let t = (k - d) / k;
+    f64::min(a, b) - t * t * k * 0.25
+}
+
 /// Four-neighbour distance of land pixels from the nearest water pixel: 1 for land next to water,
 /// up to `limit`; 0 for water and for land farther than `limit`.
 pub fn land_edge_distance(kind: &[u8], width: usize, height: usize, limit: u32) -> Vec<u8> {
@@ -82,6 +102,8 @@ pub struct MacroReliefView<'a> {
     pub heights: &'a [f32],
     /// 0 to 1: how much a cell belongs to a mountain, volcano or plateau edge.
     pub footprint: &'a [f32],
+    /// 1 on the land cells of a cliff-edged plateau, where the coast may rise as a cliff.
+    pub coast_cliff: Option<&'a [u8]>,
 }
 
 /// The TS `signal` field is dropped: the engine has its own cancellation. TS names the first
@@ -105,7 +127,8 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
     let mw = macro_relief.width;
     let mh = macro_relief.height;
     let mut out = vec![0.0_f32; width * height];
-    let edge = land_edge_distance(kind, width, height, COAST_RAMP_PIXELS);
+    let edge = land_edge_distance(kind, width, height, COAST_EASE_PIXELS);
+    let coast_cliff = macro_relief.coast_cliff;
     let wavelength = f64::max(12.0, 0.0046 * width as f64);
     let broad = f64::max(24.0, 0.0125 * width as f64);
     let detail_amplitude = 0.4 + 1.2 * input.detail;
@@ -160,6 +183,12 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
                 if near > 0 && near <= COAST_RAMP_PIXELS {
                     h = lerp(LAND_FLOOR, f64::max(h, LAND_FLOOR), smoothstep(f64::from(near - 1) / f64::from(COAST_RAMP_PIXELS - 1)));
                 }
+                if near > 0 {
+                    let cell = (y / 2).min(mh - 1) * mw + (x / 2).min(mw - 1);
+                    if coast_cliff.is_none_or(|cliff| cliff[cell] != 1) {
+                        h = soft_min(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * f64::from(near - 1), COAST_EASE_SOFTNESS);
+                    }
+                }
                 out[pixel] = (if h < LAND_FLOOR { LAND_FLOOR } else { h }) as f32;
             }
         }
@@ -182,6 +211,74 @@ mod tests {
         assert_eq!(land_edge_distance(&[LAND; 4], 2, 2, 6), vec![0; 4]);
     }
 
+    /// The measure of issue 264: the share of shore pixels whose land rises by 30 or more within 4 px.
+    fn shore_jump_share(kind: &[u8], heights: &[f32], width: usize, height: usize) -> f64 {
+        let (mut shore, mut jumps) = (0usize, 0usize);
+        for pixel in 0..kind.len() {
+            if kind[pixel] != LAND {
+                continue;
+            }
+            let (x, y) = (pixel % width, pixel / width);
+            let beside_water = (x > 0 && kind[pixel - 1] != LAND)
+                || (x + 1 < width && kind[pixel + 1] != LAND)
+                || (y > 0 && kind[pixel - width] != LAND)
+                || (y + 1 < height && kind[pixel + width] != LAND);
+            if !beside_water {
+                continue;
+            }
+            shore += 1;
+            let mut highest = heights[pixel];
+            for oy in y.saturating_sub(4)..(y + 5).min(height) {
+                for ox in x.saturating_sub(4)..(x + 5).min(width) {
+                    if kind[oy * width + ox] == LAND {
+                        highest = highest.max(heights[oy * width + ox]);
+                    }
+                }
+            }
+            if highest - heights[pixel] >= 30.0 {
+                jumps += 1;
+            }
+        }
+        jumps as f64 / shore as f64
+    }
+
+    #[test]
+    fn a_high_table_eases_down_to_the_shore_unless_a_cliff_plateau_asks_for_a_cliff() {
+        // A disc of land whose macro relief stands at 200 right up to the sea (issue 264).
+        let size = 256;
+        let half = size / 2;
+        let land = |x: usize, y: usize| (x as f64 - 128.0).powi(2) + (y as f64 - 128.0).powi(2) < 8100.0;
+        let kind: Vec<u8> = (0..size * size).map(|i| if land(i % size, i / size) { LAND } else { 0 }).collect();
+        let macro_kind: Vec<u8> = (0..half * half).map(|i| if land(2 * (i % half) + 1, 2 * (i / half) + 1) { LAND } else { 0 }).collect();
+        let macro_heights = vec![200.0_f32; half * half];
+        let footprint = vec![0.0_f32; half * half];
+        let cliff = vec![1_u8; half * half];
+        let build = |coast_cliff: Option<&[u8]>| {
+            build_full_resolution_heights(&FullResolutionInput {
+                macro_relief: MacroReliefView { width: half, height: half, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff },
+                kind: &kind,
+                width: size,
+                height: size,
+                seed: 7.0,
+                detail: 0.5,
+            })
+        };
+        let eased = build(None);
+        assert!(shore_jump_share(&kind, &eased, size, size) < 0.08);
+        assert!(eased[128 * size + 39] < 100.0);
+        assert!(eased[128 * size + 128] > 190.0);
+        let cliff = build(Some(&cliff));
+        assert!(shore_jump_share(&kind, &cliff, size, size) > 0.5);
+    }
+
+    #[test]
+    fn soft_min_is_the_minimum_away_from_the_seam_and_below_both_near_it() {
+        assert_eq!(soft_min(10.0, 30.0, 6.0), 10.0);
+        assert_eq!(soft_min(30.0, 10.0, 6.0), 10.0);
+        assert_eq!(soft_min(10.0, 10.0, 6.0), 10.0 - 1.5);
+        assert!(soft_min(10.0, 12.0, 6.0) < 10.0);
+    }
+
     #[test]
     fn heights_stay_on_land_and_above_the_floor() {
         let (width, height) = (32, 32);
@@ -196,7 +293,7 @@ mod tests {
         let macro_heights = vec![150.0_f32; mw * mh];
         let footprint = vec![0.5_f32; mw * mh];
         let input = FullResolutionInput {
-            macro_relief: MacroReliefView { width: mw, height: mh, kind: &macro_kind, heights: &macro_heights, footprint: &footprint },
+            macro_relief: MacroReliefView { width: mw, height: mh, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff: None },
             kind: &kind,
             width,
             height,
