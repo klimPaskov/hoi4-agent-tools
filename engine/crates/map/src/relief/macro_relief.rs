@@ -344,8 +344,21 @@ fn apply_plateau(
             if kind[index] != LAND {
                 continue;
             }
-            let weight = smoothstep((f64::from(depth[local]) - 0.5) / edge_cells);
-            let target = top + (fractal2(plateau_seed, (x + x0) as f64, (y + y0) as f64, 0.03 * mwf, 3) - 0.5) * 3.0;
+            let (gx, gy) = ((x + x0) as f64, (y + y0) as f64);
+            let d = f64::from(depth[local]);
+            let (weight, roll) = if plateau.edge == PlateauEdge::Cliff {
+                (smoothstep((d - 0.5) / edge_cells), 0.0)
+            } else {
+                // A table's rim varies in width along its length, and its scarp varies from a steep
+                // smooth step to a concave foot slope, so no rim runs ruler-straight (issue 263). The
+                // top rolls instead of standing level. Only + - * /, so it gives the same bits as the TS.
+                let width = edge_cells * (0.45 + 1.1 * fractal2(plateau_seed + 17.0, gx, gy, 0.06 * mwf, 2));
+                let t = clamp((d - 0.5) / width, 0.0, 1.0);
+                let shape = fractal2(plateau_seed + 29.0, gx, gy, 0.04 * mwf, 2);
+                let roll = (fractal2(plateau_seed + 41.0, gx, gy, 0.012 * mwf, 3) - 0.5) * 22.0 * smoothstep((d - 0.5) / (2.0 * edge_cells));
+                (t * t + (smoothstep(t) - t * t) * shape, roll)
+            };
+            let target = top + (fractal2(plateau_seed, gx, gy, 0.03 * mwf, 3) - 0.5) * 3.0 + roll;
             let current = f64::from(heights[index]);
             heights[index] = (current + (js_max(LAND_FLOOR, target) - current) * weight) as f32;
             footprint[index] = js_max(f64::from(footprint[index]), 3.2 * weight * (1.0 - weight)) as f32;

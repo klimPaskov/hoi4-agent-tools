@@ -280,8 +280,25 @@ function applyPlateau(
       if (inside[local] === 0) continue;
       const index = (y + y0) * mw + x + x0;
       if (kind[index] !== LAND) continue;
-      const weight = smoothstep((depth[local]! - 0.5) / edgeCells);
-      const target = top + (fractal2(plateauSeed, x + x0, y + y0, 0.03 * mw, 3) - 0.5) * 3;
+      const gx = x + x0;
+      const gy = y + y0;
+      let weight: number;
+      let roll = 0;
+      if (plateau.edge === 'cliff') weight = smoothstep((depth[local]! - 0.5) / edgeCells);
+      else {
+        // A table's rim varies in width along its length, and its scarp varies from a steep
+        // smooth step to a concave foot slope, so no rim runs ruler-straight (issue 263). The top
+        // rolls instead of standing level. Only + - * /, so the Rust port gives the same bits.
+        const width = edgeCells * (0.45 + 1.1 * fractal2(plateauSeed + 17, gx, gy, 0.06 * mw, 2));
+        const t = clamp((depth[local]! - 0.5) / width, 0, 1);
+        const shape = fractal2(plateauSeed + 29, gx, gy, 0.04 * mw, 2);
+        weight = t * t + (smoothstep(t) - t * t) * shape;
+        roll =
+          (fractal2(plateauSeed + 41, gx, gy, 0.012 * mw, 3) - 0.5) *
+          22 *
+          smoothstep((depth[local]! - 0.5) / (2 * edgeCells));
+      }
+      const target = top + (fractal2(plateauSeed, gx, gy, 0.03 * mw, 3) - 0.5) * 3 + roll;
       const next = heights[index]! + (Math.max(LAND_FLOOR, target) - heights[index]!) * weight;
       heights[index] = next;
       footprint[index] = Math.max(footprint[index]!, 3.2 * weight * (1 - weight));
