@@ -56,6 +56,7 @@ This is source interpretation of declared steps, not campaign simulation.
 Add expected `definitions` and `calls` as `{ "kind": "scripted_effect", "id": "transfer" }` selectors, `registrations` as workspace-relative path and token pairs, `localisation` keys, `assets` as workspace-relative paths, and `requiredCases` as suite path and case id pairs.
 The report separates present, absent, shadowed, and unresolved links and includes source hashes and locations.
 Required cases are checked for declaration; run `hoi4.scenario_test` to evaluate them.
+It also applies the built-in `interface-credits-too-short` rule: an `interface/credits.txt` that overrides the game's file, or a `replace_path` covering `interface` that leaves it unloaded, with fewer lines than the installed game's own `interface/credits.txt` is reported as an error naming the line count, the threshold and the fix. The threshold comes from the installed game's file; the rule records the game build and the observed limit.
 The manifest accepts no source patches or executable commands.
 The input and manifest schemas are [package-check-input.schema.json](../schemas/package-check-input.schema.json) and [package-manifest.schema.json](../schemas/package-manifest.schema.json).
 

@@ -1,0 +1,186 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
+import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
+import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
+import {
+  interfaceCreditsLines,
+  INTERFACE_CREDITS_RULE,
+} from '../../src/hoi4_agent_tools/package-check/credits-rule.js';
+import { PackageAnalyzer } from '../../src/hoi4_agent_tools/package-check/service.js';
+import { packageCheckRequestSchema } from '../../src/hoi4_agent_tools/schemas/scenarios.js';
+
+const roots: string[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+function creditsText(lines: number): string {
+  return Array.from({ length: lines }, (_, index) => `credit ${index + 1}`).join('\n') + '\n';
+}
+
+async function fixture(options: {
+  gameLines?: number;
+  modLines?: number;
+  replacePath?: string;
+  gameRoot?: boolean;
+}) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'hoi4-credits-'));
+  roots.push(temporary);
+  const mod = path.join(temporary, 'mod');
+  const game = path.join(temporary, 'game');
+  await mkdir(path.join(mod, 'interface'), { recursive: true });
+  await mkdir(path.join(game, 'interface'), { recursive: true });
+  if (options.gameLines !== undefined)
+    await writeFile(path.join(game, 'interface', 'credits.txt'), creditsText(options.gameLines));
+  if (options.modLines !== undefined)
+    await writeFile(path.join(mod, 'interface', 'credits.txt'), creditsText(options.modLines));
+  await writeFile(
+    path.join(mod, 'descriptor.mod'),
+    `name = "Credits"\n${options.replacePath === undefined ? '' : `replace_path="${options.replacePath}"\n`}`,
+  );
+  const configuration = serverConfigurationSchema.parse({
+    version: 1,
+    serverStateRoot: path.join(temporary, 'state'),
+    workspaces: [
+      {
+        id: 'mod',
+        name: 'Credits mod',
+        root: mod,
+        ...(options.gameRoot === false ? {} : { gameRoot: game }),
+        includeGameDlc: false,
+      },
+    ],
+  });
+  const engine = new CoreEngine(await WorkspaceResolver.create(configuration));
+  return { engine };
+}
+
+async function packageCheck(engine: CoreEngine) {
+  return new PackageAnalyzer(engine).check(
+    packageCheckRequestSchema.parse({
+      workspaceId: 'mod',
+      manifest: { schemaVersion: '1.0', id: 'credits' },
+    }),
+  );
+}
+
+describe('hoi4.package_check interface/credits.txt rule', () => {
+  it('counts lines without treating a final newline as an extra line', () => {
+    expect(interfaceCreditsLines(Buffer.from(''))).toBe(0);
+    expect(interfaceCreditsLines(Buffer.from('one\n'))).toBe(1);
+    expect(interfaceCreditsLines(Buffer.from('one\ntwo'))).toBe(2);
+    expect(interfaceCreditsLines(Buffer.from('one\r\ntwo\r\n'))).toBe(2);
+    expect(interfaceCreditsLines(Buffer.from('\uFEFFone\ntwo\n'))).toBe(2);
+  });
+
+  it('records the game build and observed limit as the rule evidence', () => {
+    expect(INTERFACE_CREDITS_RULE.evidence).toMatchObject({
+      gameBuild: '1.19.4.2',
+      platform: 'Linux',
+      observedLimitLines: 90,
+    });
+    expect(INTERFACE_CREDITS_RULE.suggestion).toContain("game's line count");
+  });
+
+  it('reports an overridden credits.txt shorter than the installed game file', async () => {
+    const { engine } = await fixture({ gameLines: 95, modLines: 12 });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_INCOMPLETE');
+    expect(result.data).toMatchObject({
+      complete: false,
+      items: 1,
+      present: 0,
+      absent: 1,
+      unresolved: 0,
+      notPresent: [
+        {
+          category: 'rule',
+          id: 'interface-credits-too-short:interface/credits.txt',
+          status: 'absent',
+          path: 'interface/credits.txt',
+        },
+      ],
+    });
+    expect(result.data.notPresent[0]?.reason).toContain("12 of the game's 95 lines");
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'PACKAGE_CREDITS_TOO_SHORT',
+        severity: 'error',
+        category: 'validation',
+        details: expect.objectContaining({
+          rule: 'interface-credits-too-short',
+          lines: 12,
+          threshold: 95,
+          gameBuild: '1.19.4.2',
+          observedLimitLines: 90,
+        }),
+      }),
+    ]);
+    expect(result.diagnostics[0]?.message).toContain('12 lines');
+    expect(result.diagnostics[0]?.message).toContain('95 lines');
+    expect(result.diagnostics[0]?.message).toContain(
+      "Keep the game's line count or do not override interface/credits.txt.",
+    );
+    expect(result.validation.passed).toBe(false);
+    expect(result.validation.checks).toContainEqual(
+      expect.objectContaining({ id: 'interface-credits-too-short', passed: false }),
+    );
+  });
+
+  it('derives the threshold from the installed game file instead of a fixed number', async () => {
+    const { engine } = await fixture({ gameLines: 5, modLines: 4 });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_INCOMPLETE');
+    expect(result.diagnostics[0]?.details).toMatchObject({ lines: 4, threshold: 5 });
+    expect(result.diagnostics[0]?.message).toContain('4 lines');
+    expect(result.diagnostics[0]?.message).toContain('5 lines');
+  });
+
+  it('accepts an override with at least the game file line count', async () => {
+    const equal = await packageCheck((await fixture({ gameLines: 95, modLines: 95 })).engine);
+    expect(equal.code).toBe('PACKAGE_CHECK_PASSED');
+    expect(equal.data).toMatchObject({ complete: true, items: 0, absent: 0, notPresent: [] });
+    expect(equal.diagnostics).toEqual([]);
+    expect(equal.validation.checks).toEqual([
+      expect.objectContaining({ id: 'package-connections', passed: true }),
+    ]);
+    const longer = await packageCheck((await fixture({ gameLines: 95, modLines: 120 })).engine);
+    expect(longer.code).toBe('PACKAGE_CHECK_PASSED');
+  });
+
+  it('reports a replace_path covering interface that leaves no credits file loaded', async () => {
+    const { engine } = await fixture({ gameLines: 95, replacePath: 'interface' });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_INCOMPLETE');
+    expect(result.data).toMatchObject({ complete: false, absent: 1 });
+    expect(result.data.notPresent[0]?.reason).toContain('replace_path covering interface');
+    expect(result.data.notPresent[0]?.reason).toContain("0 of the game's 95 lines");
+    expect(result.diagnostics[0]?.details).toMatchObject({ lines: 0, threshold: 95 });
+  });
+
+  it('accepts a replace_path over interface when the mod supplies a long enough credits.txt', async () => {
+    const { engine } = await fixture({ gameLines: 95, modLines: 95, replacePath: 'interface/' });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_PASSED');
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('ignores replace_path on another folder and mods that do not override credits.txt', async () => {
+    const otherFolder = await packageCheck(
+      (await fixture({ gameLines: 95, replacePath: 'common/ideas' })).engine,
+    );
+    expect(otherFolder.code).toBe('PACKAGE_CHECK_PASSED');
+    const noOverride = await packageCheck((await fixture({ gameLines: 95 })).engine);
+    expect(noOverride.code).toBe('PACKAGE_CHECK_PASSED');
+  });
+
+  it('does not flag a short override when no installed game file gives the threshold', async () => {
+    const { engine } = await fixture({ modLines: 3, gameRoot: false });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_PASSED');
+    expect(result.data).toMatchObject({ complete: true, items: 0 });
+  });
+});

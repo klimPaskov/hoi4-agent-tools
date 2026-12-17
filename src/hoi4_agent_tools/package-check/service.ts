@@ -8,6 +8,11 @@ import { scanImpactSemanticReferences } from '../core/impact-semantic.js';
 import { setInlineFilesScanned } from '../core/operation-result.js';
 import { emptyServiceResult, ServiceError } from '../core/result.js';
 import { parseClausewitz, type SourceEntry } from '../core/source/index.js';
+import {
+  checkInterfaceCredits,
+  INTERFACE_CREDITS_PATH,
+  INTERFACE_CREDITS_RULE,
+} from './credits-rule.js';
 import type { PackageCheckRequest, PackageManifest } from '../schemas/scenarios.js';
 import { scenarioSuiteSchema } from '../schemas/scenarios.js';
 import { PACKAGE_VERSION } from '../version.js';
@@ -209,13 +214,32 @@ export class PackageAnalyzer {
         });
       }
     }
+    const connectionsComplete =
+      snapshot.complete && results.every(({ status }) => status === 'present');
+    // Built-in rule: an overridden interface/credits.txt shorter than the installed game's copy
+    // aborts the game at the main menu (issue #191). The threshold is the game's own line count.
+    const creditsViolation = await checkInterfaceCredits(
+      this.engine.resolver,
+      input.workspaceId,
+      input.principal,
+      input.signal,
+    );
+    if (creditsViolation !== undefined) {
+      results.push({
+        category: 'rule',
+        id: `${INTERFACE_CREDITS_RULE.id}:${INTERFACE_CREDITS_PATH}`,
+        status: 'absent',
+        path: INTERFACE_CREDITS_PATH,
+        reason: creditsViolation.reason,
+      });
+    }
     const report = {
       schemaVersion: 'package-check.v1',
       packageId: input.manifest.id,
       sourceRevision: snapshot.revision,
       manifestHash: hashCanonical(input.manifest),
       items: results,
-      complete: snapshot.complete && results.every(({ status }) => status === 'present'),
+      complete: connectionsComplete && creditsViolation === undefined,
     };
     const reportHash = hashCanonical(report);
     const evidence = analysisSourceEvidence(snapshot);
@@ -256,6 +280,25 @@ export class PackageAnalyzer {
     });
     result.code = report.complete ? 'PACKAGE_CHECK_PASSED' : 'PACKAGE_CHECK_INCOMPLETE';
     result.artifacts = [publicArtifactLink(artifact)];
+    if (creditsViolation !== undefined) {
+      result.diagnostics = [
+        {
+          code: 'PACKAGE_CREDITS_TOO_SHORT',
+          severity: 'error',
+          category: 'validation',
+          message: creditsViolation.message,
+          details: {
+            rule: INTERFACE_CREDITS_RULE.id,
+            path: INTERFACE_CREDITS_PATH,
+            lines: creditsViolation.lines,
+            threshold: creditsViolation.threshold,
+            gameBuild: creditsViolation.gameBuild,
+            observedLimitLines: INTERFACE_CREDITS_RULE.evidence.observedLimitLines,
+            suggestion: creditsViolation.suggestion,
+          },
+        },
+      ];
+    }
     // The files that hold the checked items, not the first files of the workspace (#66).
     setInlineFilesScanned(result, [
       ...new Set(results.flatMap(({ path }) => (path === undefined ? [] : [path]))),
@@ -265,11 +308,20 @@ export class PackageAnalyzer {
       checks: [
         {
           id: 'package-connections',
-          passed: report.complete,
-          message: report.complete
+          passed: connectionsComplete,
+          message: connectionsComplete
             ? 'Every declared package connection is present'
             : 'A declared package connection is absent, shadowed, or unresolved',
         },
+        ...(creditsViolation === undefined
+          ? []
+          : [
+              {
+                id: INTERFACE_CREDITS_RULE.id,
+                passed: false,
+                message: creditsViolation.message,
+              },
+            ]),
       ],
     };
     return result;
