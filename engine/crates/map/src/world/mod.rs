@@ -12,6 +12,7 @@
 
 pub mod drainage;
 pub mod edge;
+pub mod external_stub;
 pub mod generate;
 pub mod geography;
 pub mod outputs;

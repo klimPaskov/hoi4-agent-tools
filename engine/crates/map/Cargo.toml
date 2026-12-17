@@ -14,6 +14,13 @@ hoi4-engine.workspace = true
 hoi4-texture.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+hoi4-artifacts.workspace = true
+hoi4-os.workspace = true
+png.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true
