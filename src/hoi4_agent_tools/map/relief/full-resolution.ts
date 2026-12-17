@@ -34,6 +34,61 @@ export function softMin(a: number, b: number, k: number): number {
 }
 
 /**
+ * Straight-line distance of land pixels from the nearest pixel that is not land, between pixel
+ * centres: 1 for land next to water, up to `limit`; 0 for water and for land farther than `limit`.
+ * The coast limit uses it instead of the four-neighbour distance, whose steps along a jagged shore
+ * would carry inland as stripes (issue 264). Integer squares and one square root, so the Rust port
+ * gives the same bits. The map edge does not count as water.
+ */
+export function coastDistance(
+  kind: Uint8Array,
+  width: number,
+  height: number,
+  limit: number,
+): Float64Array {
+  const cap = limit + 1;
+  // Vertical distance to the nearest non-land pixel of the same column, capped.
+  const column = new Int32Array(width * height).fill(cap);
+  for (let x = 0; x < width; x += 1) {
+    let run = cap;
+    for (let y = 0; y < height; y += 1) {
+      const pixel = y * width + x;
+      run = kind[pixel] !== LAND ? 0 : Math.min(cap, run + 1);
+      column[pixel] = run;
+    }
+    run = cap;
+    for (let y = height - 1; y >= 0; y -= 1) {
+      const pixel = y * width + x;
+      run = kind[pixel] !== LAND ? 0 : Math.min(cap, run + 1);
+      if (run < column[pixel]!) column[pixel] = run;
+    }
+  }
+  const out = new Float64Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    const row = y * width;
+    for (let x = 0; x < width; x += 1) {
+      if (kind[row + x] !== LAND) continue;
+      const own = column[row + x]!;
+      let best = own * own;
+      for (let dx = 1; dx <= limit && dx * dx < best; dx += 1) {
+        if (x - dx >= 0) {
+          const g = column[row + x - dx]!;
+          const d = g * g + dx * dx;
+          if (d < best) best = d;
+        }
+        if (x + dx < width) {
+          const g = column[row + x + dx]!;
+          const d = g * g + dx * dx;
+          if (d < best) best = d;
+        }
+      }
+      if (best <= limit * limit) out[row + x] = Math.sqrt(best);
+    }
+  }
+  return out;
+}
+
+/**
  * Four-neighbour distance of land pixels from the nearest water pixel: 1 for land next to water,
  * up to `limit`; 0 for water and for land farther than `limit`.
  */
@@ -101,7 +156,8 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
   const mw = macro.width;
   const mh = macro.height;
   const out = new Float32Array(width * height);
-  const edge = landEdgeDistance(kind, width, height, COAST_EASE_PIXELS);
+  const edge = landEdgeDistance(kind, width, height, COAST_RAMP_PIXELS);
+  const ease = coastDistance(kind, width, height, COAST_EASE_PIXELS);
   const coastCliff = macro.coastCliff;
   const wavelength = Math.max(12, 0.0046 * width);
   const broad = Math.max(24, 0.0125 * width);
@@ -165,11 +221,12 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
             Math.max(h, LAND_FLOOR),
             smoothstep((near - 1) / (COAST_RAMP_PIXELS - 1)),
           );
-        if (near > 0) {
+        const far = ease[pixel]!;
+        if (far > 0) {
           const cell =
             clamp(Math.floor(y / 2), 0, mh - 1) * mw + clamp(Math.floor(x / 2), 0, mw - 1);
           if (coastCliff?.[cell] !== 1)
-            h = softMin(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * (near - 1), COAST_EASE_SOFTNESS);
+            h = softMin(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * (far - 1), COAST_EASE_SOFTNESS);
         }
         out[pixel] = h < LAND_FLOOR ? LAND_FLOOR : h;
       }

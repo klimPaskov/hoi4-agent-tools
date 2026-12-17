@@ -35,6 +35,62 @@ pub fn soft_min(a: f64, b: f64, k: f64) -> f64 {
     f64::min(a, b) - t * t * k * 0.25
 }
 
+/// Straight-line distance of land pixels from the nearest pixel that is not land, between pixel
+/// centres: 1 for land next to water, up to `limit`; 0 for water and for land farther than `limit`.
+/// The coast limit uses it instead of the four-neighbour distance, whose steps along a jagged shore
+/// would carry inland as stripes (issue 264). Integer squares and one square root, so it gives the
+/// same bits as the TS. The map edge does not count as water.
+pub fn coast_distance(kind: &[u8], width: usize, height: usize, limit: u32) -> Vec<f64> {
+    let cap = i64::from(limit) + 1;
+    let limit = i64::from(limit);
+    // Vertical distance to the nearest non-land pixel of the same column, capped.
+    let mut column = vec![cap; width * height];
+    for x in 0..width {
+        let mut run = cap;
+        for y in 0..height {
+            let pixel = y * width + x;
+            run = if kind[pixel] != LAND { 0 } else { (run + 1).min(cap) };
+            column[pixel] = run;
+        }
+        run = cap;
+        for y in (0..height).rev() {
+            let pixel = y * width + x;
+            run = if kind[pixel] != LAND { 0 } else { (run + 1).min(cap) };
+            if run < column[pixel] {
+                column[pixel] = run;
+            }
+        }
+    }
+    let mut out = vec![0.0_f64; width * height];
+    for y in 0..height {
+        let row = y * width;
+        for x in 0..width {
+            if kind[row + x] != LAND {
+                continue;
+            }
+            let own = column[row + x];
+            let mut best = own * own;
+            let mut dx: i64 = 1;
+            while dx <= limit && dx * dx < best {
+                let ix = x as i64;
+                if ix - dx >= 0 {
+                    let g = column[row + (ix - dx) as usize];
+                    best = best.min(g * g + dx * dx);
+                }
+                if ix + dx < width as i64 {
+                    let g = column[row + (ix + dx) as usize];
+                    best = best.min(g * g + dx * dx);
+                }
+                dx += 1;
+            }
+            if best <= limit * limit {
+                out[row + x] = (best as f64).sqrt();
+            }
+        }
+    }
+    out
+}
+
 /// Four-neighbour distance of land pixels from the nearest water pixel: 1 for land next to water,
 /// up to `limit`; 0 for water and for land farther than `limit`.
 pub fn land_edge_distance(kind: &[u8], width: usize, height: usize, limit: u32) -> Vec<u8> {
@@ -127,7 +183,8 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
     let mw = macro_relief.width;
     let mh = macro_relief.height;
     let mut out = vec![0.0_f32; width * height];
-    let edge = land_edge_distance(kind, width, height, COAST_EASE_PIXELS);
+    let edge = land_edge_distance(kind, width, height, COAST_RAMP_PIXELS);
+    let ease = coast_distance(kind, width, height, COAST_EASE_PIXELS);
     let coast_cliff = macro_relief.coast_cliff;
     let wavelength = f64::max(12.0, 0.0046 * width as f64);
     let broad = f64::max(24.0, 0.0125 * width as f64);
@@ -183,10 +240,11 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
                 if near > 0 && near <= COAST_RAMP_PIXELS {
                     h = lerp(LAND_FLOOR, f64::max(h, LAND_FLOOR), smoothstep(f64::from(near - 1) / f64::from(COAST_RAMP_PIXELS - 1)));
                 }
-                if near > 0 {
+                let far = ease[pixel];
+                if far > 0.0 {
                     let cell = (y / 2).min(mh - 1) * mw + (x / 2).min(mw - 1);
                     if coast_cliff.is_none_or(|cliff| cliff[cell] != 1) {
-                        h = soft_min(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * f64::from(near - 1), COAST_EASE_SOFTNESS);
+                        h = soft_min(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * (far - 1.0), COAST_EASE_SOFTNESS);
                     }
                 }
                 out[pixel] = (if h < LAND_FLOOR { LAND_FLOOR } else { h }) as f32;
@@ -209,6 +267,20 @@ mod tests {
         assert_eq!(land_edge_distance(&kind, 10, 1, 6), vec![0, 1, 2, 3, 4, 4, 3, 2, 1, 0]);
         assert_eq!(land_edge_distance(&kind, 10, 1, 2), vec![0, 1, 2, 0, 0, 0, 0, 2, 1, 0]);
         assert_eq!(land_edge_distance(&[LAND; 4], 2, 2, 6), vec![0; 4]);
+    }
+
+    #[test]
+    fn coast_distance_is_straight_line() {
+        // A 7 x 7 island of land with one water pixel in the middle of the top row.
+        let mut kind = vec![LAND; 49];
+        kind[3] = 0;
+        let d = coast_distance(&kind, 7, 7, 4);
+        assert_eq!(d[3], 0.0);
+        assert_eq!(d[10], 1.0);
+        assert_eq!(d[2], 1.0);
+        assert_eq!(d[9], 2.0_f64.sqrt());
+        assert_eq!(d[7 * 3 + 5], 13.0_f64.sqrt());
+        assert_eq!(d[7 * 6 + 3], 0.0, "farther than the limit");
     }
 
     /// The measure of issue 264: the share of shore pixels whose land rises by 30 or more within 4 px.
