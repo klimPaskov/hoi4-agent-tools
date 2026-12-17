@@ -4,6 +4,12 @@ import { ServiceError } from './result.js';
 import type { OperationContext } from './operation-context.js';
 
 const artifactResourceLimit = 1_048_576;
+/**
+ * A read of an image with no offset or length selector returns the whole file up to this size, so
+ * the picture a client shows is never a PNG cut at the chunk size. Larger images stay chunked and
+ * say so (`complete: false`, a continuation URI), and the tool result names their chunk count.
+ */
+export const artifactImageWholeReadLimit = 16_777_216;
 const artifactChunkMetadataKey = 'io.github.klimpaskov/hoi4-agent-tools.artifact-byte-range';
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -12,12 +18,13 @@ export const artifactResourceDefinition = {
   uriTemplate: 'hoi4-agent://workspace/{workspaceId}/artifact/{sha256}/{provenanceHash}/{name}',
   title: 'HOI4 review artifact',
   description:
-    'Complete plans, diagnostics, layouts, previews, event graphs, routes, state and scope reports, comparisons, and diffs. Reads accept zero-based byte offset and positive byte length query selectors; each response reports its exact byte range and continuation URI in _meta.',
+    'Complete plans, diagnostics, layouts, previews, event graphs, routes, state and scope reports, comparisons, and diffs. Reads accept zero-based byte offset and positive byte length query selectors; each response reports its exact byte range and continuation URI in _meta. Any other content over 1 MiB is partial: check complete in _meta and follow continuationUri. A read of an image without selectors returns the whole file up to 16 MiB.',
   _meta: {
     [artifactChunkMetadataKey]: {
       version: 1,
       unit: 'byte',
       maxChunkSize: artifactResourceLimit,
+      imageWholeReadLimit: artifactImageWholeReadLimit,
       selectors: {
         offset: { type: 'integer', minimum: 0, default: 0 },
         length: {
@@ -31,6 +38,25 @@ export const artifactResourceDefinition = {
     },
   },
 } as const;
+
+/**
+ * What a client must know before it reads an artifact link: the sentence is empty when one read
+ * returns the whole file, and otherwise names the total size and the number of chunks.
+ */
+export function artifactPartialReadNotice(artifact: {
+  mimeType: string;
+  size?: number | undefined;
+}): string | undefined {
+  const size = artifact.size;
+  if (size === undefined || size <= artifactResourceLimit) return undefined;
+  const wholeImage =
+    artifact.mimeType.startsWith('image/') &&
+    artifact.mimeType !== 'image/svg+xml' &&
+    size <= artifactImageWholeReadLimit;
+  if (wholeImage) return undefined;
+  const chunks = Math.ceil(size / artifactResourceLimit);
+  return `Partial read: ${size} bytes in total, so one read returns only the first ${artifactResourceLimit} bytes. Read all ${chunks} chunks by following continuationUri in each response's _meta until complete is true.`;
+}
 
 function assertResourceSelectors(uri: URL, allowed: readonly string[]): void {
   if (uri.hash !== '' || uri.username !== '' || uri.password !== '' || uri.port !== '') {
@@ -195,12 +221,22 @@ export async function readArtifactResource(
       ],
     };
   }
-  const artifact = await engine.artifacts.read(
+  let artifact = await engine.artifacts.read(
     workspace,
     contentArtifactUri(uri),
     { offset, length },
     signal,
   );
+  const wholeImageRead =
+    artifact.mimeType.startsWith('image/') &&
+    artifact.mimeType !== 'image/svg+xml' &&
+    !uri.searchParams.has('offset') &&
+    !uri.searchParams.has('length') &&
+    artifact.totalSize > artifact.bytes.length &&
+    artifact.totalSize <= artifactImageWholeReadLimit;
+  if (wholeImageRead) {
+    artifact = await engine.artifacts.read(workspace, contentArtifactUri(uri), undefined, signal);
+  }
   const textual =
     artifact.mimeType.startsWith('text/') ||
     artifact.mimeType === 'application/json' ||
