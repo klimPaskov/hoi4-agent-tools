@@ -59,6 +59,8 @@ struct Style {
     antialias: Option<bool>,
     embolden: Option<f64>,
     hinting: Option<String>,
+    opacity: Option<f64>,
+    linear_advances: Option<bool>,
     colour: Option<[u8; 4]>,
     border_colour: Option<[u8; 4]>,
     outline: Option<Outline>,
@@ -71,7 +73,7 @@ impl Style {
         macro_rules! take {
             ($($field:ident),*) => {$(if other.$field.is_some() { self.$field = other.$field.clone(); })*};
         }
-        take!(size, line_height, baseline, antialias, embolden, hinting, colour, border_colour, outline, shadow, gradient);
+        take!(size, line_height, baseline, antialias, embolden, hinting, opacity, linear_advances, colour, border_colour, outline, shadow, gradient);
     }
 }
 
@@ -135,6 +137,12 @@ pub struct ResolvedFont {
     pub shadow: Option<Shadow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gradient: Option<Gradient>,
+    /// Alpha multiplier of the whole glyph (`opacity`, also inside `effects`); absent when 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+    /// `linear_advances = no` rounds each advance to whole pixels; absent means the face's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linear_advances: Option<bool>,
 }
 
 pub fn hex_rgba(c: [u8; 4]) -> String {
@@ -244,6 +252,8 @@ fn style(doc: &Document, block: &Block) -> Style {
         antialias: boolean(doc, block, "antialias"),
         embolden: number(doc, block, "embolden"),
         hinting: scalar(doc, block, "hinting"),
+        opacity: effects.and_then(|e| number(doc, e, "opacity")).or_else(|| number(doc, block, "opacity")),
+        linear_advances: boolean(doc, block, "linear_advances"),
         colour: scalar(doc, block, "color").and_then(|c| parse_colour(&c)),
         border_colour: scalar(doc, block, "border_color").and_then(|c| parse_colour(&c)),
         outline: effect(doc, block, effects, outline),
@@ -456,6 +466,8 @@ impl FontCatalog {
             text_colours: text_colours.into_iter().map(|(k, v)| (k.to_string(), hex_rgb(v))).collect(),
             antialias: style.antialias.unwrap_or(true),
             embolden: style.embolden.filter(|e| *e > 0.0),
+            opacity: style.opacity.filter(|o| *o < 1.0).map(|o| o.clamp(0.0, 1.0)),
+            linear_advances: style.linear_advances,
             outline: style.outline,
             shadow: style.shadow,
             gradient: style.gradient,
@@ -466,6 +478,22 @@ impl FontCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_1203_effect_keys_are_read() {
+        let text = "bitmapfonts = {\n truetypefont = {\n name = \"hoi_x\"\n fontfiles = \"f\"\n size = 14\n linear_advances = yes\n color_pages = yes\n supersample = 3\n language_override = {\n languages = { \"l_korean\" }\n linear_advances = no\n effects = {\n opacity = 0.5\n outline = { blur = 0.4 spread = 10 }\n gradient = { top = 0.0 bottom = 0.0 }\n }\n }\n }\n}\n";
+        let mut catalog = FontCatalog::default();
+        catalog.add_gfx(&read_gfx_fonts(&Document::parse(text.as_bytes().to_vec()), "t:core.gfx"));
+        let font = "fontfiles = {\n name = \"f\"\n group = {\n languages = { \"l_english\" }\n files = { \"gfx/fonts/f.ttf\" }\n }\n}\n";
+        catalog.add_font_files(&read_font_files(&Document::parse(font.as_bytes().to_vec()), "t:f.font"));
+        let english = catalog.resolve("hoi_x", "l_english").unwrap();
+        assert_eq!((english.opacity, english.linear_advances, english.outline), (None, Some(true), None));
+        let korean = catalog.resolve("hoi_x", "l_korean").unwrap();
+        assert_eq!(korean.opacity, Some(0.5));
+        assert_eq!(korean.linear_advances, Some(false));
+        assert_eq!(korean.outline, Some(Outline { blur: 0.4, spread: 10.0 }));
+        assert_eq!(korean.gradient, Some(Gradient { top: 0.0, start: 0.0, bottom: 0.0 }));
+    }
 
     #[test]
     fn colours_are_alpha_first() {

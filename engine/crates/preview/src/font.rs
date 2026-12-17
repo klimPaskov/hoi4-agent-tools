@@ -125,11 +125,26 @@ pub struct TrueTypeStyle {
     pub outline: Option<Outline>,
     pub shadow: Option<Shadow>,
     pub gradient: Option<Gradient>,
+    /// Alpha multiplier of the whole glyph.
+    pub opacity: f32,
+    /// `linear_advances = no`: every advance is rounded to whole pixels.
+    pub linear_advances: bool,
 }
 
 impl Default for TrueTypeStyle {
     fn default() -> Self {
-        TrueTypeStyle { size: 16.0, line_height: None, baseline: None, antialias: true, embolden: None, outline: None, shadow: None, gradient: None }
+        TrueTypeStyle {
+            size: 16.0,
+            line_height: None,
+            baseline: None,
+            antialias: true,
+            embolden: None,
+            outline: None,
+            shadow: None,
+            gradient: None,
+            opacity: 1.0,
+            linear_advances: true,
+        }
     }
 }
 
@@ -306,7 +321,7 @@ impl Font {
                     }
                     // Glyphs stand on whole pixels, as hinted game text does.
                     placed.push(Placed::TrueType { face: face_index, id, x: pen.round() as i32 });
-                    pen += scaled.h_advance(id);
+                    pen += if style.linear_advances { scaled.h_advance(id) } else { scaled.h_advance(id).round() };
                     previous = Some((face_index, id));
                 }
                 (placed, pen.round() as i32)
@@ -445,7 +460,8 @@ impl Font {
                 if a == 0 {
                     continue;
                 }
-                canvas.blend(pen_x + raster.left + column as i32, py, colour, u32::from(a));
+                let a = (f32::from(a) * style.opacity).round() as u32;
+                canvas.blend(pen_x + raster.left + column as i32, py, colour, a);
             }
         }
     }

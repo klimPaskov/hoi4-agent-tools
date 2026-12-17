@@ -10,6 +10,15 @@ import type { GuiFontDefinition, GuiFontFileGroup, GuiFontLanguageOverride } fro
  * The Rust focus preview reads the same files with its own reader
  * (`engine/crates/preview/src/font_def.rs`). Both pass the shared cases in
  * `engine/fixtures/fonts/catalog-cases.json`; {@link normalizedFont} is the shape they compare.
+ *
+ * Keys of game 1.20.3 that this reader does not carry, on purpose. The window renderer draws SVG
+ * text with fontkit, which has no outline, shadow, gradient or opacity, so `effects` (and the
+ * `outline`, `shadow`, `gradient` and `opacity` keys inside it), `embolden`, `linear_advances`,
+ * `supersample`, `hinting` and `color_pages` change nothing in its output. Only the Rust preview
+ * draws them (`opacity` and `linear_advances` are read in `font_def.rs`; `supersample`, `hinting`
+ * and `color_pages` are not: the rasterizer is analytic and unhinted, so advances stay fractional
+ * where the game rounds them (about 2.5% narrower text), and page colours are unmeasured). `core_chinese.gfx` and `core_korean.gfx` are gone
+ * in 1.20.3: Chinese and Korean fonts come from `language_override` and the `.font` groups.
  */
 
 function hasLanguage(languages: readonly string[], language: string): boolean {

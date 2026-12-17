@@ -479,6 +479,8 @@ impl Assets {
                     outline: def.outline,
                     shadow: def.shadow,
                     gradient: def.gradient,
+                    opacity: def.opacity.unwrap_or(1.0) as f32,
+                    linear_advances: def.linear_advances.unwrap_or(true),
                 };
                 Font::truetype(faces, style, colour, def.border_colour.as_deref().and_then(parse_hex), text_colours)
             }
