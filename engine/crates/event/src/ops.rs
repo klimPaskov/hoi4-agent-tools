@@ -465,11 +465,19 @@ pub fn register_inspect(registry: &mut Registry) {
         match outcome {
             Ok(inspection) => {
                 let answered = started.elapsed().as_millis() as u64;
+                let serialize_started = Instant::now();
                 let mut body = crate::val::Map::new();
                 body.insert("report".into(), inspection.report);
                 body.insert("summary".into(), inspection.summary.unwrap_or_default());
                 let body = Compact::Object(body);
-                payload_response("inspection", &body, 1, json!({ "inspect": answered }))
+                let mut response = payload_response("inspection", &body, 1, json!({ "inspect": answered }));
+                if std::env::var_os("HOI4_EVENT_TRACE").is_some()
+                    && let Err(error) = response.result.as_mut()
+                    && let Some(message) = error.get_mut("message")
+                {
+                    *message = json!(format!("{} [computed in {answered} ms, serialized in {} ms]", message.as_str().unwrap_or_default(), serialize_started.elapsed().as_millis()));
+                }
+                response
             }
             Err(refusal) => refusal_response(refusal),
         }

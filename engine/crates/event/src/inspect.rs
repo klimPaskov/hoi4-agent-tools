@@ -294,7 +294,9 @@ pub fn event_scan_report(graph: &Value, limit: usize) -> Value {
     let lists = ["nodes", "edges", "stateAccesses", "stateLinks", "issues", "diagnostics", "unresolved"];
     let record_count: usize = lists.iter().map(|key| list(graph, key).len()).sum();
     if record_count <= limit {
-        return json!({ "graph": graph });
+        let mut report = Map::new();
+        report.insert("graph".into(), graph.clone());
+        return Value::Object(report);
     }
     let (_, inventory) = bounded_source_hash_evidence(graph.get("sourceHashes").unwrap_or(&Value::Null));
     let group = |key: &str, field: &str| counts_by(list(graph, key).iter(), |item| text(item, field).to_string());

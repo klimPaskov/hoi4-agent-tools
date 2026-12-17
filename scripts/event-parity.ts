@@ -57,6 +57,7 @@ const { values } = parseArgs({
     'only-graph': { type: 'boolean' },
     bench: { type: 'string' },
     cases: { type: 'string' },
+    repeat: { type: 'string' },
     label: { type: 'string' },
     out: { type: 'string' },
   },
@@ -787,7 +788,7 @@ function enginePeakMb(): number | undefined {
     [
       '-NoProfile',
       '-Command',
-      "(Get-Process hoi4-engine -ErrorAction SilentlyContinue | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB",
+      '(Get-Process hoi4-engine -ErrorAction SilentlyContinue | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB',
     ],
     { encoding: 'utf8' },
   );
@@ -804,7 +805,8 @@ function enginePeakMb(): number | undefined {
  */
 async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
   const projectHelpers = true;
-  const perCase: Array<{ name: string; ms: number; bytes: number }> = [];
+  const repeat = Math.max(1, Number(values.repeat ?? '3'));
+  const perCase: Array<{ name: string; ms: number; bytes: number; engineMs?: number }> = [];
   let graphMs: number;
   let covered = 0;
   const heapBefore = Math.round(process.resourceUsage().maxRSS / 1024);
@@ -819,19 +821,27 @@ async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
       await writeFile(values.cases, JSON.stringify(cases));
     }
     for (const [name, params] of cases) {
-      const caseStarted = performance.now();
+      let best = Number.POSITIVE_INFINITY;
       let bytes = 0;
-      try {
-        bytes = JSON.stringify(eventInspectOutcome(graph, params)).length;
-      } catch (error) {
-        // A refusal is an answer too; its text is what the server would send.
-        bytes = String((error as Error).message).length;
+      for (let round = 0; round < repeat; round += 1) {
+        const caseStarted = performance.now();
+        try {
+          bytes = JSON.stringify(eventInspectOutcome(graph, params)).length;
+        } catch (error) {
+          // A refusal is an answer too; its text is what the server would send.
+          bytes = String((error as Error).message).length;
+        }
+        best = Math.min(best, performance.now() - caseStarted);
+        if (best > 5_000) break;
       }
-      perCase.push({ name, ms: performance.now() - caseStarted, bytes });
+      perCase.push({ name, ms: best, bytes });
     }
   } else {
-    if (values.cases === undefined) throw new Error('--bench rust needs --cases FILE from --bench ts');
-    const cases = JSON.parse(await readFile(values.cases, 'utf8')) as Array<[string, InspectParams]>;
+    if (values.cases === undefined)
+      throw new Error('--bench rust needs --cases FILE from --bench ts');
+    const cases = JSON.parse(await readFile(values.cases, 'utf8')) as Array<
+      [string, InspectParams]
+    >;
     const started = performance.now();
     const request = graphRequest(snapshot, projectHelpers, false);
     covered = request.covered;
@@ -842,25 +852,44 @@ async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
     if (!outcome.ok) throw new Error(`engine unavailable: ${JSON.stringify(outcome)}`);
     process.stderr.write(`engine graph ${JSON.stringify(outcome.response.result)}\n`);
     for (const [name, params] of cases) {
-      const caseStarted = performance.now();
-      const answer = await engine.request(
-        'event.inspect',
-        {
-          workspaceId: snapshot.workspaceId,
-          revision: snapshot.revision,
-          projectHelpers,
-          params,
-        },
-        Buffer.alloc(0),
-        { timeoutMs: 1_800_000 },
-      );
-      let bytes = 0;
-      if (answer.ok && answer.response.payload.length > 0) {
-        bytes = answer.response.payload.length;
-        // The server parses the answer before it shapes the MCP result.
-        if (bytes < HARNESS_COMPARE_LIMIT_BYTES) JSON.parse(answer.response.payload.toString('utf8'));
+      let best = Number.POSITIVE_INFINITY;
+      let kept: { bytes: number; engineMs: number | undefined } = { bytes: 0, engineMs: undefined };
+      for (let round = 0; round < repeat; round += 1) {
+        const caseStarted = performance.now();
+        const answer = await engine.request(
+          'event.inspect',
+          {
+            workspaceId: snapshot.workspaceId,
+            revision: snapshot.revision,
+            projectHelpers,
+            params,
+          },
+          Buffer.alloc(0),
+          { timeoutMs: 1_800_000 },
+        );
+        let bytes = 0;
+        const engineMs = answer.ok
+          ? (answer.response.result as { timingsMs?: { inspect?: number } }).timingsMs?.inspect
+          : undefined;
+        if (answer.ok && answer.response.payload.length > 0) {
+          bytes = answer.response.payload.length;
+          // The server parses the answer before it shapes the MCP result.
+          if (bytes < HARNESS_COMPARE_LIMIT_BYTES)
+            JSON.parse(answer.response.payload.toString('utf8'));
+        }
+        const elapsed = performance.now() - caseStarted;
+        if (elapsed < best) {
+          best = elapsed;
+          kept = { bytes, engineMs };
+        }
+        if (best > 5_000) break;
       }
-      perCase.push({ name, ms: performance.now() - caseStarted, bytes });
+      perCase.push({
+        name,
+        ms: best,
+        bytes: kept.bytes,
+        ...(kept.engineMs === undefined ? {} : { engineMs: kept.engineMs }),
+      });
     }
   }
   const casesMs = perCase.reduce((sum, item) => sum + item.ms, 0);
@@ -874,6 +903,12 @@ async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
       casesMs: Math.round(casesMs),
       cases: perCase.length,
       slowest: slowest.map(({ name, ms }) => `${name} ${Math.round(ms)} ms`),
+      perCase: perCase.map(({ name, ms, bytes, engineMs }) => [
+        name,
+        Math.round(ms),
+        bytes,
+        engineMs,
+      ]),
       nodeMaxRssMb: Math.max(heapBefore, Math.round(process.resourceUsage().maxRSS / 1024)),
       enginePeakWorkingSetMb: side === 'rust' ? enginePeakMb() : undefined,
     })}\n`,

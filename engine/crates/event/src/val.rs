@@ -1225,11 +1225,11 @@ macro_rules! json_internal {
 
     (@object $object:ident () () ()) => {};
     (@object $object:ident [$($key:tt)+] ($value:expr) , $($rest:tt)*) => {
-        let _ = $object.insert(($($key)+).into(), $value);
+        let _ = $object.insert($crate::val::json_key!($($key)+), $value);
         $crate::val::json_internal!(@object $object () ($($rest)*) ($($rest)*));
     };
     (@object $object:ident [$($key:tt)+] ($value:expr)) => {
-        let _ = $object.insert(($($key)+).into(), $value);
+        let _ = $object.insert($crate::val::json_key!($($key)+), $value);
     };
     (@object $object:ident ($($key:tt)+) (: null $($rest:tt)*) $copy:tt) => {
         $crate::val::json_internal!(@object $object [$($key)+] ($crate::val::json_internal!(null)) $($rest)*);
@@ -1289,8 +1289,21 @@ macro_rules! json_internal {
     };
 }
 
+/// The key of a `json!` entry. A literal key is interned once per call site, so building a record
+/// costs an atomic increment per key instead of a hash lookup.
+macro_rules! json_key {
+    ($key:literal) => {{
+        static KEY: ::std::sync::OnceLock<$crate::val::Key> = ::std::sync::OnceLock::new();
+        KEY.get_or_init(|| $crate::val::Key::from($key)).clone()
+    }};
+    ($($key:tt)+) => {
+        $crate::val::Key::from($($key)+)
+    };
+}
+
 pub(crate) use json;
 pub(crate) use json_internal;
+pub(crate) use json_key;
 
 #[cfg(test)]
 mod tests {
