@@ -120,7 +120,7 @@ fn a_replace_refuses_to_drop_a_key_it_cannot_write_back() {
         ("\tdivision_names_group = TST_01\n", "\tdivision_names_group = TST_01\n\tis_locked = yes\n", "is_locked"),
         ("\t\tinfantry = { x = 0 y = 0 }\n", "\t\tinfantry = { x = 0 y = 0 override_model = x }\n", "regiments.infantry.override_model"),
     ] {
-        let error = plan_in(&FILE.replacen(from, to, 1), template.clone()).err().expect("refused");
+        let Err(error) = plan_in(&FILE.replacen(from, to, 1), template.clone()) else { panic!("refused") };
         assert_eq!(error.code, "OOB_WRITE_LAYOUT_UNSUPPORTED");
         assert!(error.message.contains(&format!("`{key}`")), "{}", error.message);
     }
