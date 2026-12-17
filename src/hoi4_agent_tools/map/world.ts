@@ -6,6 +6,7 @@
  * network are derived afterwards from the generated map by the shared planners in derived.ts.
  */
 import { ServiceError } from '../core/result.js';
+import { fractal2, smoothstep } from './relief/math.js';
 import { createBmp, type RgbColor } from './bmp.js';
 import type { ReferenceWorldRaster } from './reference-world.js';
 import { generateWorldDrainage } from './world-drainage.js';
@@ -2853,10 +2854,16 @@ export function generateWorld(
     hills: 0.3,
     plains: 0.22,
   };
+  // Trees grow in stands, as the base game's do: a broad noise field gathers them into woods and
+  // leaves open country between, and a second one blurs the borders between the climate types.
+  const standScale = Math.max(6, treeWidth * 0.01);
+  const borderScale = Math.max(12, treeWidth * 0.03);
   for (let y = 0; y < treeHeight; y += 1) {
     const row = Math.floor((y * height) / treeHeight);
-    const temperature = 30 - 45 * pixelLatitude(row, height, spec.climate);
+    const rowTemperature = 30 - 45 * pixelLatitude(row, height, spec.climate);
     for (let x = 0; x < treeWidth; x += 1) {
+      const temperature =
+        rowTemperature + (fractal2(spec.seed + 104729, x, y, borderScale, 2) - 0.5) * 14;
       const source = row * width + Math.floor((x * width) / treeWidth);
       if (surface.kind[source] !== LAND) continue;
       const type = visualTerrain(source);
@@ -2867,7 +2874,10 @@ export function generateWorld(
       const moisture = Math.min(1, surface.moisture[source]! + (river ? 0.3 : 0));
       // Open land needs water; forests and jungles are drawn as wooded already.
       const wooded = type === 'forest' || type === 'jungle';
-      const chance = wooded ? base : base * Math.max(0, (moisture - 0.25) / 0.5);
+      const stand = smoothstep((fractal2(spec.seed + 7919, x, y, standScale, 3) - 0.42) / 0.22);
+      const chance = wooded
+        ? base * (0.55 + 0.45 * stand)
+        : base * 3.2 * stand * Math.max(0, (moisture - 0.25) / 0.5);
       if (lattice(spec.seed + 32452843, x, y) >= chance) continue;
       const dense = wooded && moisture > 0.55;
       treePixels[y * treeWidth + x] =
