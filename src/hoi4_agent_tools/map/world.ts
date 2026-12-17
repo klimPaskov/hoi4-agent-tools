@@ -2848,8 +2848,8 @@ export function generateWorld(
     return false;
   };
   const treeDensity: Record<string, number> = {
-    forest: 0.9,
-    jungle: 0.9,
+    forest: 0.8,
+    jungle: 0.8,
     marsh: 0.55,
     hills: 0.3,
     plains: 0.22,
