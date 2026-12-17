@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PACKAGE_BIN_TARGETS,
   REQUIRED_PACKAGE_FILES,
+  missingRequiredFilesMessage,
 } from '../../scripts/distribution/package-fixture.js';
 import { npmPackResults } from '../../scripts/distribution/npm-pack-json.js';
 
@@ -275,6 +276,25 @@ describe('offline package and Registry metadata', () => {
     expect(packageJson.engines.node).toBe('^22.19.0 || ^24.0.0');
     expect(packageJson.publishConfig).toEqual({ access: 'public', provenance: true });
     expect(REQUIRED_PACKAGE_FILES).toContain('server.json');
+    expect(REQUIRED_PACKAGE_FILES).toContain('npm-shrinkwrap.json');
+  });
+
+  it('explains a pack without the shrinkwrap on npm 12 and stays strict on every npm', () => {
+    const missing = ['npm-shrinkwrap.json'];
+    expect(missingRequiredFilesMessage(missing, '12.2.2')).toContain('by design');
+    expect(missingRequiredFilesMessage(missing, '12.2.2')).toContain('11.16.0');
+    expect(missingRequiredFilesMessage(missing, '12.2.2')).toContain(
+      'missing required files: npm-shrinkwrap.json',
+    );
+    // A pack that lacks the file on npm 11, an unknown npm, or lacks another file is a real fault.
+    for (const version of ['11.16.0', '10.9.11', undefined]) {
+      expect(missingRequiredFilesMessage(missing, version)).toBe(
+        'missing required files: npm-shrinkwrap.json',
+      );
+    }
+    expect(missingRequiredFilesMessage(['LICENSE'], '12.2.2')).toBe(
+      'missing required files: LICENSE',
+    );
     expect(REQUIRED_PACKAGE_FILES).toContain('npm-shrinkwrap.json');
   });
 

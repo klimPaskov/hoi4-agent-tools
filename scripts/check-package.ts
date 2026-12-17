@@ -2,7 +2,10 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import process from 'node:process';
 import { npmPackResults } from './distribution/npm-pack-json.js';
-import { REQUIRED_PACKAGE_FILES } from './distribution/package-fixture.js';
+import {
+  REQUIRED_PACKAGE_FILES,
+  missingRequiredFilesMessage,
+} from './distribution/package-fixture.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const npmCli = process.env.npm_execpath;
@@ -35,8 +38,10 @@ if (packed.length !== 1) throw new Error('npm pack did not return exactly one pa
 const paths = new Set(
   packed[0]?.files.map(({ path: filePath }) => filePath.replaceAll('\\', '/')) ?? [],
 );
-for (const required of REQUIRED_PACKAGE_FILES) {
-  if (!paths.has(required)) throw new Error(`Packed package is missing ${required}`);
+const missing = REQUIRED_PACKAGE_FILES.filter((required) => !paths.has(required));
+if (missing.length > 0) {
+  const npmVersion = /^npm\/(\S+)/u.exec(process.env.npm_config_user_agent ?? '')?.[1];
+  throw new Error(`Packed package is ${missingRequiredFilesMessage(missing, npmVersion)}`);
 }
 const forbidden = [...paths].filter(
   (filePath) =>

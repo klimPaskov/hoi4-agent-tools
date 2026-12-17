@@ -72,5 +72,6 @@ See the package [Security Policy](../SECURITY.md) for private vulnerability repo
 ## Dependencies
 
 `npm-shrinkwrap.json` is published and fixes the complete production dependency tree for every consumer, who no longer receive newer transitive releases on their own.
+Package checks (`npm run pack:check`, `tests/integration/package-install.test.ts`) need npm 11, the release workflows' npm (11.16.0). npm 12 stopped reading and packing `npm-shrinkwrap.json` on purpose, so on npm 12 both checks fail with that explanation and stay strict. A consumer's npm 12 ignores the shrinkwrap inside a dependency too; the supported npm 12 route for a locked tree is `bundleDependencies`, which this package does not use yet. Run them with `npx npm@11.16.0 run pack:check` on a host with npm 12.
 Run `npm audit --omit=dev` and `npm audit signatures` before each release, and publish a new version with a refreshed shrinkwrap when a production advisory is fixed upstream.
 Keep `overrides` inside every dependent's declared range; consumers do not apply this package's overrides, and `tests/package/metadata.test.ts` checks each production dependency edge in the shrinkwrap against its range.
