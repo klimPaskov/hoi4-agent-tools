@@ -113,6 +113,8 @@ The window layout is the game's, so the GUI renderer's layout lint of it (resolu
 
 A hidden event (`hidden = yes` or `hide_window = yes`) opens no window, so the tool answers `EVENT_WINDOW_HIDDEN_BLOCKED` and renders nothing.
 
+A render draws its chain from left to right: each connector leaves the right side of its source and enters the left side of its target with an arrowhead, and loops return below the boxes. With a `selector`, the footer, `counts`, validation and source hashes cover the selection, `omittedNodes` counts what the same chain holds beyond the picture, and a selector that matches nothing answers the not-found error. The scan itself still reads every event source, because callers can be anywhere.
+
 Large overview requests return a compact overview plus bounded branch JSON/SVG/PNG resources and a coverage manifest. The manifest indexes every generated data artifact by canonical MCP resource URI, including artifacts omitted from the compact tool response. Follow those links instead of asking the agent to reason from one unreadable all-node image.
 
 Dynamic and meta-generated targets that cannot be resolved statically remain explicit unresolved edges. The renderer never invents a destination.

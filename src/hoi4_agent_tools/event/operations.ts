@@ -11,6 +11,7 @@ import {
   eventCompareRequestSchema,
 } from '../schemas/event.js';
 import type { EventGraphSnapshot } from './model.js';
+import { issueSubjectIds } from './queries.js';
 import { EVENT_GRAPH_SNAPSHOT_MAX_BYTES } from './limits.js';
 import {
   eventDiagnostics,
@@ -272,8 +273,60 @@ export async function inspectEvents(viewer: EventChainViewer, input: EventInspec
   return result;
 }
 
+/**
+ * The part of a graph a selected render stands on: its nodes, the edges and state between them,
+ * and the findings about them. A finding without subjects counts when it is in their files.
+ */
+function selectedEventGraph(
+  graph: EventGraphSnapshot,
+  selectedNodeIds: readonly string[],
+): EventGraphSnapshot {
+  const selected = new Set(selectedNodeIds);
+  const nodes = graph.nodes.filter(({ id }) => selected.has(id));
+  const paths = new Set(
+    nodes.flatMap(({ sourcePath, location }) =>
+      [sourcePath, location?.path].filter((value): value is string => value !== undefined),
+    ),
+  );
+  const inPaths = ({ location }: { location?: { path: string } }): boolean =>
+    location !== undefined && paths.has(location.path);
+  const edges = graph.edges.filter(({ from, to }) => selected.has(from) && selected.has(to));
+  const stateAccesses = graph.stateAccesses.filter(({ ownerId }) => selected.has(ownerId));
+  const issues = graph.issues.filter((issue) => {
+    const subjects = issueSubjectIds(issue);
+    return subjects.length > 0 ? subjects.some((id) => selected.has(id)) : inPaths(issue);
+  });
+  const count = (kind: EventGraphSnapshot['nodes'][number]['kind']): number =>
+    nodes.filter((node) => node.kind === kind).length;
+  return {
+    ...graph,
+    nodes,
+    edges,
+    stateAccesses,
+    issues,
+    diagnostics: graph.diagnostics.filter(inPaths),
+    statistics: {
+      ...graph.statistics,
+      eventCount: count('event'),
+      optionCount: count('option'),
+      entryCount: count('entry'),
+      helperCount: count('helper'),
+      unresolvedNodeCount: count('unresolved'),
+      terminalCount: count('terminal'),
+      edgeCount: edges.length,
+      derivedEdgeCount: edges.filter(({ derived }) => derived).length,
+      stateAccessCount: stateAccesses.length,
+      issueCount: issues.length,
+    },
+  };
+}
+
 export async function renderEvents(viewer: EventChainViewer, input: EventRenderServiceInput) {
   const rendered = await viewer.renderAndStore(input);
+  const answered =
+    input.selector === undefined
+      ? rendered.graph
+      : selectedEventGraph(rendered.graph, rendered.render.selectedNodeIds);
   const result = emptyServiceResult(input.workspaceId, {
     view: rendered.render.view,
     analysisMode: rendered.graph.analysisMode ?? 'full',
@@ -282,7 +335,7 @@ export async function renderEvents(viewer: EventChainViewer, input: EventRenderS
     layoutHash: rendered.render.layout.layoutHash,
     hashes: rendered.render.hashes,
     counts: {
-      ...eventGraphCounts(rendered.graph, rendered.artifacts.length),
+      ...eventGraphCounts(answered, rendered.artifacts.length),
       selectedNodes: rendered.render.selectedNodeIds.length,
       omittedNodes: rendered.render.omittedNodeCount,
       branchRenders: rendered.branches.length,
@@ -300,7 +353,7 @@ export async function renderEvents(viewer: EventChainViewer, input: EventRenderS
   result.code = rendered.graph.complete ? 'EVENT_RENDERED' : 'EVENT_RENDERED_PARTIAL';
   setInlineFilesScanned(result, rendered.graph.filesScanned);
   result.artifacts = rendered.artifacts.map(publicArtifactLink);
-  result.validation = eventGraphValidation(rendered.graph);
+  result.validation = eventGraphValidation(answered);
   return result;
 }
 

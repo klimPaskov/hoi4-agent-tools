@@ -120,9 +120,32 @@ function boundedSelection(
     selectorTrace = new Set(trace.nodes.map(({ id }) => id));
   }
 
+  // What belongs to the selection: everything that leads to it and everything it leads to.
+  const chain = new Set(selectorNodes);
+  if (selectorNodes.length > 0) {
+    for (const direction of ['upstream', 'downstream'] as const) {
+      const trace = traceEventGraph(
+        graph,
+        selectorNodes,
+        {
+          maxDepth: graph.nodes.length,
+          maxNodes: graph.nodes.length,
+          maxEdges: Number.MAX_SAFE_INTEGER,
+          direction,
+          expandHelpers: options.expandHelpers ?? false,
+        },
+        options.signal,
+      );
+      for (const { id } of trace.nodes) chain.add(id);
+    }
+  }
+  // A neighbourhood is asked for with its siblings. Every other view stays on the chain itself.
+  if (options.selector !== undefined && options.view !== 'neighborhood')
+    selectorTrace = new Set([...selectorTrace].filter((id) => chain.has(id)));
+
   const withinSelector = (ids: Iterable<string>): string[] => {
     const values = [...new Set(ids)].sort(compareCodeUnits);
-    return selectorTrace.size === 0 ? values : values.filter((id) => selectorTrace.has(id));
+    return options.selector === undefined ? values : values.filter((id) => selectorTrace.has(id));
   };
 
   if (options.view === 'entries') {
@@ -230,7 +253,12 @@ function boundedSelection(
       ) {
         add([edge.from]);
       }
-      if (byId.get(edge.from)?.kind === 'entry' && selected.has(edge.from)) add([edge.to]);
+      if (
+        byId.get(edge.from)?.kind === 'entry' &&
+        selected.has(edge.from) &&
+        (options.selector === undefined || chain.has(edge.to) || selectorTrace.has(edge.to))
+      )
+        add([edge.to]);
     }
     contextChanged = selected.size !== before;
   }
@@ -269,7 +297,11 @@ function boundedSelection(
         .map(({ id }) => id),
     );
   }
-  return { selected, omitted: Math.max(0, graph.nodes.length - selected.size) };
+  const omitted =
+    options.selector === undefined
+      ? Math.max(0, graph.nodes.length - selected.size)
+      : [...chain].filter((id) => !selected.has(id)).length;
+  return { selected, omitted };
 }
 
 function edgePath(points: EventGraphLayout['edges'][number]['points']): string {
@@ -352,6 +384,7 @@ function renderSvg(
   selectedNodeIds: ReadonlySet<string>,
   view: EventRenderView,
   omittedNodeCount: number,
+  scoped: boolean,
 ): string {
   const text = new DeterministicSvgTextRenderer();
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
@@ -449,13 +482,15 @@ function renderSvg(
           ]),
       ...(removed ? ['data-comparison-status="removed"'] : []),
     ].join(' ');
-    const label = text.render(truncateLabel(node.label), {
+    const name = truncateLabel(node.label);
+    const label = text.render(name, {
       x: placed.x + 12,
       y: placed.y + 31,
       fontSize: 15,
       fill: '#f3f7fb',
       weight: 600,
-      targetWidth: placed.width - 24,
+      // Narrow a name that does not fit its box; never stretch a short one.
+      ...(text.measure(name, 15) > placed.width - 24 ? { targetWidth: placed.width - 24 } : {}),
     });
     const kind = text.render(node.kind, {
       x: placed.x + 12,
@@ -486,8 +521,14 @@ function renderSvg(
     fill: '#e9f2fb',
     weight: 700,
   });
+  const hidden =
+    omittedNodeCount === 0
+      ? ''
+      : ` · ${omittedNodeCount} more ${scoped ? 'in this chain ' : ''}not shown`;
+  const loops =
+    layout.cyclicComponentCount === 0 ? '' : ` · ${layout.cyclicComponentCount} loop(s)`;
   const summary = text.render(
-    `${layout.nodes.length} shown · ${omittedNodeCount} omitted · ${layout.cyclicComponentCount} cyclic components`,
+    `${layout.nodes.length} shown${hidden}${loops}`,
     { x: 24, y: layout.height - 14, fontSize: 11, fill: '#9eb0c2' },
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="HOI4 event chain ${escapeXml(view)}"><defs><marker id="event-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8298ad"/></marker><marker id="state-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#49cfa6"/></marker>${text.definitions()}</defs><rect width="100%" height="100%" fill="#0d1721"/>${title}<g>${edges.join('')}</g><g>${stateLinks.join('')}</g><g>${nodes.join('')}</g>${summary}</svg>`;
@@ -543,7 +584,12 @@ export async function renderEventGraph(
     workspaceIdentity: graph.workspaceIdentity,
     view: options.view,
     graphRevision: graph.revision,
-    sourceHashes: graph.sourceHashes,
+    sourceHashes:
+      options.selector === undefined
+        ? graph.sourceHashes
+        : Object.fromEntries(
+            Object.entries(graph.sourceHashes).filter(([path]) => selectedSourcePaths.has(path)),
+          ),
     complete: graph.complete,
     filters: {
       ...(options.selector === undefined ? {} : { selector: options.selector }),
@@ -563,7 +609,14 @@ export async function renderEventGraph(
     layout,
     unresolved: selectedUnresolved,
   })}\n`;
-  const svg = renderSvg(graph, layout, selection.selected, options.view, selection.omitted);
+  const svg = renderSvg(
+    graph,
+    layout,
+    selection.selected,
+    options.view,
+    selection.omitted,
+    options.selector !== undefined,
+  );
   const budget = options.budget ?? new RenderBudget();
   budget.reserve(layout.width, layout.height, 'event chain render');
   budget.reserveRasterOperation(`event-chain:${sha256Bytes(svg)}`, 'event chain SVG rasterization');

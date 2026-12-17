@@ -107,6 +107,223 @@ function shardLayout(
   });
 }
 
+/**
+ * Rows packed per layer, so a selected chain stays a left-to-right flow without the gaps of the
+ * stable slots. A node sits level with the nodes that lead to it, siblings in source order.
+ */
+function compactRows(
+  nodes: readonly EventLayoutNode[],
+  edges: readonly EventGraphEdge[],
+  sources: ReadonlyMap<string, EventGraphNode>,
+  rowHeight: number,
+  padding: number,
+): EventLayoutNode[] {
+  const parents = new Map<string, string[]>();
+  for (const { from, to } of edges) {
+    const values = parents.get(to);
+    if (values === undefined) parents.set(to, [from]);
+    else values.push(from);
+  }
+  const layers = new Map<number, EventLayoutNode[]>();
+  for (const node of nodes) {
+    const values = layers.get(node.layer);
+    if (values === undefined) layers.set(node.layer, [node]);
+    else values.push(node);
+  }
+  const rows = new Map<string, number>();
+  const placed: EventLayoutNode[] = [];
+  for (const [, members] of [...layers.entries()].sort(([a], [b]) => a - b)) {
+    const ordered = members
+      .map((node) => {
+        const above = (parents.get(node.id) ?? []).flatMap((id) => rows.get(id) ?? []);
+        const location = sources.get(node.id)?.location;
+        return {
+          node,
+          wanted:
+            above.length === 0
+              ? undefined
+              : Math.floor(above.reduce((total, row) => total + row, 0) / above.length),
+          path: location?.path ?? '',
+          offset: location?.start.offset ?? 0,
+        };
+      })
+      .sort(
+        (left, right) =>
+          (left.wanted ?? Number.MAX_SAFE_INTEGER) - (right.wanted ?? Number.MAX_SAFE_INTEGER) ||
+          compareCodeUnits(left.path, right.path) ||
+          left.offset - right.offset ||
+          compareCodeUnits(left.node.id, right.node.id),
+      );
+    let next = 0;
+    for (const { node, wanted } of ordered) {
+      const row = Math.max(next, wanted ?? next);
+      next = row + 1;
+      rows.set(node.id, row);
+      placed.push({ ...node, y: padding + row * rowHeight });
+    }
+  }
+  return placed;
+}
+
+interface Gap {
+  horizontalGap: number;
+  verticalGap: number;
+  padding: number;
+}
+
+/**
+ * Orthogonal routes. Every edge leaves the right side of its source and enters the left side of
+ * its target, on its own attachment point and its own vertical lane, so no two edges share a
+ * line. An edge that cannot reach its target without crossing a box, a loop back included, runs
+ * through its own channel below the boxes.
+ */
+function routeEdges(
+  edges: readonly EventGraphEdge[],
+  nodes: readonly EventLayoutNode[],
+  { horizontalGap, verticalGap, padding }: Gap,
+): EventLayoutEdge[] {
+  const placed = new Map(nodes.map((node) => [node.id, node]));
+  const ordered = [...edges]
+    .filter(({ from, to }) => placed.has(from) && placed.has(to))
+    .sort((left, right) => compareCodeUnits(left.id, right.id));
+  const links = ordered.filter(({ from, to }) => from !== to);
+  const ports = (end: 'from' | 'to'): Map<string, number> => {
+    const other = end === 'from' ? 'to' : 'from';
+    const attached = new Map<string, EventGraphEdge[]>();
+    for (const edge of links) {
+      const values = attached.get(edge[end]);
+      if (values === undefined) attached.set(edge[end], [edge]);
+      else values.push(edge);
+    }
+    const result = new Map<string, number>();
+    for (const [id, values] of attached) {
+      const node = placed.get(id)!;
+      values.sort(
+        (left, right) =>
+          placed.get(left[other])!.y - placed.get(right[other])!.y ||
+          placed.get(left[other])!.x - placed.get(right[other])!.x ||
+          compareCodeUnits(left.id, right.id),
+      );
+      values.forEach((edge, index) => {
+        result.set(edge.id, node.y + (node.height * (index + 1)) / (values.length + 1));
+      });
+    }
+    return result;
+  };
+  const outgoing = ports('from');
+  const incoming = ports('to');
+  const boxes = [...nodes].sort((left, right) => left.y - right.y);
+  const crossesBox = (y: number, start: number, end: number): boolean =>
+    boxes.some(
+      (box) => y >= box.y && y <= box.y + box.height && box.x < end && box.x + box.width > start,
+    );
+  const bottom = Math.max(0, ...nodes.map((node) => node.y + node.height));
+
+  interface Lane {
+    edgeId: string;
+    left: number;
+    right: number;
+    enter: number;
+    leave: number;
+    x: number;
+  }
+  const lanes: Lane[] = [];
+  const lane = (edgeId: string, left: number, right: number, enter: number, leave: number) => {
+    const value = { edgeId, left, right, enter, leave, x: (left + right) / 2 };
+    lanes.push(value);
+    return value;
+  };
+  const beforeTarget = (to: EventLayoutNode): number => Math.max(8, to.x - horizontalGap);
+  const direct = new Map<string, Lane>();
+  const channelled: Array<{ edge: EventGraphEdge; first: Lane; second: Lane }> = [];
+  for (const edge of links) {
+    const from = placed.get(edge.from)!;
+    const to = placed.get(edge.to)!;
+    const fromY = outgoing.get(edge.id)!;
+    const toY = incoming.get(edge.id)!;
+    const start = from.x + from.width;
+    const adjacent = to.x > start && to.x - start <= horizontalGap;
+    if (adjacent || (to.x > start && !crossesBox(fromY, start, beforeTarget(to) + 1))) {
+      if (fromY !== toY) direct.set(edge.id, lane(edge.id, beforeTarget(to), to.x, fromY, toY));
+      continue;
+    }
+    channelled.push({
+      edge,
+      first: lane(edge.id, start, start + horizontalGap, fromY, bottom),
+      second: lane(edge.id, beforeTarget(to), to.x, bottom, toY),
+    });
+  }
+  // Lanes that turn down come first, the lowest start leftmost, then those that turn up, the
+  // highest start leftmost. That order keeps neighbouring edges from crossing twice.
+  const gaps = new Map<number, Lane[]>();
+  for (const value of lanes) {
+    const members = gaps.get(value.left);
+    if (members === undefined) gaps.set(value.left, [value]);
+    else members.push(value);
+  }
+  for (const members of gaps.values()) {
+    const down = (value: Lane): number => (value.leave >= value.enter ? 0 : 1);
+    members.sort(
+      (left, right) =>
+        down(left) - down(right) ||
+        (down(left) === 0 ? right.enter - left.enter : left.enter - right.enter) ||
+        compareCodeUnits(left.edgeId, right.edgeId),
+    );
+    members.forEach((value, index) => {
+      value.x = value.left + ((value.right - value.left) * (index + 1)) / (members.length + 1);
+    });
+  }
+  const channelStep = Math.min(14, 1_400 / Math.max(1, channelled.length));
+  const channels = new Map(
+    channelled.map(({ edge, first, second }, index) => [
+      edge.id,
+      { first, second, y: bottom + verticalGap / 2 + index * channelStep },
+    ]),
+  );
+  return ordered.map((edge) => {
+    const from = placed.get(edge.from)!;
+    const to = placed.get(edge.to)!;
+    const identity = { id: edge.id, from: edge.from, to: edge.to };
+    if (from.id === to.id) {
+      const loopRight = from.x + from.width + horizontalGap / 2;
+      const loopTop = Math.max(4, from.y - verticalGap / 2);
+      return {
+        ...identity,
+        points: [
+          { x: from.x + from.width, y: from.y + from.height - 8 },
+          { x: loopRight, y: from.y + from.height - 8 },
+          { x: loopRight, y: loopTop },
+          { x: from.x + from.width / 2, y: loopTop },
+          { x: from.x + from.width / 2, y: from.y },
+        ],
+      };
+    }
+    const start = { x: from.x + from.width, y: outgoing.get(edge.id)! };
+    const end = { x: to.x, y: incoming.get(edge.id)! };
+    const channel = channels.get(edge.id);
+    if (channel !== undefined)
+      return {
+        ...identity,
+        points: [
+          start,
+          { x: channel.first.x, y: start.y },
+          { x: channel.first.x, y: channel.y },
+          { x: channel.second.x, y: channel.y },
+          { x: channel.second.x, y: end.y },
+          end,
+        ],
+      };
+    const turn = direct.get(edge.id);
+    return {
+      ...identity,
+      points:
+        turn === undefined
+          ? [start, end]
+          : [start, { x: turn.x, y: start.y }, { x: turn.x, y: end.y }, end],
+    };
+  });
+}
+
 function retainedGraph(
   graph: EventGraphSnapshot,
   selectedNodeIds?: ReadonlySet<string>,
@@ -192,7 +409,7 @@ export function layoutEventGraph(
     const layerMembers = componentIds.flatMap((componentId) =>
       (componentMembers.get(componentId) ?? []).map((nodeId) => ({ nodeId, componentId })),
     );
-    if (layerMembers.length > STABLE_LAYER_ROWS) {
+    if (options.compact === true || layerMembers.length > STABLE_LAYER_ROWS) {
       for (const { nodeId, componentId } of layerMembers) {
         layoutNodes.push({
           id: nodeId,
@@ -222,14 +439,31 @@ export function layoutEventGraph(
       });
     }
   }
-  let dimensions = dimensionsFor(layoutNodes, padding);
+  if (options.compact === true)
+    layoutNodes = compactRows(
+      layoutNodes,
+      retained.edges,
+      new Map(retained.nodes.map((node) => [node.id, node])),
+      nodeHeight + verticalGap,
+      padding,
+    );
+  const gap = { horizontalGap, verticalGap, padding };
+  const route = (): { layoutEdges: EventLayoutEdge[]; width: number; height: number } => {
+    const layoutEdges = routeEdges(retained.edges, layoutNodes, gap);
+    const points = layoutEdges.flatMap((edge) => edge.points);
+    const size = dimensionsFor(layoutNodes, padding);
+    return {
+      layoutEdges,
+      width: points.reduce((most, { x }) => Math.max(most, Math.ceil(x + padding / 2)), size.width),
+      height: points.reduce((most, { y }) => Math.max(most, Math.ceil(y + padding)), size.height),
+    };
+  };
+  const overlapping =
+    new Set(layoutNodes.map(({ x, y }) => `${x}:${y}`)).size !== layoutNodes.length;
+  let routed = overlapping ? undefined : route();
   if (
-    options.compact === true ||
-    layoutNodes.some(
-      (node, index, values) =>
-        values.findIndex(({ x, y }) => x === node.x && y === node.y) !== index,
-    ) ||
-    renderDimensionViolation(dimensions.width, dimensions.height, 'event graph layout', {
+    routed === undefined ||
+    renderDimensionViolation(routed.width, routed.height, 'event graph layout', {
       maximumDimension: RENDER_MAX_DIMENSION,
       maximumPixels: RENDER_MAX_PIXELS,
     }) !== undefined
@@ -242,66 +476,10 @@ export function layoutEventGraph(
       verticalGap,
       padding,
     );
-    dimensions = dimensionsFor(layoutNodes, padding);
+    routed = route();
   }
   layoutNodes.sort((left, right) => compareCodeUnits(left.id, right.id));
-  const placed = new Map(layoutNodes.map((node) => [node.id, node]));
-  const layoutEdges = retained.edges.flatMap((edge): EventLayoutEdge[] => {
-    const from = placed.get(edge.from);
-    const to = placed.get(edge.to);
-    if (from === undefined || to === undefined) return [];
-    if (from.id === to.id) {
-      const loopRight = from.x + from.width + horizontalGap / 2;
-      const loopTop = Math.max(4, from.y - verticalGap / 2);
-      return [
-        {
-          id: edge.id,
-          from: edge.from,
-          to: edge.to,
-          points: [
-            { x: from.x + from.width, y: from.y + from.height / 2 },
-            { x: loopRight, y: from.y + from.height / 2 },
-            { x: loopRight, y: loopTop },
-            { x: from.x + from.width / 2, y: loopTop },
-            { x: from.x + from.width / 2, y: from.y },
-          ],
-        },
-      ];
-    }
-    if (to.x <= from.x) {
-      const sameColumn = to.x === from.x;
-      const outerX = sameColumn
-        ? Math.max(from.x + from.width, to.x + to.width) + horizontalGap / 2
-        : Math.max(4, Math.min(from.x, to.x) - horizontalGap / 2);
-      const fromPoint = sameColumn
-        ? { x: from.x + from.width, y: from.y + from.height / 2 }
-        : { x: from.x, y: from.y + from.height / 2 };
-      const toPoint = sameColumn
-        ? { x: to.x + to.width, y: to.y + to.height / 2 }
-        : { x: to.x + to.width, y: to.y + to.height / 2 };
-      return [
-        {
-          id: edge.id,
-          from: edge.from,
-          to: edge.to,
-          points: [fromPoint, { x: outerX, y: fromPoint.y }, { x: outerX, y: toPoint.y }, toPoint],
-        },
-      ];
-    }
-    const fromPoint = { x: from.x + from.width, y: from.y + from.height / 2 };
-    const toPoint = { x: to.x, y: to.y + to.height / 2 };
-    const middle = (fromPoint.x + toPoint.x) / 2;
-    return [
-      {
-        id: edge.id,
-        from: edge.from,
-        to: edge.to,
-        points: [fromPoint, { x: middle, y: fromPoint.y }, { x: middle, y: toPoint.y }, toPoint],
-      },
-    ];
-  });
-  layoutEdges.sort((left, right) => compareCodeUnits(left.id, right.id));
-  const { width, height } = dimensions;
+  const { layoutEdges, width, height } = routed;
   const withoutHash = {
     schemaVersion: 'event-layout.v1' as const,
     width,

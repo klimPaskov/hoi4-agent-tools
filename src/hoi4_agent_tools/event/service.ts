@@ -1681,6 +1681,11 @@ export class EventChainViewer {
       ...(input.principal === undefined ? {} : { principal: input.principal }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
+    if (
+      input.selector !== undefined &&
+      selectEventNodes(graph, input.selector, input.signal).length === 0
+    )
+      throw selectorNotFound(graph, input.selector);
     const budget = new RenderBudget();
     const renderOptions: EventRenderOptions = {
       view,
@@ -1854,7 +1859,10 @@ export class EventChainViewer {
       workspaceIdentity: graph.workspaceIdentity,
       graphRevision: graph.revision,
       graphHash: cachedEventGraphHash(graph, input.signal),
-      sourceHashes: graph.sourceHashes,
+      sourceHashes:
+        input.selector === undefined
+          ? graph.sourceHashes
+          : (JSON.parse(render.json) as { sourceHashes: Record<string, string> }).sourceHashes,
       complete: graph.complete,
       filters: {
         view,
@@ -1887,7 +1895,10 @@ export class EventChainViewer {
         hashes: branch.hashes,
       })),
       coverage: {
-        totalNodes: graph.nodes.length,
+        totalNodes:
+          input.selector === undefined
+            ? graph.nodes.length
+            : render.selectedNodeIds.length + render.omittedNodeCount,
         retainedBranchSourceNodes: branchGroups.reduce((total, group) => total + group.length, 0),
         omittedNodeCount: partitions.omittedNodeIds.length,
         omittedNodeIds: partitions.omittedNodeIds,
