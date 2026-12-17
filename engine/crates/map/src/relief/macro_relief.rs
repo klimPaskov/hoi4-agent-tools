@@ -349,13 +349,17 @@ fn apply_plateau(
             let (weight, roll) = if plateau.edge == PlateauEdge::Cliff {
                 (smoothstep((d - 0.5) / edge_cells), 0.0)
             } else {
-                // A table's rim varies in width along its length, and its scarp varies from a steep
+                // The scarp's foot wanders in and out of the drawn outline, cutting re-entrants and
+                // leaving spurs, its width varies along the rim, and its shape varies from a steep
                 // smooth step to a concave foot slope, so no rim runs ruler-straight (issue 263). The
-                // top rolls instead of standing level. Only + - * /, so it gives the same bits as the TS.
-                let width = edge_cells * (0.45 + 1.1 * fractal2(plateau_seed + 17.0, gx, gy, 0.06 * mwf, 2));
-                let t = clamp((d - 0.5) / width, 0.0, 1.0);
-                let shape = fractal2(plateau_seed + 29.0, gx, gy, 0.04 * mwf, 2);
-                let roll = (fractal2(plateau_seed + 41.0, gx, gy, 0.012 * mwf, 3) - 0.5) * 22.0 * smoothstep((d - 0.5) / (2.0 * edge_cells));
+                // top rolls gently instead of standing level. Only + - * /, so it gives the same bits
+                // as the TS.
+                let warp = (fractal2(plateau_seed + 53.0, gx, gy, 0.02 * mwf, 3) - 0.5) * 2.0;
+                let reach = js_max(0.0, d - 0.5 - js_max(0.0, warp) * edge_cells * 1.4);
+                let width = edge_cells * (0.4 + 1.2 * fractal2(plateau_seed + 17.0, gx, gy, 0.025 * mwf, 3));
+                let t = clamp(reach / width, 0.0, 1.0);
+                let shape = fractal2(plateau_seed + 29.0, gx, gy, 0.03 * mwf, 2);
+                let roll = (fractal2(plateau_seed + 41.0, gx, gy, 0.02 * mwf, 2) - 0.5) * 16.0 * smoothstep((d - 0.5) / (2.0 * edge_cells));
                 (t * t + (smoothstep(t) - t * t) * shape, roll)
             };
             let target = top + (fractal2(plateau_seed, gx, gy, 0.03 * mwf, 3) - 0.5) * 3.0 + roll;

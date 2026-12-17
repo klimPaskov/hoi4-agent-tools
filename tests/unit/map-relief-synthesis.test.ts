@@ -169,9 +169,9 @@ describe('terrain synthesis from a geography model', () => {
     // The synthesis uses only + - * /, sqrt, floor and round, so these hashes hold on every
     // platform. A change that moves them is a change to every seed's terrain: update them on
     // purpose, with a changelog entry, never to silence a failing run.
-    expect(sha(terrain.heights).slice(0, 16)).toBe('b59c55d34e488c62');
-    expect(sha(terrain.riverBitmap).slice(0, 16)).toBe('ea515f11d2bcfb74');
-    expect(sha(terrain.normals).slice(0, 16)).toBe('651ea67a9c74c73e');
+    expect(sha(terrain.heights).slice(0, 16)).toBe('6fd657abb487305c');
+    expect(sha(terrain.riverBitmap).slice(0, 16)).toBe('369103bbad74fbe1');
+    expect(sha(terrain.normals).slice(0, 16)).toBe('562f4a0cdaafcde3');
   });
 
   it('writes land from 96, the sea at 89 and a bank of 93 and 91 beside land', () => {

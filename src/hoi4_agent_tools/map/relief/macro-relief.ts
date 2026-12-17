@@ -286,16 +286,19 @@ function applyPlateau(
       let roll = 0;
       if (plateau.edge === 'cliff') weight = smoothstep((depth[local]! - 0.5) / edgeCells);
       else {
-        // A table's rim varies in width along its length, and its scarp varies from a steep
-        // smooth step to a concave foot slope, so no rim runs ruler-straight (issue 263). The top
-        // rolls instead of standing level. Only + - * /, so the Rust port gives the same bits.
-        const width = edgeCells * (0.45 + 1.1 * fractal2(plateauSeed + 17, gx, gy, 0.06 * mw, 2));
-        const t = clamp((depth[local]! - 0.5) / width, 0, 1);
-        const shape = fractal2(plateauSeed + 29, gx, gy, 0.04 * mw, 2);
+        // The scarp's foot wanders in and out of the drawn outline, cutting re-entrants and leaving
+        // spurs, its width varies along the rim, and its shape varies from a steep smooth step to
+        // a concave foot slope, so no rim runs ruler-straight (issue 263). The top rolls gently
+        // instead of standing level. Only + - * /, so the Rust port gives the same bits.
+        const warp = (fractal2(plateauSeed + 53, gx, gy, 0.02 * mw, 3) - 0.5) * 2;
+        const reach = Math.max(0, depth[local]! - 0.5 - Math.max(0, warp) * edgeCells * 1.4);
+        const width = edgeCells * (0.4 + 1.2 * fractal2(plateauSeed + 17, gx, gy, 0.025 * mw, 3));
+        const t = clamp(reach / width, 0, 1);
+        const shape = fractal2(plateauSeed + 29, gx, gy, 0.03 * mw, 2);
         weight = t * t + (smoothstep(t) - t * t) * shape;
         roll =
-          (fractal2(plateauSeed + 41, gx, gy, 0.012 * mw, 3) - 0.5) *
-          22 *
+          (fractal2(plateauSeed + 41, gx, gy, 0.02 * mw, 2) - 0.5) *
+          16 *
           smoothstep((depth[local]! - 0.5) / (2 * edgeCells));
       }
       const target = top + (fractal2(plateauSeed, gx, gy, 0.03 * mw, 3) - 0.5) * 3 + roll;
