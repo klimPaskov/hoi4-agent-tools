@@ -320,7 +320,7 @@ export class GuiAssetCatalog {
         languageMatch ? 1 : 0,
         // A .fnt asset supplies glyphs, not a replacement for the named font's
         // declared colour and styling. Its mod load order must not erase those.
-        definition.kind === 'bitmapfont' ? 1 : 0,
+        definition.kind === 'bitmapfont' || definition.kind === 'truetypefont' ? 1 : 0,
         sourceLoadOrder.get(definition.sourcePath) ?? 0,
         languageMatch === definition.override ? 1 : 0,
       ];

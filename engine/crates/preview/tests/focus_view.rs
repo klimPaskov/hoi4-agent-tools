@@ -285,6 +285,63 @@ fn a_mod_overrides_the_view_and_its_assets() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// Game 1.20.3 defines its fonts as `truetypefont` entries that name a `fontfiles` set of
+/// `gfx/fonts/*.font`; there is no `.fnt` file. A layer in that form replaces the bitmap font.
+#[test]
+fn draws_titles_with_a_truetype_font() {
+    let root = temporary("truetype");
+    let game = root.join("game");
+    let modded = root.join("mod");
+    synthetic_game(&game);
+    fs::create_dir_all(modded.join("interface")).unwrap();
+    fs::create_dir_all(modded.join("gfx/fonts/test")).unwrap();
+    fs::write(modded.join("gfx/fonts/test/TestSans.ttf"), hoi4_preview::truetype::synthetic_ttf()).unwrap();
+    fs::write(
+        modded.join("gfx/fonts/test_fonts.font"),
+        "fontfiles = {\n\tname = \"test_sans\"\n\tgroup = {\n\t\tlanguages = { \"l_english\" }\n\t\tfiles = { \"gfx/fonts/test/TestSans.ttf\" }\n\t}\n}\n",
+    )
+    .unwrap();
+    // The same name as the game's bitmap font, so the view's title font is now TrueType.
+    fs::write(
+        modded.join("interface/core.gfx"),
+        "bitmapfonts = {\n\ttruetypefont = {\n\t\tname = \"hoi_16mbs\"\n\t\tfontfiles = \"test_sans\"\n\t\tsize = 10\n\t\tline_height = 16\n\t\tbaseline = 12\n\t\tcolor = 0xffffffff\n\t}\n}\n",
+    )
+    .unwrap();
+    let layers = vec![
+        LayerRoot { name: "game".into(), path: game, replace_paths: Vec::new() },
+        LayerRoot { name: "mod".into(), path: modded, replace_paths: Vec::new() },
+    ];
+    let request = FocusRenderRequest { focuses: vec![node("abc", 0, 0, &[], &[])], scale: 1.0, max_pixels: None };
+    let rendered = render(&Assets::new(layers), &request).unwrap();
+    assert!(rendered.report.missing.is_empty(), "{:?}", rendered.report.missing);
+    // Three 4-pixel squares advancing 6 pixels, centred in the name box at item + (15, 58), 147 wide.
+    let (mx, my) = (63, 63);
+    let row = my + 58 + (20 - 16) / 2 + 12 - 3;
+    let lit: Vec<i32> = (mx + 15..mx + 162).filter(|&x| pixel(&rendered.image, x, row) == GLYPH).collect();
+    assert!(!lit.is_empty(), "title drawn");
+    let runs = lit.windows(2).filter(|w| w[1] != w[0] + 1).count() + 1;
+    assert_eq!(runs, 3, "one run of lit pixels per letter: {lit:?}");
+    let centre = (lit.first().unwrap() + lit.last().unwrap()) / 2;
+    assert!((centre - (mx + 15 + 73)).abs() <= 2, "title centred: {centre}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_truetype_font_without_its_set_is_reported() {
+    let root = temporary("truetype-missing");
+    synthetic_game(&root);
+    fs::write(
+        root.join("interface/zz_fonts.gfx"),
+        "bitmapfonts = { truetypefont = { name = \"hoi_16mbs\" fontfiles = \"nowhere\" size = 12 } }",
+    )
+    .unwrap();
+    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[])], scale: 1.0, max_pixels: None };
+    let rendered = render(&Assets::new(vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }]), &request).unwrap();
+    let font = rendered.report.missing.iter().find(|m| m.kind == "font").expect("font reported");
+    assert!(font.message.contains("nowhere"), "{}", font.message);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn a_cached_workspace_sees_edits() {
     let root = temporary("cache");

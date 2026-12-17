@@ -524,6 +524,43 @@ function indexGuiElements(
   }
 }
 
+/**
+ * The `fontfiles` sets of `gfx/fonts/*.font` (game 1.20.3 and later): set name, lower case, to the
+ * files of its English group, or of its first group when none lists `l_english`. A later file in
+ * load order replaces a set of the same name.
+ */
+export function fontFileSets(files: readonly ScannedFile[]): Map<string, string[]> {
+  const sets = new Map<string, string[]>();
+  const fontFiles = files
+    .filter(({ relativePath }) => /^gfx\/fonts\/[^/]+\.font$/iu.test(relativePath))
+    .sort((a, b) => a.loadOrder - b.loadOrder || compareCodeUnits(a.relativePath, b.relativePath));
+  for (const file of fontFiles) {
+    const document = parseClausewitz(file.bytes, file.displayPath);
+    for (const set of childBlocks(document.root, 'fontfiles')) {
+      const name = firstScalarInsensitive(set, 'name');
+      if (name === undefined) continue;
+      let chosen: string[] | undefined;
+      for (const group of childBlocks(set, 'group')) {
+        const groupFiles = childBlocks(group, 'files').flatMap((list) =>
+          list.entries.filter((entry) => entry.type === 'scalar').map((entry) => entry.value),
+        );
+        const english = childBlocks(group, 'languages').some((list) =>
+          list.entries.some(
+            (entry) => entry.type === 'scalar' && entry.value.toLowerCase() === 'l_english',
+          ),
+        );
+        if (english) {
+          chosen = groupFiles;
+          break;
+        }
+        chosen ??= groupFiles;
+      }
+      if (chosen !== undefined) sets.set(name.toLocaleLowerCase('en-US'), chosen);
+    }
+  }
+  return sets;
+}
+
 function indexSpritesAndFonts(
   document: SourceDocument,
   file: ScannedFile,
@@ -533,6 +570,7 @@ function indexSpritesAndFonts(
   sprites: GuiSpriteDefinition[],
   fonts: GuiFontDefinition[],
   globalTextColours: Record<string, string>,
+  fontSets: ReadonlyMap<string, readonly string[]> = new Map(),
 ): void {
   const walk = (block: BlockNode): void => {
     for (const assignment of assignments(block)) {
@@ -629,19 +667,27 @@ function indexSpritesAndFonts(
         }
       } else if (
         assignment.key.value.toLowerCase() === 'bitmapfont' ||
-        assignment.key.value.toLowerCase() === 'bitmapfont_override'
+        assignment.key.value.toLowerCase() === 'bitmapfont_override' ||
+        assignment.key.value.toLowerCase() === 'truetypefont'
       ) {
         const name = firstScalarInsensitive(child, 'name');
         if (name !== undefined) {
-          const assetPaths = [firstScalarInsensitive(child, 'path')]
-            .filter((value): value is string => value !== undefined)
-            .concat(
-              childBlocks(child, 'fontfiles').flatMap((fontFiles) =>
-                fontFiles.entries
-                  .filter((entry) => entry.type === 'scalar')
-                  .map((entry) => entry.value),
-              ),
-            );
+          // A `truetypefont` (game 1.20.3) names a `fontfiles` set of gfx/fonts/*.font and sets
+          // its pixel size; a `bitmapfont` lists its .fnt files itself.
+          const truetype = assignment.key.value.toLowerCase() === 'truetypefont';
+          const setName = truetype ? firstScalarInsensitive(child, 'fontfiles') : undefined;
+          const size = truetype ? numberScalar(child, 'size') : undefined;
+          const assetPaths = truetype
+            ? [...(fontSets.get((setName ?? '').toLocaleLowerCase('en-US')) ?? [])]
+            : [firstScalarInsensitive(child, 'path')]
+                .filter((value): value is string => value !== undefined)
+                .concat(
+                  childBlocks(child, 'fontfiles').flatMap((fontFiles) =>
+                    fontFiles.entries
+                      .filter((entry) => entry.type === 'scalar')
+                      .map((entry) => entry.value),
+                  ),
+                );
           const languages = childBlocks(child, 'languages').flatMap((languageBlock) =>
             languageBlock.entries
               .filter((entry) => entry.type === 'scalar')
@@ -663,8 +709,9 @@ function indexSpritesAndFonts(
             name,
             sourcePath: file.displayPath,
             location: nodeLocation(document, assignment, name),
-            kind: 'bitmapfont',
+            kind: truetype ? 'truetypefont' : 'bitmapfont',
             override,
+            ...(size === undefined || size <= 0 ? {} : { size }),
             languages,
             assetPaths,
             ...(colour === undefined ? {} : { colour }),
@@ -1311,8 +1358,8 @@ function linkGraph(
   for (const font of fonts) {
     const key = font.name.toLocaleLowerCase('en-US');
     const existing = fontByName.get(key);
-    const declared = font.kind === 'bitmapfont';
-    const existingDeclared = existing?.kind === 'bitmapfont';
+    const declared = font.kind === 'bitmapfont' || font.kind === 'truetypefont';
+    const existingDeclared = existing?.kind === 'bitmapfont' || existing?.kind === 'truetypefont';
     if (
       existing === undefined ||
       (!existingDeclared && declared) ||
@@ -1782,6 +1829,7 @@ export function buildGuiSourceGraph(
   const animationFrameNodes = new Map<string, string>();
   const pendingDecisionEdges: { from: string; target: string; location: SourceLocation }[] = [];
   const localisationFiles: Array<{ file: ScannedFile; fileNodeId: string }> = [];
+  const fontSets = fontFileSets(activeFiles);
 
   for (const file of [...activeFiles].sort((a, b) =>
     compareCodeUnits(a.displayPath, b.displayPath),
@@ -1885,7 +1933,17 @@ export function buildGuiSourceGraph(
       diagnostics.pushMany(document.diagnostics);
     if (kind === 'gui_file') indexGuiElements(document, file, fileNodeId, nodes, edges, elements);
     if (kind === 'gfx_file') {
-      indexSpritesAndFonts(document, file, fileNodeId, nodes, edges, sprites, fonts, textColours);
+      indexSpritesAndFonts(
+        document,
+        file,
+        fileNodeId,
+        nodes,
+        edges,
+        sprites,
+        fonts,
+        textColours,
+        fontSets,
+      );
     }
     if (kind === 'scripted_gui_file') {
       if (normalized.startsWith('common/focus_inlay_windows/'))

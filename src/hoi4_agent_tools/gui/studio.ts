@@ -91,6 +91,8 @@ const staticGuiDefinitionPatterns = [
   'common/decisions/**/*.txt',
   'common/decision_categories/**/*.txt',
   'fonts/**/*.{gfx,txt}',
+  // Game 1.20.3 and later: the font file sets that `truetypefont` entries name.
+  'gfx/fonts/*.font',
   'hoi4_agent/animation_sources/**/*.json',
 ] as const;
 

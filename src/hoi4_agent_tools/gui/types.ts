@@ -96,7 +96,7 @@ export interface GuiSpriteDefinition {
   rawSource: string;
 }
 
-export type GuiFontKind = 'outline' | 'bmfont' | 'bitmapfont' | 'unknown';
+export type GuiFontKind = 'outline' | 'bmfont' | 'bitmapfont' | 'truetypefont' | 'unknown';
 
 export interface GuiFontDefinition {
   id: string;

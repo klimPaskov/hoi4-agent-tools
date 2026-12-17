@@ -12,6 +12,7 @@ pub mod canvas;
 pub mod focus;
 pub mod font;
 pub mod gui;
+pub mod truetype;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
