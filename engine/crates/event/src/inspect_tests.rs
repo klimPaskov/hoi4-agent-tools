@@ -1,7 +1,7 @@
 //! Tests of the event queries and `event.inspect` over graphs built from synthetic sources.
 
 use hoi4_core::ops::{OpContext, Registry};
-use serde_json::{Value, json};
+use crate::val::{Value, json};
 
 use crate::graph_build::{build_graph, list, text};
 use crate::graph_build_tests::{ENTRY, HELPER, SECOND, input};
@@ -12,7 +12,7 @@ fn graph() -> Value {
 }
 
 fn request(value: Value) -> Request {
-    serde_json::from_value(value).expect("a request")
+    crate::val::from_value(&value).expect("a request")
 }
 
 fn inspect_ok(graph: &Value, value: Value) -> inspect::Inspection {
@@ -120,9 +120,9 @@ fn a_large_scan_reports_a_summary_instead_of_the_graph() {
 
 #[test]
 fn source_hash_evidence_is_bounded_and_committed_to_every_entry() {
-    let mut hashes = serde_json::Map::new();
+    let mut hashes = crate::val::Map::new();
     for index in 0..300 {
-        hashes.insert(format!("mod:events/{index:04}.txt"), json!(format!("{index:064}")));
+        hashes.insert(format!("mod:events/{index:04}.txt").into(), json!(format!("{index:064}")));
     }
     let (retained, inventory) = inspect::bounded_source_hash_evidence(&Value::Object(hashes.clone()));
     assert_eq!(retained.as_object().unwrap().len(), 256);
@@ -147,23 +147,23 @@ fn the_inspect_operation_answers_from_a_graph_in_the_payload_and_refuses_a_bad_o
     let graph = graph();
     let bytes = serde_json::to_vec(&graph).unwrap();
     let request = json!({ "graphPayload": [0, bytes.len()], "params": { "mode": "roots" } });
-    let answer = registry.dispatch("event.inspect", &OpContext::default(), &request, &bytes).unwrap();
+    let answer = registry.dispatch("event.inspect", &OpContext::default(), &crate::val::to_json(&request), &bytes).unwrap();
     assert!(answer.result.is_ok());
     let body: Value = serde_json::from_slice(&answer.payload).expect("the body in the payload");
     assert!(body["report"]["roots"].is_object());
 
     let missing = json!({ "graphPayload": [0, bytes.len()], "params": { "mode": "roots", "selector": { "kind": "event", "eventId": "none.1" } } });
-    let refused = registry.dispatch("event.inspect", &OpContext::default(), &missing, &bytes).unwrap().result.unwrap_err();
+    let refused = registry.dispatch("event.inspect", &OpContext::default(), &crate::val::to_json(&missing), &bytes).unwrap().result.unwrap_err();
     assert_eq!(refused["code"], "EVENT_NOT_FOUND");
     assert!(refused["details"]["suggestions"].is_array());
 
     let past_the_end = json!({ "graphPayload": [0, bytes.len() + 1], "params": { "mode": "roots" } });
-    let refused = registry.dispatch("event.inspect", &OpContext::default(), &past_the_end, &bytes).unwrap().result.unwrap_err();
+    let refused = registry.dispatch("event.inspect", &OpContext::default(), &crate::val::to_json(&past_the_end), &bytes).unwrap().result.unwrap_err();
     assert_eq!(refused["code"], "invalid_request");
     let not_json = json!({ "graphPayload": [0, 3], "params": { "mode": "roots" } });
-    let refused = registry.dispatch("event.inspect", &OpContext::default(), &not_json, b"abc").unwrap().result.unwrap_err();
+    let refused = registry.dispatch("event.inspect", &OpContext::default(), &crate::val::to_json(&not_json), b"abc").unwrap().result.unwrap_err();
     assert_eq!(refused["code"], "invalid_request");
     let malformed = json!({ "graphPayload": [0, 2], "params": { "mode": "roots" } });
-    let refused = registry.dispatch("event.inspect", &OpContext::default(), &malformed, b"{}").unwrap().result.unwrap_err();
+    let refused = registry.dispatch("event.inspect", &OpContext::default(), &crate::val::to_json(&malformed), b"{}").unwrap().result.unwrap_err();
     assert_eq!(refused["code"], "invalid_request");
 }

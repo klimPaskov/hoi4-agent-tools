@@ -16,6 +16,7 @@ use std::time::Instant;
 use hoi4_core::canonical::sha256_hex;
 use rayon::prelude::*;
 use serde_json::{Map, Value, json};
+use crate::val::Value as Compact;
 
 use crate::algorithms::{self, Boundary, Direction, PathOptions};
 use crate::graph::Graph;
@@ -193,7 +194,7 @@ impl From<ContextWire> for source_analysis::Context {
 
 /// A result too large for the response header: the JSON goes in the payload and the header names it,
 /// with the wall time of each phase in milliseconds.
-fn payload_response(name: &str, value: &Value, count: usize, timings: Value) -> OpResponse {
+fn payload_response(name: &str, value: &impl serde::Serialize, count: usize, timings: Value) -> OpResponse {
     payload_response_within(name, value, count, timings, MAX_RESPONSE_BYTES)
 }
 
@@ -201,7 +202,7 @@ fn payload_response(name: &str, value: &Value, count: usize, timings: Value) -> 
 /// A larger answer is refused, since the client would stop the engine instead.
 const MAX_RESPONSE_BYTES: usize = 512 * 1024 * 1024;
 
-fn payload_response_within(name: &str, value: &Value, count: usize, timings: Value, limit: usize) -> OpResponse {
+fn payload_response_within(name: &str, value: &impl serde::Serialize, count: usize, timings: Value, limit: usize) -> OpResponse {
     match serde_json::to_vec(value) {
         Ok(bytes) if bytes.len() > limit => OpResponse::error(
             "EVENT_RESULT_TOO_LARGE",
@@ -213,7 +214,7 @@ fn payload_response_within(name: &str, value: &Value, count: usize, timings: Val
 }
 
 #[cfg(test)]
-pub(crate) fn payload_response_for_test(value: &Value, limit: usize) -> OpResponse {
+pub(crate) fn payload_response_for_test(value: &Compact, limit: usize) -> OpResponse {
     payload_response_within("test", value, 1, json!({}), limit)
 }
 
@@ -238,8 +239,8 @@ fn file_bytes<'a>(file: &FragmentFile, payload: &'a [u8]) -> Result<Cow<'a, [u8]
 /// One fragment per file, in order. The files are analyzed in parallel, each against its own work
 /// budget, and the total must stay under the same fixed ceiling as one shared budget. Each file's
 /// bytes are dropped as soon as it is analyzed.
-fn analyze_files(files: &[FragmentFile], context: &source_analysis::Context, payload: &[u8]) -> Result<Vec<Value>, OpResponse> {
-    let analyzed: Vec<Result<(Value, u64), OpResponse>> = files
+fn analyze_files(files: &[FragmentFile], context: &source_analysis::Context, payload: &[u8]) -> Result<Vec<Compact>, OpResponse> {
+    let analyzed: Vec<Result<(Compact, u64), OpResponse>> = files
         .par_iter()
         .map(|file| {
             let bytes = file_bytes(file, payload)?;
@@ -277,7 +278,7 @@ pub fn register_fragments(registry: &mut Registry) {
             Ok(fragments) => {
                 let analysis = started.elapsed().as_millis() as u64;
                 let count = fragments.len();
-                payload_response("fragments", &Value::Array(fragments), count, json!({ "analysis": analysis }))
+                payload_response("fragments", &Compact::Array(fragments), count, json!({ "analysis": analysis }))
             }
             Err(error) => error,
         }
@@ -298,7 +299,7 @@ struct GraphRequest {
     /// The fragments, when the caller has them. Otherwise `analyze` names the files to analyze here,
     /// which keeps the fragments out of the pipe.
     #[serde(default)]
-    fragments: Vec<Value>,
+    fragments: Vec<Compact>,
     #[serde(default)]
     analyze: Option<FragmentsRequest>,
     files: Vec<GraphFile>,
@@ -310,9 +311,9 @@ struct GraphRequest {
     #[serde(default)]
     skipped_source_count: u64,
     #[serde(default)]
-    skipped_sources: Vec<Value>,
+    skipped_sources: Vec<Compact>,
     #[serde(default)]
-    diagnostics: Vec<Value>,
+    diagnostics: Vec<Compact>,
     #[serde(default = "yes")]
     project_helpers: bool,
     #[serde(default)]
@@ -408,7 +409,7 @@ pub fn register_inspect(registry: &mut Registry) {
         let Some(bytes) = payload.get(offset..offset.saturating_add(length)) else {
             return OpResponse::error("invalid_request", "the graph payload ends past the end of the frame");
         };
-        let graph: Value = match serde_json::from_slice(bytes) {
+        let graph: Compact = match serde_json::from_slice(bytes) {
             Ok(graph) => graph,
             Err(error) => return OpResponse::error("invalid_request", format!("the graph is not JSON: {error}")),
         };
@@ -416,7 +417,10 @@ pub fn register_inspect(registry: &mut Registry) {
         match inspect::inspect(&graph, &request.params) {
             Ok(inspection) => {
                 let answered = started.elapsed().as_millis() as u64;
-                let body = json!({ "report": inspection.report, "summary": inspection.summary });
+                let mut body = crate::val::Map::new();
+                body.insert("report".into(), inspection.report);
+                body.insert("summary".into(), inspection.summary.unwrap_or_default());
+                let body = Compact::Object(body);
                 payload_response("inspection", &body, 1, json!({ "inspect": answered }))
             }
             Err(refusal) => refusal_response(refusal),

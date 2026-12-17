@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use hoi4_core::canonical::compare_code_units as cmp;
-use serde_json::{Map, Value, json};
+use crate::val::{Map, Value, json};
 
 use crate::graph_build::{list, text, text_opt};
 use crate::queries::{Roots, counts_by};
@@ -85,9 +85,9 @@ fn utf16_len(value: &str) -> usize {
 /// `summarizeEventIssues`.
 pub fn summarize_event_issues(issues: &[&Value]) -> Value {
     let by_code = counts_by(issues.iter(), |issue| text(issue, "code").to_string());
-    let mut top: Vec<(&String, u64)> = by_code.iter().map(|(code, count)| (code, count.as_u64().unwrap_or(0))).collect();
+    let mut top: Vec<(&crate::val::Key, u64)> = by_code.iter().map(|(code, count)| (code, count.as_u64().unwrap_or(0))).collect();
     top.sort_by(|(left_code, left), (right_code, right)| right.cmp(left).then_with(|| cmp(left_code, right_code)));
-    let top_codes: Map<String, Value> = top.into_iter().take(INLINE_CODES).map(|(code, count)| (code.clone(), json!(count))).collect();
+    let top_codes: Map = top.into_iter().take(INLINE_CODES).map(|(code, count)| (code.clone(), json!(count))).collect();
     let mut ordered: Vec<&Value> = issues.to_vec();
     ordered.sort_by(|a, b| issue_order(a, b));
     let findings: Vec<Value> = ordered

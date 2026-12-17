@@ -214,7 +214,7 @@ fn fragments_are_read_by_path_and_a_changed_file_is_refused() {
     let (path, sha, size) = fixture_file("fresh.txt", ONE_EVENT);
     let fresh = json!({ "files": [path_entry(&path, &sha, size)], "context": {} });
     let answer = registry.dispatch("event.fragments", &OpContext::default(), &fresh, &[]).unwrap();
-    let fragments: Vec<Value> = serde_json::from_slice(&answer.payload).expect("fragments in the payload");
+    let fragments: Vec<crate::val::Value> = serde_json::from_slice(&answer.payload).expect("fragments in the payload");
     assert_eq!(fragments.len(), 1);
     assert!(fragments[0]["nodes"].as_array().unwrap().iter().any(|node| node["kind"] == "event" && node["eventId"] == "p.1"));
 
@@ -259,7 +259,7 @@ fn the_graph_is_built_from_files_read_by_path() {
     let answer = registry.dispatch("event.graph", &OpContext::default(), &request, &[]).unwrap();
     let header = answer.result.unwrap();
     assert!(header["timingsMs"]["analysis"].is_u64());
-    let graph: Value = serde_json::from_slice(&answer.payload).expect("the graph in the payload");
+    let graph: crate::val::Value = serde_json::from_slice(&answer.payload).expect("the graph in the payload");
     assert_eq!(graph["statistics"]["eventCount"], 1);
     let stale = json!({
         "analyze": { "files": [path_entry(&path, &"0".repeat(64), size)], "context": {} },

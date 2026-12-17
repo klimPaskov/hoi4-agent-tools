@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use hoi4_core::canonical::compare_code_units as cmp;
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use crate::val::{Map, Value, json};
 
 use crate::algorithms::{self, Boundary, Component, Direction, PathOptions, WorkBlocked};
 use crate::graph::Graph;
@@ -72,7 +72,7 @@ pub struct ImpactSubject {
 /// The graph a query reads: the value as built and the typed nodes and edges the algorithms use.
 pub struct Query<'a> {
     pub graph: &'a Value,
-    pub typed: Graph,
+    pub typed: std::sync::Arc<Graph>,
     /// Steps spent so far by the whole-graph passes (state flow, ownership closure, route search,
     /// impact). The TypeScript queries checked the caller's abort signal; the engine has no cancel
     /// token yet, so these passes stop at the same fixed ceiling as the graph build.
@@ -86,8 +86,18 @@ pub type Failed = WorkBlocked;
 
 impl<'a> Query<'a> {
     pub fn new(graph: &'a Value) -> Result<Query<'a>, serde_json::Error> {
-        let typed = Graph { nodes: Vec::<crate::graph::Node>::deserialize(&graph["nodes"])?, edges: Vec::<crate::graph::Edge>::deserialize(&graph["edges"])? };
-        Ok(Query { graph, typed, spent: Cell::new(0), limit: algorithms::WORK_LIMIT, blocked: Cell::new(None), malformed: Cell::new(None) })
+        let typed = Self::typed_view(graph)?;
+        Ok(Self::with_typed(graph, typed))
+    }
+
+    /// The typed nodes and edges of a built graph, read one record at a time.
+    pub fn typed_view(graph: &Value) -> Result<std::sync::Arc<Graph>, serde_json::Error> {
+        Ok(std::sync::Arc::new(Graph { nodes: crate::val::from_array::<crate::graph::Node>(&graph["nodes"])?, edges: crate::val::from_array::<crate::graph::Edge>(&graph["edges"])? }))
+    }
+
+    /// A query over a graph whose typed view the engine already holds.
+    pub fn with_typed(graph: &'a Value, typed: std::sync::Arc<Graph>) -> Query<'a> {
+        Query { graph, typed, spent: Cell::new(0), limit: algorithms::WORK_LIMIT, blocked: Cell::new(None), malformed: Cell::new(None) }
     }
 
     /// The same query with another work ceiling (tests).
@@ -334,7 +344,7 @@ pub fn discover_event_roots<'a>(query: &Query<'a>, selector: Option<&Selector>) 
 /// `traceSelectedEvents`.
 pub fn trace_selected_events(query: &Query<'_>, selector: &Selector, boundary: &Boundary) -> Value {
     let start: Vec<String> = select_event_nodes(query, selector).into_iter().map(|node| text(node, "id").to_string()).collect();
-    serde_json::to_value(algorithms::trace(&query.typed, &start, boundary)).unwrap_or(Value::Null)
+    crate::val::to_value(&algorithms::trace(&query.typed, &start, boundary))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -494,7 +504,7 @@ pub fn explain_event_path(query: &Query<'_>, from: &Selector, to: &Selector, bou
     }
     if let Some(path) = algorithms::shortest_path(&query.typed, &from_ids, &to_ids, options) {
         let by_id = query.node_by_id();
-        let edges: Vec<Value> = path.edges.iter().map(|edge| serde_json::to_value(edge).unwrap_or(Value::Null)).collect();
+        let edges: Vec<Value> = path.edges.iter().map(|edge| crate::val::to_value(edge)).collect();
         let mut steps = Vec::new();
         for (index, node_id) in path.node_ids.iter().enumerate() {
             let Some(node) = by_id.get(node_id.as_str()) else { continue };
@@ -907,14 +917,14 @@ pub fn analyze_event_impact(query: &Query<'_>, subject: &ImpactSubject) -> Resul
 }
 
 /// Strings sorted by code unit order, as a map key order helper for callers that need it.
-pub fn counts_by<T>(values: impl IntoIterator<Item = T>, key: impl Fn(&T) -> String) -> Map<String, Value> {
+pub fn counts_by<T>(values: impl IntoIterator<Item = T>, key: impl Fn(&T) -> String) -> Map {
     let mut counts: BTreeMap<String, u64> = BTreeMap::new();
     for value in values {
         *counts.entry(key(&value)).or_default() += 1;
     }
     let mut ordered: Vec<(String, u64)> = counts.into_iter().collect();
     ordered.sort_by(|(a, _), (b, _)| cmp(a, b));
-    ordered.into_iter().map(|(key, count)| (key, json!(count))).collect()
+    ordered.into_iter().map(|(key, count)| (crate::val::Key::from(key), json!(count))).collect()
 }
 
 /// A short location key, for callers that group findings.

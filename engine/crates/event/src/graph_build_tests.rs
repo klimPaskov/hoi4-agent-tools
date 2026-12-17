@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use serde_json::{Value, json};
+use crate::val::{Value, json};
 
 use crate::graph_build::{BuildError, Input, Record, build_graph, list, text, text_opt, walk};
 use crate::source_analysis::{Budget, Context, SourceFile, analyze_event_source};

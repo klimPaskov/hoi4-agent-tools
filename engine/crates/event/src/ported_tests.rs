@@ -8,7 +8,7 @@
 //! ceiling and the not-found suggestions. `tests/unit/event-partial-reasons.test.ts` tests
 //! `eventPartialReasons` in `operations.ts`, which stays in TypeScript, so it is not ported.
 
-use serde_json::{Value, json};
+use crate::val::{Value, json};
 
 use crate::graph_build::{build_graph, list, text};
 use crate::graph_build_tests::{ENTRY, HELPER, SECOND, input};
@@ -21,7 +21,7 @@ fn graph() -> Value {
 }
 
 fn request(value: Value) -> Request {
-    serde_json::from_value(value).expect("a request")
+    crate::val::from_value(&value).expect("a request")
 }
 
 fn inspect_ok(graph: &Value, value: Value) -> inspect::Inspection {
@@ -354,7 +354,7 @@ fn a_request_with_a_fractional_or_negative_number_is_refused_as_invalid() {
     // The tool schemas (`schemas/event.ts`) accept only integers of 1 or more, so the adapter never
     // sends these; a caller that bypasses it gets the engine's generic refusal.
     for bad in [json!({ "mode": "trace", "maxDepth": 1.5 }), json!({ "mode": "trace", "maxNodes": -1 }), json!({ "mode": "trace", "maxEdges": "x" })] {
-        assert!(serde_json::from_value::<Request>(bad.clone()).is_err(), "{bad}");
+        assert!(crate::val::from_value::<Request>(&bad).is_err(), "{bad}");
     }
     let registry = {
         let mut registry = hoi4_core::ops::Registry::new();

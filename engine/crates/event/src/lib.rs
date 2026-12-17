@@ -14,15 +14,19 @@
 //! - [`ops`]: the engine operations over a graph snapshot sent in the request body.
 
 pub mod algorithms;
+pub mod cache;
+pub mod compare;
 pub mod graph;
 pub mod graph_build;
 pub mod inspect;
 pub mod native_effects;
 pub mod ops;
 pub mod queries;
+pub mod shaping;
 pub mod source_analysis;
 pub mod state_keys;
 pub mod summary;
+pub mod val;
 
 use hoi4_core::ops::Registry;
 

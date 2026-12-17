@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use hoi4_core::canonical::{compare_code_units as cmp, sha256_hex};
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use crate::val::{Map, Value, json};
 
 use crate::algorithms::{Boundary, Direction};
 use crate::graph_build::{list, text, text_opt};
@@ -241,7 +241,7 @@ fn bounded_unresolved(query: &Query<'_>, selected: Option<&HashSet<String>>) -> 
     bounded_evidence(relevant, FOCUSED_EVIDENCE_LIMIT)
 }
 
-fn with_inventory(report: &mut Map<String, Value>, key: &str, bounded: &Bounded) {
+fn with_inventory(report: &mut Map, key: &str, bounded: &Bounded) {
     if let Some(inventory) = &bounded.inventory {
         report.insert(key.into(), inventory.clone());
     }
@@ -253,7 +253,7 @@ fn with_inventory(report: &mut Map<String, Value>, key: &str, bounded: &Bounded)
 
 /// `boundedSourceHashEvidence`: a bounded sample of the source hashes and a digest of all of them.
 pub fn bounded_source_hash_evidence(source_hashes: &Value) -> (Value, Value) {
-    let mut entries: Vec<(&String, &str)> =
+    let mut entries: Vec<(&crate::val::Key, &str)> =
         source_hashes.as_object().map(|map| map.iter().map(|(path, hash)| (path, hash.as_str().unwrap_or(""))).collect()).unwrap_or_default();
     entries.sort_by(|(a, _), (b, _)| cmp(a, b));
     let mut digest_input: Vec<u8> = b"source-hash-inventory.v1\0".to_vec();
@@ -344,7 +344,7 @@ pub fn event_scan_report(graph: &Value, limit: usize) -> Value {
 // Modes
 // ---------------------------------------------------------------------------------------------
 
-fn base(graph: &Value) -> Map<String, Value> {
+fn base(graph: &Value) -> Map {
     let mut report = Map::new();
     report.insert("graphRevision".into(), graph.get("revision").cloned().unwrap_or(Value::Null));
     report.insert("sourceHashes".into(), graph.get("sourceHashes").cloned().unwrap_or(Value::Null));

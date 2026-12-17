@@ -9,8 +9,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use hoi4_core::canonical::{compare_code_units as cmp, hash_canonical};
-use serde_json::{Map, Value, json};
+use crate::val::hash_canonical;
+use hoi4_core::canonical::compare_code_units as cmp;
+use crate::val::{Map, Value, json};
 
 use crate::algorithms::{WORK_LIMIT, WorkBlocked, strongly_connected};
 use crate::source_analysis::Budget;
@@ -155,7 +156,7 @@ struct Spec {
     related: Option<Vec<Value>>,
     blockers: Vec<Value>,
     subjects: Vec<String>,
-    details: Map<String, Value>,
+    details: Map,
 }
 
 fn blocker(code: &str, message: &str, location: Option<&Value>, details: Option<Value>) -> Value {
@@ -194,7 +195,7 @@ fn add_issue(issues: &mut Vec<Value>, spec: Spec) {
     issues.push(Value::Object(map));
 }
 
-fn details(pairs: &[(&str, Value)]) -> Map<String, Value> {
+fn details(pairs: &[(&str, Value)]) -> Map {
     pairs.iter().map(|(key, value)| ((*key).to_string(), value.clone())).collect()
 }
 
@@ -1979,7 +1980,7 @@ pub fn build_owned(mut input: Input) -> Done<Built> {
     let mut files = input.files.clone();
     files.sort_by(|a, b| cmp(&a.0, &b.0));
     for (path, hash) in &files {
-        source_hashes.insert(path.clone(), json!(hash));
+        source_hashes.insert(path.clone().into(), json!(hash));
     }
     let statistics = statistics(&nodes, &edges, &accesses, &issues);
     let identity = input.workspace_identity.clone().unwrap_or_else(|| hash_canonical(&json!({ "workspaceId": input.workspace_id })));
