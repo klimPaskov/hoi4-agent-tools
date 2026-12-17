@@ -1,4 +1,4 @@
-import sharp from 'sharp';
+import sharp from './lazy-native.js';
 import type { Metadata } from 'sharp';
 import { canonicalJson } from './canonical.js';
 import { assertRenderDimensions, RenderBudget, RENDER_MAX_PIXELS } from './render-budget.js';

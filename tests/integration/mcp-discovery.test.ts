@@ -18,8 +18,10 @@ const close: Array<() => Promise<void>> = [];
 // 105,472: raised by 1 KiB for the stated map baseline (issue 272, ADR 0090).
 // 106,880: raised by 1,408 bytes for hoi4.common_write (454-byte description, 836-byte input schema, 654-byte output schema); the list was 106,854 bytes.
 // 110,720: raised by 3,840 bytes for hoi4.country_write (440-byte description, 2.6 KB compact input schema); the list was 110,720 bytes.
-// 114,688: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; 3,034 bytes listed); the list is 114,621 bytes.
-const toolsListByteBudget = 114_688;
+// 111,616: raised by 896 bytes for 4.22.0, which adds the writers' body and localisation text descriptions, add_landmass and the baselineFingerprint description; the list is 111,587 bytes.
+// 111,872: raised by 256 bytes for the blocked-render sentences in the focus_render and gui_render descriptions (issue 367); the list is 111,802 bytes.
+// 114,944: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; about 3,034 bytes listed).
+const toolsListByteBudget = 114_944;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;

@@ -70,6 +70,7 @@ import {
   type CountryTagCatalog,
   WORLD_COUNTRY_TAG_FILE,
 } from './world-context.js';
+import { FALLBACK_SUPPORTED_VERSION } from '../core/workspace.js';
 import {
   planWorldOutputs,
   refreshWorldOutputs,
@@ -131,6 +132,8 @@ export interface MapPlanningContext {
   synthesisCheck?: boolean;
   /** `add_landmass` mask images read by the authorized workspace service, by operation id. */
   landmassMasks?: ReadonlyMap<string, PreparedLandmassMask>;
+  /** The installed game's `<major>.<minor>.*`, for a descriptor.mod this plan creates. */
+  supportedVersion?: string;
 }
 
 export type MapOperationSteps<T> = Generator<void, T, void>;
@@ -5951,13 +5954,17 @@ const STARTING_SCENARIO_REPLACED_ROOTS = [
 ] as const;
 
 /** Add replace_path lines to descriptor.mod, creating a minimal descriptor when none exists. */
-function descriptorWithReplacePaths(index: MapWorkspaceIndex, roots: readonly string[]): Buffer {
+function descriptorWithReplacePaths(
+  index: MapWorkspaceIndex,
+  roots: readonly string[],
+  supportedVersion = FALLBACK_SUPPORTED_VERSION,
+): Buffer {
   const existing = index.sourceFiles.find(
     (file) => file.rootKind === 'mod' && normalizeRelative(file.relativePath) === 'descriptor.mod',
   );
   const textValue =
     existing === undefined
-      ? 'version="1.0"\nname="New World"\nsupported_version="1.*"\n'
+      ? `version="1.0"\nname="New World"\nsupported_version="${supportedVersion}"\n`
       : existing.bytes.toString('utf8');
   const newline = textValue.includes('\r\n') ? '\r\n' : '\n';
   const present = new Set(
@@ -6282,7 +6289,7 @@ function applyCreateWorld(
     addChange(
       changes,
       'descriptor.mod',
-      descriptorWithReplacePaths(base, roots),
+      descriptorWithReplacePaths(base, roots, context.supportedVersion),
       operation.id,
       'text/plain',
     );

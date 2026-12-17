@@ -34,6 +34,7 @@ The relief, river, terrain and province synthesis exists in TypeScript for `crea
 
 - A sea province the island would cover entirely is refused, unless the request opts in with `absorbCoveredSeaProvinces`. Then the province becomes island land:
   - it keeps its id and colour, and its `definition.csv` row becomes a land row;
+  - its land is split like the rest of the island: the id and colour stay on the piece that covers most of its old pixels, and the other pieces are new provinces (#363);
   - it joins the island's region and one of its states;
   - its old region file loses exactly that id, byte for byte otherwise.
 

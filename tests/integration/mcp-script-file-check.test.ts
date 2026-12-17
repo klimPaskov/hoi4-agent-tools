@@ -89,6 +89,34 @@ async function client() {
     ].join('\n'),
   );
   await writeFile(
+    path.join(mod, 'common', 'scripted_effects', 'arguments.txt'),
+    [
+      'kb_add = {',
+      '\tadd_to_variable = { kb_var = $AMOUNT$ }',
+      '\tcustom_effect_tooltip = "$NOT_AN_ARGUMENT$"',
+      '}',
+      'kb_plain = { add_power = 1 }',
+      '',
+    ].join('\n'),
+  );
+  await writeFile(
+    path.join(mod, 'events', 'arguments.txt'),
+    [
+      'add_namespace = args',
+      'country_event = {',
+      '\tid = args.1',
+      '\timmediate = {',
+      '\t\tkb_add = { AMOUNT = 12 }',
+      '\t\tkb_plain = yes',
+      '\t\tadd_to_variable = { kb_var = 1 }',
+      '\t\tcountry_event = { id = args.1 }',
+      '\t}',
+      '\toption = { name = args.1.a }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  await writeFile(
     path.join(mod, 'events', 'leaders.txt'),
     [
       'add_namespace = leader',
@@ -326,6 +354,34 @@ describe('script_validate file mode', () => {
       { code: 'KNOWN_MISTAKE_EVENT_FIRES_EVERY_DAY', line: 7, status: 'warning' },
     ]);
     expect(known[0]?.message).toContain('add_namespace');
+  });
+
+  it('flags scripted effect arguments in the definition and in each block call (#338)', async () => {
+    const mcp = await client();
+    const known = async (file: string) => {
+      const result = await mcp.callTool({
+        name: 'hoi4.script_validate',
+        arguments: { workspaceId: 'fixture', path: file, limit: 32 },
+      });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      const data = (
+        result.structuredContent as { data: { findings: Array<Finding & { status: string }> } }
+      ).data;
+      return data.findings
+        .filter(({ code }) => code === 'KNOWN_MISTAKE_SCRIPTED_ARGUMENTS')
+        .map(({ command, line, status, message }) => ({ command, line, status, message }));
+    };
+    const definition = await known('common/scripted_effects/arguments.txt');
+    expect(definition.map(({ command, line, status }) => ({ command, line, status }))).toEqual([
+      { command: 'kb_add', line: 1, status: 'error' },
+    ]);
+    expect(definition[0]?.message).toContain('$AMOUNT$');
+    expect(definition[0]?.message).not.toContain('NOT_AN_ARGUMENT');
+    expect(definition[0]?.message).toContain('set_temp_variable');
+    const calls = await known('events/arguments.txt');
+    expect(calls.map(({ command, line }) => ({ command, line }))).toEqual([
+      { command: 'kb_add', line: 5 },
+    ]);
   });
 
   it('reports visible events that reach one player once per loop member', async () => {

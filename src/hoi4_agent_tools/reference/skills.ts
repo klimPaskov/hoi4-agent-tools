@@ -11,7 +11,7 @@ import {
   type SkillRequest,
 } from '../schemas/skill.js';
 
-// Skills are served from the mod, as HOI4 Mod Setup installed them. Its lock records the kit
+// Skills are served from the mod, as HOI4 Agentic Setup installed them. Its lock records the kit
 // revision and the hash of every installed file, so a file whose bytes differ is reported as
 // edited and not served unless the caller accepts local edits. A mod without a lock gets its
 // installed skills marked unpinned.
@@ -80,13 +80,13 @@ export async function loadSkill(
   if (read.bytes === undefined)
     throw new ServiceError(
       'SKILL_FILE_MISSING',
-      `The Setup lock names ${entry.path}, but the file is not in the mod; rerun HOI4 Mod Setup to restore it`,
+      `The Setup lock names ${entry.path}, but the file is not in the mod; rerun HOI4 Agentic Setup to restore it`,
       { path: entry.path },
     );
   if (read.state === 'edited' && !request.acceptLocalEdits)
     throw new ServiceError(
       'SKILL_TEXT_DRIFTED',
-      `${entry.path} differs from the kit revision ${inventory.kit?.revision ?? ''} the mod pins (sha256 ${read.sha256} instead of ${entry.pinnedSha256 ?? ''}); rerun HOI4 Mod Setup to restore it, or pass acceptLocalEdits to read the edited text`,
+      `${entry.path} differs from the kit revision ${inventory.kit?.revision ?? ''} the mod pins (sha256 ${read.sha256} instead of ${entry.pinnedSha256 ?? ''}); rerun HOI4 Agentic Setup to restore it, or pass acceptLocalEdits to read the edited text`,
       { path: entry.path, sha256: read.sha256, pinnedSha256: entry.pinnedSha256 },
     );
   if (request.offset > read.bytes.length)

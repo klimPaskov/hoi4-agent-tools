@@ -1,0 +1,1 @@
+- A `descriptor.mod` that a map write creates now sets `supported_version` to the installed game's `<major>.<minor>.*`, or `1.20.*` when the game version cannot be read. It wrote `1.*`, which the game rejects as an invalid `supported_version`.

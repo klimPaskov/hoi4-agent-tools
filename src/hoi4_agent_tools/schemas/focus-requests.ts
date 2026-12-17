@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { FOCUS_RENDER_MAX_OUTPUT_SCALE, FOCUS_RENDER_MIN_OUTPUT_SCALE } from '../focus/index.js';
+import { FOCUS_RENDER_MAX_OUTPUT_SCALE, FOCUS_RENDER_MIN_OUTPUT_SCALE } from '../focus/limits.js';
 import {
   backgroundRequestKeySchema,
   workspaceIdSchema,

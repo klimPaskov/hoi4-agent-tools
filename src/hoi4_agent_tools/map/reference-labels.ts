@@ -7,7 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
 import { z } from 'zod';
 import { compareCodeUnits } from '../core/canonical.js';
 import { ServiceError } from '../core/result.js';
