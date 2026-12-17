@@ -381,8 +381,13 @@ name = "hoi4-reference"
 version = "0.1.0"
 dependencies = [
  "hoi4-core",
+ "hoi4-engine",
+ "hoi4-syntax",
+ "regex",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
