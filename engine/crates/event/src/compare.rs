@@ -447,7 +447,7 @@ pub fn compare_event_graphs(before: &Value, after: &Value) -> Result<Comparison,
         let before_list = before_callers.get(id);
         let after_list = after_callers.get(id);
         let related: Vec<String> = before_list.into_iter().chain(after_list).flatten().cloned().collect();
-        add("caller_removed", id, before_list.map(|v| crate::val::to_value(v)), after_list.map(|v| crate::val::to_value(v)), related);
+        add("caller_removed", id, before_list.map(crate::val::to_value), after_list.map(crate::val::to_value), related);
     }
     for id in &newly_disconnected_root_ids {
         add("root_disconnected", id, None, None, Vec::new());

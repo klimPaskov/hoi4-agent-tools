@@ -362,7 +362,7 @@ fn a_request_with_a_fractional_or_negative_number_is_refused_as_invalid() {
         registry
     };
     let bytes = serde_json::to_vec(&graph()).unwrap();
-    let request = json!({ "graphPayload": [0, bytes.len()], "params": { "mode": "roots", "maxDepth": 1.5 } });
+    let request = serde_json::json!({ "graphPayload": [0, bytes.len()], "params": { "mode": "roots", "maxDepth": 1.5 } });
     let refused = registry.dispatch("event.inspect", &hoi4_core::ops::OpContext::default(), &request, &bytes).unwrap().result.unwrap_err();
     assert_eq!(refused["code"], "invalid_request");
 }

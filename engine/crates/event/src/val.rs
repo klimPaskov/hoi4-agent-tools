@@ -598,16 +598,16 @@ impl PartialEq<bool> for Value {
 }
 
 macro_rules! eq_number {
-    ($($ty:ty => $as:ident),*) => {
+    ($($ty:ty => $as:ident => $wide:ty),*) => {
         $(impl PartialEq<$ty> for Value {
             fn eq(&self, other: &$ty) -> bool {
-                self.$as().is_some_and(|value| value == (*other).into())
+                self.$as().is_some_and(|value| value == <$wide>::from(*other))
             }
         })*
     };
 }
 
-eq_number!(i8 => as_i64, i16 => as_i64, i32 => as_i64, i64 => as_i64, u8 => as_u64, u16 => as_u64, u32 => as_u64, u64 => as_u64);
+eq_number!(i8 => as_i64 => i64, i16 => as_i64 => i64, i32 => as_i64 => i64, i64 => as_i64 => i64, u8 => as_u64 => u64, u16 => as_u64 => u64, u32 => as_u64 => u64, u64 => as_u64 => u64);
 
 impl PartialEq<usize> for Value {
     fn eq(&self, other: &usize) -> bool {

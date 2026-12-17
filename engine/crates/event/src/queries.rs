@@ -504,7 +504,7 @@ pub fn explain_event_path(query: &Query<'_>, from: &Selector, to: &Selector, bou
     }
     if let Some(path) = algorithms::shortest_path(&query.typed, &from_ids, &to_ids, options) {
         let by_id = query.node_by_id();
-        let edges: Vec<Value> = path.edges.iter().map(|edge| crate::val::to_value(edge)).collect();
+        let edges: Vec<Value> = path.edges.iter().map(crate::val::to_value).collect();
         let mut steps = Vec::new();
         for (index, node_id) in path.node_ids.iter().enumerate() {
             let Some(node) = by_id.get(node_id.as_str()) else { continue };

@@ -75,7 +75,7 @@ fn a_trace_without_derived_edges_collapses_helpers_lazily() {
     let lazy = trace.edges.iter().find(|e| e.id.starts_with("edge:lazy-helper-projection:")).expect("a lazy edge");
     assert_eq!((lazy.from.as_str(), lazy.to.as_str()), ("option:unit.1:a", "event:unit.2"));
     assert_eq!(lazy.helper_stack, vec!["unit_followup".to_string()]);
-    assert_eq!(lazy.metadata["structuralEdgeIds"], json!(["edge:helper", "edge:helper-event"]));
+    assert_eq!(lazy.metadata["structuralEdgeIds"], crate::val::json!(["edge:helper", "edge:helper-event"]));
     assert!(lazy.derived);
 }
 
@@ -271,7 +271,7 @@ fn the_graph_is_built_from_files_read_by_path() {
 
 #[test]
 fn an_answer_over_the_response_limit_is_refused_instead_of_sent() {
-    let value = json!({ "text": "x".repeat(200) });
+    let value = crate::val::json!({ "text": "x".repeat(200) });
     let refused = crate::ops::payload_response_for_test(&value, 100).result.unwrap_err();
     assert_eq!(refused["code"], "EVENT_RESULT_TOO_LARGE");
     let sent = crate::ops::payload_response_for_test(&value, 10_000);

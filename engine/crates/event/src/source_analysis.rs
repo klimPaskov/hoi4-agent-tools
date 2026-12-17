@@ -1686,7 +1686,7 @@ pub fn analyze_event_source(file: &SourceFile, context: &Context, cache_key: &st
         let blockers: Vec<Value> = partial
             .iter()
             .map(|d| {
-                let diagnostic = positions.diagnostic(file.display_path, d);
+                let diagnostic = crate::val::from_json(&positions.diagnostic(file.display_path, d));
                 let mut blocker = Map::new();
                 blocker.insert("code".into(), diagnostic["code"].clone());
                 blocker.insert("message".into(), diagnostic["message"].clone());
