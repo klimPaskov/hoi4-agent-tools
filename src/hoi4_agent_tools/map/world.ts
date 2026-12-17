@@ -31,6 +31,7 @@ import {
   type SurfacePartitionInput,
   type WorldPartitionSpec,
 } from './world-partition.js';
+import { climateLatitude, type WorldClimateInput } from './climate.js';
 import { adjacencyRowText, adjacencyRulesText, type CrossingPlan } from './gameplay/crossings.js';
 import { realmReachNotes } from './gameplay/reachability.js';
 import { convertInlandSeas } from './gameplay/inland-sea.js';
@@ -151,6 +152,8 @@ export interface WorldSpec {
   inheritedContinents?: 'keep' | 'drop';
   /** Where land drawn as snow stays permanent snow; the rest is ordinary land with seasonal snow. */
   permanentSnow?: PermanentSnowInput;
+  /** A temperature ramp from the top of the map to the bottom instead of the default equator. */
+  climate?: WorldClimateInput;
   startDate: string;
   rivers: number;
   /** Resolved reference data is internal; callers provide a guarded workspace image path. */
@@ -591,9 +594,14 @@ export const VANILLA_PERMANENT_SNOW = { pixels: 33_254, land: 4_353_170, share: 
 /** A permanent-snow share above this multiple of the base game's is reported as a warning. */
 const PERMANENT_SNOW_WARNING_FACTOR = 4;
 
-/** Distance of a pixel row from the equator: 0 in the middle row, 1 at the top and bottom. */
-function pixelLatitude(y: number, height: number): number {
-  return Math.abs((y + 0.5) / height - 0.5) * 2;
+/**
+ * Distance of a pixel row from the equator: 0 in the middle row, 1 at the top and bottom. With a
+ * climate ramp, the latitude at which the default world has the ramp's temperature (issue 265).
+ */
+function pixelLatitude(y: number, height: number, climate?: WorldClimateInput): number {
+  return climate === undefined
+    ? Math.abs((y + 0.5) / height - 0.5) * 2
+    : climateLatitude(climate, (y + 0.5) / height);
 }
 
 function permanentSnowNote(
@@ -675,6 +683,7 @@ function estimatePermanentSnow(input: {
   edgePixel: (pixel: number) => boolean;
   relief: CheckedRelief;
   permanentSnow: PermanentSnowInput | undefined;
+  climate?: WorldClimateInput | undefined;
   signal?: AbortSignal | undefined;
 }): PermanentSnowCount {
   const { width, height, kind, relief } = input;
@@ -682,7 +691,7 @@ function estimatePermanentSnow(input: {
   const count = emptySnowCount();
   for (let y = 0; y < height; y += 1) {
     if (y % 64 === 0) input.signal?.throwIfAborted();
-    const iceCap = pixelLatitude(y, height) >= rule.iceCapLatitude;
+    const iceCap = pixelLatitude(y, height, input.climate) >= rule.iceCapLatitude;
     const row = Math.min(relief.height - 1, y >> 1) * relief.width;
     for (let x = 0; x < width; x += 1) {
       const pixel = y * width + x;
@@ -1390,6 +1399,7 @@ export function generateWorld(
             : rimStrength(edge, width, pixel % width) > 0.35,
         relief,
         permanentSnow: spec.permanentSnow,
+        climate: spec.climate,
         signal: options.signal,
       });
       if (snow.permanent > 0 || snow.painted > 0)
@@ -1534,6 +1544,7 @@ export function generateWorld(
       moisture: surface.moisture,
       riverPixels: drainage.riverPixels,
       ...(reference === undefined ? {} : { referenceTerrain: reference.terrain }),
+      ...(spec.climate === undefined ? {} : { climate: spec.climate }),
     };
     // A geography world hands the partition its regions, densities and walls, the synthesised
     // heights and the model-drawn lines of the synthesis (ADR 0058).
@@ -1646,7 +1657,10 @@ export function generateWorld(
     meanElevation[id]! += surface.elevation[pixel]!;
     meanMoisture[id]! += surface.moisture[pixel]!;
   }
-  const latitude = (id: number) => Math.abs(center(id).y / height - 0.5) * 2;
+  const latitude = (id: number) =>
+    spec.climate === undefined
+      ? Math.abs(center(id).y / height - 0.5) * 2
+      : climateLatitude(spec.climate, center(id).y / height);
   const terrain = new Map<number, string>();
   const elevations = landIds
     .map((id) => meanElevation[id]! / provinces.size[id]!)
@@ -2636,7 +2650,7 @@ export function generateWorld(
   const paintedSnow = (pixel: number): boolean =>
     reference?.terrain[pixel] === REFERENCE_SNOW && surface.kind[pixel] === LAND;
   const iceCapOrPeak = (pixel: number): boolean =>
-    pixelLatitude(Math.floor(pixel / width), height) >= snowRule.iceCapLatitude ||
+    pixelLatitude(Math.floor(pixel / width), height, spec.climate) >= snowRule.iceCapLatitude ||
     heights[pixel]! >= snowRule.peakHeight;
   const snowAt = (pixel: number, type: string): boolean =>
     surface.kind[pixel] !== LAND
@@ -2978,7 +2992,14 @@ export function generateWorld(
   for (const [region, members] of [...regionMembers].sort((left, right) => left[0] - right[0])) {
     const indexes = members.map((member) => member - 1);
     const meanLatitude =
-      indexes.reduce((sum, id) => sum + 1 - (2 * center(id).y) / height, 0) / indexes.length;
+      indexes.reduce(
+        (sum, id) =>
+          sum +
+          (spec.climate === undefined
+            ? 1 - (2 * center(id).y) / height
+            : climateLatitude(spec.climate, center(id).y / height)),
+        0,
+      ) / indexes.length;
     const desert = indexes.filter((id) => terrain.get(id) === 'desert').length > indexes.length / 2;
     const naval = indexes.every((id) => provinces.kind[id] !== LAND);
     // A region drawn mostly as snow gets winters cold enough for seasonal snow.
