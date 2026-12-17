@@ -20,7 +20,7 @@ export const COAST_EASE_PIXELS = 48;
 /** Most a coast rises per pixel inland, in map height values, unless a cliff plateau asks for more. */
 export const COAST_RISE_PER_PIXEL = 3.5;
 /** Width of the soft minimum that joins the coast limit to the land's own height. */
-const COAST_EASE_SOFTNESS = 6;
+const COAST_EASE_SOFTNESS = 18;
 
 /**
  * Smooth minimum of `a` and `b`: equal to the smaller one when they differ by `k` or more, and
@@ -86,6 +86,44 @@ export function coastDistance(
     }
   }
   return out;
+}
+
+/**
+ * The coast distance softened by two passes of a 5 x 5 box mean, so the pixel steps of the shore do
+ * not print as stripes on the slope (issue 264). Water counts as 0 and land farther than `limit`
+ * as `limit + 1`; the result is that value for every pixel. Fixed summation order, so the Rust port
+ * gives the same bits.
+ */
+export function softCoastDistance(
+  kind: Uint8Array,
+  distance: Float64Array,
+  width: number,
+  height: number,
+  limit: number,
+): Float64Array {
+  let field = new Float64Array(width * height);
+  for (let pixel = 0; pixel < width * height; pixel += 1)
+    field[pixel] = kind[pixel] !== LAND ? 0 : distance[pixel]! > 0 ? distance[pixel]! : limit + 1;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const across = new Float64Array(width * height);
+    for (let y = 0; y < height; y += 1)
+      for (let x = 0; x < width; x += 1) {
+        let sum = 0;
+        for (let d = -2; d <= 2; d += 1)
+          sum += field[y * width + Math.min(width - 1, Math.max(0, x + d))]!;
+        across[y * width + x] = sum / 5;
+      }
+    const down = new Float64Array(width * height);
+    for (let y = 0; y < height; y += 1)
+      for (let x = 0; x < width; x += 1) {
+        let sum = 0;
+        for (let d = -2; d <= 2; d += 1)
+          sum += across[Math.min(height - 1, Math.max(0, y + d)) * width + x]!;
+        down[y * width + x] = sum / 5;
+      }
+    field = down;
+  }
+  return field;
 }
 
 /**
@@ -157,7 +195,13 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
   const mh = macro.height;
   const out = new Float32Array(width * height);
   const edge = landEdgeDistance(kind, width, height, COAST_RAMP_PIXELS);
-  const ease = coastDistance(kind, width, height, COAST_EASE_PIXELS);
+  const ease = softCoastDistance(
+    kind,
+    coastDistance(kind, width, height, COAST_EASE_PIXELS),
+    width,
+    height,
+    COAST_EASE_PIXELS,
+  );
   const coastCliff = macro.coastCliff;
   const wavelength = Math.max(12, 0.0046 * width);
   const broad = Math.max(24, 0.0125 * width);
@@ -207,6 +251,22 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
           level = LAND_FLOOR + 3;
           footprint = 0;
         }
+        // The coast limits the broad height before the detail goes on, so the slope keeps the
+        // texture of the land around it; its steepness wanders along the shore.
+        const far = ease[pixel]!;
+        if (far <= COAST_EASE_PIXELS) {
+          const cell =
+            clamp(Math.floor(y / 2), 0, mh - 1) * mw + clamp(Math.floor(x / 2), 0, mw - 1);
+          if (coastCliff?.[cell] !== 1) {
+            const rise = COAST_RISE_PER_PIXEL * (0.6 + 0.8 * fractal2(seed + 307, x, y, broad, 2));
+            // Fades out over the last third of its reach, so it ends without a seam.
+            level = lerp(
+              softMin(level, LAND_FLOOR + rise * Math.max(0, far - 1), COAST_EASE_SOFTNESS),
+              level,
+              smoothstep((far - (COAST_EASE_PIXELS * 2) / 3) / (COAST_EASE_PIXELS / 3)),
+            );
+          }
+        }
         // Detail: ridged crests and gullies in the mountains, quiet roughness on the plains.
         const warpX = (fractal2(seed + 211, x, y, broad, 2) - 0.5) * 2 * wavelength * 0.9;
         const warpY = (fractal2(seed + 223, x, y, broad, 2) - 0.5) * 2 * wavelength * 0.9;
@@ -221,13 +281,6 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
             Math.max(h, LAND_FLOOR),
             smoothstep((near - 1) / (COAST_RAMP_PIXELS - 1)),
           );
-        const far = ease[pixel]!;
-        if (far > 0) {
-          const cell =
-            clamp(Math.floor(y / 2), 0, mh - 1) * mw + clamp(Math.floor(x / 2), 0, mw - 1);
-          if (coastCliff?.[cell] !== 1)
-            h = softMin(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * (far - 1), COAST_EASE_SOFTNESS);
-        }
         out[pixel] = h < LAND_FLOOR ? LAND_FLOOR : h;
       }
     }

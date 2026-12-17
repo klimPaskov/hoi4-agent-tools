@@ -22,7 +22,7 @@ pub const COAST_EASE_PIXELS: u32 = 48;
 /// Most a coast rises per pixel inland, in map height values, unless a cliff plateau asks for more.
 pub const COAST_RISE_PER_PIXEL: f64 = 3.5;
 /// Width of the soft minimum that joins the coast limit to the land's own height.
-const COAST_EASE_SOFTNESS: f64 = 6.0;
+const COAST_EASE_SOFTNESS: f64 = 18.0;
 
 /// Smooth minimum of `a` and `b`: equal to the smaller one when they differ by `k` or more, and
 /// rounded within `k` of each other. Plain arithmetic, so it gives the same bits as the TS.
@@ -89,6 +89,51 @@ pub fn coast_distance(kind: &[u8], width: usize, height: usize, limit: u32) -> V
         }
     }
     out
+}
+
+/// The coast distance softened by two passes of a 5 x 5 box mean, so the pixel steps of the shore do
+/// not print as stripes on the slope (issue 264). Water counts as 0 and land farther than `limit`
+/// as `limit + 1`; the result is that value for every pixel. Fixed summation order, so it gives the
+/// same bits as the TS.
+pub fn soft_coast_distance(kind: &[u8], distance: &[f64], width: usize, height: usize, limit: u32) -> Vec<f64> {
+    let cap = f64::from(limit) + 1.0;
+    let mut field: Vec<f64> = (0..width * height)
+        .map(|pixel| {
+            if kind[pixel] != LAND {
+                0.0
+            } else if distance[pixel] > 0.0 {
+                distance[pixel]
+            } else {
+                cap
+            }
+        })
+        .collect();
+    for _ in 0..2 {
+        let mut across = vec![0.0_f64; width * height];
+        for y in 0..height {
+            for x in 0..width {
+                let mut sum = 0.0;
+                for d in -2_i64..=2 {
+                    let sx = (x as i64 + d).clamp(0, width as i64 - 1) as usize;
+                    sum += field[y * width + sx];
+                }
+                across[y * width + x] = sum / 5.0;
+            }
+        }
+        let mut down = vec![0.0_f64; width * height];
+        for y in 0..height {
+            for x in 0..width {
+                let mut sum = 0.0;
+                for d in -2_i64..=2 {
+                    let sy = (y as i64 + d).clamp(0, height as i64 - 1) as usize;
+                    sum += across[sy * width + x];
+                }
+                down[y * width + x] = sum / 5.0;
+            }
+        }
+        field = down;
+    }
+    field
 }
 
 /// Four-neighbour distance of land pixels from the nearest water pixel: 1 for land next to water,
@@ -184,7 +229,7 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
     let mh = macro_relief.height;
     let mut out = vec![0.0_f32; width * height];
     let edge = land_edge_distance(kind, width, height, COAST_RAMP_PIXELS);
-    let ease = coast_distance(kind, width, height, COAST_EASE_PIXELS);
+    let ease = soft_coast_distance(kind, &coast_distance(kind, width, height, COAST_EASE_PIXELS), width, height, COAST_EASE_PIXELS);
     let coast_cliff = macro_relief.coast_cliff;
     let wavelength = f64::max(12.0, 0.0046 * width as f64);
     let broad = f64::max(24.0, 0.0125 * width as f64);
@@ -219,7 +264,7 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
                 let w01 = if macro_kind[i01] == LAND { (1.0 - tx) * ty } else { 0.0 };
                 let w11 = if macro_kind[i11] == LAND { tx * ty } else { 0.0 };
                 let total = w00 + w10 + w01 + w11;
-                let (level, footprint) = if total > 1e-6 {
+                let (mut level, footprint) = if total > 1e-6 {
                     let at = |field: &[f32], index: usize| f64::from(field[index]);
                     (
                         (at(heights, i00) * w00 + at(heights, i10) * w10 + at(heights, i01) * w01 + at(heights, i11) * w11) / total,
@@ -228,8 +273,24 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
                 } else {
                     (LAND_FLOOR + 3.0, 0.0)
                 };
-                // Detail: ridged crests and gullies in the mountains, quiet roughness on the plains.
                 let (fx, fy) = (x as f64, y as f64);
+                // The coast limits the broad height before the detail goes on, so the slope keeps the
+                // texture of the land around it; its steepness wanders along the shore.
+                let far = ease[pixel];
+                if far <= f64::from(COAST_EASE_PIXELS) {
+                    let cell = (y / 2).min(mh - 1) * mw + (x / 2).min(mw - 1);
+                    if coast_cliff.is_none_or(|cliff| cliff[cell] != 1) {
+                        let rise = COAST_RISE_PER_PIXEL * (0.6 + 0.8 * fractal2(seed + 307.0, fx, fy, broad, 2));
+                        // Fades out over the last third of its reach, so it ends without a seam.
+                        let reach = f64::from(COAST_EASE_PIXELS);
+                        level = lerp(
+                            soft_min(level, LAND_FLOOR + rise * f64::max(0.0, far - 1.0), COAST_EASE_SOFTNESS),
+                            level,
+                            smoothstep((far - (reach * 2.0) / 3.0) / (reach / 3.0)),
+                        );
+                    }
+                }
+                // Detail: ridged crests and gullies in the mountains, quiet roughness on the plains.
                 let warp_x = (fractal2(seed + 211.0, fx, fy, broad, 2) - 0.5) * 2.0 * wavelength * 0.9;
                 let warp_y = (fractal2(seed + 223.0, fx, fy, broad, 2) - 0.5) * 2.0 * wavelength * 0.9;
                 let ridge = ridged2(seed + 101.0, fx + warp_x, fy + warp_y, wavelength, 3);
@@ -239,13 +300,6 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
                 let near = u32::from(edge[pixel]);
                 if near > 0 && near <= COAST_RAMP_PIXELS {
                     h = lerp(LAND_FLOOR, f64::max(h, LAND_FLOOR), smoothstep(f64::from(near - 1) / f64::from(COAST_RAMP_PIXELS - 1)));
-                }
-                let far = ease[pixel];
-                if far > 0.0 {
-                    let cell = (y / 2).min(mh - 1) * mw + (x / 2).min(mw - 1);
-                    if coast_cliff.is_none_or(|cliff| cliff[cell] != 1) {
-                        h = soft_min(h, LAND_FLOOR + COAST_RISE_PER_PIXEL * (far - 1.0), COAST_EASE_SOFTNESS);
-                    }
                 }
                 out[pixel] = (if h < LAND_FLOOR { LAND_FLOOR } else { h }) as f32;
             }
@@ -381,9 +435,10 @@ mod tests {
                 assert_eq!(h, 0.0);
             }
         }
-        // The shore ring stands exactly at the floor; the interior near the macro level.
+        // The shore ring stands exactly at the floor. The centre, 12 px from the sea, rises toward
+        // the macro level but is held below it by the coast ease (issue 264).
         assert_eq!(out[4 * width + 10], LAND_FLOOR as f32);
         let centre = f64::from(out[16 * width + 16]);
-        assert!((130.0..170.0).contains(&centre), "{centre}");
+        assert!((110.0..170.0).contains(&centre), "{centre}");
     }
 }
