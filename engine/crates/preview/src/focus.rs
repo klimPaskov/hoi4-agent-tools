@@ -65,6 +65,14 @@ pub struct FocusRenderRequest {
     /// Largest output image in pixels; the scale shrinks to fit.
     #[serde(default)]
     pub max_pixels: Option<u64>,
+    /// The language whose fonts draw the titles (`l_english`, `l_japanese`, ...): a
+    /// `truetypefont` takes the files and `language_override` of that language.
+    #[serde(default = "default_language")]
+    pub language: String,
+}
+
+fn default_language() -> String {
+    crate::assets::DEFAULT_LANGUAGE.to_string()
 }
 
 fn one() -> f64 {
@@ -452,7 +460,7 @@ pub fn render(assets: &Assets, request: &FocusRenderRequest) -> Result<FocusRend
     }
 
     // Focus items: plaque, icon, title.
-    let font = match assets.font(&view.name_font) {
+    let font = match assets.font(&view.name_font, &request.language) {
         Ok(font) => Some(font),
         Err(message) => {
             builder.miss("font", &view.name_font, message, None);
@@ -492,7 +500,7 @@ pub fn render(assets: &Assets, request: &FocusRenderRequest) -> Result<FocusRend
         }
         if let Some(font) = &font {
             let area = Rect::new(ix + view.name.0, iy + view.name.1, view.name_size.0, view.name_size.1);
-            let missing: Vec<char> = crate::font::strip_codes(&node.title).chars().filter(|c| !c.is_whitespace() && !font_has(font, *c)).collect();
+            let missing: Vec<char> = crate::font::strip_codes(&node.title).chars().filter(|c| !c.is_whitespace() && !font.has_glyph(*c)).collect();
             for c in missing {
                 builder.miss("glyph", &format!("U+{:04X}", c as u32), format!("font {} has no glyph for {c:?}", view.name_font), Some(&node.id));
             }
@@ -545,10 +553,6 @@ pub fn render(assets: &Assets, request: &FocusRenderRequest) -> Result<FocusRend
             drawn: builder.drawn,
         },
     })
-}
-
-fn font_has(font: &Font, c: char) -> bool {
-    font.files.iter().any(|(file, _)| file.glyphs.contains_key(&(c as u32)))
 }
 
 /// Draws the operations at full scale band by band and averages each band down to the output,

@@ -191,6 +191,7 @@ fn run27() -> FocusRenderRequest {
         ],
         scale: 1.0,
         max_pixels: None,
+        language: "l_english".into(),
     }
 }
 
@@ -277,7 +278,12 @@ fn a_mod_overrides_the_view_and_its_assets() {
         LayerRoot { name: "game".into(), path: game, replace_paths: Vec::new() },
         LayerRoot { name: "mod".into(), path: modded, replace_paths: Vec::new() },
     ];
-    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[]), node("b", 1, 1, &[&["a"]], &[])], scale: 1.0, max_pixels: None };
+    let request = FocusRenderRequest {
+        focuses: vec![node("a", 0, 0, &[], &[]), node("b", 1, 1, &[&["a"]], &[])],
+        scale: 1.0,
+        max_pixels: None,
+        language: "l_english".into(),
+    };
     let assets = Assets::new(layers);
     let rendered = render(&assets, &request).unwrap();
     assert_eq!(pixel(&rendered.image, 63 + 5, 63 + 40), [9, 9, 9, 255]);
@@ -295,7 +301,7 @@ fn draws_titles_with_a_truetype_font() {
     synthetic_game(&game);
     fs::create_dir_all(modded.join("interface")).unwrap();
     fs::create_dir_all(modded.join("gfx/fonts/test")).unwrap();
-    fs::write(modded.join("gfx/fonts/test/TestSans.ttf"), hoi4_preview::truetype::synthetic_ttf()).unwrap();
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts/fixture_sans.ttf"), modded.join("gfx/fonts/test/TestSans.ttf")).unwrap();
     fs::write(
         modded.join("gfx/fonts/test_fonts.font"),
         "fontfiles = {\n\tname = \"test_sans\"\n\tgroup = {\n\t\tlanguages = { \"l_english\" }\n\t\tfiles = { \"gfx/fonts/test/TestSans.ttf\" }\n\t}\n}\n",
@@ -304,17 +310,22 @@ fn draws_titles_with_a_truetype_font() {
     // The same name as the game's bitmap font, so the view's title font is now TrueType.
     fs::write(
         modded.join("interface/core.gfx"),
-        "bitmapfonts = {\n\ttruetypefont = {\n\t\tname = \"hoi_16mbs\"\n\t\tfontfiles = \"test_sans\"\n\t\tsize = 10\n\t\tline_height = 16\n\t\tbaseline = 12\n\t\tcolor = 0xffffffff\n\t}\n}\n",
+        "bitmapfonts = {\n\ttruetypefont = {\n\t\tname = \"hoi_16mbs\"\n\t\tfontfiles = \"test_sans\"\n\t\tsize = 20\n\t\tline_height = 16\n\t\tbaseline = 12\n\t\tcolor = 0xffffffff\n\t}\n}\n",
     )
     .unwrap();
     let layers = vec![
         LayerRoot { name: "game".into(), path: game, replace_paths: Vec::new() },
         LayerRoot { name: "mod".into(), path: modded, replace_paths: Vec::new() },
     ];
-    let request = FocusRenderRequest { focuses: vec![node("abc", 0, 0, &[], &[])], scale: 1.0, max_pixels: None };
+    let request = FocusRenderRequest {
+        focuses: vec![FocusNode { title: "III".into(), ..node("abc", 0, 0, &[], &[]) }],
+        scale: 1.0,
+        max_pixels: None,
+        language: "l_english".into(),
+    };
     let rendered = render(&Assets::new(layers), &request).unwrap();
     assert!(rendered.report.missing.is_empty(), "{:?}", rendered.report.missing);
-    // Three 4-pixel squares advancing 6 pixels, centred in the name box at item + (15, 58), 147 wide.
+    // Three posts ("I" of the fixture font: 2 pixels wide at size 20, advancing 5.2 pixels), centred in the name box at item + (15, 58), 147 wide.
     let (mx, my) = (63, 63);
     let row = my + 58 + (20 - 16) / 2 + 12 - 3;
     let lit: Vec<i32> = (mx + 15..mx + 162).filter(|&x| pixel(&rendered.image, x, row) == GLYPH).collect();
@@ -330,12 +341,8 @@ fn draws_titles_with_a_truetype_font() {
 fn a_truetype_font_without_its_set_is_reported() {
     let root = temporary("truetype-missing");
     synthetic_game(&root);
-    fs::write(
-        root.join("interface/zz_fonts.gfx"),
-        "bitmapfonts = { truetypefont = { name = \"hoi_16mbs\" fontfiles = \"nowhere\" size = 12 } }",
-    )
-    .unwrap();
-    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[])], scale: 1.0, max_pixels: None };
+    fs::write(root.join("interface/zz_fonts.gfx"), "bitmapfonts = { truetypefont = { name = \"hoi_16mbs\" fontfiles = \"nowhere\" size = 12 } }").unwrap();
+    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[])], scale: 1.0, max_pixels: None, language: "l_english".into() };
     let rendered = render(&Assets::new(vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }]), &request).unwrap();
     let font = rendered.report.missing.iter().find(|m| m.kind == "font").expect("font reported");
     assert!(font.message.contains("nowhere"), "{}", font.message);
@@ -348,7 +355,7 @@ fn a_cached_workspace_sees_edits() {
     synthetic_game(&root);
     let preview = hoi4_preview::Preview::new();
     let layers = vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }];
-    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[])], scale: 1.0, max_pixels: None };
+    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[])], scale: 1.0, max_pixels: None, language: "l_english".into() };
     let (_, report, _, timings) = preview.focus_png(layers.clone(), &request).unwrap();
     assert!(!timings.warm);
     assert!(report.missing.is_empty());
@@ -382,7 +389,7 @@ fn a_large_tree_is_scaled_under_the_pixel_ceiling() {
         })
         .collect();
     let assets = Assets::new(vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }]);
-    let request = FocusRenderRequest { focuses, scale: 1.0, max_pixels: Some(4_000_000) };
+    let request = FocusRenderRequest { focuses, scale: 1.0, max_pixels: Some(4_000_000), language: "l_english".into() };
     let rendered = render(&assets, &request).unwrap();
     let pixels = u64::from(rendered.image.width) * u64::from(rendered.image.height);
     assert!(pixels <= 4_000_000, "{pixels}");
@@ -410,6 +417,7 @@ fn draws_the_exclusive_line_between_distant_focuses() {
         ],
         scale: 1.0,
         max_pixels: None,
+        language: "l_english".into(),
     };
     let assets = Assets::new(vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }]);
     let rendered = render(&assets, &request).unwrap();
@@ -455,7 +463,12 @@ fn a_mod_replaces_the_exclusive_line() {
         LayerRoot { name: "game".into(), path: game, replace_paths: Vec::new() },
         LayerRoot { name: "mod".into(), path: modded, replace_paths: Vec::new() },
     ];
-    let request = FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &["b"]), node("b", 3, 0, &[], &["a"])], scale: 1.0, max_pixels: None };
+    let request = FocusRenderRequest {
+        focuses: vec![node("a", 0, 0, &[], &["b"]), node("b", 3, 0, &[], &["a"])],
+        scale: 1.0,
+        max_pixels: None,
+        language: "l_english".into(),
+    };
     let rendered = render(&Assets::new(layers), &request).unwrap();
     assert_eq!(pixel(&rendered.image, 63 + 167 + 16, 63 + 52 + 17), [5, 6, 7, 255]);
     assert_eq!(rendered.report.drawn.exclusive_lines, 1);
@@ -554,7 +567,8 @@ fn the_installed_game_draws_its_exclusive_lines() {
     let expected = pairs.len();
     assert!(expected > 0, "the tree has exclusive pairs three or more columns apart");
     let assets = Assets::new(hoi4_preview::layers_for(Some(&game), true, &[], None));
-    let rendered = render(&assets, &FocusRenderRequest { focuses: focuses.clone(), scale: 1.0, max_pixels: Some(400_000_000) }).unwrap();
+    let rendered =
+        render(&assets, &FocusRenderRequest { focuses: focuses.clone(), scale: 1.0, max_pixels: Some(400_000_000), language: "l_english".into() }).unwrap();
     let drawn = &rendered.report.drawn;
     assert_eq!(drawn.exclusive_lines, expected, "{drawn:?}");
     let exclusive_sprites = ["GFX_focus_exclusive_line1", "GFX_focus_link_exclusive"];
@@ -584,4 +598,65 @@ fn the_installed_game_draws_its_exclusive_lines() {
         }
     }
     assert!(seen > 0, "no line point was free of focuses");
+}
+
+/// Game 1.20.3 has no `.fnt` files: the title font is a `truetypefont` whose `fontfiles` group
+/// names a TrueType file. A mod's 1.20.2-style `bitmapfont` of the same name still wins.
+#[test]
+fn titles_draw_with_a_truetypefont_and_a_mod_bitmapfont_still_overrides_it() {
+    let root = temporary("truetype");
+    synthetic_game(&root);
+    let gfx = fs::read_to_string(root.join("interface/test.gfx")).unwrap();
+    let gfx = gfx.replace(
+        "bitmapfont = { name = \"hoi_16mbs\" fontfiles = { \"gfx/fonts/test_font\" } color = 0xffffffff }",
+        "truetypefont = { name = \"hoi_16mbs\" fontfiles = \"fixture_family\" size = 14 line_height = 16 baseline = 12 color = 0xffffffff border_color = 0xc7000000 outline = { blur = 0.72 spread = 3.75 } }",
+    );
+    fs::write(root.join("interface/test.gfx"), gfx).unwrap();
+    fs::remove_file(root.join("gfx/fonts/test_font.fnt")).unwrap();
+    fs::write(
+        root.join("gfx/fonts/fixture.font"),
+        "fontfiles = { name = \"fixture_family\" group = { languages = { \"l_english\" } files = { \"gfx/fonts/fixture_sans.ttf\" } } }",
+    )
+    .unwrap();
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts/fixture_sans.ttf"), root.join("gfx/fonts/fixture_sans.ttf")).unwrap();
+    let layers = vec![LayerRoot { name: "game".into(), path: root.clone(), replace_paths: Vec::new() }];
+    let request =
+        FocusRenderRequest { focuses: vec![node("a", 0, 0, &[], &[]), node("b", 1, 0, &[], &[])], scale: 1.0, max_pixels: None, language: "l_english".into() };
+    let rendered = render(&Assets::new(layers.clone()), &request).unwrap();
+    assert!(rendered.report.missing.is_empty(), "{:?}", rendered.report.missing);
+    assert_eq!(rendered.report.drawn.titles, 2);
+    // The title box of focus a is at item + (15, 58), 147 by 20; white face pixels inside it.
+    let white = (63 + 15..63 + 15 + 147)
+        .flat_map(|x| (63 + 58..63 + 78).map(move |y| (x, y)))
+        .filter(|&(x, y)| pixel(&rendered.image, x, y)[..3].iter().all(|c| *c > 200))
+        .count();
+    assert!(white > 10, "white title pixels: {white}");
+
+    // A glyph the font lacks is reported for the focus that shows it.
+    let request = FocusRenderRequest { focuses: vec![FocusNode { title: "AZ".into(), ..node("z", 0, 0, &[], &[]) }], ..request };
+    let rendered = render(&Assets::new(layers.clone()), &request).unwrap();
+    assert!(rendered.report.missing.iter().any(|m| m.kind == "glyph" && m.name == "U+005A" && m.focus_ids == ["z"]), "{:?}", rendered.report.missing);
+
+    // A mod that defines the old bitmap form of the font draws with its .fnt file.
+    let modded = root.join("mod");
+    fs::create_dir_all(modded.join("interface")).unwrap();
+    fs::write(
+        modded.join("interface/mod.gfx"),
+        "bitmapfonts = { bitmapfont = { name = \"hoi_16mbs\" fontfiles = { \"gfx/fonts/mod_font\" } color = 0xffffffff } }",
+    )
+    .unwrap();
+    write_png(&modded, "gfx/fonts/mod_font.png", &solid(8, 12, GLYPH));
+    fs::write(
+        modded.join("gfx/fonts/mod_font.fnt"),
+        "common lineHeight=16 base=13 scaleW=8 scaleH=12 pages=1\npage id=0 file=\"mod_font.png\"\nchar id=65 x=0 y=0 width=6 height=10 xoffset=1 yoffset=3 xadvance=8 page=0 chnl=15\n",
+    )
+    .unwrap();
+    let mut layers = layers;
+    layers.push(LayerRoot { name: "mod".into(), path: modded, replace_paths: Vec::new() });
+    let request = FocusRenderRequest { focuses: vec![FocusNode { title: "A".into(), ..node("a", 0, 0, &[], &[]) }], ..request };
+    let rendered = render(&Assets::new(layers), &request).unwrap();
+    assert!(rendered.report.missing.is_empty(), "{:?}", rendered.report.missing);
+    // The bitmap glyph is a solid 6 by 10 block centred in the title box.
+    assert_eq!(pixel(&rendered.image, 63 + 15 + 147 / 2, 63 + 58 + 2 + 3 + 5), GLYPH);
+    fs::remove_dir_all(root).unwrap();
 }
