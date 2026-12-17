@@ -159,8 +159,11 @@ pub struct Font {
     /// `border_color`: the colour of the outline and shadow effects.
     pub border_colour: Option<[u8; 4]>,
     pub text_colours: HashMap<char, [u8; 3]>,
-    rasters: Mutex<HashMap<(usize, u16), Option<Arc<Raster>>>>,
+    rasters: Mutex<RasterCache>,
 }
+
+/// Rasterized glyphs by face index and glyph id; `None` for a glyph with no outline.
+type RasterCache = HashMap<(usize, u16), Option<Arc<Raster>>>;
 
 /// Colour codes every font knows: the `bitmapfonts`-level `textcolors` of the game's
 /// `interface/core.gfx`, used when a workspace defines none.

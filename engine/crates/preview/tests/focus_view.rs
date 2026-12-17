@@ -604,7 +604,7 @@ fn the_installed_game_draws_its_exclusive_lines() {
 /// names a TrueType file. A mod's 1.20.2-style `bitmapfont` of the same name still wins.
 #[test]
 fn titles_draw_with_a_truetypefont_and_a_mod_bitmapfont_still_overrides_it() {
-    let root = temporary("truetype");
+    let root = temporary("truetype-bitmap-mod");
     synthetic_game(&root);
     let gfx = fs::read_to_string(root.join("interface/test.gfx")).unwrap();
     let gfx = gfx.replace(

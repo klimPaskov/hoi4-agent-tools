@@ -47,6 +47,9 @@ pub struct Sprite {
 
 type Stamp = (u64, Option<SystemTime>);
 
+/// A `.font` file: its stamp, absolute path and `fontfiles` blocks.
+type ParsedFontFile = (Stamp, PathBuf, Arc<Vec<(String, FontFilesDef)>>);
+
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = fs::metadata(path).ok()?;
     Some((meta.len(), meta.modified().ok()))
@@ -144,8 +147,8 @@ pub struct Assets {
     gfx: HashMap<String, (Stamp, PathBuf, Arc<GfxFile>)>,
     gfx_order: Vec<String>,
     sprites: HashMap<String, Sprite>,
-    /// Effective `gfx/fonts/**/*.font` files, like `gfx`.
-    font_files: HashMap<String, (Stamp, PathBuf, Arc<Vec<(String, FontFilesDef)>>)>,
+    /// Effective `gfx/fonts/*.font` files, like `gfx`.
+    font_files: HashMap<String, ParsedFontFile>,
     font_file_order: Vec<String>,
     fonts: FontCatalog,
     listings: Mutex<HashMap<PathBuf, Listing>>,
@@ -353,12 +356,12 @@ impl Assets {
         self.decoded.lock().unwrap_or_else(|e| e.into_inner()).textures.len()
     }
 
-    /// Re-reads the `gfx/fonts/**/*.font` files that changed; true when any changed.
+    /// Re-reads the `gfx/fonts/*.font` files that changed; true when any changed.
     fn refresh_font_files(&mut self) -> bool {
         let mut effective: HashMap<String, (usize, PathBuf)> = HashMap::new();
         for (index, layer) in self.layers.iter().enumerate() {
             let mut found = Vec::new();
-            walk_font_files(&layer.path.join("gfx").join("fonts"), "gfx/fonts", 0, &mut found);
+            font_files_in(&layer.path.join("gfx").join("fonts"), "gfx/fonts", &mut found);
             for (relative, absolute) in found {
                 let key = relative.to_ascii_lowercase();
                 let folder = key.rsplit_once('/').map_or("", |(dir, _)| dir).to_string();
@@ -486,11 +489,9 @@ impl Assets {
     }
 }
 
-/// Every `.font` file under `dir`, with its path relative to the layer root.
-fn walk_font_files(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<(String, PathBuf)>) {
-    if depth > 8 {
-        return;
-    }
+/// The `.font` files directly in `dir` (the game keeps its sets in `gfx/fonts/`), with their
+/// paths relative to the layer root.
+fn font_files_in(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let Ok(file_type) = entry.file_type() else { continue };
@@ -499,9 +500,7 @@ fn walk_font_files(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<(String
         }
         let name = entry.file_name().to_string_lossy().into_owned();
         let relative = format!("{prefix}/{name}");
-        if file_type.is_dir() {
-            walk_font_files(&entry.path(), &relative, depth + 1, out);
-        } else if file_type.is_file() && name.to_ascii_lowercase().ends_with(".font") {
+        if file_type.is_file() && name.to_ascii_lowercase().ends_with(".font") {
             out.push((relative, entry.path()));
         }
     }

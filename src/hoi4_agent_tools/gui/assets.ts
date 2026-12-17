@@ -21,6 +21,7 @@ import {
   GUI_TEXT_MAX_MISSING_GLYPH_SAMPLES,
 } from './limits.js';
 import { decodeTga } from './tga.js';
+import { normalizedFont, trueTypeForLanguage, type NormalizedFont } from './font-catalog.js';
 import {
   compileGuiProgressEffect,
   compileGuiShaderEffect,
@@ -77,7 +78,24 @@ interface FontMetricEntry {
   kind: 'fontkit' | 'bmfont';
   sourceFile: ScannedFile;
   font?: Font;
+  /**
+   * A `truetypefont`: every loadable file of its language's group, searched in order for each
+   * character, with the hash of all of them.
+   */
+  chain?: Array<{ font: Font; file: ScannedFile }>;
+  chainHash?: string;
+  /** Declared size (pixels per em), line height and baseline of a `truetypefont`. */
+  nativeSize?: number;
+  nativeLineHeight?: number;
+  nativeBaseline?: number;
   bmfont?: BmFontMetrics;
+}
+
+/** Consecutive characters that the same font of a fallback chain draws. */
+interface FontRun {
+  font: Font;
+  hash: string;
+  text: string;
 }
 
 export interface MeasuredText {
@@ -363,6 +381,18 @@ export class GuiAssetCatalog {
         textColours: { ...base.textColours, ...definition.textColours },
       });
     }
+    // A `truetypefont` takes the files of its set's group for this language and the
+    // `language_override` blocks that name it.
+    for (const [key, definition] of this.fontDefinitions)
+      this.fontDefinitions.set(key, trueTypeForLanguage(definition, language));
+  }
+
+  /** The font as this catalog's language sees it, in the shape the Rust preview shares. */
+  public normalizedFont(fontName: string): NormalizedFont | undefined {
+    const definition = this.fontDefinitions.get(fontName.toLocaleLowerCase('en-US'));
+    return definition === undefined
+      ? undefined
+      : normalizedFont(definition, this.graph.textColours);
   }
 
   public resolveFile(assetPath: string, relativeTo?: string): ScannedFile | undefined {
@@ -830,12 +860,17 @@ export class GuiAssetCatalog {
     const safeSize = Math.max(1, fontSize);
     const entry = fontName === undefined ? undefined : this.loadFontMetrics(fontName);
     if (entry?.kind === 'fontkit' && entry.font !== undefined) {
-      const run = entry.font.layout(text);
-      const missingGlyphs = this.missingFontkitCodePoints(entry.font, text);
+      let width = 0;
+      for (const run of this.fontRuns(entry, text))
+        width += run.font.layout(run.text).advanceWidth * (safeSize / run.font.unitsPerEm);
+      const missingGlyphs = this.missingFontkitCodePoints(entry, text);
       const scale = safeSize / entry.font.unitsPerEm;
       return {
-        width: run.advanceWidth * scale,
-        lineHeight: (entry.font.ascent - entry.font.descent + entry.font.lineGap) * scale,
+        width,
+        lineHeight:
+          entry.nativeLineHeight !== undefined && entry.nativeSize !== undefined
+            ? entry.nativeLineHeight * (safeSize / entry.nativeSize)
+            : (entry.font.ascent - entry.font.descent + entry.font.lineGap) * scale,
         source: 'fontkit',
         missingGlyphs,
       };
@@ -887,22 +922,26 @@ export class GuiAssetCatalog {
   ): Promise<GuiTextGlyphLine> {
     const entry = fontName === undefined ? undefined : this.loadFontMetrics(fontName);
     if (entry?.kind === 'fontkit' && entry.font !== undefined) {
-      const shaped = shapeFontkitOutline(entry.font, entry.sourceFile.sha256, text, fontSize);
+      const glyphs: GuiTextGlyphLine['glyphs'] = [];
+      let penX = 0;
+      for (const run of this.fontRuns(entry, text)) {
+        const shaped = shapeFontkitOutline(run.font, run.hash, run.text, fontSize);
+        for (const { key, path: glyphPath, x, y, scale } of shaped.glyphs)
+          glyphs.push({ kind: 'outline' as const, key, path: glyphPath, x: x + penX, y, scale });
+        penX += shaped.width;
+      }
+      const safeSize = Math.max(1, fontSize);
       return {
         source: 'fontkit-path',
-        sourceHash: entry.sourceFile.sha256,
-        width: shaped.width,
-        baseline: entry.font.ascent * (Math.max(1, fontSize) / entry.font.unitsPerEm),
+        sourceHash: entry.chainHash ?? entry.sourceFile.sha256,
+        width: penX,
+        baseline:
+          entry.nativeBaseline !== undefined && entry.nativeSize !== undefined
+            ? entry.nativeBaseline * (safeSize / entry.nativeSize)
+            : entry.font.ascent * (safeSize / entry.font.unitsPerEm),
         baselineModelled: true,
-        glyphs: shaped.glyphs.map(({ key, path: glyphPath, x, y, scale }) => ({
-          kind: 'outline' as const,
-          key,
-          path: glyphPath,
-          x,
-          y,
-          scale,
-        })),
-        missingGlyphs: this.missingFontkitCodePoints(entry.font, text),
+        glyphs,
+        missingGlyphs: this.missingFontkitCodePoints(entry, text),
       };
     }
     if (entry?.kind === 'bmfont' && entry.bmfont !== undefined) {
@@ -997,16 +1036,41 @@ export class GuiAssetCatalog {
         baselineModelled: entry.bmfont.baseDeclared,
       };
     if (entry?.kind === 'fontkit' && entry.font !== undefined)
-      return { source: 'fontkit', baselineModelled: true };
+      return {
+        source: 'fontkit',
+        ...(entry.nativeSize === undefined ? {} : { nativeSize: entry.nativeSize }),
+        ...(entry.nativeLineHeight === undefined
+          ? {}
+          : { nativeLineHeight: entry.nativeLineHeight }),
+        ...(entry.nativeBaseline === undefined ? {} : { nativeBaseline: entry.nativeBaseline }),
+        baselineModelled: true,
+      };
     return { source: 'approximation', baselineModelled: false };
   }
 
-  private missingFontkitCodePoints(font: Font, text: string): number[] {
+  /** Splits text into runs by the first font of the entry's chain that has each character. */
+  private fontRuns(entry: FontMetricEntry, text: string): FontRun[] {
+    const chain = entry.chain ?? [{ font: entry.font!, file: entry.sourceFile }];
+    const runs: FontRun[] = [];
+    for (const character of text) {
+      const codePoint = character.codePointAt(0) ?? 0;
+      const selected =
+        chain.find(({ font }) => font.glyphForCodePoint(codePoint).id !== 0) ?? chain[0]!;
+      const previous = runs.at(-1);
+      if (previous?.font === selected.font) previous.text += character;
+      else runs.push({ font: selected.font, hash: selected.file.sha256, text: character });
+    }
+    return runs;
+  }
+
+  private missingFontkitCodePoints(entry: FontMetricEntry, text: string): number[] {
+    const chain = entry.chain?.map(({ font }) => font) ?? [entry.font!];
     const missingGlyphs: number[] = [];
     for (const character of text) {
       const codePoint = character.codePointAt(0) ?? 0;
+      if (/^\s$/u.test(character)) continue;
       if (
-        font.glyphForCodePoint(codePoint).id === 0 &&
+        chain.every((font) => font.glyphForCodePoint(codePoint).id === 0) &&
         missingGlyphs.length < GUI_TEXT_MAX_MISSING_GLYPH_SAMPLES &&
         !missingGlyphs.includes(codePoint)
       )
@@ -1022,6 +1086,11 @@ export class GuiAssetCatalog {
     if (definition === undefined) {
       this.metrics.set(key, null);
       return undefined;
+    }
+    if (definition.kind === 'truetypefont') {
+      const result = this.loadTrueTypeChain(definition);
+      this.metrics.set(key, result ?? null);
+      return result;
     }
     for (const assetPath of definition.assetPaths) {
       const file = this.resolveFile(assetPath, definition.sourcePath);
@@ -1064,6 +1133,44 @@ export class GuiAssetCatalog {
     }
     this.metrics.set(key, null);
     return undefined;
+  }
+
+  /** Every loadable font file of a `truetypefont`'s group, in order (the fallback chain). */
+  private loadTrueTypeChain(definition: GuiFontDefinition): FontMetricEntry | undefined {
+    const chain: Array<{ font: Font; file: ScannedFile }> = [];
+    for (const assetPath of definition.assetPaths) {
+      const file = this.resolveFile(assetPath, definition.sourcePath);
+      if (file === undefined) continue;
+      if (file.bytes.length > GUI_BINARY_FONT_MAX_BYTES) {
+        throw new ServiceError(
+          'GUI_FONT_BYTES_BLOCKED',
+          `Font ${file.displayPath} exceeds the fixed binary-font byte ceiling`,
+          { bytes: file.bytes.length, maximumBytes: GUI_BINARY_FONT_MAX_BYTES },
+        );
+      }
+      try {
+        const font = selectFont(createFont(file.bytes));
+        if (font !== undefined) chain.push({ font, file });
+      } catch (error) {
+        if (error instanceof ServiceError) throw error;
+        // An unreadable file is skipped; the next file of the group still draws.
+      }
+    }
+    const first = chain[0];
+    if (first === undefined) return undefined;
+    return {
+      kind: 'fontkit',
+      font: first.font,
+      sourceFile: first.file,
+      chain,
+      chainHash:
+        chain.length === 1
+          ? first.file.sha256
+          : hashCanonical(chain.map(({ file }) => file.sha256)),
+      ...(definition.size === undefined ? {} : { nativeSize: definition.size }),
+      ...(definition.lineHeight === undefined ? {} : { nativeLineHeight: definition.lineHeight }),
+      ...(definition.baseline === undefined ? {} : { nativeBaseline: definition.baseline }),
+    };
   }
 
   private loadBmFontGlyph(

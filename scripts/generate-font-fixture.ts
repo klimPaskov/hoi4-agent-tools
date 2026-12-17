@@ -247,7 +247,10 @@ function cmapTable(glyphs: readonly GlyphSpec[]): Buffer {
     .filter((entry): entry is { code: number; id: number } => entry.code !== undefined)
     .sort((left, right) => left.code - right.code);
   // Format 4 with one segment per code point, then the 0xFFFF terminator.
-  const segments = [...mapped.map(({ code, id }) => ({ code, delta: id - code })), { code: 0xffff, delta: 1 }];
+  const segments = [
+    ...mapped.map(({ code, id }) => ({ code, delta: id - code })),
+    { code: 0xffff, delta: 1 },
+  ];
   const segX2 = segments.length * 2;
   let searchRange = 2;
   let entrySelector = 0;
@@ -366,7 +369,9 @@ export function buildFont(spec: FontSpec): Buffer {
   const hmtx = Buffer.concat(
     spec.glyphs.flatMap((glyph, index) => [u16(glyph.advance), i16(glyphs[index]!.bounds[0])]),
   );
-  const codePoints = spec.glyphs.map((g) => g.codePoint).filter((c): c is number => c !== undefined);
+  const codePoints = spec.glyphs
+    .map((g) => g.codePoint)
+    .filter((c): c is number => c !== undefined);
   const os2 = Buffer.concat([
     u16(4),
     i16(Math.round(maxAdvance / 2)),
@@ -397,7 +402,17 @@ export function buildFont(spec: FontSpec): Buffer {
     u16(0x20),
     u16(0),
   ]);
-  const post = Buffer.concat([u32(0x00030000), u32(0), i16(-100), i16(50), u32(0), u32(0), u32(0), u32(0), u32(0)]);
+  const post = Buffer.concat([
+    u32(0x00030000),
+    u32(0),
+    i16(-100),
+    i16(50),
+    u32(0),
+    u32(0),
+    u32(0),
+    u32(0),
+    u32(0),
+  ]);
   const kern = kernTable(spec);
   const tables: Array<[string, Buffer]> = [
     ['OS/2', os2],

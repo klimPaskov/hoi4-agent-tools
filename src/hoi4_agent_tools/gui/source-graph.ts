@@ -21,11 +21,14 @@ import {
   type SourceValue,
 } from '../core/source/index.js';
 import { GuiAnimationSourceManifestSchema } from './animation-manifest.js';
+import { fontFilesForLanguage } from './font-catalog.js';
 import type {
   GuiAnimationSourceManifest,
   GuiEdgeKind,
   GuiElementDefinition,
   GuiFontDefinition,
+  GuiFontFileGroup,
+  GuiFontLanguageOverride,
   GuiLocalisationValue,
   GuiPropertyValue,
   GuiScriptedLocalisationDefinition,
@@ -525,40 +528,71 @@ function indexGuiElements(
 }
 
 /**
- * The `fontfiles` sets of `gfx/fonts/*.font` (game 1.20.3 and later): set name, lower case, to the
- * files of its English group, or of its first group when none lists `l_english`. A later file in
- * load order replaces a set of the same name.
+ * The `fontfiles` sets of `gfx/fonts/*.font` (game 1.20.3 and later): set name, lower case, to its
+ * groups, each with its languages and font files in order. A later file in load order replaces a
+ * set of the same name. Only files directly in `gfx/fonts/` are read, as the game ships them.
  */
-export function fontFileSets(files: readonly ScannedFile[]): Map<string, string[]> {
-  const sets = new Map<string, string[]>();
+export function fontFileGroupSets(files: readonly ScannedFile[]): Map<string, GuiFontFileGroup[]> {
+  const sets = new Map<string, GuiFontFileGroup[]>();
   const fontFiles = files
     .filter(({ relativePath }) => /^gfx\/fonts\/[^/]+\.font$/iu.test(relativePath))
     .sort((a, b) => a.loadOrder - b.loadOrder || compareCodeUnits(a.relativePath, b.relativePath));
+  const scalars = (block: BlockNode, key: string): string[] =>
+    childBlocks(block, key).flatMap((list) =>
+      list.entries.filter((entry) => entry.type === 'scalar').map((entry) => entry.value),
+    );
   for (const file of fontFiles) {
     const document = parseClausewitz(file.bytes, file.displayPath);
     for (const set of childBlocks(document.root, 'fontfiles')) {
       const name = firstScalarInsensitive(set, 'name');
       if (name === undefined) continue;
-      let chosen: string[] | undefined;
-      for (const group of childBlocks(set, 'group')) {
-        const groupFiles = childBlocks(group, 'files').flatMap((list) =>
-          list.entries.filter((entry) => entry.type === 'scalar').map((entry) => entry.value),
-        );
-        const english = childBlocks(group, 'languages').some((list) =>
-          list.entries.some(
-            (entry) => entry.type === 'scalar' && entry.value.toLowerCase() === 'l_english',
-          ),
-        );
-        if (english) {
-          chosen = groupFiles;
-          break;
-        }
-        chosen ??= groupFiles;
-      }
-      if (chosen !== undefined) sets.set(name.toLocaleLowerCase('en-US'), chosen);
+      const groups = childBlocks(set, 'group').map((group) => ({
+        languages: scalars(group, 'languages'),
+        files: scalars(group, 'files').map(normalizeFontPath),
+      }));
+      sets.set(name.toLocaleLowerCase('en-US'), groups);
     }
   }
   return sets;
+}
+
+function normalizeFontPath(value: string): string {
+  return value
+    .replaceAll('\\', '/')
+    .split('/')
+    .filter((part) => part.length > 0)
+    .join('/');
+}
+
+/**
+ * The `fontfiles` sets with the files of their English group, or of their first group when none
+ * lists `l_english`.
+ */
+export function fontFileSets(files: readonly ScannedFile[]): Map<string, string[]> {
+  return new Map(
+    [...fontFileGroupSets(files)].map(([name, groups]) => [
+      name,
+      fontFilesForLanguage(groups, 'l_english'),
+    ]),
+  );
+}
+
+/** The metric fields of a `truetypefont` entry or of its `language_override`. */
+function trueTypeStyleFrom(block: BlockNode): Omit<GuiFontLanguageOverride, 'languages'> {
+  const size = numberScalar(block, 'size');
+  const lineHeight = numberScalar(block, 'line_height');
+  const baseline = numberScalar(block, 'baseline');
+  const antialias = boolScalar(block, 'antialias');
+  const colour = colourFrom(block, 'color', 'colour');
+  const borderColour = colourFrom(block, 'border_color', 'borderColor', 'border_colour');
+  return {
+    ...(size === undefined || size <= 0 ? {} : { size }),
+    ...(lineHeight === undefined || lineHeight <= 0 ? {} : { lineHeight }),
+    ...(baseline === undefined ? {} : { baseline }),
+    ...(antialias === undefined ? {} : { antialias }),
+    ...(colour === undefined ? {} : { colour }),
+    ...(borderColour === undefined ? {} : { borderColour }),
+  };
 }
 
 function indexSpritesAndFonts(
@@ -570,7 +604,7 @@ function indexSpritesAndFonts(
   sprites: GuiSpriteDefinition[],
   fonts: GuiFontDefinition[],
   globalTextColours: Record<string, string>,
-  fontSets: ReadonlyMap<string, readonly string[]> = new Map(),
+  fontSets: ReadonlyMap<string, readonly GuiFontFileGroup[]> = new Map(),
 ): void {
   const walk = (block: BlockNode): void => {
     for (const assignment of assignments(block)) {
@@ -677,8 +711,23 @@ function indexSpritesAndFonts(
           const truetype = assignment.key.value.toLowerCase() === 'truetypefont';
           const setName = truetype ? firstScalarInsensitive(child, 'fontfiles') : undefined;
           const size = truetype ? numberScalar(child, 'size') : undefined;
+          const fontFileGroups = truetype
+            ? fontSets.get((setName ?? '').toLocaleLowerCase('en-US'))
+            : undefined;
+          const truetypeStyle = truetype ? trueTypeStyleFrom(child) : {};
+          const languageOverrides = truetype
+            ? childBlocks(child, 'language_override').map((block): GuiFontLanguageOverride => ({
+                languages: childBlocks(block, 'languages').flatMap((list) =>
+                  list.entries
+                    .filter((entry) => entry.type === 'scalar')
+                    .map((entry) => entry.value),
+                ),
+                ...trueTypeStyleFrom(block),
+              }))
+            : [];
+          // The English files by default; the asset catalog picks the group of its language.
           const assetPaths = truetype
-            ? [...(fontSets.get((setName ?? '').toLocaleLowerCase('en-US')) ?? [])]
+            ? fontFilesForLanguage(fontFileGroups ?? [], 'l_english')
             : [firstScalarInsensitive(child, 'path')]
                 .filter((value): value is string => value !== undefined)
                 .concat(
@@ -714,6 +763,10 @@ function indexSpritesAndFonts(
             ...(size === undefined || size <= 0 ? {} : { size }),
             languages,
             assetPaths,
+            ...(truetype && setName !== undefined ? { fontFiles: setName } : {}),
+            ...(fontFileGroups === undefined ? {} : { fontFileGroups: [...fontFileGroups] }),
+            ...truetypeStyle,
+            ...(languageOverrides.length === 0 ? {} : { languageOverrides }),
             ...(colour === undefined ? {} : { colour }),
             ...(borderColour === undefined ? {} : { borderColour }),
             ...(Object.keys(textColours).length === 0 ? {} : { textColours }),
@@ -1829,7 +1882,7 @@ export function buildGuiSourceGraph(
   const animationFrameNodes = new Map<string, string>();
   const pendingDecisionEdges: { from: string; target: string; location: SourceLocation }[] = [];
   const localisationFiles: Array<{ file: ScannedFile; fileNodeId: string }> = [];
-  const fontSets = fontFileSets(activeFiles);
+  const fontSets = fontFileGroupSets(activeFiles);
 
   for (const file of [...activeFiles].sort((a, b) =>
     compareCodeUnits(a.displayPath, b.displayPath),

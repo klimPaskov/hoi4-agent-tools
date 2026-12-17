@@ -69,6 +69,7 @@ import {
 } from './scenario-generator.js';
 import { parseGeneratedScenarioOptions, parsePreviewScenario } from './scenario.js';
 import { buildGuiSourceGraph } from './source-graph.js';
+import { trueTypeForLanguage } from './font-catalog.js';
 import { guiEngineKeyDiagnostics, guiEngineKeyInventory } from './engine-keys.js';
 import { assertGuiSourcePatchesSafe } from './source-patch.js';
 import type {
@@ -720,7 +721,19 @@ export function referencedAssetPatternsForWindow(
         (value): value is string => value !== undefined,
       ),
     ),
-    ...selectedFonts.flatMap(({ assetPaths }) => assetPaths),
+    // A `truetypefont` draws with the group of each requested language.
+    ...selectedFonts.flatMap((font) =>
+      font.kind === 'truetypefont'
+        ? [
+            font.assetPaths,
+            ...languages.map(
+              (language) =>
+                trueTypeForLanguage(font, /^l_/iu.test(language) ? language : `l_${language}`)
+                  .assetPaths,
+            ),
+          ].flat()
+        : font.assetPaths,
+    ),
     ...selectedManifests.flatMap((manifest) => [
       manifest.sheet.path,
       manifest.staticFallback.path,
