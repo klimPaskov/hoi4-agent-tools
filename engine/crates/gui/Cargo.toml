@@ -1,6 +1,6 @@
 [package]
 name = "hoi4-gui"
-description = "Scripted GUI layout model, renderer input and gui_rewrite (packet P12)"
+description = "Scripted GUI layout model, renderer and gui_rewrite (packet at5-gui)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,15 @@ publish.workspace = true
 
 [dependencies]
 hoi4-core.workspace = true
+hoi4-texture.workspace = true
+hoi4-syntax.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+png.workspace = true
+base64 = "0.22"
+regex = "1"
+flate2 = "1"
+resvg = { version = "0.45", default-features = false, features = ["raster-images"] }
 
 [lints]
 workspace = true

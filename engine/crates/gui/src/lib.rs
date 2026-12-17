@@ -1,8 +1,25 @@
-//! Scripted GUI layout model, renderer input and gui_rewrite (packet P12).
+//! Scripted GUI layout model, renderer and gui_rewrite (packet at5-gui).
 //!
-//! Skeleton crate of the parallel port (ADR 0091). It will be ported from
-//! `src/hoi4_agent_tools/gui/`; each adapted file names its source in its header and in this
-//! crate's `PROVENANCE.md`. Only this crate's packet edits files under `crates/gui/`.
+//! Ported bottom-up from `src/hoi4_agent_tools/gui/`. Each adapted file names its source in its
+//! header and in this crate's `PROVENANCE.md`. Only this crate's packet edits `crates/gui/`.
+
+pub mod animation_manifest;
+pub mod budget;
+pub mod error;
+pub mod inspection_artifact;
+pub mod jsfmt;
+pub mod limits;
+pub mod raster;
+pub mod renderer;
+pub mod scenario;
+pub mod shader;
+pub mod svg;
+pub mod tooltext;
+pub mod types;
+
+pub use error::GuiError;
+pub use renderer::{DEFAULT_VARIANTS, compare_gui_images, render_gui_scene};
+pub use types::*;
 
 use hoi4_core::ops::Registry;
 
