@@ -12,6 +12,10 @@ publish.workspace = true
 name = "hoi4-engine"
 path = "src/main.rs"
 
+[[bin]]
+name = "hoi4-agent-tools"
+path = "src/bin/hoi4_agent_tools.rs"
+
 [dependencies]
 hoi4-syntax.workspace = true
 hoi4-engine.workspace = true

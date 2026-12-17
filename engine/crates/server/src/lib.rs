@@ -6,6 +6,7 @@
 //! its header and in this crate's `PROVENANCE.md`. Tool wiring comes last (ADR 0089 step 8):
 //! until then the server runs only in this crate's tests, and it registers no engine operation.
 
+pub mod arguments;
 pub mod auth;
 pub mod config;
 pub mod error;
@@ -17,8 +18,14 @@ pub mod jsonrpc;
 pub mod limits;
 pub mod protocol;
 pub mod random;
+pub mod refinements;
+mod refinements_super;
+pub mod service;
+pub mod shaping;
 pub mod session;
 pub mod stdio;
+pub mod workspace;
+pub mod zod;
 
 use hoi4_core::ops::Registry;
 

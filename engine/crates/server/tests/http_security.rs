@@ -1007,3 +1007,78 @@ fn a_stream_resumes_after_its_priming_event_only_in_its_own_session() {
     let older = Request::post(&body).bearer(TOKEN_A).send(&server);
     assert!(older.body.starts_with("event: message\n"), "{:?}", older.body);
 }
+
+/// The tool service over HTTP with real workspaces and per-grant access: `alpha` and `beta` are
+/// registered, a third mod is discovered under a mod root, alice may use `alpha` and discovered
+/// mods, bob only `beta`. `tool.gui_inspect` is a stand-in that answers `ok`.
+fn isolated_server() -> (HttpServerHandle, String, std::path::PathBuf) {
+    use hoi4_core::ops::{OpResponse, Registry};
+    use hoi4_server::service::{Surface, ToolService};
+    use hoi4_server::workspace::{Configuration, Resolver};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let root = std::env::temp_dir().join(format!("hoi4-iso-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst)));
+    let (alpha, beta, mods) = (root.join("alpha"), root.join("beta"), root.join("mods"));
+    for folder in [&alpha, &beta, &mods.join("discovered")] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let http = json!({
+        "host": "127.0.0.1",
+        "port": 0,
+        "allowedOrigins": ["https://agent.example.test"],
+        "tokens": [
+            { "principal": "alice", "tokenEnv": "TOKEN_A", "workspaceIds": ["alpha"], "allowDiscoveredMods": true },
+            { "principal": "bob", "tokenEnv": "TOKEN_B", "workspaceIds": ["beta"] },
+        ],
+        "principals": [],
+    });
+    let configuration = Configuration::from_value(&json!({
+        "version": 1,
+        "serverStateRoot": root.join("server-state"),
+        "modRoots": [mods],
+        "workspaceStorageRoot": root.join("workspace-storage"),
+        "workspaces": [{ "id": "alpha", "name": "Alpha", "root": alpha }, { "id": "beta", "name": "Beta", "root": beta }],
+        "http": http,
+    }))
+    .unwrap();
+    let resolver: &'static Resolver = Box::leak(Box::new(Resolver::create(configuration, &root).unwrap()));
+    let discovered = resolver.list(None).unwrap().into_iter().find(|workspace| workspace.name == "discovered").expect("the mod root is discovered").id.clone();
+    let mut registry = Registry::new();
+    registry.add_fn("tool.gui_inspect", |_, request, _| OpResponse {
+        result: Ok(json!({
+            "status": "ok", "code": "OK", "workspaceId": request["workspace"]["id"], "filesScanned": [], "proposedFiles": [], "changedFiles": [],
+            "diagnostics": [], "artifacts": [], "validation": { "passed": true, "checks": [] }, "blockers": [], "data": {},
+        })),
+        payload: Vec::new(),
+    });
+    let registry: &'static Registry = Box::leak(Box::new(registry));
+    let service = Arc::new(ToolService::new(Surface::embedded(), registry, resolver));
+    let secrets = BTreeMap::from([("TOKEN_A", TOKEN_A.to_owned()), ("TOKEN_B", TOKEN_B.to_owned())]);
+    let server = start_http_server(HttpConfig::from_json(&http).unwrap(), &|name| secrets.get(name).cloned(), None, service).unwrap();
+    (server, discovered, root)
+}
+
+#[test]
+fn workspace_discovery_and_tool_access_follow_each_principals_grant() {
+    let (server, discovered, root) = isolated_server();
+    let alice = open_session(&server, TOKEN_A);
+    let bob = open_session(&server, TOKEN_B);
+    let inspect = |token: &str, session: &str, workspace: &str| {
+        let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "hoi4.gui_inspect", "arguments": { "workspaceId": workspace } } });
+        let response = Request::post(&call).bearer(token).session(session).header("Origin", "https://agent.example.test").send(&server);
+        assert_eq!(response.status, 200, "{response:?}");
+        response.event()["result"].clone()
+    };
+    let own = inspect(TOKEN_A, &alice, "alpha");
+    assert_ne!(own["isError"], true, "{own}");
+    assert_eq!(own["structuredContent"]["status"], "ok", "{own}");
+    let forbidden = inspect(TOKEN_A, &alice, "beta");
+    assert_eq!((forbidden["isError"].clone(), forbidden["structuredContent"]["code"].clone()), (json!(true), json!("WORKSPACE_INACCESSIBLE")), "{forbidden}");
+    let found = inspect(TOKEN_A, &alice, &discovered);
+    assert_eq!(found["structuredContent"]["status"], "ok", "{found}");
+    let found_for_bob = inspect(TOKEN_B, &bob, &discovered);
+    assert_eq!((found_for_bob["isError"].clone(), found_for_bob["structuredContent"]["code"].clone()), (json!(true), json!("WORKSPACE_INACCESSIBLE")), "{found_for_bob}");
+    let hijack = Request::post(&json!({ "jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {} })).bearer(TOKEN_B).session(&alice).send(&server);
+    assert_eq!(hijack.status, 403);
+    server.close();
+    std::fs::remove_dir_all(root).ok();
+}
