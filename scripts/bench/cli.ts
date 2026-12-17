@@ -43,7 +43,7 @@ capEngineMemory({ label: 'bench/cli' });
  *
  * `--compare` runs the suite `--runs` times (3) on the reference (`--reference`, default the compiled build of this checkout when `npm run build` made one, else the
  * TypeScript server) and on the candidate, alternating, with every case called
- * `--repeat` times (5) after one unmeasured call, and writes `compare.md` and the raw runs.
+ * `--repeat` times (5) after one unmeasured call, and writes `compare.txt` and the raw runs.
  * `--server`, `--reference` and `--candidate` take a command line, or `source` (this checkout through tsx) or `package` (its compiled build).
  * HOI4_BENCH_SERVER, HOI4_BENCH_REFERENCE and HOI4_BENCH_CANDIDATE set them from the environment.
  * A candidate whose program does not exist is reported as not run, never as a failure.
@@ -100,6 +100,8 @@ const { values } = parseArgs({
     compare: { type: 'boolean', default: false },
     reference: { type: 'string' },
     candidate: { type: 'string' },
+    'reference-label': { type: 'string' },
+    'candidate-label': { type: 'string' },
     runs: { type: 'string', default: '3' },
     repeat: { type: 'string' },
     'call-timeout': { type: 'string', default: '120' },
@@ -156,7 +158,7 @@ if (values.compare) {
     process.exit(2);
   }
   const reference = parseServerSpec(
-    'node',
+    values['reference-label'] ?? 'node',
     // The compiled build starts as an installed release does; tsx adds a start-up cost of its own.
     values.reference ??
       process.env.HOI4_BENCH_REFERENCE ??
@@ -167,7 +169,7 @@ if (values.compare) {
     process.stderr.write('--compare needs --candidate <command> (or HOI4_BENCH_CANDIDATE)\n');
     process.exit(2);
   }
-  const candidate = parseServerSpec('rust', candidateText);
+  const candidate = parseServerSpec(values['candidate-label'] ?? 'rust', candidateText);
   const runs = Number(values.runs);
   const repeat = Number(values.repeat ?? '5');
   if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(repeat) || repeat < 1) {
@@ -212,7 +214,7 @@ if (values.compare) {
     }
   await writeFile(path.join(compareOut, 'runs.json'), `${canonicalJson(results)}\n`);
   const markdown = compareMarkdown(results[0]!, results[1]!);
-  await writeFile(path.join(compareOut, 'compare.md'), markdown);
+  await writeFile(path.join(compareOut, 'compare.txt'), markdown);
   process.stdout.write(markdown);
   process.stderr.write(`Results in ${compareOut}\n`);
   process.exit(0);

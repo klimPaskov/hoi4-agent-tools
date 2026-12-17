@@ -2269,7 +2269,7 @@
       "surface": "rewrite",
       "corpus": "synthetic",
       "title": "Adding a country in a new tag file is previewed and writes nothing",
-      "evidence": "PLACEHOLDER",
+      "evidence": "The fixture mod defines no country BNC and no file common/country_tags/bench_tags.txt, so the add is a new tag file. The preview mode writes nothing.",
       "tool": "hoi4.country_write",
       "arguments": {
         "operation": "add",
@@ -2314,12 +2314,12 @@
       "surface": "rewrite",
       "corpus": "synthetic",
       "title": "Adding an on_action in a new file is previewed and writes nothing",
-      "evidence": "PLACEHOLDER",
+      "evidence": "The fixture mod has no file common/on_actions/bench_on_actions.txt. The on_daily_TAG pattern is accepted without the game documentation, which the stand-in game does not carry. The preview mode writes nothing.",
       "tool": "hoi4.common_write",
       "arguments": {
         "kind": "on_action",
         "operation": "add",
-        "id": "on_startup",
+        "id": "on_daily_BNC",
         "body": "effect = { add_political_power = 1 }",
         "createFile": true,
         "file": "common/on_actions/bench_on_actions.txt"

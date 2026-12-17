@@ -57,7 +57,7 @@ npm run bench -- --compare --candidate "C:/path/hoi4-agent-tools.exe" --out <fol
 npm run bench -- --compare --reference "node C:/path/dist/bin/stdio.js" --candidate "<command>" --runs 3 --repeat 5
 ```
 
-`--server`, `--reference` and `--candidate` take a command line (quote a path with spaces), or `source` for the TypeScript server of this checkout, which is the default reference. `HOI4_BENCH_SERVER`, `HOI4_BENCH_REFERENCE` and `HOI4_BENCH_CANDIDATE` set them from the environment. The server reads the same `HOI4_AGENT_CONFIG` file and `HOI4_AGENT_TOOLS_PROFILES=all` as the Node server, and the Node side needs `HOI4_ENGINE` as usual. A candidate whose program does not exist is reported as not run, and a tool the server does not list is reported as not served. Neither counts as a failure.
+`--server`, `--reference` and `--candidate` take a command line (quote a path with spaces), or `source` (the TypeScript server through tsx) or `package` (its compiled build, the default reference). Words of the form `NAME=value` before the program set environment variables for that server only, for example `HOI4_ENGINE=C:/x/hoi4-engine.exe node C:/x/dist/bin/stdio.js`. `--reference-label` and `--candidate-label` rename the two columns (default `node` and `rust`). `HOI4_BENCH_SERVER`, `HOI4_BENCH_REFERENCE` and `HOI4_BENCH_CANDIDATE` set them from the environment. The server reads the same `HOI4_AGENT_CONFIG` file and `HOI4_AGENT_TOOLS_PROFILES=all` as the Node server, and the Node side needs `HOI4_ENGINE` as usual. A candidate whose program does not exist is reported as not run, and a tool the server does not list is reported as not served. Neither counts as a failure.
 
 Per run the report adds:
 
@@ -73,7 +73,7 @@ Per run the report adds:
 - **correct and failures:** cases whose assertions all hold, wrong answers, errors, timeouts and crashes;
 - **verdict:** speed is `slower` when the candidate is slower than the reference by more than 10 percent and 5 ms warm, or 20 percent and 25 ms cold, `faster` by the same margins the other way, else `equal`. Reliability compares the share of case executions that failed.
 
-It writes `compare.md` and `runs.json` (every run, raw) to `--out`. The lead keeps the tables in `.work/at-rust/bench/` of the hoi4-factory repository and runs the command again as packets land.
+It writes `compare.txt` (the tables, as Markdown text) and `runs.json` (every run, raw) to `--out`. The lead keeps the tables in `.work/at-rust/bench/` of the hoi4-factory repository and runs the command again as packets land.
 
 ### Every tool has a case
 

@@ -70,9 +70,17 @@ export function splitCommandLine(line: string): string[] {
 export function parseServerSpec(label: string, text: string): ServerSpec {
   if (text === 'source') return sourceServerSpec(label);
   if (text === 'package') return packageServerSpec(label);
-  const [command, ...args] = splitCommandLine(text);
+  const words = splitCommandLine(text);
+  // Leading NAME=value words set environment variables for this server only, so two servers of one
+  // run can use different engines: `HOI4_ENGINE=C:/x/hoi4-engine.exe node C:/x/dist/bin/stdio.js`.
+  const env: Record<string, string> = {};
+  while (words[0] !== undefined && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(words[0])) {
+    const [name, ...value] = words.shift()!.split('=');
+    env[name!] = value.join('=');
+  }
+  const [command, ...args] = words;
   if (command === undefined || command === '') throw new Error(`--server ${label}: empty command`);
-  return { label, command, args, description: text };
+  return { label, command, args, description: text, ...(Object.keys(env).length > 0 ? { env } : {}) };
 }
 
 /** Why a spec cannot start, or undefined when its program exists (a bare name is looked up on PATH). */
