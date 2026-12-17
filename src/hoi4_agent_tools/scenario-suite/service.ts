@@ -7,6 +7,7 @@ import type { CoreEngine } from '../core/engine.js';
 import { registerAnalysisJobs } from '../core/analysis-job-operations.js';
 import { JobOperations, type JobExecutionContext } from '../core/job-executor.js';
 import { setInlineFilesScanned } from '../core/operation-result.js';
+import { ARGUMENT_EXAMPLES, invalidArgumentsError } from '../mcp/server/argument-errors.js';
 import { emptyServiceResult, ServiceError } from '../core/result.js';
 import { registerEventJobs } from '../event/job-operations.js';
 import { registerFocusJobs } from '../focus/job-operations.js';
@@ -22,6 +23,60 @@ import {
 } from '../schemas/scenarios.js';
 import { registerTechnologyJobs } from '../technology/job-operations.js';
 import { PACKAGE_VERSION } from '../version.js';
+
+/** A one-case suite built from the mechanic_test example, so the example is always valid. */
+function suiteExample(): string | undefined {
+  const mechanic = ARGUMENT_EXAMPLES['hoi4.mechanic_test'];
+  if (mechanic === undefined) return undefined;
+  const { test } = JSON.parse(mechanic) as { test: unknown };
+  return JSON.stringify({
+    schemaVersion: '1.0',
+    id: 'my_suite',
+    cases: [{ domain: 'mechanic', id: 'my_case', test }],
+  });
+}
+
+/**
+ * A suite that does not match its schema is the caller's mistake, not a server fault: name the
+ * case and field, say the suite must be fixed (a retry repeats the error) and show a working suite.
+ */
+function parseSuite(value: unknown, source: string): ScenarioSuite {
+  const parsed = scenarioSuiteSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const cases = (value as { cases?: unknown } | null)?.cases;
+  const issues = invalidArgumentsError('hoi4.scenario_test', parsed.error, scenarioSuiteSchema)
+    .details.issues as Array<{ field: string; problem: string }>;
+  const described = issues.map(({ field, problem }, position) => {
+    const path = parsed.error.issues[position]?.path ?? [];
+    const index = path[0] === 'cases' && typeof path[1] === 'number' ? path[1] : undefined;
+    const item =
+      index === undefined || !Array.isArray(cases) ? undefined : (cases[index] as unknown);
+    const id = (item as { id?: unknown } | null | undefined)?.id;
+    const caseId = typeof id === 'string' ? id : undefined;
+    return {
+      field,
+      problem,
+      ...(caseId === undefined ? {} : { caseId }),
+    };
+  });
+  const example = suiteExample();
+  throw new ServiceError(
+    'INVALID_ARGUMENTS',
+    [
+      `Invalid scenario suite (${source}): ${described
+        .map(
+          ({ field, problem, caseId }) =>
+            `${caseId === undefined ? '' : `case "${caseId}", `}${field}: ${problem}`,
+        )
+        .join('; ')}.`,
+      'Fix the suite file or the suite argument; running the call again with the same suite repeats this error.',
+      ...(example === undefined ? [] : [`Example suite: ${example}.`]),
+    ]
+      .join(' ')
+      .slice(0, 1_500),
+    { tool: 'hoi4.scenario_test', source, issues: described },
+  );
+}
 
 export interface ScenarioServiceInput extends ScenarioTestRequest {
   principal?: string;
@@ -143,8 +198,18 @@ export class ScenarioAnalyzer {
         throw new ServiceError('SCENARIO_SUITE_LIMIT', 'Suite file exceeds the bounded reader');
       const bytes = await readFile(resolved.path);
       suiteFileHash = sha256Bytes(bytes);
-      suite = scenarioSuiteSchema.parse(JSON.parse(bytes.toString('utf8')) as unknown);
-    } else suite = scenarioSuiteSchema.parse(input.suite);
+      let json: unknown;
+      try {
+        json = JSON.parse(bytes.toString('utf8')) as unknown;
+      } catch (error) {
+        throw new ServiceError(
+          'INVALID_ARGUMENTS',
+          `Invalid scenario suite (suitePath): the file is not valid JSON (${error instanceof Error ? error.message.slice(0, 200) : 'parse error'}). Fix the suite file.`,
+          { tool: 'hoi4.scenario_test', source: 'suitePath' },
+        );
+      }
+      suite = parseSuite(json, 'suitePath');
+    } else suite = parseSuite(input.suite, 'suite');
     const suiteHash = hashCanonical({ suite, suiteFileHash });
     const resumed =
       input.continuation === undefined ? undefined : readToken(this.engine, input.continuation);

@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
+import { errorResult } from '../../src/hoi4_agent_tools/core/operation-result.js';
+import { ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { MechanicAnalyzer } from '../../src/hoi4_agent_tools/mechanic/service.js';
 import { scriptedEffectSources } from '../../src/hoi4_agent_tools/mechanic/source.js';
@@ -12,6 +14,7 @@ import { ScenarioAnalyzer } from '../../src/hoi4_agent_tools/scenario-suite/serv
 import {
   mechanicTestRequestSchema,
   packageCheckRequestSchema,
+  scenarioSuiteSchema,
   scenarioTestRequestSchema,
 } from '../../src/hoi4_agent_tools/schemas/scenarios.js';
 
@@ -393,6 +396,57 @@ describe('Stage 4 source-backed services', () => {
       }
     }
     expect(seen).toEqual(Array.from({ length: 65 }, (_, index) => index));
+  });
+
+  it('answers a malformed suite with INVALID_ARGUMENTS naming the case and field', async () => {
+    const { engine, configuration } = await fixture();
+    const modRoot = configuration.workspaces[0]!.root;
+    const malformed = {
+      schemaVersion: '1.0',
+      id: 'bad-suite',
+      cases: [
+        {
+          id: 'flag_case',
+          domain: 'mechanic',
+          test: {
+            id: 'flag_case',
+            scenario: { schemaVersion: '1.0', id: 'flag_case', state: { treasury: 10 } },
+            steps: [{ kind: 'effect', source: { kind: 'scripted_effect', id: 'transfer' } }],
+            assertions: [],
+          },
+        },
+      ],
+    };
+    await writeFile(path.join(modRoot, 'tests', 'bad_suite.json'), JSON.stringify(malformed));
+    await writeFile(path.join(modRoot, 'tests', 'broken_suite.json'), '{ "schemaVersion": ');
+    const analyzer = new ScenarioAnalyzer(engine);
+    const refusal = async (input: Record<string, unknown>) => {
+      try {
+        await analyzer.test(scenarioTestRequestSchema.parse({ workspaceId: 'fixture', ...input }));
+      } catch (error) {
+        return error as ServiceError;
+      }
+      throw new Error('The malformed suite was accepted');
+    };
+    for (const [source, input] of [
+      ['suitePath', { suitePath: 'tests/bad_suite.json' }],
+      ['suite', { suite: malformed }],
+    ] as const) {
+      const error = await refusal(input);
+      expect(error).toBeInstanceOf(ServiceError);
+      expect(error.code).toBe('INVALID_ARGUMENTS');
+      expect(error.message).toContain(`(${source})`);
+      expect(error.message).toContain('case "flag_case"');
+      expect(error.message).toContain('cases.0.test.assertions');
+      expect(error.message).toContain('repeats this error');
+      expect(error.message).not.toContain('Retry once');
+      const example = /Example suite: (.*)\.$/u.exec(error.message)?.[1] ?? '';
+      expect(scenarioSuiteSchema.safeParse(JSON.parse(example)).success).toBe(true);
+      expect(errorResult(error, 'fixture').structuredContent.code).toBe('INVALID_ARGUMENTS');
+    }
+    const broken = await refusal({ suitePath: 'tests/broken_suite.json' });
+    expect(broken.code).toBe('INVALID_ARGUMENTS');
+    expect(broken.message).toContain('not valid JSON');
   });
 
   it('rejects executable manifest fields and unlisted suite operations', () => {
