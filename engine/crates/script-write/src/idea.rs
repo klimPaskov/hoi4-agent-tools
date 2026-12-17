@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 use crate::source::{
-    Block, Decoded, Entry, Replacement, Source, WriteResult, apply_replacements, assignments, blank, block_of, fail, indented_body, key_of, line_indent,
+    Block, Decoded, Entry, Item, Replacement, Source, WriteResult, apply_replacements, assignments, blank, block_of, fail, indented_body, key_of, line_indent,
     line_start, probe_one_block,
 };
 
@@ -119,18 +119,37 @@ fn indent_unit(source: &Source<'_>, located: &[Located<'_, '_>]) -> String {
     "\t".to_string()
 }
 
-/// The body, checked on its own as the block it will become.
-pub fn assert_body_is_one_block(id: &str, body: &str, code: &str, what: &str) -> WriteResult<()> {
-    match probe_one_block(id, body, |block| block.entries.is_empty()) {
+/// The key of the block that makes a body the whole definition instead of what is between its
+/// braces: `<id> = {}` among its entries, or its only entry when that is a container of the kind or
+/// leads to `<id> = {}`.
+fn wrapper_of(block: &Block<'_>, id: &str, containers: &[&str]) -> Option<String> {
+    if assignments(block, Some(id)).iter().any(|e| block_of(e).is_some()) {
+        return Some(id.to_string());
+    }
+    let [Item::Assignment(only)] = block.entries.as_slice() else { return None };
+    let inner = block_of(only)?;
+    let key = key_of(only);
+    (containers.contains(&key.as_str()) || wrapper_of(inner, id, containers).is_some()).then_some(key)
+}
+
+/// The body, checked on its own as the block it will become. `containers` are the blocks the kind's
+/// definitions sit in, which a body must not bring with it.
+pub fn assert_body_is_one_block(id: &str, body: &str, containers: &[&str], code: &str, what: &str) -> WriteResult<()> {
+    match probe_one_block(id, body, |block| (block.entries.is_empty(), wrapper_of(block, id, containers))) {
         Err(codes) => fail(
             code,
             format!("The body must be the text between the braces of one {what}: balanced braces and no definition of its own"),
             json!({ "diagnosticCodes": codes }),
         ),
-        Ok(true) => {
+        Ok((true, _)) => {
             fail(code, format!("The body of {} {what} cannot be empty", if what.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }), json!({}))
         }
-        Ok(false) => Ok(()),
+        Ok((false, Some(wrapper))) => fail(
+            code,
+            format!("The body holds a whole `{wrapper} = {{ ... }}` block; pass only the text between the braces of the {what} {id}"),
+            json!({ "wrapper": wrapper }),
+        ),
+        Ok((false, None)) => Ok(()),
     }
 }
 
@@ -215,7 +234,7 @@ pub fn plan_new_idea_file(path: &str, input: &IdeaWriteInput) -> WriteResult<Ide
         Some(body) if !body.trim().is_empty() => body,
         _ => return fail("IDEA_WRITE_BODY_REQUIRED", "add needs the body of the idea", json!({})),
     };
-    assert_body_is_one_block(&input.id, body, "IDEA_WRITE_BODY_INVALID", "idea")?;
+    assert_body_is_one_block(&input.id, body, &["ideas"], "IDEA_WRITE_BODY_INVALID", "idea")?;
     let text = [
         "ideas = {".to_string(),
         format!("\t{category} = {{"),
@@ -268,7 +287,7 @@ pub fn plan_idea_write(bytes: &[u8], path: &str, input: &IdeaWriteInput) -> Writ
     let newline = source.newline();
     let located = definitions(&source.document.root);
     if let Some(body) = input.body.as_deref() {
-        assert_body_is_one_block(&input.id, body, "IDEA_WRITE_BODY_INVALID", "idea")?;
+        assert_body_is_one_block(&input.id, body, &["ideas"], "IDEA_WRITE_BODY_INVALID", "idea")?;
     }
     let unit = indent_unit(&source, &located);
     let existing: Vec<&Located> = located.iter().filter(|l| key_of(l.idea) == input.id).collect();
@@ -545,6 +564,19 @@ mod tests {
         let text = String::from_utf8(result.bytes).unwrap();
         assert_eq!(text.replace("\r\n", "").matches(['\r', '\n']).count(), 0);
         assert!(text.contains("\t\tthird_spirit = {\r\n\t\t\tpicture = x\r\n\t\t}\r\n"));
+    }
+
+    #[test]
+    fn refuses_a_body_that_is_the_whole_definition() {
+        for body in [
+            "x_one = { picture = x }",
+            "country = { x_one = { picture = x } }",
+            "ideas = { country = { other = { picture = x } } }",
+            "picture = x\nx_one = { }",
+        ] {
+            assert_eq!(code(plan(&input(Operation::Add, "x_one", Some("country"), Some(body)))), "IDEA_WRITE_BODY_INVALID", "{body}");
+        }
+        assert!(plan(&input(Operation::Add, "x_one", Some("country"), Some("modifier = { stability_factor = 0.1 }"))).is_ok());
     }
 
     #[test]

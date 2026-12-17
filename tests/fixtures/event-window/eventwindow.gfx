@@ -1,0 +1,65 @@
+# Project-owned synthetic sprites for the event window tests. Names follow the vanilla event window.
+spriteTypes = {
+	corneredTileSpriteType = {
+		name = "GFX_tiled_window_transparent"
+		texturefile = "gfx/interface/synthetic_gui/panel.png"
+		size = { x = 96 y = 96 }
+		borderSize = { x = 8 y = 8 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_event_report_top_win"
+		texturefile = "gfx/interface/synthetic_gui/card.png"
+		size = { x = 96 y = 96 }
+		borderSize = { x = 8 y = 8 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_event_report_tileable_midsection"
+		texturefile = "gfx/interface/synthetic_gui/panel.png"
+		size = { x = 96 y = 96 }
+		borderSize = { x = 8 y = 8 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_event_report_bottom_win"
+		texturefile = "gfx/interface/synthetic_gui/card.png"
+		size = { x = 96 y = 96 }
+		borderSize = { x = 8 y = 8 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_event_option_entry"
+		texturefile = "gfx/interface/synthetic_gui/modal.png"
+		size = { x = 96 y = 96 }
+		borderSize = { x = 10 y = 10 }
+	}
+	corneredTileSpriteType = {
+		name = "GFX_event_news_bg"
+		texturefile = "gfx/interface/synthetic_gui/panel.png"
+		size = { x = 96 y = 96 }
+		borderSize = { x = 8 y = 8 }
+	}
+	spriteType = {
+		name = "GFX_report_event_001"
+		texturefile = "gfx/interface/synthetic_gui/meter.png"
+	}
+	spriteType = {
+		name = "GFX_news_event_001"
+		texturefile = "gfx/interface/synthetic_gui/meter.png"
+	}
+	spriteType = {
+		name = "GFX_event_pic_clip"
+		texturefile = "gfx/interface/synthetic_gui/meter.png"
+	}
+	spriteType = {
+		name = "GFX_event_news_pic_overlay"
+		texturefile = "gfx/interface/synthetic_gui/meter.png"
+	}
+	spriteType = {
+		name = "GFX_event_button_minimize"
+		texturefile = "gfx/interface/synthetic_gui/icon_states.png"
+		noOfFrames = 4
+	}
+	spriteType = {
+		name = "GFX_synthetic_event_picture"
+		texturefile = "gfx/interface/synthetic_gui/icon_states.png"
+		noOfFrames = 4
+	}
+}

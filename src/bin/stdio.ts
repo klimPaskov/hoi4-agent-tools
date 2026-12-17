@@ -36,6 +36,7 @@ async function main(): Promise<void> {
   const engine = await createEngine(undefined, {
     workspaces: 'background',
     defaultProfiles: DEFAULT_PROFILES,
+    workingFolderMod: true,
   });
   // Plugins load only from the paths the server configuration lists (M-14).
   const plugins = await loadPlugins(

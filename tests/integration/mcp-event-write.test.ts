@@ -202,6 +202,15 @@ describe('hoi4.event_write through an MCP client', () => {
     expect(JSON.stringify(game)).toContain('EVENT_WRITE_NOT_IN_MOD');
     const body = await call({ operation: 'add', id: 'tst.7', body: 'a = { b = c' });
     expect(JSON.stringify(body)).toContain('EVENT_WRITE_BODY_INVALID');
+    const wrapped = await call({
+      operation: 'add',
+      id: 'tst.7',
+      body: 'country_event = {\n\tid = tst.7\n\ttitle = tst.7.t\n}',
+      apply: true,
+    });
+    expect(JSON.stringify(wrapped)).toContain('EVENT_WRITE_BODY_INVALID');
+    expect(JSON.stringify(wrapped)).toContain('between the braces');
+    expect(wrapped.changedFiles).toEqual([]);
     const namespace = await call({ operation: 'add', id: 'typo.1', body: 'title = x' });
     expect(JSON.stringify(namespace)).toContain('EVENT_WRITE_NAMESPACE_MISSING');
     expect(await read('events/tst_events.txt')).toBe(EVENTS);

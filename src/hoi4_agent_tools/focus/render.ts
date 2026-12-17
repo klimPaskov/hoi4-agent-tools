@@ -1,4 +1,5 @@
-import sharp from 'sharp';
+import sharp from '../core/lazy-native.js';
+import { FOCUS_RENDER_MAX_OUTPUT_SCALE, FOCUS_RENDER_MIN_OUTPUT_SCALE } from './limits.js';
 import {
   boundedSourceHashEvidence,
   type ArtifactStore,
@@ -38,8 +39,7 @@ import {
   type FocusTreePlan,
 } from './model.js';
 
-export const FOCUS_RENDER_MIN_OUTPUT_SCALE = 0.25;
-export const FOCUS_RENDER_MAX_OUTPUT_SCALE = 1;
+export { FOCUS_RENDER_MAX_OUTPUT_SCALE, FOCUS_RENDER_MIN_OUTPUT_SCALE };
 
 export interface FocusRenderOptions {
   horizontalSpacing?: number;

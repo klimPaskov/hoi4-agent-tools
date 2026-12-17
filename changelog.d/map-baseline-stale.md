@@ -1,0 +1,1 @@
+- A map write refused by `REWRITE_STRUCTURE_LIMIT` with a stale `baselineFingerprint` now says so: `baselineMatched: false`, the blocking codes, and the remedy to take a new fingerprint from a full `hoi4.map_inspect`. It used to give the bare limit, which read like a fault in the write.

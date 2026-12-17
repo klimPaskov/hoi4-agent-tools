@@ -1,4 +1,4 @@
-import type * as Sharp from 'sharp';
+import type * as LazyNative from '../../src/hoi4_agent_tools/core/lazy-native.js';
 import { describe, expect, it, vi } from 'vitest';
 import { SymbolIndex } from '../../src/hoi4_agent_tools/core/index.js';
 import { sha256Bytes } from '../../src/hoi4_agent_tools/core/canonical.js';
@@ -10,8 +10,8 @@ import { renderGuiScene } from '../../src/hoi4_agent_tools/gui/renderer.js';
 
 const counters = vi.hoisted(() => ({ active: 0, peak: 0, total: 0 }));
 
-vi.mock('sharp', async (importOriginal) => {
-  const module = await importOriginal<typeof Sharp>();
+vi.mock('../../src/hoi4_agent_tools/core/lazy-native.js', async (importOriginal) => {
+  const module = await importOriginal<typeof LazyNative>();
   const real = module.default;
   const counted = ((...input: Parameters<typeof real>) => {
     const instance = real(...input);
@@ -30,8 +30,9 @@ vi.mock('sharp', async (importOriginal) => {
     };
     return instance;
   }) as unknown as typeof real;
-  Object.assign(counted, real);
-  return { ...module, default: counted };
+  // The lazy loader's static members (`kernel`, `cache`) read through to the real library.
+  const forwarded = new Proxy(counted, { get: (_target, property) => Reflect.get(real, property) });
+  return { ...module, default: forwarded };
 });
 
 function scanned(displayPath: string, content: string): ScannedFile {

@@ -261,6 +261,29 @@ describe('in-process durable job operation adapters', () => {
       structuredContent: { status: 'error', code: 'GUI_WINDOW_NOT_FOUND', artifacts: [] },
     });
     expect(JSON.stringify(missing.result.content)).toContain('synthetic_gui_windw');
+    // The render refuses the same names, and never answers ok with an empty picture. A .gui file
+    // name lists the windows that file defines.
+    const renderMissing = await runRead(engine, operations, 'hoi4.gui_render', {
+      workspaceId: 'fixture',
+      windowName: 'synthetic_gui_windw',
+      scenario,
+      generatedScenarios: { enabled: false },
+    });
+    expect(renderMissing.result).toMatchObject({
+      isError: true,
+      structuredContent: { status: 'error', code: 'GUI_WINDOW_NOT_FOUND', artifacts: [] },
+    });
+    const renderFileName = await runRead(engine, operations, 'hoi4.gui_render', {
+      workspaceId: 'fixture',
+      windowName: 'synthetic_acceptance',
+      scenario,
+      generatedScenarios: { enabled: false },
+    });
+    expect(renderFileName.result).toMatchObject({
+      isError: true,
+      structuredContent: { status: 'error', code: 'GUI_WINDOW_NOT_FOUND', artifacts: [] },
+    });
+    expect(JSON.stringify(renderFileName.result.content)).toContain('synthetic_gui_window');
     const rendered = await runRead(engine, operations, 'hoi4.gui_render', {
       workspaceId: 'fixture',
       windowName: 'synthetic_gui_window',

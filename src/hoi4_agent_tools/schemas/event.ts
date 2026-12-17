@@ -33,6 +33,7 @@ export const eventRenderViewSchema = z.enum([
   'scope',
   'terminals',
   'unresolved',
+  'window',
 ]);
 
 export const eventFeatureManifestSchema = z

@@ -43,6 +43,8 @@ export const ARGUMENT_EXAMPLES: Readonly<Record<string, string>> = {
   'hoi4.idea_write':
     '{"operation":"add","id":"my_spirit","category":"country","body":"picture = my_spirit"}',
   'hoi4.character_write': '{"operation":"add","id":"TAG_jane_doe","body":"name = TAG_jane_doe"}',
+  'hoi4.country_write':
+    '{"operation":"add","tag":"NEW","name":"New Land","graphicalCulture":{"gfx":"western_european_gfx","twoD":"western_european_2d"},"color":{"r":40,"g":90,"b":160},"history":{"capital":1,"politics":{"rulingParty":"neutrality"},"popularities":[{"ideology":"neutrality","value":100}]}}',
   'hoi4.event_write':
     '{"operation":"add","id":"my_events.1","createNamespace":true,"body":"title = my_events.1.t"}',
   'hoi4.decision_write':
