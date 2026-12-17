@@ -1,5 +1,7 @@
 # ADR 0056: Terrain relief and hydrology synthesis
 
+Superseded in part by [ADR 0094](0094-connected-terrain-system.md): the coast ramp and ease, the plateau rims and the half-resolution river routing are replaced step by step by one connected chain of fields. They stay in force until their step lands.
+
 ## Context
 
 `create_world` turned a picture into terrain by giving every pixel class one elevation constant and blurring it: mountains were plateaus of equal height (heights spanned 89 to 142 where the base game reaches 239), the normal map was computed from that flat field, and rivers were random, disjoint, single-pixel paths that never joined (0.33% of land against the base game's 2.28%, ruler-straight on flat ground). A geography model (ADR 0055) names ranges with crests, passes and snow lines, volcanoes with craters, plateaus and chasms, rivers from a lake to a sea, and lakes; nothing could turn those into a heightmap or a river bitmap. This ADR records the synthesis that was built and the interface the later stages read.
