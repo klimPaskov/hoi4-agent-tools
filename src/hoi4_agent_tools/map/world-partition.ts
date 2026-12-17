@@ -16,6 +16,7 @@ import {
 } from './partition-geography.js';
 import type { ResolvedGeography } from './geography/index.js';
 import type { TerrainFields } from './relief/fields.js';
+import { climateLatitude, type WorldClimateInput } from './climate.js';
 
 /**
  * The generator's side of the partition (ADR 0058): what `create_world` hands the partition when
@@ -61,6 +62,8 @@ export interface SurfacePartitionInput {
    * are then read from them instead of from `elevation`, which stops at height 206.
    */
   heights?: Uint8Array;
+  /** A temperature ramp instead of the default equator (issue 265). */
+  climate?: WorldClimateInput;
 }
 
 /** Value below which a share of the land lies, from a coarse histogram (no sort of 13 million). */
@@ -113,7 +116,10 @@ export function surfacePartitionFields(input: SurfacePartitionInput): PartitionF
       continue;
     }
     const y = Math.floor(p / width);
-    const latitude = Math.abs(y / height - 0.5) * 2;
+    const latitude =
+      input.climate === undefined
+        ? Math.abs(y / height - 0.5) * 2
+        : climateLatitude(input.climate, y / height);
     const m = moisture[p]!;
     terrain[p] =
       value >= mountainLevel
