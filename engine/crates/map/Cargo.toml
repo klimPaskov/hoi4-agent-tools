@@ -14,6 +14,9 @@ hoi4-engine.workspace = true
 hoi4-texture.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "tiff", "bmp"] }
+unicode-normalization = "0.1"
+regex = "1"
 
 [lints]
 workspace = true

@@ -27,12 +27,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod baseline;
+pub mod gameplay;
 pub mod landmass;
 pub mod model;
 pub mod ops;
 pub mod parse;
 pub mod positions;
 pub mod quality;
+pub mod references;
 pub mod relief;
 pub mod render;
 pub mod supply;
