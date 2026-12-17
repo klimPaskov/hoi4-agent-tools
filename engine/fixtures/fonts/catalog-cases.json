@@ -1,0 +1,228 @@
+{
+  "description": "Shared font-definition cases. The Rust focus preview (crates/preview/tests/font_catalog.rs) and the TypeScript window renderer (tests/unit/gui-font-catalog.test.ts) must both resolve every font to the expected entry and measure every text to the expected width (within 1 pixel). A file value starting with @ is a copy of that file of this folder. Everything here is synthetic.",
+  "cases": [
+    {
+      "name": "truetypefont entries with language groups and overrides (game 1.20.3 form)",
+      "layers": [
+        {
+          "name": "game",
+          "files": {
+            "interface/core.gfx": "bitmapfonts = {\n\ttextcolors = {\n\t\tY = { 255 189 0 }\n\t\tG = { 0 159 3 }\n\t}\n\ttruetypefont = {\n\t\tname = \"fixture_title\"\n\t\tfontfiles = \"fixture_sans_family\"\n\t\tsize = 20\n\t\thinting = native\n\t\tembolden = 0.15\n\t\tline_height = 26\n\t\tbaseline = 20\n\t\tborder_color = 0xc7000000\n\t\toutline = { blur = 0.72 spread = 3.75 }\n\t\tshadow = { offset = { 0.5 1.3 } blur = 0.72 spread = 2.0 }\n\t\tgradient = { top = 1.0 start = 0.35 bottom = 0.73 }\n\t\tcolor = 0xffeeddcc\n\t\ttextcolors = {\n\t\t\tG = { 1 2 3 }\n\t\t}\n\t\tlanguage_override = {\n\t\t\tlanguages = { \"l_japanese\" \"l_simp_chinese\" }\n\t\t\tsize = 22\n\t\t\tline_height = 28\n\t\t\tbaseline = 21\n\t\t\thinting = none\n\t\t\teffects = {\n\t\t\t\toutline = { blur = 0.4 spread = 10 }\n\t\t\t}\n\t\t}\n\t}\n\ttruetypefont = {\n\t\tname = \"fixture_small\"\n\t\tfontfiles = \"fixture_sans_family\"\n\t\tsize = 13\n\t\tantialias = no\n\t\tline_height = 14\n\t\tbaseline = 11\n\t\tcolor = 0xffbbbbbb\n\t\tlanguage_override = {\n\t\t\tlanguages = { \"l_japanese\" }\n\t\t\tantialias = yes\n\t\t}\n\t}\n}\n",
+            "gfx/fonts/fixture.font": "fontfiles = {\n\tname = \"fixture_sans_family\"\n\tgroup = {\n\t\tlanguages = { \"l_english\" \"l_german\" }\n\t\tfiles = {\n\t\t\t\"gfx/fonts/fixture/fixture_sans.ttf\"\n\t\t}\n\t}\n\tgroup = {\n\t\tlanguages = { \"l_japanese\" \"l_simp_chinese\" }\n\t\tfiles = {\n\t\t\t\"gfx/fonts/fixture/fixture_han.ttf\"\n\t\t\t\"gfx/fonts/fixture/fixture_sans.ttf\"\n\t\t}\n\t}\n}\n",
+            "gfx/fonts/fixture/fixture_sans.ttf": "@fixture_sans.ttf",
+            "gfx/fonts/fixture/fixture_han.ttf": "@fixture_han.ttf"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "font": "fixture_title",
+          "language": "l_english",
+          "resolved": {
+            "kind": "truetypefont",
+            "files": ["gfx/fonts/fixture/fixture_sans.ttf"],
+            "fontfiles": "fixture_sans_family",
+            "size": 20,
+            "lineHeight": 26,
+            "baseline": 20,
+            "colour": "#eeddccff",
+            "borderColour": "#000000c7",
+            "textColours": { "G": "#010203", "Y": "#ffbd00" },
+            "antialias": true,
+            "embolden": 0.15,
+            "outline": { "blur": 0.72, "spread": 3.75 },
+            "shadow": { "offset": [0.5, 1.3], "blur": 0.72, "spread": 2.0 },
+            "gradient": { "top": 1.0, "start": 0.35, "bottom": 0.73 }
+          }
+        },
+        {
+          "font": "FIXTURE_TITLE",
+          "language": "l_japanese",
+          "resolved": {
+            "kind": "truetypefont",
+            "files": ["gfx/fonts/fixture/fixture_han.ttf", "gfx/fonts/fixture/fixture_sans.ttf"],
+            "fontfiles": "fixture_sans_family",
+            "size": 22,
+            "lineHeight": 28,
+            "baseline": 21,
+            "colour": "#eeddccff",
+            "borderColour": "#000000c7",
+            "textColours": { "G": "#010203", "Y": "#ffbd00" },
+            "antialias": true,
+            "embolden": 0.15,
+            "outline": { "blur": 0.4, "spread": 10 },
+            "shadow": { "offset": [0.5, 1.3], "blur": 0.72, "spread": 2.0 },
+            "gradient": { "top": 1.0, "start": 0.35, "bottom": 0.73 }
+          }
+        },
+        {
+          "font": "fixture_title",
+          "language": "l_korean",
+          "resolved": {
+            "kind": "truetypefont",
+            "files": ["gfx/fonts/fixture/fixture_sans.ttf"],
+            "fontfiles": "fixture_sans_family",
+            "size": 20,
+            "lineHeight": 26,
+            "baseline": 20,
+            "colour": "#eeddccff",
+            "borderColour": "#000000c7",
+            "textColours": { "G": "#010203", "Y": "#ffbd00" },
+            "antialias": true,
+            "embolden": 0.15,
+            "outline": { "blur": 0.72, "spread": 3.75 },
+            "shadow": { "offset": [0.5, 1.3], "blur": 0.72, "spread": 2.0 },
+            "gradient": { "top": 1.0, "start": 0.35, "bottom": 0.73 }
+          }
+        },
+        {
+          "font": "fixture_small",
+          "language": "l_english",
+          "resolved": {
+            "kind": "truetypefont",
+            "files": ["gfx/fonts/fixture/fixture_sans.ttf"],
+            "fontfiles": "fixture_sans_family",
+            "size": 13,
+            "lineHeight": 14,
+            "baseline": 11,
+            "colour": "#bbbbbbff",
+            "textColours": { "G": "#009f03", "Y": "#ffbd00" },
+            "antialias": false
+          }
+        },
+        {
+          "font": "fixture_small",
+          "language": "l_japanese",
+          "resolved": {
+            "kind": "truetypefont",
+            "files": ["gfx/fonts/fixture/fixture_han.ttf", "gfx/fonts/fixture/fixture_sans.ttf"],
+            "fontfiles": "fixture_sans_family",
+            "size": 13,
+            "lineHeight": 14,
+            "baseline": 11,
+            "colour": "#bbbbbbff",
+            "textColours": { "G": "#009f03", "Y": "#ffbd00" },
+            "antialias": true
+          }
+        },
+        { "font": "fixture_missing", "language": "l_english", "resolved": null }
+      ],
+      "measure": [
+        { "font": "fixture_title", "language": "l_english", "text": "AB", "width": 22.8 },
+        { "font": "fixture_title", "language": "l_english", "text": "HI y1", "width": 43 },
+        { "font": "fixture_title", "language": "l_japanese", "text": "一A口", "width": 57.2 }
+      ],
+      "missing": [
+        { "font": "fixture_title", "language": "l_english", "text": "A一", "missing": ["一"] },
+        { "font": "fixture_title", "language": "l_japanese", "text": "A一", "missing": [] }
+      ]
+    },
+    {
+      "name": "a mod overrides a truetypefont with a bitmapfont (game 1.20.2 form)",
+      "layers": [
+        {
+          "name": "game",
+          "files": {
+            "interface/core.gfx": "bitmapfonts = {\n\ttruetypefont = {\n\t\tname = \"fixture_title\"\n\t\tfontfiles = \"fixture_sans_family\"\n\t\tsize = 20\n\t\tline_height = 26\n\t\tbaseline = 20\n\t\tcolor = 0xffffffff\n\t}\n}\n",
+            "gfx/fonts/fixture.font": "fontfiles = {\n\tname = \"fixture_sans_family\"\n\tgroup = {\n\t\tlanguages = { \"l_english\" }\n\t\tfiles = { \"gfx/fonts/fixture_sans.ttf\" }\n\t}\n}\n",
+            "gfx/fonts/fixture_sans.ttf": "@fixture_sans.ttf"
+          }
+        },
+        {
+          "name": "mod",
+          "files": {
+            "interface/mod_fonts.gfx": "bitmapfonts = {\n\tbitmapfont = {\n\t\tname = \"fixture_title\"\n\t\tfontfiles = { \"gfx/fonts/mod_title\" \"gfx/fonts/mod_title_extra\" }\n\t\tcolor = 0xff00ff00\n\t\ttextcolors = {\n\t\t\tR = { 200 10 10 }\n\t\t}\n\t}\n}\n"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "font": "fixture_title",
+          "language": "l_english",
+          "resolved": {
+            "kind": "bitmapfont",
+            "files": ["gfx/fonts/mod_title", "gfx/fonts/mod_title_extra"],
+            "colour": "#00ff00ff",
+            "textColours": { "R": "#c80a0a" },
+            "antialias": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "a mod overrides a bitmapfont with a truetypefont and replaces a fontfiles file",
+      "layers": [
+        {
+          "name": "game",
+          "files": {
+            "interface/core.gfx": "bitmapfonts = {\n\tbitmapfont = {\n\t\tname = \"fixture_title\"\n\t\tfontfiles = { \"gfx/fonts/fixture_title\" }\n\t\tcolor = 0xffffffff\n\t}\n}\n",
+            "gfx/fonts/fixture.font": "fontfiles = {\n\tname = \"fixture_sans_family\"\n\tgroup = {\n\t\tlanguages = { \"l_english\" }\n\t\tfiles = { \"gfx/fonts/game_only.ttf\" }\n\t}\n}\n"
+          }
+        },
+        {
+          "name": "mod",
+          "files": {
+            "interface/zz_mod.gfx": "bitmapfonts = {\n\ttruetypefont = {\n\t\tname = \"fixture_title\"\n\t\tfontfiles = \"fixture_sans_family\"\n\t\tsize = 31.5\n\t\tline_height = 40\n\t\tbaseline = 32\n\t\tcolor = 0x44ffffff\n\t}\n}\n",
+            "gfx/fonts/fixture.font": "fontfiles = {\n\tname = \"fixture_sans_family\"\n\tgroup = {\n\t\tlanguages = { \"l_english\" }\n\t\tfiles = { \"gfx/fonts/mod/fixture_sans.ttf\" }\n\t}\n}\n",
+            "gfx/fonts/mod/fixture_sans.ttf": "@fixture_sans.ttf"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "font": "fixture_title",
+          "language": "l_english",
+          "resolved": {
+            "kind": "truetypefont",
+            "files": ["gfx/fonts/mod/fixture_sans.ttf"],
+            "fontfiles": "fixture_sans_family",
+            "size": 31.5,
+            "lineHeight": 40,
+            "baseline": 32,
+            "colour": "#ffffff44",
+            "textColours": {},
+            "antialias": true
+          }
+        }
+      ],
+      "measure": [{ "font": "fixture_title", "language": "l_english", "text": "AB", "width": 35.91 }]
+    },
+    {
+      "name": "bitmapfont_override for one language inherits the base colours",
+      "layers": [
+        {
+          "name": "game",
+          "files": {
+            "interface/core.gfx": "bitmapfonts = {\n\ttextcolors = {\n\t\tY = { 255 189 0 }\n\t}\n\tbitmapfont = {\n\t\tname = \"fixture_body\"\n\t\tfontfiles = { \"gfx/fonts/body\" }\n\t\tcolor = 0xff112233\n\t\tborder_color = 0xff000000\n\t\ttextcolors = {\n\t\t\tG = { 1 2 3 }\n\t\t}\n\t}\n\tbitmapfont_override = {\n\t\tname = \"fixture_body\"\n\t\tlanguages = { \"l_russian\" }\n\t\tfontfiles = { \"gfx/fonts/body_cyrillic\" }\n\t\ttextcolors = {\n\t\t\tR = { 9 8 7 }\n\t\t}\n\t}\n}\n"
+          }
+        }
+      ],
+      "expect": [
+        {
+          "font": "fixture_body",
+          "language": "l_english",
+          "resolved": {
+            "kind": "bitmapfont",
+            "files": ["gfx/fonts/body"],
+            "colour": "#112233ff",
+            "borderColour": "#000000ff",
+            "textColours": { "G": "#010203", "Y": "#ffbd00" },
+            "antialias": true
+          }
+        },
+        {
+          "font": "fixture_body",
+          "language": "l_russian",
+          "resolved": {
+            "kind": "bitmapfont",
+            "files": ["gfx/fonts/body_cyrillic"],
+            "colour": "#112233ff",
+            "borderColour": "#000000ff",
+            "textColours": { "G": "#010203", "R": "#090807", "Y": "#ffbd00" },
+            "antialias": true
+          }
+        }
+      ]
+    }
+  ]
+}
