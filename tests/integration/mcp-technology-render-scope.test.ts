@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -44,6 +44,11 @@ beforeAll(async () => {
   temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'hoi4-tech-scope-'));
   const mod = path.join(temporaryRoot, 'mod');
   await cp(fixtureWorkspace, mod, { recursive: true });
+  // A technology with no sprite anywhere, so its tile must show the placeholder icon.
+  await writeFile(
+    path.join(mod, 'common', 'technologies', 'zz_no_sprite.txt'),
+    'technologies = {\n\tzz_no_sprite_tech = {\n\t\tstart_year = 1936\n\t\tresearch_cost = 1\n\t\tfolder = { name = synthetic_folder_01 position = { x = 20 y = 0 } }\n\t}\n}\n',
+  );
   const configuration = serverConfigurationSchema.parse({
     version: 1,
     serverStateRoot: path.join(temporaryRoot, 'state'),
@@ -122,7 +127,7 @@ describe('hoi4.tech_render relativePath scope', () => {
 
   it('draws no debug label or missing-sprite text, and fits its heading', async () => {
     const result = await render({
-      relativePath: 'common/technologies/synthetic_technologies_01.txt',
+      relativePath: 'common/technologies/zz_no_sprite.txt',
     });
     const svgArtifact = result.artifacts.find(({ name }) => name.endsWith('.svg'));
     expect(svgArtifact).toBeDefined();
