@@ -10,6 +10,7 @@ import {
   mapRewriteRequestSchema,
 } from '../schemas/map-requests.js';
 import { AgentNudger } from './service.js';
+import { engineAnswersMapInspect, engineInspectMap } from './engine-tool.js';
 import {
   inspectMap,
   completeMapRewrite,
@@ -77,20 +78,22 @@ export function registerMapJobs(operations: JobOperations, engine: CoreEngine): 
     mapInspectRequestSchema,
     normalizeMapInspectRequest,
     (nudger, input, context) =>
-      MAP_VIEW_FIELDS.some((field) => input[field] !== undefined)
-        ? renderMapView(
-            nudger,
-            normalizeMapRenderRequest({
-              workspaceId: input.workspaceId,
-              ...Object.fromEntries(
-                MAP_VIEW_FIELDS.flatMap((field) =>
-                  input[field] === undefined ? [] : [[field, input[field]]],
+      engineAnswersMapInspect(input)
+        ? engineInspectMap(engine, input, context)
+        : MAP_VIEW_FIELDS.some((field) => input[field] !== undefined)
+          ? renderMapView(
+              nudger,
+              normalizeMapRenderRequest({
+                workspaceId: input.workspaceId,
+                ...Object.fromEntries(
+                  MAP_VIEW_FIELDS.flatMap((field) =>
+                    input[field] === undefined ? [] : [[field, input[field]]],
+                  ),
                 ),
-              ),
-            }),
-            context,
-          )
-        : inspectMap(engine, nudger, input, context),
+              }),
+              context,
+            )
+          : inspectMap(engine, nudger, input, context),
   );
   operations.registerWrite(
     'hoi4.map_rewrite',

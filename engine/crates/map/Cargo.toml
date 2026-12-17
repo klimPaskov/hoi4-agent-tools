@@ -9,9 +9,11 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+hoi4-artifacts.workspace = true
 hoi4-core.workspace = true
 hoi4-engine.workspace = true
 hoi4-texture.workspace = true
+png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
