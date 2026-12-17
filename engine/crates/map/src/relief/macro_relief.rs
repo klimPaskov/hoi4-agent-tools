@@ -125,6 +125,9 @@ pub struct MacroRelief {
     /// The saddles carved for declared passes; `None` when the model declares no pass. The level
     /// is `f32::INFINITY` outside every pass corridor.
     pub pass_cap: Option<PassCaps>,
+    /// 1 on the land cells of a plateau with a cliff edge, where the coast may rise as a cliff;
+    /// every other coast eases down to the shore (issue 264). `None` when no plateau has one.
+    pub coast_cliff: Option<Vec<u8>>,
     pub ranges: Vec<RangeTable>,
     pub scale: f64,
 }
@@ -153,7 +156,14 @@ impl RangeTable {
 impl MacroRelief {
     /// The fields the full-resolution stage reads, borrowed.
     pub fn view(&self) -> MacroReliefView<'_> {
-        MacroReliefView { width: self.width, height: self.height, kind: &self.kind, heights: &self.heights, footprint: &self.footprint }
+        MacroReliefView {
+            width: self.width,
+            height: self.height,
+            kind: &self.kind,
+            heights: &self.heights,
+            footprint: &self.footprint,
+            coast_cliff: self.coast_cliff.as_deref(),
+        }
     }
 }
 
@@ -281,7 +291,18 @@ fn base_relief(kind: &[u8], elevation: &[f32], mw: usize, mh: usize, seed: f64) 
 // Plateaus
 
 #[allow(clippy::too_many_arguments)] // Mirrors the TS signature.
-fn apply_plateau(plateau: &ResolvedPlateau, heights: &mut [f32], kind: &[u8], mw: usize, mh: usize, scale: f64, seed: f64, footprint: &mut [f32]) {
+#[allow(clippy::too_many_arguments)]
+fn apply_plateau(
+    plateau: &ResolvedPlateau,
+    heights: &mut [f32],
+    kind: &[u8],
+    mw: usize,
+    mh: usize,
+    scale: f64,
+    seed: f64,
+    footprint: &mut [f32],
+    mut coast_cliff: Option<&mut [u8]>,
+) {
     let area: &ResolvedArea = &plateau.area;
     let (mwf, mhf) = (mw as f64, mh as f64);
     let x0 = js_max(0.0, (area.bounds.x0 * mwf).floor() - 2.0);
@@ -329,6 +350,9 @@ fn apply_plateau(plateau: &ResolvedPlateau, heights: &mut [f32], kind: &[u8], mw
             let current = f64::from(heights[index]);
             heights[index] = (current + (js_max(LAND_FLOOR, target) - current) * weight) as f32;
             footprint[index] = js_max(f64::from(footprint[index]), 3.2 * weight * (1.0 - weight)) as f32;
+            if let Some(cliff) = coast_cliff.as_deref_mut() {
+                cliff[index] = 1;
+            }
         }
     }
 }
@@ -889,9 +913,11 @@ pub fn synthesize_macro_relief(input: &MacroReliefInput) -> MacroRelief {
     let base = base_relief(&kind, &elevation, mw, mh, seed);
     let mut heights = base.clone();
     let mut footprint = vec![0f32; mw * mh];
+    let mut coast_cliff = geography.plateaus.iter().any(|plateau| plateau.edge == PlateauEdge::Cliff).then(|| vec![0u8; mw * mh]);
     // The TS checks its abort signal before each feature; the engine has its own cancellation.
     for plateau in &geography.plateaus {
-        apply_plateau(plateau, &mut heights, &kind, mw, mh, scale, seed, &mut footprint);
+        let cliff = if plateau.edge == PlateauEdge::Cliff { coast_cliff.as_deref_mut() } else { None };
+        apply_plateau(plateau, &mut heights, &kind, mw, mh, scale, seed, &mut footprint, cliff);
     }
     let mut targets =
         RangeTargets { delta: vec![0.0; mw * mh], footprint: vec![0.0; mw * mh], snow: vec![255; mw * mh], crest: vec![0; mw * mh], barrier: vec![0; mw * mh] };
@@ -924,6 +950,7 @@ pub fn synthesize_macro_relief(input: &MacroReliefInput) -> MacroRelief {
         crest: targets.crest,
         barrier: targets.barrier,
         pass_cap,
+        coast_cliff,
         ranges,
         scale,
     }
