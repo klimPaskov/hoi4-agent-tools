@@ -16,10 +16,13 @@ use std::time::Instant;
 use hoi4_core::canonical::sha256_hex;
 use rayon::prelude::*;
 use serde_json::{Map, Value, json};
+use crate::val::Value as Compact;
 
 use crate::algorithms::{self, Boundary, Direction, PathOptions};
 use crate::graph::Graph;
-use crate::graph_build;
+use crate::cache;
+use crate::graph_build::{self, list};
+use crate::inspect;
 use crate::source_analysis;
 
 #[derive(Deserialize)]
@@ -78,6 +81,7 @@ fn blocked(error: algorithms::WorkBlocked) -> OpResponse {
 pub fn register(registry: &mut Registry) {
     register_fragments(registry);
     register_graph(registry);
+    register_inspect(registry);
     registry.add_fn("event.trace", |_, request, _| match parse::<TraceRequest>(request) {
         Ok(r) => match serde_json::to_value(algorithms::trace(&r.graph, &r.start_node_ids, &r.boundary)) {
             Ok(value) => OpResponse::ok(value),
@@ -191,11 +195,28 @@ impl From<ContextWire> for source_analysis::Context {
 
 /// A result too large for the response header: the JSON goes in the payload and the header names it,
 /// with the wall time of each phase in milliseconds.
-fn payload_response(name: &str, value: &Value, count: usize, timings: Value) -> OpResponse {
+fn payload_response(name: &str, value: &impl serde::Serialize, count: usize, timings: Value) -> OpResponse {
+    payload_response_within(name, value, count, timings, MAX_RESPONSE_BYTES)
+}
+
+/// The largest response payload the TypeScript client accepts (`RESIDENT_ENGINE_MAX_PAYLOAD_BYTES`).
+/// A larger answer is refused, since the client would stop the engine instead.
+const MAX_RESPONSE_BYTES: usize = 512 * 1024 * 1024;
+
+fn payload_response_within(name: &str, value: &impl serde::Serialize, count: usize, timings: Value, limit: usize) -> OpResponse {
     match serde_json::to_vec(value) {
+        Ok(bytes) if bytes.len() > limit => OpResponse::error(
+            "EVENT_RESULT_TOO_LARGE",
+            format!("The {name} answer is {} bytes, over the {limit} byte response limit; narrow the selection", bytes.len()),
+        ),
         Ok(bytes) => OpResponse::ok_with_payload(json!({ "payload": name, "count": count, "timingsMs": timings }), bytes),
         Err(error) => OpResponse::error("internal", error.to_string()),
     }
+}
+
+#[cfg(test)]
+pub(crate) fn payload_response_for_test(value: &Compact, limit: usize) -> OpResponse {
+    payload_response_within("test", value, 1, json!({}), limit)
 }
 
 fn file_bytes<'a>(file: &FragmentFile, payload: &'a [u8]) -> Result<Cow<'a, [u8]>, OpResponse> {
@@ -219,8 +240,8 @@ fn file_bytes<'a>(file: &FragmentFile, payload: &'a [u8]) -> Result<Cow<'a, [u8]
 /// One fragment per file, in order. The files are analyzed in parallel, each against its own work
 /// budget, and the total must stay under the same fixed ceiling as one shared budget. Each file's
 /// bytes are dropped as soon as it is analyzed.
-fn analyze_files(files: &[FragmentFile], context: &source_analysis::Context, payload: &[u8]) -> Result<Vec<Value>, OpResponse> {
-    let analyzed: Vec<Result<(Value, u64), OpResponse>> = files
+fn analyze_files(files: &[FragmentFile], context: &source_analysis::Context, payload: &[u8]) -> Result<Vec<Compact>, OpResponse> {
+    let analyzed: Vec<Result<(Compact, u64), OpResponse>> = files
         .par_iter()
         .map(|file| {
             let bytes = file_bytes(file, payload)?;
@@ -258,7 +279,7 @@ pub fn register_fragments(registry: &mut Registry) {
             Ok(fragments) => {
                 let analysis = started.elapsed().as_millis() as u64;
                 let count = fragments.len();
-                payload_response("fragments", &Value::Array(fragments), count, json!({ "analysis": analysis }))
+                payload_response("fragments", &Compact::Array(fragments), count, json!({ "analysis": analysis }))
             }
             Err(error) => error,
         }
@@ -279,7 +300,7 @@ struct GraphRequest {
     /// The fragments, when the caller has them. Otherwise `analyze` names the files to analyze here,
     /// which keeps the fragments out of the pipe.
     #[serde(default)]
-    fragments: Vec<Value>,
+    fragments: Vec<Compact>,
     #[serde(default)]
     analyze: Option<FragmentsRequest>,
     files: Vec<GraphFile>,
@@ -291,13 +312,20 @@ struct GraphRequest {
     #[serde(default)]
     skipped_source_count: u64,
     #[serde(default)]
-    skipped_sources: Vec<Value>,
+    skipped_sources: Vec<Compact>,
     #[serde(default)]
-    diagnostics: Vec<Value>,
+    diagnostics: Vec<Compact>,
     #[serde(default = "yes")]
     project_helpers: bool,
     #[serde(default)]
     analysis_mode: Option<String>,
+    /// Keep the built graph in the engine cache, keyed by workspace, revision and shape, so later
+    /// `event.inspect` calls name it instead of sending it.
+    #[serde(default)]
+    hold: bool,
+    /// Answer with the graph JSON in the payload (default). Without it only the header comes back.
+    #[serde(default = "yes")]
+    respond_graph: bool,
 }
 
 fn yes() -> bool {
@@ -326,6 +354,9 @@ pub fn register_graph(registry: &mut Registry) {
             }
             None => request.fragments,
         };
+        let (hold, respond_graph) = (request.hold, request.respond_graph);
+        let held_key = (request.workspace_id.clone(), request.revision.clone());
+        let shape = cache::Shape { analysis_mode: request.analysis_mode.clone().unwrap_or_else(|| "full".into()), project_helpers: request.project_helpers };
         let input = graph_build::Input {
             fragments,
             files: request.files.into_iter().map(|file| (file.display_path, file.sha256)).collect(),
@@ -346,9 +377,21 @@ pub fn register_graph(registry: &mut Registry) {
                 }
                 let graph = built.graph;
                 let started = Instant::now();
-                let mut response = payload_response("graph", &graph, 1, Value::Object(timings.clone()));
+                let (node_count, edge_count) = (list(&graph, "nodes").len(), list(&graph, "edges").len());
+                let held = std::sync::Arc::new(cache::CachedGraph::new(held_key.1.clone(), shape, graph));
+                if hold {
+                    cache::hold(&held_key.0, held.clone());
+                }
+                let mut response = if respond_graph {
+                    payload_response("graph", &held.graph, 1, Value::Object(timings.clone()))
+                } else {
+                    OpResponse::ok(json!({
+                        "payload": "none", "count": 1, "nodeCount": node_count, "edgeCount": edge_count, "held": hold,
+                        "timingsMs": Value::Object(timings.clone())
+                    }))
+                };
                 // Freeing the value tree takes seconds on a large graph; do it off the response path.
-                std::thread::spawn(move || drop(graph));
+                std::thread::spawn(move || drop(held));
                 timings.insert("serialize".into(), json!(started.elapsed().as_millis() as u64));
                 if let Ok(header) = response.result.as_mut() {
                     header["timingsMs"] = Value::Object(timings);
@@ -360,6 +403,83 @@ pub fn register_graph(registry: &mut Registry) {
                 OpResponse::error(code, format!("Event-chain {label} exceeds the fixed result ceiling ({count} over {maximum})"))
             }
             Err(graph_build::BuildError::Input(message)) => OpResponse::error("DEPENDENCY_WALK_INPUT_INVALID", message),
+        }
+    });
+}
+
+/// `event.inspect` request: the built graph sits at `graphPayload` (`[offset, length]`) of the
+/// frame's raw payload as JSON, and `params` are the mode and its filters.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InspectRequest {
+    /// The graph as JSON in the frame payload. Without it the engine reads the graph it holds for
+    /// `workspaceId`, `revision` and the shape.
+    #[serde(default)]
+    graph_payload: Option<(usize, usize)>,
+    #[serde(default)]
+    workspace_id: Option<String>,
+    #[serde(default)]
+    revision: Option<String>,
+    #[serde(default)]
+    analysis_mode: Option<String>,
+    #[serde(default = "yes")]
+    project_helpers: bool,
+    params: inspect::Request,
+}
+
+fn refusal_response(refusal: inspect::Refusal) -> OpResponse {
+    OpResponse { result: Err(json!({ "code": refusal.code, "message": refusal.message, "details": refusal.details })), payload: Vec::new() }
+}
+
+/// `event.inspect`: the report and the inline summary of one query mode over a built graph, as JSON
+/// in the response payload. `helper_expansion` is not answered here.
+pub fn register_inspect(registry: &mut Registry) {
+    registry.add_fn("event.inspect", |_, request, payload| {
+        let request = match parse::<InspectRequest>(request) {
+            Ok(request) => request,
+            Err(error) => return error,
+        };
+        let started = Instant::now();
+        let outcome = match request.graph_payload {
+            Some((offset, length)) => {
+                let Some(bytes) = payload.get(offset..offset.saturating_add(length)) else {
+                    return OpResponse::error("invalid_request", "the graph payload ends past the end of the frame");
+                };
+                let graph: Compact = match serde_json::from_slice(bytes) {
+                    Ok(graph) => graph,
+                    Err(error) => return OpResponse::error("invalid_request", format!("the graph is not JSON: {error}")),
+                };
+                inspect::inspect(&graph, &request.params)
+            }
+            None => {
+                let (Some(workspace_id), Some(revision)) = (&request.workspace_id, &request.revision) else {
+                    return OpResponse::error("invalid_request", "event.inspect needs graphPayload, or workspaceId and revision of a held graph");
+                };
+                let shape = cache::Shape { analysis_mode: request.analysis_mode.clone().unwrap_or_else(|| "full".into()), project_helpers: request.project_helpers };
+                let Some(held) = cache::get(workspace_id, revision, &shape) else {
+                    return OpResponse::error("EVENT_GRAPH_NOT_HELD", "the engine holds no graph of this workspace revision; build it with event.graph and hold: true");
+                };
+                inspect::inspect_held(&held, &request.params)
+            }
+        };
+        match outcome {
+            Ok(inspection) => {
+                let answered = started.elapsed().as_millis() as u64;
+                let serialize_started = Instant::now();
+                let mut body = crate::val::Map::new();
+                body.insert("report".into(), inspection.report);
+                body.insert("summary".into(), inspection.summary.unwrap_or_default());
+                let body = Compact::Object(body);
+                let mut response = payload_response("inspection", &body, 1, json!({ "inspect": answered }));
+                if std::env::var_os("HOI4_EVENT_TRACE").is_some()
+                    && let Err(error) = response.result.as_mut()
+                    && let Some(message) = error.get_mut("message")
+                {
+                    *message = json!(format!("{} [computed in {answered} ms, serialized in {} ms]", message.as_str().unwrap_or_default(), serialize_started.elapsed().as_millis()));
+                }
+                response
+            }
+            Err(refusal) => refusal_response(refusal),
         }
     });
 }
