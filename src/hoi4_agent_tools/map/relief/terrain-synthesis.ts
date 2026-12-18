@@ -34,6 +34,7 @@ import {
   HEIGHT_CEILING,
   peakHeight,
   synthesizeMacroRelief,
+  type MacroRelief,
   type ReliefSettings,
 } from './macro-relief.js';
 import { applyPaintedRelief, type PaintedReliefInput } from './painted-relief.js';
@@ -197,6 +198,32 @@ function barrierField(
  * not built, so a model can be checked in a fraction of a write. A river that cannot reach its
  * mouth throws as in `synthesizeTerrain`, with every failing river in its details.
  */
+/**
+ * Apply the caller's height adjustment (the `rim` seam range) to the macro land. Ground it lifts
+ * counts as a range body for the coast ease, in proportion to the lift (full at 10 or more), so
+ * the ease does not pull a seam range down to the shore.
+ */
+function adjustMacroHeights(
+  macro: MacroRelief,
+  adjust: ((x: number, y: number, height: number) => number) | undefined,
+): MacroRelief {
+  if (adjust === undefined) return macro;
+  const kept =
+    macro.rangeFootprint === undefined
+      ? new Float32Array(macro.width * macro.height)
+      : macro.rangeFootprint.slice();
+  for (let y = 0; y < macro.height; y += 1)
+    for (let x = 0; x < macro.width; x += 1) {
+      const cell = y * macro.width + x;
+      if (macro.kind[cell] !== LAND) continue;
+      const before = macro.heights[cell]!;
+      macro.heights[cell] = adjust(2 * x + 1, 2 * y + 1, before);
+      const lift = macro.heights[cell]! - before;
+      if (lift > 0) kept[cell] = Math.max(kept[cell]!, Math.min(0.5, lift / 20));
+    }
+  return { ...macro, rangeFootprint: kept };
+}
+
 export function checkTerrainRivers(input: TerrainSynthesisInput): ReliefNote[] {
   return checkTerrainRiversWithRelief(input).notes;
 }
@@ -222,7 +249,7 @@ export function checkTerrainRiversWithRelief(input: TerrainSynthesisInput): {
   const relief: ReliefSettings = { ...DEFAULT_RELIEF, ...input.relief };
   let landPixels = 0;
   for (let index = 0; index < width * height; index += 1) if (kind[index] === LAND) landPixels += 1;
-  const macro = synthesizeMacroRelief({
+  let macro = synthesizeMacroRelief({
     geography,
     width,
     height,
@@ -234,14 +261,7 @@ export function checkTerrainRiversWithRelief(input: TerrainSynthesisInput): {
   const rangeSnowLine = macro.snowLine.slice();
   // The same painted relief as the full synthesis, so the rivers checked are the rivers written.
   if (input.painted !== undefined) applyPaintedRelief(macro, input.painted);
-  const adjust = input.adjustHeight;
-  if (adjust !== undefined)
-    for (let y = 0; y < macro.height; y += 1)
-      for (let x = 0; x < macro.width; x += 1) {
-        const cell = y * macro.width + x;
-        if (macro.kind[cell] === LAND)
-          macro.heights[cell] = adjust(2 * x + 1, 2 * y + 1, macro.heights[cell]!);
-      }
+  macro = adjustMacroHeights(macro, input.adjustHeight);
   const hydrology = synthesizeHydrology({
     geography,
     macro,
@@ -291,7 +311,7 @@ export function synthesizeTerrain(input: TerrainSynthesisInput): SynthesizedTerr
   const stage = input.onStage ?? ((): void => undefined);
 
   stage('macro relief');
-  const macro = synthesizeMacroRelief({
+  let macro = synthesizeMacroRelief({
     geography,
     width,
     height,
@@ -310,14 +330,7 @@ export function synthesizeTerrain(input: TerrainSynthesisInput): SynthesizedTerr
       details: { ...summary, settings: input.painted.settings },
     });
   }
-  const adjust = input.adjustHeight;
-  if (adjust !== undefined)
-    for (let y = 0; y < macro.height; y += 1)
-      for (let x = 0; x < macro.width; x += 1) {
-        const cell = y * macro.width + x;
-        if (macro.kind[cell] === LAND)
-          macro.heights[cell] = adjust(2 * x + 1, 2 * y + 1, macro.heights[cell]!);
-      }
+  macro = adjustMacroHeights(macro, input.adjustHeight);
   stage('hydrology');
   const hydrology = synthesizeHydrology({
     geography,

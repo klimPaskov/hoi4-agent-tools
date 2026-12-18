@@ -280,15 +280,25 @@ fn adjusted_macro_relief(input: &TerrainSynthesisInput, relief: ReliefSettings) 
         })
     });
     if let Some(adjust) = input.adjust_height {
+        // Ground the adjustment lifts (the `rim` seam range) counts as a range body for the coast
+        // ease, in proportion to the lift (full at 10 or more), as in the TypeScript.
+        let cells = macro_relief.width * macro_relief.height;
+        let mut kept = macro_relief.range_footprint.take().unwrap_or_else(|| vec![0.0; cells]);
         for y in 0..macro_relief.height {
             for x in 0..macro_relief.width {
                 let cell = y * macro_relief.width + x;
                 if macro_relief.kind[cell] == LAND {
+                    let before = macro_relief.heights[cell];
                     // A `Float32Array` store.
-                    macro_relief.heights[cell] = adjust((2 * x + 1) as f64, (2 * y + 1) as f64, f64::from(macro_relief.heights[cell])) as f32;
+                    macro_relief.heights[cell] = adjust((2 * x + 1) as f64, (2 * y + 1) as f64, f64::from(before)) as f32;
+                    let lift = f64::from(macro_relief.heights[cell]) - f64::from(before);
+                    if lift > 0.0 {
+                        kept[cell] = f64::max(f64::from(kept[cell]), f64::min(0.5, lift / 20.0)) as f32;
+                    }
                 }
             }
         }
+        macro_relief.range_footprint = Some(kept);
     }
     (macro_relief, range_snow_line, painted)
 }
