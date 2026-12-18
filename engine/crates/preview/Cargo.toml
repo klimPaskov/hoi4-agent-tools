@@ -12,6 +12,7 @@ publish.workspace = true
 hoi4-syntax.workspace = true
 hoi4-engine.workspace = true
 hoi4-texture.workspace = true
+ab_glyph.workspace = true
 serde.workspace = true
 rayon.workspace = true
 
