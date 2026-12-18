@@ -43,6 +43,7 @@ USAGE:
     hoi4-engine texture   FILE --output OUT.png [--max-pixels N]
     hoi4-engine focus-render [WORKSPACE] --output OUT.png [--request FILE]
     hoi4-engine map-provinces [--input FILE] [--output FILE]
+    hoi4-engine map-look --request FILE --output OUT.png [--tune FILE]
     hoi4-engine index-files [--input FILE] [--output FILE]
     hoi4-engine serve
     hoi4-engine --version
@@ -81,7 +82,7 @@ struct Args {
 }
 
 const VALUE_OPTIONS: &[&str] =
-    &["--mod", "--game", "--dependency", "--baseline", "--fail-on", "--format", "--output", "--input", "--prefix", "--request", "--allowlist", "--max-pixels"];
+    &["--mod", "--game", "--dependency", "--baseline", "--fail-on", "--format", "--output", "--input", "--prefix", "--request", "--allowlist", "--max-pixels", "--tune"];
 
 impl Args {
     fn parse(raw: Vec<String>) -> Result<Args, String> {
@@ -632,6 +633,31 @@ fn cmd_focus_render(args: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `map-look`: the look render of one map box (`hoi4-map-look-request/1` JSON) as a PNG, and its
+/// report (`hoi4-map-look/1`) as JSON on stdout.
+fn cmd_map_look(args: &Args) -> Result<ExitCode, String> {
+    args.check_known(&["--request", "--output", "--tune"])?;
+    let output = args.value("--output").ok_or("map-look needs --output FILE.png")?;
+    let path = args.value("--request").ok_or("map-look needs --request FILE")?;
+    let text = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let mut value: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("invalid map-look request: {e}"))?;
+    // --tune FILE overlays numbers of the render's tuning, for trying a look without the server.
+    if let Some(tune_path) = args.value("--tune") {
+        let tune: serde_json::Value = serde_json::from_str(&fs::read_to_string(tune_path).map_err(|e| format!("cannot read {tune_path}: {e}"))?).map_err(|e| format!("invalid tune file: {e}"))?;
+        if let (Some(target), Some(extra)) = (value.as_object_mut(), tune.as_object()) {
+            let slot = target.entry("tune").or_insert_with(|| serde_json::json!({}));
+            if let Some(slot) = slot.as_object_mut() {
+                slot.extend(extra.clone());
+            }
+        }
+    }
+    let request: hoi4_map::render::look::LookRequest = serde_json::from_value(value).map_err(|e| format!("invalid map-look request: {e}"))?;
+    let (png, report) = hoi4_map::render::look::render(&request)?;
+    fs::write(output, png).map_err(|e| format!("cannot write {output}: {e}"))?;
+    println!("{}", serde_json::to_string(&report).map_err(|e| e.to_string())?);
+    Ok(ExitCode::SUCCESS)
+}
+
 /// Reads a JSON request from --request FILE or stdin, answers it with `respond` and prints the
 /// JSON answer. A failed request also names its error on stderr.
 fn cmd_json_request(args: &Args, name: &str, respond: fn(&str) -> (String, u8)) -> Result<ExitCode, String> {
@@ -776,6 +802,7 @@ fn main() -> ExitCode {
         Some("texture") => cmd_texture(&args),
         Some("focus-render") => cmd_focus_render(&args),
         Some("map-provinces") => cmd_map_provinces(&args),
+        Some("map-look") => cmd_map_look(&args),
         Some("index-files") => cmd_index_files(&args),
         Some("serve") => args.check_known(&[]).map(|()| ExitCode::from(serve::run())),
         Some("help") | None => {
