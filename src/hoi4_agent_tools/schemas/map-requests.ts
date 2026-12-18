@@ -63,6 +63,14 @@ export const mapLookOptionsSchema = z
       .describe(
         'terrain (default) draws the ground only; political also tints each owner like the game.',
       ),
+    snow: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe(
+        'Snow cover from 0 (none, default) to 1, as the game shows in winter. The game takes it from the weather and the season, which a mod file does not hold.',
+      ),
   })
   .strict();
 

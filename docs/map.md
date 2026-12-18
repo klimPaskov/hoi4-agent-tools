@@ -204,16 +204,17 @@ Pass `area: { provinceIds, stateIds, regionIds, padding }` to render the exact b
 
 ### The look layer
 
-`layer: "look"` draws the chosen `tile` or `area` the way the game draws the map, so a change to the map's textures, colour map, heightmap, terrain or rivers can be judged without starting the game. It reads the mod's map files with the base game's as fallback (`terrain.bmp`, `rivers.bmp`, `world_normal.bmp`, and in `map/terrain/` the ground atlas, the land and water colour maps and the border textures) and draws:
+`layer: "look"` draws the chosen `tile` or `area` the way the game draws the map, so a change to the map's textures, colour map, heightmap, terrain or rivers can be judged without starting the game. It reads the mod's map files with the base game's as fallback (`terrain.bmp`, `heightmap.bmp`, `rivers.bmp`, `world_normal.bmp`, and in `map/terrain/` the ground atlas and its normal maps, the land and water colour maps, the sea floor, the snow textures and the border textures). The maths is the game's own shader maths, reimplemented from the shader files that ship with the game:
 
-- the ground: the atlas texture of each `terrain.bmp` index (the `texture` of its `common/terrain` entry), blended where indexes meet, times the colour map, lit by the world normal map;
-- the water: the water colour map, with a lighter band along the shore, and smooth coastlines;
-- borders: province, state and country lines from the game's own border textures, and sea province lines, at widths that follow the zoom;
-- rivers from `rivers.bmp`.
+- the ground: the atlas texture of each `terrain.bmp` index (the `texture` of its `common/terrain` entry) blended between the four nearest pixels, the colour map overlaid at the game's strength, the atlas detail normal turned into the world normal map's frame, and the day light of the game's ambient cube and sun;
+- snow, when `look.snow` is above 0: the snow texture over the flat ground, with the game's noise and snow normal;
+- the water: drawn where the heightmap is under the shore height, a sea floor texture lit and mixed with the water colour map by depth, half reflection, darkened and lit as the game's water shader does;
+- borders: province, state and country lines from the game's own border textures at the game's border width, with the game's camera fade, and sea province and sea region lines;
+- rivers from `rivers.bmp`, thin and pale.
 
-`look.width` (256 to 4096, default 1920) is the output width in pixels and so the zoom: the box is scaled to it. `look.mode` is `terrain` (default) or `political`, which also tints each owner by its `common/countries/colors.txt` colour, with a stronger band along its borders and an owner glow over the sea next to its coast.
+`look.width` (256 to 4096, default 1920) is the output width in pixels and so the zoom: the box is scaled to it. `look.mode` is `terrain` (default) or `political`, which adds the game's gradient border: each owner's colour rises toward its border, with a dark thick edge, on land and over the sea next to its coast.
 
-The result lists in `data.look.notDrawn` every game effect the render leaves out (the camera tilt, weather and seasons, fog of war, bloom, water waves and reflections, tree and building models, names and icons, strategic region borders, and which numbers are estimated), `data.look.missing` for a texture it could not read (the render then runs without it), and `data.look.files` for the files it used. It is an approximation to judge the look of the map by, never a capture. The PNG and its JSON record are the artifacts. A before and after pair needs two calls, one for each mod root.
+The result lists in `data.look.notDrawn` every game effect the render leaves out (the camera tilt, weather and the place of snow, fog of war, bloom, shadows and specular light, water waves, tree and building models, names and icons), and which values are estimated because the game sets them at run time (the sun direction, the exposure, the gradient border width and the camera height). `data.look.missing` names a texture it could not read (the render then runs without it) and `data.look.files` the files it used. It is an approximation to judge the look of the map by, never a capture. The PNG and its JSON record are the artifacts. A before and after pair needs two calls, one for each mod root.
 
 ## Border naturalness
 

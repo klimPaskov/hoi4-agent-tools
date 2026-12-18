@@ -49,7 +49,11 @@ export interface MapRenderOptions {
     padding?: number | undefined;
   };
   /** Options of the `look` layer (width of the output in pixels, terrain or political). */
-  look?: { width?: number | undefined; mode?: 'terrain' | 'political' | undefined };
+  look?: {
+    width?: number | undefined;
+    mode?: 'terrain' | 'political' | undefined;
+    snow?: number | undefined;
+  };
   budget?: RenderBudget;
   signal?: AbortSignal;
   /**

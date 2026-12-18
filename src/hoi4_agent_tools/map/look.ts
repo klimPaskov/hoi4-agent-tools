@@ -208,6 +208,13 @@ export async function renderLook(input: LookInput): Promise<MapLookBundle> {
   const atlas = ['terrain/atlas0.dds', 'terrain/atlas1.dds', 'terrain/atlas2.dds']
     .map((name) => path_(name))
     .filter((value): value is string => value !== undefined);
+  const atlasNormal = [
+    'terrain/atlas_normal0.dds',
+    'terrain/atlas_normal1.dds',
+    'terrain/atlas_normal2.dds',
+  ]
+    .map((name) => path_(name))
+    .filter((value): value is string => value !== undefined);
   const request = {
     schema: 'hoi4-map-look-request/1',
     region: tile,
@@ -223,6 +230,10 @@ export async function renderLook(input: LookInput): Promise<MapLookBundle> {
       colormap: path_('terrain/colormap_rgb_cityemissivemask_a.dds'),
       water: path_('terrain/colormap_water_0.dds'),
       atlas,
+      atlasNormal,
+      underwater: path_('terrain/underwater_terrain_0.dds'),
+      snow: path_('terrain/snow_normal_rgb_diffuse_a.dds'),
+      snowNoise: path_('terrain/citylights_rgb_snowmask_a_0.dds'),
       borderCountry: path_('terrain/border_country_0.dds'),
       borderState: path_('terrain/border_state_0.dds'),
       borderProvince: path_('terrain/border_province_0.dds'),
@@ -233,7 +244,14 @@ export async function renderLook(input: LookInput): Promise<MapLookBundle> {
     provinces: [] as number[][],
     owners: [] as number[][],
     idsFile: '',
-    ...(input.tune === undefined ? {} : { tune: input.tune }),
+    ...(input.tune === undefined && options.look?.snow === undefined
+      ? {}
+      : {
+          tune: {
+            ...input.tune,
+            ...(options.look?.snow === undefined ? {} : { snow: options.look.snow }),
+          },
+        }),
   };
 
   // The province ids of the box and its margin, -1 outside the map.
