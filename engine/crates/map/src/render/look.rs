@@ -104,6 +104,15 @@ pub struct Tune {
     pub line_strength: f32,
     pub river_color: [f32; 3],
     pub river_strength: f32,
+    /// River width in output pixels for the narrowest class, and added per width class.
+    pub river_width: f32,
+    pub river_width_tier: f32,
+    pub province_strength: f32,
+    pub state_strength: f32,
+    /// How far the glow on the sea side of a coast is lifted toward white.
+    pub glow_lift: f32,
+    /// Cool cast of the political ground, multiplied into the land colour.
+    pub political_cast: [f32; 3],
 }
 
 impl Default for Tune {
@@ -120,13 +129,13 @@ impl Default for Tune {
             desaturate: 0.7,
             political_gain: 1.5,
             water_desaturate: 0.35,
-            base_tint: 0.22,
-            edge_tint: 0.6,
-            edge_width: 45.0,
-            edge_lift: 0.2,
-            owner_gain: 1.6,
-            glow_tint: 0.5,
-            glow_width: 25.0,
+            base_tint: 0.4,
+            edge_tint: 0.7,
+            edge_width: 50.0,
+            edge_lift: 0.3,
+            owner_gain: 0.8,
+            glow_tint: 0.7,
+            glow_width: 35.0,
             water_gain: 1.0,
             shore_width: 30.0,
             shore_light: 0.0,
@@ -139,7 +148,13 @@ impl Default for Tune {
             sea_province_strength: 0.25,
             line_strength: 1.0,
             river_color: [0.5, 0.62, 0.74],
-            river_strength: 0.75,
+            river_strength: 0.45,
+            river_width: 2.2,
+            river_width_tier: 0.6,
+            province_strength: 0.55,
+            state_strength: 1.0,
+            glow_lift: 0.35,
+            political_cast: [0.92, 0.97, 1.08],
         }
     }
 }
@@ -208,23 +223,23 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-/// Bilinear sample of an RGBA image at texel coordinates (centres at +0.5), clamped at the edge.
-fn bilinear(img: &Image, u: f32, v: f32) -> [f32; 4] {
+/// Smooth (cubic B-spline) sample of an RGBA image, so a coarse texture magnified many times
+/// shows no square texels.
+fn smooth_sample(img: &Image, u: f32, v: f32) -> [f32; 4] {
     let (w, h) = (img.width as i64, img.height as i64);
     let (x, y) = (u - 0.5, v - 0.5);
     let (x0, y0) = (x.floor(), y.floor());
-    let (fx, fy) = (x - x0, y - y0);
-    let at = |ix: i64, iy: i64| -> [f32; 4] {
-        let i = ((iy.clamp(0, h - 1) * w + ix.clamp(0, w - 1)) * 4) as usize;
-        [f32::from(img.rgba[i]), f32::from(img.rgba[i + 1]), f32::from(img.rgba[i + 2]), f32::from(img.rgba[i + 3])]
-    };
+    let (wx, wy) = (spline(x - x0), spline(y - y0));
     let (ix, iy) = (x0 as i64, y0 as i64);
-    let (a, b, c, d) = (at(ix, iy), at(ix + 1, iy), at(ix, iy + 1), at(ix + 1, iy + 1));
-    let mut out = [0.0; 4];
-    for k in 0..4 {
-        let top = a[k] + (b[k] - a[k]) * fx;
-        let bottom = c[k] + (d[k] - c[k]) * fx;
-        out[k] = (top + (bottom - top) * fy) / 255.0;
+    let mut out = [0.0_f32; 4];
+    for j in 0..4 {
+        for i in 0..4 {
+            let weight = wx[i] * wy[j];
+            let px = ((iy + j as i64 - 1).clamp(0, h - 1) * w + (ix + i as i64 - 1).clamp(0, w - 1)) * 4;
+            for k in 0..4 {
+                out[k] += weight * f32::from(img.rgba[px as usize + k]) / 255.0;
+            }
+        }
     }
     out
 }
@@ -616,7 +631,7 @@ impl Ctx {
             let detail = self.detail(mx, my);
             let cm = self.colormap.as_ref().map(|c| {
                 let (u, v) = (mx * c.width as f32 / self.map_width(), my * c.height as f32 / self.map_height());
-                bilinear(c, u, v)
+                smooth_sample(c, u, v)
             });
             let base = cm.map_or([0.3, 0.35, 0.2], |c| [c[0], c[1], c[2]]);
             let k = t.colormap_mix;
@@ -631,8 +646,8 @@ impl Ctx {
             if self.political {
                 let grey = 0.3 * land[0] + 0.59 * land[1] + 0.11 * land[2];
                 land = lerp3(land, [grey; 3], t.desaturate);
-                for c in land.iter_mut() {
-                    *c = (*c * t.political_gain).clamp(0.0, 1.0);
+                for (c, cast) in land.iter_mut().zip(t.political_cast) {
+                    *c = (*c * t.political_gain * cast).clamp(0.0, 1.0);
                 }
             }
         }
@@ -642,7 +657,7 @@ impl Ctx {
         if water_alpha > 0.0 {
             if let Some(w) = &self.water {
                 let (u, v) = (mx * w.width as f32 / self.map_width(), my * w.height as f32 / self.map_height());
-                let c = bilinear(w, u, v);
+                let c = smooth_sample(w, u, v);
                 sea = [c[0] * t.water_gain, c[1] * t.water_gain, c[2] * t.water_gain];
             }
             let d = self.grid_bilinear(&self.coast_dist, mx, my) * self.scale;
@@ -663,8 +678,11 @@ impl Ctx {
                     let color = [f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0];
                     // The interior keeps the ground's own light and takes the owner's hue; a
                     // band along the owner's edge takes its colour, lifted.
-                    let g = t.owner_gain;
-                    let tinted = [land[0] * (color[0] * g).min(1.6), land[1] * (color[1] * g).min(1.6), land[2] * (color[2] * g).min(1.6)];
+                    // The owner's colour, less saturated, as bright as the ground under it.
+                    let flat = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2];
+                    let owner = lerp3(color, [flat; 3], 0.45);
+                    let luma = (0.3 * land[0] + 0.59 * land[1] + 0.11 * land[2]) * 2.0 * t.owner_gain;
+                    let tinted = [(owner[0] * luma).min(1.0), (owner[1] * luma).min(1.0), (owner[2] * luma).min(1.0)];
                     land = lerp3(land, tinted, t.base_tint.clamp(0.0, 1.0));
                     let lifted = lerp3(color, [1.0; 3], t.edge_lift);
                     let band = t.edge_tint * (1.0 - smoothstep(0.0, t.edge_width.max(0.1), d_edge));
@@ -676,6 +694,7 @@ impl Ctx {
                 if g >= 0 {
                     if let Some(c) = self.owners.get(g as usize) {
                         let color = [f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0];
+                        let color = lerp3(color, [1.0; 3], t.glow_lift);
                         let cov = t.glow_tint * (-d_edge / t.glow_width.max(0.1)).exp();
                         sea = lerp3(sea, color, cov.clamp(0.0, 1.0));
                     }
@@ -685,18 +704,27 @@ impl Ctx {
 
         let mut col = lerp3(land, sea, water_alpha);
 
-        // Rivers on land.
+        // Rivers on land: a line of constant width on the screen, wider for the wider classes.
         if self.rivers.is_some() && water_alpha < 0.5 {
-            let mut sum = 0.0;
+            let (mut mask, mut tier) = (0.0_f32, 0.0_f32);
             for j in 0..4 {
                 for i in 0..4 {
-                    sum += wx[i] * wy[j] * self.river_value(ix + i as i64 - 1, iy + j as i64 - 1);
+                    let value = self.river_value(ix + i as i64 - 1, iy + j as i64 - 1);
+                    if value > 0.0 {
+                        let w = wx[i] * wy[j];
+                        mask += w;
+                        tier += w * (value - 1.0) * 4.0;
+                    }
                 }
             }
-            let cover = smoothstep(0.28, 0.46, sum) * t.river_strength;
-            col = lerp3(col, t.river_color, cover);
-            let bank = smoothstep(0.15, 0.28, sum) * (1.0 - smoothstep(0.28, 0.4, sum));
-            col = lerp3(col, [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6], bank * 0.5);
+            if mask > 0.02 {
+                let half = 0.5 * (t.river_width + t.river_width_tier * (tier / mask)) / self.scale;
+                // Mask value of a one pixel line at the distance `half` from its centre.
+                let d = half.min(1.9);
+                let edge = if d < 1.0 { 2.0 / 3.0 - d * d + d * d * d / 2.0 } else { (2.0 - d).powi(3) / 6.0 };
+                let cover = smoothstep(edge - 0.05, edge + 0.05, mask) * t.river_strength;
+                col = lerp3(col, t.river_color, cover);
+            }
         }
 
         // Borders, province below state below country.
@@ -718,7 +746,7 @@ impl Ctx {
         if p2 != i32::MIN && p1 != p2 {
             let (k1, k2) = (kind_of(p1), kind_of(p2));
             if k1 == 0 && k2 == 0 {
-                paint(line(&self.province, t.province_px, wp1 - wp2), 1.0 - water_alpha, &mut col);
+                paint(line(&self.province, t.province_px, wp1 - wp2), (1.0 - water_alpha) * t.province_strength, &mut col);
             } else if k1 != 0 && k2 != 0 {
                 paint(line(&self.sea, t.sea_px, wp1 - wp2), water_alpha * t.sea_province_strength, &mut col);
             }
@@ -729,7 +757,7 @@ impl Ctx {
         }
         let (s1, ws1, s2, ws2) = vs.top2();
         if s2 != i32::MIN && s1 != s2 && s1 != -1 && s2 != -1 {
-            paint(line(&self.state_line, t.state_px, ws1 - ws2), 1.0 - water_alpha, &mut col);
+            paint(line(&self.state_line, t.state_px, ws1 - ws2), (1.0 - water_alpha) * t.state_strength, &mut col);
         }
         let (c1, wc1, c2, wc2) = vo.top2();
         if c2 != i32::MIN && c1 != c2 && c1 != -1 && c2 != -1 {
