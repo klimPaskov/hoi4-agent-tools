@@ -11,6 +11,7 @@ pub mod assets;
 pub mod canvas;
 pub mod focus;
 pub mod font;
+pub mod font_def;
 pub mod gui;
 
 use std::collections::HashMap;

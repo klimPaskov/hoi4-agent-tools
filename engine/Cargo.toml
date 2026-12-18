@@ -66,6 +66,7 @@ rayon = "1"
 memchr = "2"
 roxmltree = "0.20"
 png = "0.18"
+ab_glyph = { version = "0.2.33", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

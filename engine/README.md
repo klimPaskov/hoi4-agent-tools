@@ -22,8 +22,8 @@ cargo build --release -p hoi4-engine-cli
 ```
 
 The binary is `target/release/hoi4-engine` (`.exe` on Windows). Rust is pinned by
-`rust-toolchain.toml`. The workspace has six dependencies: `serde`, `serde_json`, `sha2`,
-`rayon`, `roxmltree` and `png`.
+`rust-toolchain.toml`. The workspace has seven dependencies: `serde`, `serde_json`, `sha2`,
+`rayon`, `roxmltree`, `png` and `ab_glyph` (Apache-2.0, for the TrueType fonts of game 1.20.3).
 
 ## Commands
 
@@ -46,6 +46,8 @@ hoi4-engine texture <file or folder>... [--format text|json] [--output out.png]
 hoi4-engine focus-render [--game DIR] [--mod DIR] [--dependency DIR]... --output out.png [--request FILE]
 hoi4-engine serve
 ```
+
+`focus-render` takes `focuses` (each with its already localised `title`), `scale`, `maxPixels` and `language` (default `l_english`). The language picks the font group and the `language_override` blocks of each `truetypefont`, so an `l_japanese` render draws the titles with that language's font files.
 
 `focus-layout` reads one JSON request (`hoi4-focus-layout-request/1`) from `--request` or stdin and
 writes the layout (`hoi4-focus-layout/1`) to stdout; see [the crate README](crates/focus/README.md).

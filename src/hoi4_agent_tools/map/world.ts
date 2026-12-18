@@ -6,6 +6,7 @@
  * network are derived afterwards from the generated map by the shared planners in derived.ts.
  */
 import { ServiceError } from '../core/result.js';
+import { fractal2 } from './relief/math.js';
 import { createBmp, type RgbColor } from './bmp.js';
 import type { ReferenceWorldRaster } from './reference-world.js';
 import { generateWorldDrainage } from './world-drainage.js';
@@ -31,6 +32,7 @@ import {
   type SurfacePartitionInput,
   type WorldPartitionSpec,
 } from './world-partition.js';
+import { climateLatitude, type WorldClimateInput } from './climate.js';
 import { adjacencyRowText, adjacencyRulesText, type CrossingPlan } from './gameplay/crossings.js';
 import { realmReachNotes } from './gameplay/reachability.js';
 import { convertInlandSeas } from './gameplay/inland-sea.js';
@@ -151,6 +153,8 @@ export interface WorldSpec {
   inheritedContinents?: 'keep' | 'drop';
   /** Where land drawn as snow stays permanent snow; the rest is ordinary land with seasonal snow. */
   permanentSnow?: PermanentSnowInput;
+  /** A temperature ramp from the top of the map to the bottom instead of the default equator. */
+  climate?: WorldClimateInput;
   startDate: string;
   rivers: number;
   /** Resolved reference data is internal; callers provide a guarded workspace image path. */
@@ -591,9 +595,14 @@ export const VANILLA_PERMANENT_SNOW = { pixels: 33_254, land: 4_353_170, share: 
 /** A permanent-snow share above this multiple of the base game's is reported as a warning. */
 const PERMANENT_SNOW_WARNING_FACTOR = 4;
 
-/** Distance of a pixel row from the equator: 0 in the middle row, 1 at the top and bottom. */
-function pixelLatitude(y: number, height: number): number {
-  return Math.abs((y + 0.5) / height - 0.5) * 2;
+/**
+ * Distance of a pixel row from the equator: 0 in the middle row, 1 at the top and bottom. With a
+ * climate ramp, the latitude at which the default world has the ramp's temperature (issue 265).
+ */
+function pixelLatitude(y: number, height: number, climate?: WorldClimateInput): number {
+  return climate === undefined
+    ? Math.abs((y + 0.5) / height - 0.5) * 2
+    : climateLatitude(climate, (y + 0.5) / height);
 }
 
 function permanentSnowNote(
@@ -675,6 +684,7 @@ function estimatePermanentSnow(input: {
   edgePixel: (pixel: number) => boolean;
   relief: CheckedRelief;
   permanentSnow: PermanentSnowInput | undefined;
+  climate?: WorldClimateInput | undefined;
   signal?: AbortSignal | undefined;
 }): PermanentSnowCount {
   const { width, height, kind, relief } = input;
@@ -682,7 +692,7 @@ function estimatePermanentSnow(input: {
   const count = emptySnowCount();
   for (let y = 0; y < height; y += 1) {
     if (y % 64 === 0) input.signal?.throwIfAborted();
-    const iceCap = pixelLatitude(y, height) >= rule.iceCapLatitude;
+    const iceCap = pixelLatitude(y, height, input.climate) >= rule.iceCapLatitude;
     const row = Math.min(relief.height - 1, y >> 1) * relief.width;
     for (let x = 0; x < width; x += 1) {
       const pixel = y * width + x;
@@ -1390,6 +1400,7 @@ export function generateWorld(
             : rimStrength(edge, width, pixel % width) > 0.35,
         relief,
         permanentSnow: spec.permanentSnow,
+        climate: spec.climate,
         signal: options.signal,
       });
       if (snow.permanent > 0 || snow.painted > 0)
@@ -1534,6 +1545,7 @@ export function generateWorld(
       moisture: surface.moisture,
       riverPixels: drainage.riverPixels,
       ...(reference === undefined ? {} : { referenceTerrain: reference.terrain }),
+      ...(spec.climate === undefined ? {} : { climate: spec.climate }),
     };
     // A geography world hands the partition its regions, densities and walls, the synthesised
     // heights and the model-drawn lines of the synthesis (ADR 0058).
@@ -1646,7 +1658,10 @@ export function generateWorld(
     meanElevation[id]! += surface.elevation[pixel]!;
     meanMoisture[id]! += surface.moisture[pixel]!;
   }
-  const latitude = (id: number) => Math.abs(center(id).y / height - 0.5) * 2;
+  const latitude = (id: number) =>
+    spec.climate === undefined
+      ? Math.abs(center(id).y / height - 0.5) * 2
+      : climateLatitude(spec.climate, center(id).y / height);
   const terrain = new Map<number, string>();
   const elevations = landIds
     .map((id) => meanElevation[id]! / provinces.size[id]!)
@@ -2636,7 +2651,7 @@ export function generateWorld(
   const paintedSnow = (pixel: number): boolean =>
     reference?.terrain[pixel] === REFERENCE_SNOW && surface.kind[pixel] === LAND;
   const iceCapOrPeak = (pixel: number): boolean =>
-    pixelLatitude(Math.floor(pixel / width), height) >= snowRule.iceCapLatitude ||
+    pixelLatitude(Math.floor(pixel / width), height, spec.climate) >= snowRule.iceCapLatitude ||
     heights[pixel]! >= snowRule.peakHeight;
   const snowAt = (pixel: number, type: string): boolean =>
     surface.kind[pixel] !== LAND
@@ -2798,29 +2813,96 @@ export function generateWorld(
     }),
     'image/bmp',
   );
-  // trees.bmp: 75/256 of the map size, forests and jungles only.
+  // trees.bmp: 75/256 of the map size. Trees grow by climate, as the base game's do (issue 382):
+  // the type from the annual mean temperature of the row (5 and 6 in the cold and temperate
+  // north, 28 and 29 in the tropics, 2 and 3 in the warm dry belt, 11 in marshes), the density
+  // from the terrain, the moisture and the nearness of a river. Deserts, mountains, towns, ice and
+  // high ground stay bare.
   const treeWidth = Math.round((width * 75) / 256);
   const treeHeight = Math.round((height * 75) / 256);
   const treePixels = new Uint8Array(treeWidth * treeHeight);
-  for (let y = 0; y < treeHeight; y += 1)
-    for (let x = 0; x < treeWidth; x += 1) {
-      const source =
-        Math.floor((y * height) / treeHeight) * width + Math.floor((x * width) / treeWidth);
-      const type = visualTerrain(source);
-      const dense = surface.moisture[source]! > 0.6;
-      treePixels[y * treeWidth + x] =
-        lattice(spec.seed + 32452843, x, y) > (dense ? 0.5 : 0.3)
-          ? 0
-          : type === 'forest'
-            ? dense
-              ? 6
-              : 5
-            : type === 'jungle'
-              ? dense
-                ? 29
-                : 28
-              : 0;
+  const riverCell = new Uint8Array(treeWidth * treeHeight);
+  for (let pixel = 0; pixel < width * height; pixel += 1)
+    if (riverPixels[pixel]! <= 11) {
+      const x = pixel % width;
+      const y = (pixel - x) / width;
+      riverCell[
+        Math.min(treeHeight - 1, Math.floor((y * treeHeight) / height)) * treeWidth +
+          Math.min(treeWidth - 1, Math.floor((x * treeWidth) / width))
+      ] = 1;
     }
+  const nearRiver = (x: number, y: number): boolean => {
+    for (let dy = -2; dy <= 2; dy += 1)
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const cx = x + dx;
+        const cy = y + dy;
+        if (
+          cx >= 0 &&
+          cy >= 0 &&
+          cx < treeWidth &&
+          cy < treeHeight &&
+          riverCell[cy * treeWidth + cx] === 1
+        )
+          return true;
+      }
+    return false;
+  };
+  const treeDensity: Record<string, number> = {
+    forest: 0.8,
+    jungle: 0.8,
+    marsh: 0.55,
+    hills: 0.3,
+    plains: 0.22,
+  };
+  // Trees grow in stands, as the base game's do: a noise field, not chance per pixel, decides where
+  // a wood stands, so woods are solid with ragged edges and clearings. A broad field and a mixed
+  // band of a few degrees blur the borders between the climate types.
+  const standScale = Math.max(6, treeWidth * 0.012);
+  const borderScale = Math.max(16, treeWidth * 0.05);
+  for (let y = 0; y < treeHeight; y += 1) {
+    const row = Math.floor((y * height) / treeHeight);
+    const rowTemperature = 30 - 45 * pixelLatitude(row, height, spec.climate);
+    for (let x = 0; x < treeWidth; x += 1) {
+      const temperature =
+        rowTemperature +
+        (fractal2(spec.seed + 104729, x, y, borderScale, 3) - 0.5) * 18 +
+        (lattice(spec.seed + 15485863, x, y) - 0.5) * 8;
+      const source = row * width + Math.floor((x * width) / treeWidth);
+      if (surface.kind[source] !== LAND) continue;
+      const type = visualTerrain(source);
+      const base = treeDensity[type];
+      if (base === undefined || snowAt(source, type) || iceCapOrPeak(source)) continue;
+      if (heights[source]! >= 160 || temperature < -8) continue;
+      const river = nearRiver(x, y);
+      const moisture = Math.min(1, surface.moisture[source]! + (river ? 0.3 : 0));
+      // Open land needs water; forests and jungles are drawn as wooded already.
+      const wooded = type === 'forest' || type === 'jungle';
+      // Fine noise on the stand field gives the woods ragged edges without speckling their inside.
+      const field =
+        fractal2(spec.seed + 7919, x, y, standScale, 4) +
+        (lattice(spec.seed + 32452843, x, y) - 0.5) * 0.06;
+      const cover = wooded
+        ? base
+        : Math.min(0.6, base * 1.6 * Math.max(0, (moisture - 0.25) / 0.5));
+      // The share of land a fractal field leaves above a threshold falls steeply around its mean.
+      if (field < 0.5 + (0.5 - cover) * 0.45) continue;
+      const dense = wooded && moisture > 0.55;
+      treePixels[y * treeWidth + x] =
+        type === 'marsh'
+          ? 11
+          : temperature >= 22 && (wooded || moisture > 0.5)
+            ? dense
+              ? 29
+              : 28
+            : temperature <= 14 || wooded
+              ? dense
+                ? 6
+                : 5
+              : moisture < 0.5
+                ? 2
+                : 3;
+    }
+  }
   add(
     `${map}/trees.bmp`,
     createBmp({
@@ -2978,7 +3060,14 @@ export function generateWorld(
   for (const [region, members] of [...regionMembers].sort((left, right) => left[0] - right[0])) {
     const indexes = members.map((member) => member - 1);
     const meanLatitude =
-      indexes.reduce((sum, id) => sum + 1 - (2 * center(id).y) / height, 0) / indexes.length;
+      indexes.reduce(
+        (sum, id) =>
+          sum +
+          (spec.climate === undefined
+            ? 1 - (2 * center(id).y) / height
+            : climateLatitude(spec.climate, center(id).y / height)),
+        0,
+      ) / indexes.length;
     const desert = indexes.filter((id) => terrain.get(id) === 'desert').length > indexes.length / 2;
     const naval = indexes.every((id) => provinces.kind[id] !== LAND);
     // A region drawn mostly as snow gets winters cold enough for seasonal snow.
