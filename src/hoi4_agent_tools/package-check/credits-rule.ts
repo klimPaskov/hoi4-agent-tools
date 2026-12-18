@@ -1,6 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { ServiceError } from '../core/result.js';
-import type { RootKind, WorkspaceResolver } from '../core/workspace.js';
+import { open, realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { hashCanonical, sha256Bytes } from '../core/canonical.js';
+import type { CoreEngine } from '../core/engine.js';
+import { readBoundedFile } from '../core/scanner.js';
+import { isWithin, type ResolvedWorkspace, type RootKind } from '../core/workspace.js';
 
 /**
  * `hoi4.package_check` rule `interface-credits-too-short` (issue #191).
@@ -25,6 +28,14 @@ export const INTERFACE_CREDITS_RULE = {
 
 export const INTERFACE_CREDITS_PATH = 'interface/credits.txt';
 
+const MAX_CREDITS_FILE_BYTES = 64 * 1024 * 1024;
+const CREDITS_ROOT_KINDS = [
+  'game',
+  'dlc',
+  'dependency',
+  'mod',
+] as const satisfies readonly RootKind[];
+
 export interface InterfaceCreditsViolation {
   /** Lines the mod leaves loaded; 0 when a replace_path unloads the game file with no replacement. */
   lines: number;
@@ -38,13 +49,36 @@ export interface InterfaceCreditsViolation {
   suggestion: string;
 }
 
+export interface InterfaceCreditsResult {
+  violation?: InterfaceCreditsViolation;
+  /** Hashes of the credits files and replacement policy this rule evaluated. */
+  sourceHashes: Record<string, string>;
+  /** Revision of the credits inputs, combined with the scan revision by package check. */
+  revision?: string;
+}
+
 /** Count logical lines; a final newline ends the last line and is not a line of its own. */
 export function interfaceCreditsLines(bytes: Buffer): number {
-  const text = bytes.toString('utf8').replace(/^\uFEFF/u, '');
-  if (text.length === 0) return 0;
-  const lines = text.split(/\r\n|\n|\r/u);
-  if (lines.at(-1) === '') lines.pop();
-  return lines.length;
+  let start = 0;
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) start = 3;
+  if (start >= bytes.length) return 0;
+  let lines = 0;
+  let index = start;
+  while (index < bytes.length) {
+    const byte = bytes[index]!;
+    if (byte === 0x0d) {
+      lines += 1;
+      index += bytes[index + 1] === 0x0a ? 2 : 1;
+    } else if (byte === 0x0a) {
+      lines += 1;
+      index += 1;
+    } else {
+      index += 1;
+    }
+  }
+  const last = bytes[bytes.length - 1]!;
+  if (last !== 0x0a && last !== 0x0d) lines += 1;
+  return lines;
 }
 
 function normalizeFolder(value: string): string {
@@ -55,67 +89,107 @@ function normalizeFolder(value: string): string {
     .toLowerCase();
 }
 
-async function readCredits(
-  resolver: WorkspaceResolver,
-  workspaceId: string,
-  rootKinds: readonly RootKind[],
-  principal?: string,
-): Promise<Buffer | undefined> {
+async function readGameCredits(
+  workspace: ResolvedWorkspace,
+  signal?: AbortSignal,
+): Promise<{ lines: number; sha256: string } | undefined> {
+  const gameRoot = workspace.roots.find((root) => root.kind === 'game');
+  if (gameRoot === undefined) return undefined;
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    const resolved = await resolver.resolvePath(
-      workspaceId,
-      INTERFACE_CREDITS_PATH,
-      'read',
-      rootKinds,
-      principal,
+    const canonical = await realpath(
+      path.join(gameRoot.path, ...INTERFACE_CREDITS_PATH.split('/')),
     );
-    return await readFile(resolved.path);
+    if (!isWithin(gameRoot.path, canonical)) return undefined;
+    const metadata = await stat(canonical);
+    if (!metadata.isFile() || metadata.size > MAX_CREDITS_FILE_BYTES) return undefined;
+    handle = await open(canonical, 'r');
+    const bytes = await readBoundedFile(handle, metadata.size, signal);
+    if (bytes.length !== metadata.size) return undefined;
+    return { lines: interfaceCreditsLines(bytes), sha256: sha256Bytes(bytes) };
   } catch (error) {
-    if (error instanceof ServiceError && error.code === 'PATH_NOT_FOUND_IN_ROOTS') return undefined;
+    if ((error as Error).name === 'AbortError' || signal?.aborted === true) throw error;
     return undefined;
+  } finally {
+    await handle?.close();
   }
 }
 
 /**
- * Check whether the mod overrides the game's `interface/credits.txt` (directly, or through a
- * `replace_path` covering `interface`) with fewer lines than the installed game's copy. Returns
- * undefined when there is no override, no installed game copy to derive the threshold from, or
- * the override is long enough.
+ * Check whether the active `interface/credits.txt` has fewer lines than the installed game's copy.
+ * Roots are resolved with the same load order and `replace_path` hiding as the shared scanner, so
+ * a dependency override or a dependency `replace_path` is covered. Returns the credits input
+ * hashes and revision so package check can bind its report and artifact provenance to them.
  */
 export async function checkInterfaceCredits(
-  resolver: WorkspaceResolver,
+  engine: CoreEngine,
   workspaceId: string,
   principal?: string,
   signal?: AbortSignal,
-): Promise<InterfaceCreditsViolation | undefined> {
-  const workspace = resolver.get(workspaceId, principal);
-  if (workspace.registration.kind !== 'mod') return undefined;
-  const modRoot = workspace.roots.find(({ kind }) => kind === 'mod');
-  const gameRoot = workspace.roots.find(({ kind }) => kind === 'game');
-  if (modRoot === undefined || gameRoot === undefined) return undefined;
+): Promise<InterfaceCreditsResult> {
+  const workspace = engine.resolver.get(workspaceId, principal);
+  if (workspace.registration.kind !== 'mod') return { sourceHashes: {} };
   signal?.throwIfAborted();
-  const modCredits = await readCredits(resolver, workspaceId, ['mod'], principal);
-  const replaceCoversInterface = modRoot.replacePaths.some(
-    (value) => normalizeFolder(value) === 'interface',
+  const creditsScan = await engine.scanFiles(
+    workspaceId,
+    { patterns: [INTERFACE_CREDITS_PATH], rootKinds: CREDITS_ROOT_KINDS },
+    principal,
+    signal,
   );
-  if (modCredits === undefined && !replaceCoversInterface) return undefined;
   signal?.throwIfAborted();
-  const gameCredits = await readCredits(resolver, workspaceId, ['game'], principal);
-  if (gameCredits === undefined) return undefined;
-  const threshold = interfaceCreditsLines(gameCredits);
-  if (threshold === 0) return undefined;
-  const lines = modCredits === undefined ? 0 : interfaceCreditsLines(modCredits);
-  if (lines >= threshold) return undefined;
+  const candidates = creditsScan.files.filter(
+    (file) => file.relativePath.toLowerCase() === INTERFACE_CREDITS_PATH.toLowerCase(),
+  );
+  let active = candidates[0];
+  for (const file of candidates) {
+    if (active === undefined || file.loadOrder > active.loadOrder) active = file;
+  }
+  const gameCredits = await readGameCredits(workspace, signal);
+  const interfaceOwners = workspace.roots
+    .filter((root) => root.kind === 'mod' || root.kind === 'dependency')
+    .map((root) => ({
+      kind: root.kind,
+      loadOrder: root.loadOrder,
+      replaceInterface: [
+        ...new Set(root.replacePaths.map(normalizeFolder).filter((value) => value === 'interface')),
+      ].sort(),
+    }))
+    .sort((left, right) => left.loadOrder - right.loadOrder);
+  const hasInterfaceReplace = interfaceOwners.some((owner) => owner.replaceInterface.length > 0);
+  if (creditsScan.files.length === 0 && gameCredits === undefined && !hasInterfaceReplace) {
+    return { sourceHashes: {} };
+  }
+  const sourceHashes: Record<string, string> = {};
+  for (const file of creditsScan.files) sourceHashes[`before:${file.displayPath}`] = file.sha256;
+  if (gameCredits !== undefined) {
+    sourceHashes[`before:game:${INTERFACE_CREDITS_PATH}`] = gameCredits.sha256;
+  }
+  sourceHashes['before:credits:replace-paths'] = hashCanonical(interfaceOwners);
+  const revision = hashCanonical({
+    scan: creditsScan.revision,
+    game: gameCredits?.sha256 ?? null,
+    policy: interfaceOwners,
+  });
+  if (gameCredits === undefined || gameCredits.lines === 0) {
+    return { sourceHashes, revision };
+  }
+  const threshold = gameCredits.lines;
+  const lines = active === undefined ? 0 : interfaceCreditsLines(active.bytes);
+  if (lines >= threshold) return { sourceHashes, revision };
   const gameBuild = INTERFACE_CREDITS_RULE.evidence.gameBuild;
   const suggestion = INTERFACE_CREDITS_RULE.suggestion;
   const reason =
-    modCredits === undefined
+    active === undefined
       ? `a replace_path covering interface leaves ${lines} of the game's ${threshold} lines (build ${gameBuild}); ${suggestion}`
       : `${INTERFACE_CREDITS_PATH} has ${lines} of the game's ${threshold} lines (build ${gameBuild}); ${suggestion}`;
   const fix = `${suggestion[0]!.toUpperCase()}${suggestion.slice(1)}`;
   const message =
-    modCredits === undefined
+    active === undefined
       ? `A replace_path covering interface unloads the game's ${INTERFACE_CREDITS_PATH} and the mod supplies no replacement: 0 lines loaded, fewer than the ${threshold} lines in the installed game's file (game build ${gameBuild}). ${fix}`
       : `${INTERFACE_CREDITS_PATH} has ${lines} lines, fewer than the ${threshold} lines in the installed game's file (game build ${gameBuild}). ${fix}`;
-  return { lines, threshold, gameBuild, reason: reason.slice(0, 256), message, suggestion };
+  return {
+    violation: { lines, threshold, gameBuild, reason: reason.slice(0, 256), message, suggestion },
+    sourceHashes,
+    revision,
+  };
 }

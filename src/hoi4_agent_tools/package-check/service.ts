@@ -120,10 +120,20 @@ export class PackageAnalyzer {
     const workspace = this.engine.resolver.get(input.workspaceId, input.principal);
     if (input.refresh) this.engine.invalidate(input.workspaceId);
     const snapshot = await this.engine.scan(input.workspaceId, {}, input.principal, input.signal);
-    if (input.expectedRevision !== undefined && input.expectedRevision !== snapshot.revision)
+    const credits = await checkInterfaceCredits(
+      this.engine,
+      input.workspaceId,
+      input.principal,
+      input.signal,
+    );
+    const packageRevision =
+      credits.revision === undefined
+        ? snapshot.revision
+        : hashCanonical({ snapshot: snapshot.revision, credits: credits.revision });
+    if (input.expectedRevision !== undefined && input.expectedRevision !== packageRevision)
       throw new ServiceError('PACKAGE_SOURCE_STALE', 'Package source revision changed', {
         expectedRevision: input.expectedRevision,
-        observedRevision: snapshot.revision,
+        observedRevision: packageRevision,
       });
     const results = indexedChecks(snapshot, input.manifest);
     const read = async (relativePath: string): Promise<{ bytes: Buffer; path: string }> => {
@@ -218,12 +228,7 @@ export class PackageAnalyzer {
       snapshot.complete && results.every(({ status }) => status === 'present');
     // Built-in rule: an overridden interface/credits.txt shorter than the installed game's copy
     // aborts the game at the main menu (issue #191). The threshold is the game's own line count.
-    const creditsViolation = await checkInterfaceCredits(
-      this.engine.resolver,
-      input.workspaceId,
-      input.principal,
-      input.signal,
-    );
+    const creditsViolation = credits.violation;
     if (creditsViolation !== undefined) {
       results.push({
         category: 'rule',
@@ -236,13 +241,13 @@ export class PackageAnalyzer {
     const report = {
       schemaVersion: 'package-check.v1',
       packageId: input.manifest.id,
-      sourceRevision: snapshot.revision,
+      sourceRevision: packageRevision,
       manifestHash: hashCanonical(input.manifest),
       items: results,
       complete: connectionsComplete && creditsViolation === undefined,
     };
     const reportHash = hashCanonical(report);
-    const evidence = analysisSourceEvidence(snapshot);
+    const evidence = analysisSourceEvidence(snapshot, undefined, credits.sourceHashes);
     const artifact = await this.engine.artifacts.putChunked(
       workspace,
       `package-${reportHash.slice(0, 24)}.json`,
@@ -253,14 +258,14 @@ export class PackageAnalyzer {
         toolVersion: PACKAGE_VERSION,
         schemaVersion: 'package-check.v1',
         sourceHashes: evidence.sourceHashes,
-        metadata: { beforeRevision: snapshot.revision, sourceInventory: evidence.inventory },
+        metadata: { beforeRevision: packageRevision, sourceInventory: evidence.inventory },
       },
       'Revision-pinned package connection inventory',
       input.signal,
     );
     const missing = results.filter(({ status }) => status !== 'present');
     const result = emptyServiceResult(input.workspaceId, {
-      sourceRevision: snapshot.revision,
+      sourceRevision: packageRevision,
       reportHash,
       complete: report.complete,
       items: results.length,

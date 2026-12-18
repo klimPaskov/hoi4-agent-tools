@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
+import { sha256Bytes } from '../../src/hoi4_agent_tools/core/canonical.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import {
   interfaceCreditsLines,
@@ -26,6 +27,9 @@ async function fixture(options: {
   modLines?: number;
   replacePath?: string;
   gameRoot?: boolean;
+  dependencyLines?: number;
+  dependencyReplacePath?: string;
+  scanMaxFileBytes?: number;
 }) {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'hoi4-credits-'));
   roots.push(temporary);
@@ -41,6 +45,22 @@ async function fixture(options: {
     path.join(mod, 'descriptor.mod'),
     `name = "Credits"\n${options.replacePath === undefined ? '' : `replace_path="${options.replacePath}"\n`}`,
   );
+  const dependency =
+    options.dependencyLines !== undefined || options.dependencyReplacePath !== undefined
+      ? path.join(temporary, 'dependency')
+      : undefined;
+  if (dependency !== undefined) {
+    await mkdir(path.join(dependency, 'interface'), { recursive: true });
+    await writeFile(
+      path.join(dependency, 'descriptor.mod'),
+      `name = "Credits dependency"\n${options.dependencyReplacePath === undefined ? '' : `replace_path="${options.dependencyReplacePath}"\n`}`,
+    );
+    if (options.dependencyLines !== undefined)
+      await writeFile(
+        path.join(dependency, 'interface', 'credits.txt'),
+        creditsText(options.dependencyLines),
+      );
+  }
   const configuration = serverConfigurationSchema.parse({
     version: 1,
     serverStateRoot: path.join(temporary, 'state'),
@@ -50,19 +70,26 @@ async function fixture(options: {
         name: 'Credits mod',
         root: mod,
         ...(options.gameRoot === false ? {} : { gameRoot: game }),
+        ...(dependency === undefined
+          ? {}
+          : { dependencies: [{ root: dependency, replacePaths: [] }] }),
         includeGameDlc: false,
       },
     ],
+    ...(options.scanMaxFileBytes === undefined
+      ? {}
+      : { scanMaxFileBytes: options.scanMaxFileBytes }),
   });
   const engine = new CoreEngine(await WorkspaceResolver.create(configuration));
-  return { engine };
+  return { engine, mod };
 }
 
-async function packageCheck(engine: CoreEngine) {
+async function packageCheck(engine: CoreEngine, expectedRevision?: string) {
   return new PackageAnalyzer(engine).check(
     packageCheckRequestSchema.parse({
       workspaceId: 'mod',
       manifest: { schemaVersion: '1.0', id: 'credits' },
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
     }),
   );
 }
@@ -182,5 +209,60 @@ describe('hoi4.package_check interface/credits.txt rule', () => {
     const result = await packageCheck(engine);
     expect(result.code).toBe('PACKAGE_CHECK_PASSED');
     expect(result.data).toMatchObject({ complete: true, items: 0 });
+  });
+
+  it('binds the source revision and provenance to the credits files', async () => {
+    const { engine, mod } = await fixture({ gameLines: 95, modLines: 95 });
+    const first = await packageCheck(engine);
+    expect(first.code).toBe('PACKAGE_CHECK_PASSED');
+    const sourceRevision = first.data.sourceRevision;
+    expect(sourceRevision).toMatch(/^[a-f0-9]{64}$/u);
+    const artifact = await engine.artifacts.describe(
+      engine.resolver.get('mod'),
+      first.artifacts[0]!.uri,
+    );
+    expect(artifact.provenance.sourceHashes).toMatchObject({
+      'before:mod:interface/credits.txt': sha256Bytes(Buffer.from(creditsText(95))),
+      'before:game:interface/credits.txt': sha256Bytes(Buffer.from(creditsText(95))),
+    });
+    expect(artifact.provenance.metadata?.sourceInventory).toMatchObject({
+      count: expect.any(Number),
+      digest: expect.stringMatching(/^[a-f0-9]{64}$/u),
+    });
+    await writeFile(
+      path.join(mod, 'interface', 'credits.txt'),
+      creditsText(95).replace('credit 1\n', 'credit one\n'),
+    );
+    await expect(packageCheck(engine, sourceRevision)).rejects.toMatchObject({
+      code: 'PACKAGE_SOURCE_STALE',
+    });
+    const second = await packageCheck(engine);
+    expect(second.code).toBe('PACKAGE_CHECK_PASSED');
+    expect(second.data.sourceRevision).not.toBe(sourceRevision);
+  });
+
+  it('reports a short credits.txt supplied by a dependency layer', async () => {
+    const { engine } = await fixture({ gameLines: 95, dependencyLines: 12 });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_INCOMPLETE');
+    expect(result.diagnostics[0]?.details).toMatchObject({ lines: 12, threshold: 95 });
+    expect(result.data.notPresent[0]?.reason).toContain("12 of the game's 95 lines");
+  });
+
+  it('reports a dependency replace_path covering interface without a replacement', async () => {
+    const { engine } = await fixture({ gameLines: 95, dependencyReplacePath: 'interface' });
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_INCOMPLETE');
+    expect(result.data.notPresent[0]?.reason).toContain('replace_path covering interface');
+    expect(result.diagnostics[0]?.details).toMatchObject({ lines: 0, threshold: 95 });
+  });
+
+  it('rejects an oversized credits override through the bounded scan reader', async () => {
+    const { engine } = await fixture({
+      gameLines: 95,
+      modLines: 10_000,
+      scanMaxFileBytes: 65_536,
+    });
+    await expect(packageCheck(engine)).rejects.toMatchObject({ code: 'SCAN_BYTE_LIMIT' });
   });
 });
