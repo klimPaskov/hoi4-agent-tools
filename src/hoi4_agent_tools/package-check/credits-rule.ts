@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { hashCanonical, sha256Bytes } from '../core/canonical.js';
 import type { CoreEngine } from '../core/engine.js';
 import { ServiceError } from '../core/result.js';
@@ -96,6 +98,11 @@ async function readGameCredits(
   if (gameRoot === undefined) return undefined;
   let source: Awaited<ReturnType<typeof prepareSource>> | undefined;
   try {
+    // Match iterateFiles: links and special files are unsupported baseline sources, not follows.
+    const absolutePath = path.join(gameRoot.path, INTERFACE_CREDITS_PATH);
+    const directory = await lstat(path.dirname(absolutePath));
+    const entry = await lstat(absolutePath);
+    if (!directory.isDirectory() || !entry.isFile()) return undefined;
     source = await prepareSource(gameRoot, INTERFACE_CREDITS_PATH, signal);
     if (!source.metadata.isFile() || source.metadata.size > MAX_CREDITS_FILE_BYTES) {
       return undefined;

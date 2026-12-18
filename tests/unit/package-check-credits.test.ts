@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -299,6 +300,72 @@ describe('hoi4.package_check interface/credits.txt rule', () => {
       spy.mockRestore();
     }
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'does not block on a game credits FIFO with no writer',
+    async () => {
+      const { engine, game } = await fixture({ gameLines: 95, replacePath: 'interface' });
+      const gameCredits = path.join(game, 'interface', 'credits.txt');
+      await unlink(gameCredits);
+      execFileSync('mkfifo', [gameCredits]);
+      const result = await Promise.race([
+        packageCheck(engine),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('package check blocked on FIFO')), 3000),
+        ),
+      ]);
+      expect(result.code).toBe('PACKAGE_CHECK_PASSED');
+    },
+  );
+
+  it('ignores an in-root symlinked game credits baseline like the scanner does', async () => {
+    const { engine, game } = await fixture({ gameLines: 95 });
+    const gameCredits = path.join(game, 'interface', 'credits.txt');
+    const target = path.join(game, 'interface', 'real-credits.txt');
+    await writeFile(target, creditsText(95));
+    await unlink(gameCredits);
+    await symlink(target, gameCredits);
+    const result = await packageCheck(engine);
+    expect(result.code).toBe('PACKAGE_CHECK_PASSED');
+    expect(result.data).toMatchObject({ complete: true, items: 0 });
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects a game credits path swapped to a FIFO before direct read without blocking',
+    async () => {
+      const { engine, game } = await fixture({ gameLines: 95 });
+      const gameCredits = path.join(game, 'interface', 'credits.txt');
+      let gameCreditsPrepares = 0;
+      const originalPrepare = sourceScanner.prepareSource;
+      const spy = vi
+        .spyOn(sourceScanner, 'prepareSource')
+        .mockImplementation(async (root, relativePath, signal) => {
+          if (
+            (root as { kind?: string }).kind === 'game' &&
+            relativePath === 'interface/credits.txt'
+          ) {
+            gameCreditsPrepares += 1;
+            if (gameCreditsPrepares === 1) {
+              await unlink(gameCredits);
+              execFileSync('mkfifo', [gameCredits]);
+            }
+          }
+          return originalPrepare(root, relativePath, signal);
+        });
+      try {
+        await expect(
+          Promise.race([
+            packageCheck(engine),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('package check blocked on FIFO swap')), 3000),
+            ),
+          ]),
+        ).rejects.toMatchObject({ code: 'SCAN_SOURCE_CHANGED' });
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
 
   it('runs package cases with the credits-aware suite revision and pins continuations to it', async () => {
     const { engine, mod } = await fixture({ gameLines: 95, modLines: 95 });
