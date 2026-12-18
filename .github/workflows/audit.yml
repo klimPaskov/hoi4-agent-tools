@@ -1,0 +1,37 @@
+name: Dependency audit
+
+# A new advisory turns every branch red at once (4 Dec: cross-spawn, hono, glob). This weekly run on
+# main shows it on main first, so it is fixed before it blocks pull requests.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # The same two gates as ci.yml: what users install, strict; everything else, with the
+      # reviewed exceptions in scripts/audit-exceptions.json.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run audit:gate
+
+  cargo-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - run: rustup toolchain install
+      - run: cargo install cargo-audit --version 0.22.2 --locked
+      - run: cargo audit
