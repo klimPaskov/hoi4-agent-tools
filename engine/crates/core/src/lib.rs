@@ -9,6 +9,7 @@
 //! - [`canonical`]: canonical JSON and SHA-256, byte-equal to the TypeScript `canonicalJson`.
 //! - [`files`]: a scanned source file.
 //! - [`plan`]: the rewrite plan writers produce and the applier that writes it.
+//! - [`tool`]: the tool operation contract: one `tool.<name>` operation per MCP tool.
 //! - [`testing`]: an in-memory applier for writer tests until the atomic rewrite engine lands.
 
 pub mod canonical;
@@ -17,3 +18,4 @@ pub mod files;
 pub mod ops;
 pub mod plan;
 pub mod testing;
+pub mod tool;

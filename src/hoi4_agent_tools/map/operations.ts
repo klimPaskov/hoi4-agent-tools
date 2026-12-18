@@ -61,6 +61,7 @@ import {
   type WorldCountry,
 } from './world.js';
 import type { ColourClass } from './colormap.js';
+import type { WorldClimateInput } from './climate.js';
 import { resolveEdge } from './world-edge.js';
 import { DEFAULT_AUTO_STRAIT_GAP_PX } from './gameplay/crossings.js';
 import { planMapPositions, planSupplyRebuild } from './derived.js';
@@ -548,6 +549,8 @@ export interface CreateWorldOperation extends MapOperationBase {
   inheritedContinents?: 'keep' | 'drop';
   /** Where drawn snow stays permanent: ice caps and high ground (defaults 0.8 and 150) or snow lines only. */
   permanentSnow?: PermanentSnowInput;
+  /** A temperature ramp from the top of the map to the bottom instead of the default equator. */
+  climate?: WorldClimateInput;
   startDate?: string;
   rivers?: number | { density: number };
   relief?: WorldReliefInput;
@@ -6180,6 +6183,7 @@ function applyCreateWorld(
         : { continentNames: operation.continentNames }),
       ...(operation.inheritedContinents === 'drop' ? { inheritedContinents: 'drop' } : {}),
       ...(operation.permanentSnow === undefined ? {} : { permanentSnow: operation.permanentSnow }),
+      ...(operation.climate === undefined ? {} : { climate: operation.climate }),
       startDate: operation.startDate ?? '1936.1.1',
       rivers:
         typeof operation.rivers === 'number' ? operation.rivers : reference === undefined ? 8 : 80,

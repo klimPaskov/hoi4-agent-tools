@@ -1023,47 +1023,50 @@
         "permanentSnow": {
           "$ref": "#/$defs/__schema242"
         },
-        "startDate": {
+        "climate": {
           "$ref": "#/$defs/__schema244"
         },
-        "rivers": {
-          "$ref": "#/$defs/__schema245"
-        },
-        "relief": {
+        "startDate": {
           "$ref": "#/$defs/__schema247"
         },
+        "rivers": {
+          "$ref": "#/$defs/__schema248"
+        },
+        "relief": {
+          "$ref": "#/$defs/__schema250"
+        },
         "edge": {
-          "$ref": "#/$defs/__schema253"
+          "$ref": "#/$defs/__schema256"
         },
         "ambientFrame": {
-          "$ref": "#/$defs/__schema263"
-        },
-        "look": {
-          "$ref": "#/$defs/__schema265"
-        },
-        "colormap": {
           "$ref": "#/$defs/__schema266"
         },
-        "partition": {
+        "look": {
+          "$ref": "#/$defs/__schema268"
+        },
+        "colormap": {
           "$ref": "#/$defs/__schema269"
         },
-        "development": {
-          "$ref": "#/$defs/__schema270"
-        },
-        "autoStraits": {
+        "partition": {
           "$ref": "#/$defs/__schema272"
         },
+        "development": {
+          "$ref": "#/$defs/__schema273"
+        },
+        "autoStraits": {
+          "$ref": "#/$defs/__schema275"
+        },
         "partitionTuning": {
-          "$ref": "#/$defs/__schema276"
+          "$ref": "#/$defs/__schema279"
         },
         "borderQuality": {
-          "$ref": "#/$defs/__schema289"
+          "$ref": "#/$defs/__schema292"
         },
         "borderTargets": {
-          "$ref": "#/$defs/__schema290"
+          "$ref": "#/$defs/__schema293"
         },
         "replaceBaseGame": {
-          "$ref": "#/$defs/__schema291"
+          "$ref": "#/$defs/__schema294"
         }
       },
       "required": [
@@ -1097,19 +1100,19 @@
           "maxItems": 1000,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema293"
+            "$ref": "#/$defs/__schema296"
           }
         },
         "readOnlySources": {
           "default": "refuse",
           "description": "override copies game or dependency files that need the change into the mod.",
-          "$ref": "#/$defs/__schema298"
+          "$ref": "#/$defs/__schema301"
         },
         "pathPrefixes": {
           "maxItems": 32,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema299"
+            "$ref": "#/$defs/__schema302"
           }
         }
       },
@@ -1144,7 +1147,7 @@
           "maxItems": 3,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema300"
+            "$ref": "#/$defs/__schema303"
           }
         },
         "stateIds": {
@@ -1165,13 +1168,13 @@
           "maxItems": 10000,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema301"
+            "$ref": "#/$defs/__schema304"
           }
         },
         "mode": {
           "default": "missing",
           "description": "missing adds only absent positions; replace rewrites them for the selection.",
-          "$ref": "#/$defs/__schema302"
+          "$ref": "#/$defs/__schema305"
         }
       },
       "required": [
@@ -1196,7 +1199,7 @@
         },
         "adoptUnrecorded": {
           "description": "Add the files of the mod at world output paths (state files, strategic regions, map files, world localisation) that the record lacks, for example ones earlier operations created. Default true; false only re-hashes the listed entries.",
-          "$ref": "#/$defs/__schema303"
+          "$ref": "#/$defs/__schema306"
         }
       },
       "required": [
@@ -1228,7 +1231,7 @@
         "mode": {
           "default": "connect",
           "description": "connect adds a supply node to each selected state without one and links unconnected nodes by railway; replace rebuilds the whole network.",
-          "$ref": "#/$defs/__schema304"
+          "$ref": "#/$defs/__schema307"
         },
         "railwayLevel": {
           "default": 1,
@@ -1259,22 +1262,22 @@
           "$ref": "#/$defs/__schema1"
         },
         "kind": {
-          "$ref": "#/$defs/__schema305"
-        },
-        "entity": {
-          "$ref": "#/$defs/__schema306"
-        },
-        "fromId": {
-          "$ref": "#/$defs/__schema307"
-        },
-        "toId": {
           "$ref": "#/$defs/__schema308"
         },
-        "collision": {
+        "entity": {
           "$ref": "#/$defs/__schema309"
         },
-        "renameLocalisation": {
+        "fromId": {
           "$ref": "#/$defs/__schema310"
+        },
+        "toId": {
+          "$ref": "#/$defs/__schema311"
+        },
+        "collision": {
+          "$ref": "#/$defs/__schema312"
+        },
+        "renameLocalisation": {
+          "$ref": "#/$defs/__schema313"
         }
       },
       "required": [
@@ -1527,7 +1530,7 @@
               "minLength": 1
             },
             "occurrence": {
-              "$ref": "#/$defs/__schema311"
+              "$ref": "#/$defs/__schema314"
             }
           },
           "required": [
@@ -1608,7 +1611,7 @@
               "minLength": 1
             },
             "occurrence": {
-              "$ref": "#/$defs/__schema311"
+              "$ref": "#/$defs/__schema314"
             }
           },
           "required": [
@@ -1650,7 +1653,7 @@
               "maximum": 9007199254740991
             },
             "occurrence": {
-              "$ref": "#/$defs/__schema311"
+              "$ref": "#/$defs/__schema314"
             }
           },
           "required": [
@@ -1731,7 +1734,7 @@
               "maximum": 9007199254740991
             },
             "occurrence": {
-              "$ref": "#/$defs/__schema311"
+              "$ref": "#/$defs/__schema314"
             }
           },
           "required": [
@@ -1773,7 +1776,7 @@
               "type": "string"
             },
             "occurrence": {
-              "$ref": "#/$defs/__schema311"
+              "$ref": "#/$defs/__schema314"
             }
           },
           "required": [
@@ -1846,7 +1849,7 @@
               "type": "string"
             },
             "occurrence": {
-              "$ref": "#/$defs/__schema311"
+              "$ref": "#/$defs/__schema314"
             }
           },
           "required": [
@@ -1915,58 +1918,58 @@
       "type": "object",
       "properties": {
         "id": {
-          "$ref": "#/$defs/__schema312"
-        },
-        "summary": {
-          "$ref": "#/$defs/__schema313"
-        },
-        "kind": {
-          "$ref": "#/$defs/__schema314"
-        },
-        "geography": {
           "$ref": "#/$defs/__schema315"
         },
-        "geographyPath": {
+        "summary": {
           "$ref": "#/$defs/__schema316"
         },
-        "maskImage": {
+        "kind": {
           "$ref": "#/$defs/__schema317"
         },
-        "seed": {
+        "geography": {
+          "$ref": "#/$defs/__schema318"
+        },
+        "geographyPath": {
+          "$ref": "#/$defs/__schema319"
+        },
+        "maskImage": {
           "$ref": "#/$defs/__schema320"
         },
-        "relief": {
-          "$ref": "#/$defs/__schema321"
-        },
-        "rivers": {
-          "$ref": "#/$defs/__schema322"
-        },
-        "provinces": {
+        "seed": {
           "$ref": "#/$defs/__schema323"
         },
-        "continent": {
+        "relief": {
+          "$ref": "#/$defs/__schema324"
+        },
+        "rivers": {
           "$ref": "#/$defs/__schema325"
         },
+        "provinces": {
+          "$ref": "#/$defs/__schema326"
+        },
+        "continent": {
+          "$ref": "#/$defs/__schema328"
+        },
         "states": {
-          "$ref": "#/$defs/__schema327"
+          "$ref": "#/$defs/__schema330"
         },
         "region": {
-          "$ref": "#/$defs/__schema331"
+          "$ref": "#/$defs/__schema334"
         },
         "supply": {
-          "$ref": "#/$defs/__schema332"
+          "$ref": "#/$defs/__schema335"
         },
         "crossings": {
-          "$ref": "#/$defs/__schema333"
-        },
-        "look": {
           "$ref": "#/$defs/__schema336"
         },
+        "look": {
+          "$ref": "#/$defs/__schema339"
+        },
         "absorbCoveredSeaProvinces": {
-          "$ref": "#/$defs/__schema337"
+          "$ref": "#/$defs/__schema340"
         },
         "localisation": {
-          "$ref": "#/$defs/__schema339"
+          "$ref": "#/$defs/__schema342"
         }
       },
       "required": [
@@ -5725,15 +5728,56 @@
       ]
     },
     "__schema244": {
+      "description": "The world climate. Without it the world is Earth-like: warm at the middle row and cold toward the top and bottom edges. temperatureRamp sets the annual mean temperature in C (-30 to 30) at rows of the map, y from 0 (top edge) to 1 (bottom edge), linear between rows and flat beyond the first and last; for example [{ y: 0, temperature: -12 }, { y: 1, temperature: 26 }] is cold in the north and warm all the way to the south edge. Region weather, terrain classes and ice caps follow it, with northern seasons everywhere.",
+      "$ref": "#/$defs/__schema245"
+    },
+    "__schema245": {
+      "type": "object",
+      "properties": {
+        "temperatureRamp": {
+          "minItems": 2,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema246"
+          }
+        }
+      },
+      "required": [
+        "temperatureRamp"
+      ],
+      "additionalProperties": false
+    },
+    "__schema246": {
+      "type": "object",
+      "properties": {
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30
+        }
+      },
+      "required": [
+        "y",
+        "temperature"
+      ],
+      "additionalProperties": false
+    },
+    "__schema247": {
       "default": "1936.1.1",
       "type": "string",
       "pattern": "^\\d{3,4}\\.\\d{1,2}\\.\\d{1,2}$"
     },
-    "__schema245": {
+    "__schema248": {
       "description": "Without a geography: the number of generated rivers. With a geography: an integer limits the number of unnamed river systems, an object { density } sets the share of land the network covers; the rivers the model names are always routed.",
-      "$ref": "#/$defs/__schema246"
+      "$ref": "#/$defs/__schema249"
     },
-    "__schema246": {
+    "__schema249": {
       "anyOf": [
         {
           "type": "integer",
@@ -5757,29 +5801,29 @@
         }
       ]
     },
-    "__schema247": {
+    "__schema250": {
       "description": "Relief of a world built from a geography model: height scale and detail. Needs geography.",
-      "$ref": "#/$defs/__schema248"
+      "$ref": "#/$defs/__schema251"
     },
-    "__schema248": {
+    "__schema251": {
       "type": "object",
       "properties": {
         "scale": {
           "description": "Height of everything above the lowland: vanilla (the default) follows the base game, low is 25% lower, dramatic 15% higher.",
-          "$ref": "#/$defs/__schema249"
+          "$ref": "#/$defs/__schema252"
         },
         "detail": {
           "description": "Full-resolution roughness of the terrain, 0 to 1; default 0.5.",
-          "$ref": "#/$defs/__schema250"
+          "$ref": "#/$defs/__schema253"
         },
         "painted": {
           "description": "With a reference picture and a geography model: raise the relief toward the painted mountain, hills and volcano classes before the rivers are routed, blurred over falloffPx so slopes stay natural. Peaks are 0 to 1 on the range relief scale (defaults mountain 0.82, hills 0.27, volcano 0.9, near the base game; impassable land 0.95, which is raised even when this is off). Off by default.",
-          "$ref": "#/$defs/__schema251"
+          "$ref": "#/$defs/__schema254"
         }
       },
       "additionalProperties": false
     },
-    "__schema249": {
+    "__schema252": {
       "type": "string",
       "enum": [
         "vanilla",
@@ -5787,12 +5831,12 @@
         "dramatic"
       ]
     },
-    "__schema250": {
+    "__schema253": {
       "type": "number",
       "minimum": 0,
       "maximum": 1
     },
-    "__schema251": {
+    "__schema254": {
       "anyOf": [
         {
           "type": "boolean"
@@ -5802,7 +5846,7 @@
           "properties": {
             "falloffPx": {
               "description": "Blur radius of class edges in pixels; default 24.",
-              "$ref": "#/$defs/__schema252"
+              "$ref": "#/$defs/__schema255"
             },
             "mountainPeak": {
               "type": "number",
@@ -5829,38 +5873,38 @@
         }
       ]
     },
-    "__schema252": {
+    "__schema255": {
       "type": "integer",
       "minimum": 2,
       "maximum": 256
     },
-    "__schema253": {
+    "__schema256": {
       "type": "object",
       "properties": {
         "mode": {
           "description": "sea-band (default when edge is given) clears land from the east and west edges and the poles to open sea; rim ends land at the seam in an impassable snow range whose seam provinces are impassable states, but sea at the seam stays sailable; wall fills rimPx at the east and west edges with land over the full height, in impassable states, so nothing crosses the seam by land or sea; none keeps the picture and warns about land cut by the wrapping seam.",
-          "$ref": "#/$defs/__schema254"
+          "$ref": "#/$defs/__schema257"
         },
         "bandPx": {
           "description": "East and west sea band in pixels; default max(192, 4% of the width), at most a quarter of the width.",
-          "$ref": "#/$defs/__schema255"
+          "$ref": "#/$defs/__schema258"
         },
         "polarPx": {
           "description": "North and south sea band in pixels; default 64, at most a quarter of the height. 0 lets land reach the top and bottom edges.",
-          "$ref": "#/$defs/__schema256"
+          "$ref": "#/$defs/__schema259"
         },
         "rimPx": {
           "description": "Rim range or wall width in pixels for mode rim or wall; default 160 for rim and 48 for wall, at most a quarter of the width. The inner edge of the wall is ragged between 60% and 100% of it.",
-          "$ref": "#/$defs/__schema257"
+          "$ref": "#/$defs/__schema260"
         },
         "wallTerrain": {
           "description": "Mode wall only: the look of the wall. auto (default) takes, for each row, the terrain of the nearest land the wall meets on that side, or snow toward the poles and mountain elsewhere where it meets only water, smoothed along the edge. A list of {y0, y1, kind} segments (rows counted from the top, inclusive) sets it by rows; uncovered rows fall back to auto.",
-          "$ref": "#/$defs/__schema258"
+          "$ref": "#/$defs/__schema261"
         }
       },
       "additionalProperties": false
     },
-    "__schema254": {
+    "__schema257": {
       "type": "string",
       "enum": [
         "sea-band",
@@ -5869,22 +5913,22 @@
         "none"
       ]
     },
-    "__schema255": {
+    "__schema258": {
       "type": "integer",
       "minimum": 8,
       "maximum": 2048
     },
-    "__schema256": {
+    "__schema259": {
       "type": "integer",
       "minimum": 0,
       "maximum": 1024
     },
-    "__schema257": {
+    "__schema260": {
       "type": "integer",
       "minimum": 16,
       "maximum": 2048
     },
-    "__schema258": {
+    "__schema261": {
       "anyOf": [
         {
           "type": "string",
@@ -5895,22 +5939,22 @@
           "maxItems": 256,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema259"
+            "$ref": "#/$defs/__schema262"
           }
         }
       ]
     },
-    "__schema259": {
+    "__schema262": {
       "type": "object",
       "properties": {
         "y0": {
-          "$ref": "#/$defs/__schema260"
+          "$ref": "#/$defs/__schema263"
         },
         "y1": {
-          "$ref": "#/$defs/__schema261"
+          "$ref": "#/$defs/__schema264"
         },
         "kind": {
-          "$ref": "#/$defs/__schema262"
+          "$ref": "#/$defs/__schema265"
         }
       },
       "required": [
@@ -5920,17 +5964,17 @@
       ],
       "additionalProperties": false
     },
-    "__schema260": {
+    "__schema263": {
       "type": "integer",
       "minimum": 0,
       "maximum": 16384
     },
-    "__schema261": {
+    "__schema264": {
       "type": "integer",
       "minimum": 0,
       "maximum": 16384
     },
-    "__schema262": {
+    "__schema265": {
       "type": "string",
       "enum": [
         "snow",
@@ -5943,14 +5987,14 @@
         "jungle"
       ]
     },
-    "__schema263": {
+    "__schema266": {
       "description": "Write the base map's north and south frame borders and logo frame into ambient_object.txt, placed for the world size. Off by default.",
-      "$ref": "#/$defs/__schema264"
+      "$ref": "#/$defs/__schema267"
     },
-    "__schema264": {
+    "__schema267": {
       "type": "boolean"
     },
-    "__schema265": {
+    "__schema268": {
       "type": "string",
       "enum": [
         "vanilla-temperate",
@@ -5960,28 +6004,28 @@
       ],
       "description": "Colour palette set for the calibrated land colour map: the base game, a greener fertile palette, a drier arid palette, or custom with colormap.palette. Setting it selects the calibrated colour map."
     },
-    "__schema266": {
+    "__schema269": {
       "type": "object",
       "properties": {
         "profile": {
           "description": "calibrated writes a dark, varied colour map calibrated to the base game; legacy keeps the original flat tints. Defaults to calibrated when look is set, otherwise legacy.",
-          "$ref": "#/$defs/__schema267"
+          "$ref": "#/$defs/__schema270"
         },
         "palette": {
           "description": "Class colours for look custom: the intended colour map value of each class.",
-          "$ref": "#/$defs/__schema268"
+          "$ref": "#/$defs/__schema271"
         }
       },
       "additionalProperties": false
     },
-    "__schema267": {
+    "__schema270": {
       "type": "string",
       "enum": [
         "calibrated",
         "legacy"
       ]
     },
-    "__schema268": {
+    "__schema271": {
       "type": "object",
       "properties": {
         "plains": {
@@ -6023,7 +6067,7 @@
       },
       "additionalProperties": false
     },
-    "__schema269": {
+    "__schema272": {
       "type": "string",
       "enum": [
         "legacy",
@@ -6031,122 +6075,122 @@
       ],
       "description": "legacy (default) keeps the warped Voronoi provinces and breadth-first clusters, so a seed gives the same world as before; feature-aware cuts provinces along rivers, ridges, steep slopes and shores, sizes them by terrain, fertility and coast, and clusters states and regions along natural lines. A world given a geography defaults to feature-aware."
     },
-    "__schema270": {
+    "__schema273": {
       "type": "object",
       "properties": {
         "model": {
           "description": "geography (default for a geography world) plans ports, population, state categories, infrastructure, factories, resources, victory points, names and railway costs from the model: fertility, rivers, the coast, passes, ranges and sites. legacy keeps the random economy.",
-          "$ref": "#/$defs/__schema271"
+          "$ref": "#/$defs/__schema274"
         }
       },
       "additionalProperties": false
     },
-    "__schema271": {
+    "__schema274": {
       "type": "string",
       "enum": [
         "geography",
         "legacy"
       ]
     },
-    "__schema272": {
+    "__schema275": {
       "anyOf": [
         {
-          "$ref": "#/$defs/__schema273"
+          "$ref": "#/$defs/__schema276"
         },
         {
-          "$ref": "#/$defs/__schema274"
+          "$ref": "#/$defs/__schema277"
         }
       ],
       "description": "Also write a sea crossing for every channel narrower than maxGapPx that one sea province fills between two landmasses and that the model does not declare as a strait. Needs a geography."
     },
-    "__schema273": {
-      "type": "boolean"
-    },
-    "__schema274": {
-      "type": "object",
-      "properties": {
-        "maxGapPx": {
-          "description": "Widest channel written as a crossing, in pixels; default 24 (about 170 km).",
-          "$ref": "#/$defs/__schema275"
-        }
-      },
-      "additionalProperties": false
-    },
-    "__schema275": {
-      "type": "integer",
-      "minimum": 4,
-      "maximum": 96
-    },
     "__schema276": {
-      "description": "Size bands and strengths of the feature-aware partition; refused with partition legacy.",
-      "$ref": "#/$defs/__schema277"
+      "type": "boolean"
     },
     "__schema277": {
       "type": "object",
       "properties": {
-        "landArea": {
-          "description": "Typical land province area in pixels by ground. Defaults follow landProvincePixels (0.35, 1, 2.2 and 3.4 times, scaled so the mean stays landProvincePixels). fertile must not exceed hills, nor hills mountain.",
+        "maxGapPx": {
+          "description": "Widest channel written as a crossing, in pixels; default 24 (about 170 km).",
           "$ref": "#/$defs/__schema278"
-        },
-        "seaArea": {
-          "description": "Sea province area in pixels near a coast and on the open sea. Defaults follow seaProvincePixels (0.5 and 2.4 times, scaled so the mean stays seaProvincePixels).",
-          "$ref": "#/$defs/__schema280"
-        },
-        "lakeArea": {
-          "description": "Lake province area in pixels; default 6000. A lake no larger than this stays one province.",
-          "$ref": "#/$defs/__schema281"
-        },
-        "provincesPerState": {
-          "description": "[smallest, largest] land provinces per state; the preferred size is the geometric mean.",
-          "$ref": "#/$defs/__schema282"
-        },
-        "regionSize": {
-          "description": "[smallest, largest] land provinces per strategic region.",
-          "$ref": "#/$defs/__schema283"
-        },
-        "barrierStrength": {
-          "description": "How strongly borders are pulled onto natural lines, 0 to 60; default 20.",
-          "$ref": "#/$defs/__schema284"
-        },
-        "minProvincePixels": {
-          "description": "No province is planned smaller than this; default 40. The engine floor is 8.",
-          "$ref": "#/$defs/__schema285"
-        },
-        "narrowStraitPx": {
-          "description": "A sea channel at most this wide gets two sea provinces across it; default 24.",
-          "$ref": "#/$defs/__schema286"
-        },
-        "areaByRow": {
-          "description": "[row, factor] points, row 0 the top edge and 1 the bottom, in increasing row order: the land province area at a row is multiplied by the factor, linearly between points and held beyond the ends, after the plan is scaled to the base area. States keep their province counts, so they grow by the same factor. MAP_PARTITION_AREA_BY_ROW reports the mean province area per band.",
-          "$ref": "#/$defs/__schema287"
         }
       },
       "additionalProperties": false
     },
     "__schema278": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 96
+    },
+    "__schema279": {
+      "description": "Size bands and strengths of the feature-aware partition; refused with partition legacy.",
+      "$ref": "#/$defs/__schema280"
+    },
+    "__schema280": {
       "type": "object",
       "properties": {
-        "fertile": {
-          "$ref": "#/$defs/__schema279"
+        "landArea": {
+          "description": "Typical land province area in pixels by ground. Defaults follow landProvincePixels (0.35, 1, 2.2 and 3.4 times, scaled so the mean stays landProvincePixels). fertile must not exceed hills, nor hills mountain.",
+          "$ref": "#/$defs/__schema281"
         },
-        "hills": {
-          "$ref": "#/$defs/__schema279"
+        "seaArea": {
+          "description": "Sea province area in pixels near a coast and on the open sea. Defaults follow seaProvincePixels (0.5 and 2.4 times, scaled so the mean stays seaProvincePixels).",
+          "$ref": "#/$defs/__schema283"
         },
-        "mountain": {
-          "$ref": "#/$defs/__schema279"
+        "lakeArea": {
+          "description": "Lake province area in pixels; default 6000. A lake no larger than this stays one province.",
+          "$ref": "#/$defs/__schema284"
         },
-        "waste": {
-          "$ref": "#/$defs/__schema279"
+        "provincesPerState": {
+          "description": "[smallest, largest] land provinces per state; the preferred size is the geometric mean.",
+          "$ref": "#/$defs/__schema285"
+        },
+        "regionSize": {
+          "description": "[smallest, largest] land provinces per strategic region.",
+          "$ref": "#/$defs/__schema286"
+        },
+        "barrierStrength": {
+          "description": "How strongly borders are pulled onto natural lines, 0 to 60; default 20.",
+          "$ref": "#/$defs/__schema287"
+        },
+        "minProvincePixels": {
+          "description": "No province is planned smaller than this; default 40. The engine floor is 8.",
+          "$ref": "#/$defs/__schema288"
+        },
+        "narrowStraitPx": {
+          "description": "A sea channel at most this wide gets two sea provinces across it; default 24.",
+          "$ref": "#/$defs/__schema289"
+        },
+        "areaByRow": {
+          "description": "[row, factor] points, row 0 the top edge and 1 the bottom, in increasing row order: the land province area at a row is multiplied by the factor, linearly between points and held beyond the ends, after the plan is scaled to the base area. States keep their province counts, so they grow by the same factor. MAP_PARTITION_AREA_BY_ROW reports the mean province area per band.",
+          "$ref": "#/$defs/__schema290"
         }
       },
       "additionalProperties": false
     },
-    "__schema279": {
+    "__schema281": {
+      "type": "object",
+      "properties": {
+        "fertile": {
+          "$ref": "#/$defs/__schema282"
+        },
+        "hills": {
+          "$ref": "#/$defs/__schema282"
+        },
+        "mountain": {
+          "$ref": "#/$defs/__schema282"
+        },
+        "waste": {
+          "$ref": "#/$defs/__schema282"
+        }
+      },
+      "additionalProperties": false
+    },
+    "__schema282": {
       "type": "integer",
       "minimum": 20,
       "maximum": 50000
     },
-    "__schema280": {
+    "__schema283": {
       "type": "object",
       "properties": {
         "coastal": {
@@ -6162,12 +6206,12 @@
       },
       "additionalProperties": false
     },
-    "__schema281": {
+    "__schema284": {
       "type": "integer",
       "minimum": 20,
       "maximum": 200000
     },
-    "__schema282": {
+    "__schema285": {
       "type": "array",
       "prefixItems": [
         {
@@ -6185,7 +6229,7 @@
       "minItems": 2,
       "maxItems": 2
     },
-    "__schema283": {
+    "__schema286": {
       "type": "array",
       "prefixItems": [
         {
@@ -6203,30 +6247,30 @@
       "minItems": 2,
       "maxItems": 2
     },
-    "__schema284": {
+    "__schema287": {
       "type": "number",
       "minimum": 0,
       "maximum": 60
     },
-    "__schema285": {
+    "__schema288": {
       "type": "integer",
       "minimum": 20,
       "maximum": 2000
     },
-    "__schema286": {
+    "__schema289": {
       "type": "integer",
       "minimum": 4,
       "maximum": 64
     },
-    "__schema287": {
+    "__schema290": {
       "minItems": 1,
       "maxItems": 32,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema288"
+        "$ref": "#/$defs/__schema291"
       }
     },
-    "__schema288": {
+    "__schema291": {
       "type": "array",
       "prefixItems": [
         {
@@ -6244,22 +6288,22 @@
       "minItems": 2,
       "maxItems": 2
     },
-    "__schema289": {
+    "__schema292": {
       "description": "Measure how well the new world’s province, state, region and country borders follow rivers, slopes and shores. enforce blocks the write below the targets and needs the feature-aware partition; omitted measures nothing.",
       "$ref": "#/$defs/__schema30"
     },
-    "__schema290": {
+    "__schema293": {
       "$ref": "#/$defs/__schema31"
     },
-    "__schema291": {
+    "__schema294": {
       "default": true,
       "description": "Add replace_path for the base game states, countries, units, strategic regions, supply areas and bookmarks to descriptor.mod.",
-      "$ref": "#/$defs/__schema292"
+      "$ref": "#/$defs/__schema295"
     },
-    "__schema292": {
+    "__schema295": {
       "type": "boolean"
     },
-    "__schema293": {
+    "__schema296": {
       "type": "object",
       "properties": {
         "from": {
@@ -6270,13 +6314,13 @@
         "to": {
           "anyOf": [
             {
-              "$ref": "#/$defs/__schema294"
-            },
-            {
-              "$ref": "#/$defs/__schema295"
-            },
-            {
               "$ref": "#/$defs/__schema297"
+            },
+            {
+              "$ref": "#/$defs/__schema298"
+            },
+            {
+              "$ref": "#/$defs/__schema300"
             }
           ],
           "description": "One ID replaces; several IDs copy the referencing assignment once per ID; null removes it."
@@ -6288,40 +6332,40 @@
       ],
       "additionalProperties": false
     },
-    "__schema294": {
+    "__schema297": {
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
     },
-    "__schema295": {
+    "__schema298": {
       "minItems": 1,
       "maxItems": 16,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema296"
+        "$ref": "#/$defs/__schema299"
       }
     },
-    "__schema296": {
+    "__schema299": {
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
     },
-    "__schema297": {
+    "__schema300": {
       "type": "null"
     },
-    "__schema298": {
+    "__schema301": {
       "type": "string",
       "enum": [
         "refuse",
         "override"
       ]
     },
-    "__schema299": {
+    "__schema302": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256
     },
-    "__schema300": {
+    "__schema303": {
       "type": "string",
       "enum": [
         "buildings",
@@ -6329,33 +6373,33 @@
         "weather"
       ]
     },
-    "__schema301": {
+    "__schema304": {
       "type": "integer",
       "exclusiveMinimum": 0,
       "maximum": 9007199254740991
     },
-    "__schema302": {
+    "__schema305": {
       "type": "string",
       "enum": [
         "missing",
         "replace"
       ]
     },
-    "__schema303": {
+    "__schema306": {
       "type": "boolean"
     },
-    "__schema304": {
+    "__schema307": {
       "type": "string",
       "enum": [
         "connect",
         "replace"
       ]
     },
-    "__schema305": {
+    "__schema308": {
       "type": "string",
       "const": "renumber_map_entity"
     },
-    "__schema306": {
+    "__schema309": {
       "type": "string",
       "enum": [
         "province",
@@ -6363,27 +6407,10 @@
         "strategic-region"
       ]
     },
-    "__schema307": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 9007199254740991
-    },
-    "__schema308": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 9007199254740991
-    },
-    "__schema309": {
-      "default": "swap",
-      "type": "string",
-      "enum": [
-        "swap",
-        "reject"
-      ]
-    },
     "__schema310": {
-      "default": true,
-      "type": "boolean"
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
     },
     "__schema311": {
       "type": "integer",
@@ -6391,31 +6418,48 @@
       "maximum": 9007199254740991
     },
     "__schema312": {
+      "default": "swap",
+      "type": "string",
+      "enum": [
+        "swap",
+        "reject"
+      ]
+    },
+    "__schema313": {
+      "default": true,
+      "type": "boolean"
+    },
+    "__schema314": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema315": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256
     },
-    "__schema313": {
+    "__schema316": {
       "type": "string",
       "maxLength": 1000
     },
-    "__schema314": {
+    "__schema317": {
       "type": "string",
       "const": "add_landmass"
     },
-    "__schema315": {
+    "__schema318": {
       "description": "Geography model version 1 on the map frame (0..1 of provinces.bmp): exactly one land, the island, plus its ranges, passes, volcanoes, plateaus, rivers and lakes. Seas, regions, biomes, climate, straits, sites, roads and places are refused (MAP_LANDMASS_UNREPRESENTABLE). With maskImage, declare no land. Give exactly one of geography and geographyPath.",
       "$ref": "#/$defs/__schema158"
     },
-    "__schema316": {
+    "__schema319": {
       "description": "Workspace-relative .json geography model; give exactly one of geography and geographyPath.",
       "$ref": "#/$defs/__schema210"
     },
-    "__schema317": {
+    "__schema320": {
       "description": "A drawn island outline instead of the geography land polygon.",
-      "$ref": "#/$defs/__schema318"
+      "$ref": "#/$defs/__schema321"
     },
-    "__schema318": {
+    "__schema321": {
       "type": "object",
       "properties": {
         "path": {
@@ -6424,11 +6468,11 @@
         },
         "x": {
           "description": "Map pixel of the image left edge.",
-          "$ref": "#/$defs/__schema319"
+          "$ref": "#/$defs/__schema322"
         },
         "y": {
           "description": "Map pixel of the image top edge.",
-          "$ref": "#/$defs/__schema319"
+          "$ref": "#/$defs/__schema322"
         }
       },
       "required": [
@@ -6438,18 +6482,18 @@
       ],
       "additionalProperties": false
     },
-    "__schema319": {
+    "__schema322": {
       "type": "integer",
       "minimum": 0,
       "maximum": 16383
     },
-    "__schema320": {
+    "__schema323": {
       "default": 1,
       "type": "integer",
       "minimum": 0,
       "maximum": 2147483647
     },
-    "__schema321": {
+    "__schema324": {
       "type": "object",
       "properties": {
         "scale": {
@@ -6468,7 +6512,7 @@
       },
       "additionalProperties": false
     },
-    "__schema322": {
+    "__schema325": {
       "type": "object",
       "properties": {
         "density": {
@@ -6484,31 +6528,31 @@
       },
       "additionalProperties": false
     },
-    "__schema323": {
+    "__schema326": {
       "type": "object",
       "properties": {
         "landProvincePixels": {
           "description": "Target land province size in pixels; default the mean land province of the map.",
-          "$ref": "#/$defs/__schema324"
+          "$ref": "#/$defs/__schema327"
         }
       },
       "additionalProperties": false
     },
-    "__schema324": {
+    "__schema327": {
       "type": "number",
       "minimum": 20,
       "maximum": 1000000
     },
-    "__schema325": {
+    "__schema328": {
       "description": "Continent from continent.txt; default the continent of the nearest land province.",
-      "$ref": "#/$defs/__schema326"
+      "$ref": "#/$defs/__schema329"
     },
-    "__schema326": {
+    "__schema329": {
       "type": "string",
       "minLength": 1,
       "maxLength": 128
     },
-    "__schema327": {
+    "__schema330": {
       "default": {},
       "type": "object",
       "properties": {
@@ -6519,7 +6563,7 @@
         },
         "owner": {
           "description": "Owner and core holder; the tag must exist.",
-          "$ref": "#/$defs/__schema328"
+          "$ref": "#/$defs/__schema331"
         },
         "category": {
           "type": "string",
@@ -6551,34 +6595,34 @@
         },
         "names": {
           "description": "English state names in state order; default the region name, numbered.",
-          "$ref": "#/$defs/__schema329"
+          "$ref": "#/$defs/__schema332"
         }
       },
       "additionalProperties": false
     },
-    "__schema328": {
+    "__schema331": {
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9]{2}$"
     },
-    "__schema329": {
+    "__schema332": {
       "maxItems": 1000,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema330"
+        "$ref": "#/$defs/__schema333"
       }
     },
-    "__schema330": {
+    "__schema333": {
       "type": "string",
       "minLength": 1,
       "maxLength": 80
     },
-    "__schema331": {
+    "__schema334": {
       "default": {},
       "type": "object",
       "properties": {
         "name": {
           "description": "English region name; default Island.",
-          "$ref": "#/$defs/__schema330"
+          "$ref": "#/$defs/__schema333"
         },
         "weatherFromRegion": {
           "type": "integer",
@@ -6588,7 +6632,7 @@
       },
       "additionalProperties": false
     },
-    "__schema332": {
+    "__schema335": {
       "type": "object",
       "properties": {
         "nodes": {
@@ -6607,28 +6651,28 @@
       },
       "additionalProperties": false
     },
-    "__schema333": {
+    "__schema336": {
       "default": [],
       "maxItems": 100,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/__schema334"
+        "$ref": "#/$defs/__schema337"
       }
     },
-    "__schema334": {
+    "__schema337": {
       "type": "object",
       "properties": {
         "fromX": {
-          "$ref": "#/$defs/__schema319"
+          "$ref": "#/$defs/__schema322"
         },
         "fromY": {
-          "$ref": "#/$defs/__schema319"
+          "$ref": "#/$defs/__schema322"
         },
         "toProvince": {
-          "$ref": "#/$defs/__schema335"
+          "$ref": "#/$defs/__schema338"
         },
         "throughProvince": {
-          "$ref": "#/$defs/__schema335"
+          "$ref": "#/$defs/__schema338"
         },
         "rule": {
           "type": "string",
@@ -6644,12 +6688,12 @@
       ],
       "additionalProperties": false
     },
-    "__schema335": {
+    "__schema338": {
       "type": "integer",
       "minimum": 1,
       "maximum": 65535
     },
-    "__schema336": {
+    "__schema339": {
       "type": "string",
       "enum": [
         "vanilla-temperate",
@@ -6657,24 +6701,24 @@
         "arid"
       ]
     },
-    "__schema337": {
+    "__schema340": {
       "description": "Opt-in, off by default. A sea province the island covers whole becomes one of its land provinces, keeping its id and colour, in the island’s new strategic region; its old region file loses that id. Refused when anything uses it as sea (adjacencies, supply nodes, railways, naval building positions, states, fleets or other script references: MAP_LANDMASS_SEA_REFERENCED, each listed), when its old region would be empty (MAP_LANDMASS_REGION_EMPTY) or split (MAP_LANDMASS_REGION_SPLIT). Without it, a covered sea province is refused (MAP_LANDMASS_SEA_SPLIT).",
-      "$ref": "#/$defs/__schema338"
+      "$ref": "#/$defs/__schema341"
     },
-    "__schema338": {
+    "__schema341": {
       "type": "boolean"
     },
-    "__schema339": {
+    "__schema342": {
       "type": "object",
       "properties": {
         "file": {
           "description": "English localisation file for the state, victory point and region names (STATE_<id>, VICTORY_POINTS_<province>, STRATEGICREGION_<id>); default localisation/english/map_landmass_<id>_l_english.yml.",
-          "$ref": "#/$defs/__schema340"
+          "$ref": "#/$defs/__schema343"
         }
       },
       "additionalProperties": false
     },
-    "__schema340": {
+    "__schema343": {
       "type": "string",
       "minLength": 1,
       "maxLength": 1000

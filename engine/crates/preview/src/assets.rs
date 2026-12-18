@@ -14,11 +14,12 @@ use std::time::SystemTime;
 
 use hoi4_engine::sprites::normalize_texture_path;
 use hoi4_engine::workspace::walk_sources;
-use hoi4_syntax::{Block, Document, Item, Value};
+use hoi4_syntax::{Block, Document};
 use hoi4_texture::Image;
 use rayon::prelude::*;
 
-use crate::font::{Font, FontFile, default_text_colours};
+use crate::font::{Font, FontFile, TrueTypeStyle};
+use crate::font_def::{FontCatalog, FontFilesDef, FontKind, GfxFonts, ResolvedFont, parse_hex, read_font_files, read_gfx_fonts};
 
 /// One source root in load order: the game, a DLC, a dependency or the mod.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -44,14 +45,10 @@ pub struct Sprite {
     pub source: String,
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct FontDef {
-    pub files: Vec<String>,
-    pub colour: [u8; 4],
-    pub text_colours: HashMap<char, [u8; 3]>,
-}
-
 type Stamp = (u64, Option<SystemTime>);
+
+/// A `.font` file: its stamp, absolute path and `fontfiles` blocks.
+type ParsedFontFile = (Stamp, PathBuf, Arc<Vec<(String, FontFilesDef)>>);
 
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = fs::metadata(path).ok()?;
@@ -77,14 +74,7 @@ fn yes(value: Option<String>) -> bool {
 #[derive(Default)]
 struct GfxFile {
     sprites: Vec<Sprite>,
-    fonts: Vec<(String, FontDef)>,
-}
-
-fn parse_colour(text: &str) -> Option<[u8; 4]> {
-    let hex = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"))?;
-    let value = u32::from_str_radix(hex, 16).ok()?;
-    // `color = 0xffffffff` is RGBA.
-    Some([(value >> 24) as u8, (value >> 16) as u8, (value >> 8) as u8, value as u8])
+    fonts: GfxFonts,
 }
 
 fn parse_gfx(bytes: Vec<u8>, source: &str) -> GfxFile {
@@ -108,42 +98,10 @@ fn parse_gfx(bytes: Vec<u8>, source: &str) -> GfxFile {
                     name,
                     source: source.to_string(),
                 });
-            } else if section == "bitmapfonts" && kind.eq_ignore_ascii_case("bitmapfont") {
-                let mut files = Vec::new();
-                if let Some(list) = block.entries().find(|e| doc.key(e).eq_ignore_ascii_case("fontfiles")).and_then(|e| e.value.as_block()) {
-                    for item in &list.items {
-                        if let Item::Value(Value::Scalar(token)) = item {
-                            files.push(normalize_texture_path(&doc.text(*token)));
-                        }
-                    }
-                }
-                if let Some(path) = scalar(&doc, block, "path") {
-                    files.push(normalize_texture_path(&path));
-                }
-                let mut text_colours = default_text_colours();
-                if let Some(colours) = block.entries().find(|e| doc.key(e).eq_ignore_ascii_case("textcolors")).and_then(|e| e.value.as_block()) {
-                    for colour in colours.entries() {
-                        let key = doc.key(colour);
-                        let Some(code) = key.chars().next() else { continue };
-                        let Some(rgb) = colour.value.as_block() else { continue };
-                        let values: Vec<u8> = rgb
-                            .items
-                            .iter()
-                            .filter_map(|item| match item {
-                                Item::Value(Value::Scalar(t)) => doc.text(*t).parse::<f64>().ok().map(|v| v.clamp(0.0, 255.0) as u8),
-                                _ => None,
-                            })
-                            .collect();
-                        if let [r, g, b, ..] = values[..] {
-                            text_colours.insert(code, [r, g, b]);
-                        }
-                    }
-                }
-                let colour = scalar(&doc, block, "color").and_then(|c| parse_colour(&c)).unwrap_or([255, 255, 255, 255]);
-                out.fonts.push((name, FontDef { files, colour, text_colours }));
             }
         }
     }
+    out.fonts = read_gfx_fonts(&doc, source);
     out
 }
 
@@ -160,8 +118,17 @@ struct Listing {
 struct Decoded {
     textures: HashMap<PathBuf, (Stamp, Result<Arc<Image>, String>)>,
     bytes: usize,
-    fonts: HashMap<String, Arc<Font>>,
+    /// Built fonts by lower-case name and language.
+    fonts: HashMap<(String, String), Arc<Font>>,
+    /// Parsed TrueType and OpenType files by path.
+    faces: HashMap<PathBuf, (Stamp, Result<ab_glyph::FontArc, String>)>,
 }
+
+/// Largest font file read (the game's own CJK files are about 17 MB).
+pub const MAX_FONT_FILE_BYTES: u64 = 32 * 1024 * 1024;
+
+/// The language a preview uses when a request names none.
+pub const DEFAULT_LANGUAGE: &str = "l_english";
 
 /// Counters a render reports, to show what the cache saved.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
@@ -180,7 +147,10 @@ pub struct Assets {
     gfx: HashMap<String, (Stamp, PathBuf, Arc<GfxFile>)>,
     gfx_order: Vec<String>,
     sprites: HashMap<String, Sprite>,
-    fonts: HashMap<String, FontDef>,
+    /// Effective `gfx/fonts/*.font` files, like `gfx`.
+    font_files: HashMap<String, ParsedFontFile>,
+    font_file_order: Vec<String>,
+    fonts: FontCatalog,
     listings: Mutex<HashMap<PathBuf, Listing>>,
     /// Counts refreshes, so each folder is checked against the disk once per render.
     generation: u64,
@@ -200,7 +170,9 @@ impl Assets {
             gfx: HashMap::new(),
             gfx_order: Vec::new(),
             sprites: HashMap::new(),
-            fonts: HashMap::new(),
+            font_files: HashMap::new(),
+            font_file_order: Vec::new(),
+            fonts: FontCatalog::default(),
             listings: Mutex::new(HashMap::new()),
             generation: 0,
             decoded: Mutex::new(Decoded::default()),
@@ -252,7 +224,8 @@ impl Assets {
                 Some((key.clone(), current, absolute.clone(), Arc::new(parse_gfx(bytes, &source)), true))
             })
             .collect();
-        let changed = parsed.iter().any(|p| p.4) || parsed.len() != previous.len() || self.gfx_order.is_empty();
+        let fonts_changed = self.refresh_font_files();
+        let changed = parsed.iter().any(|p| p.4) || parsed.len() != previous.len() || self.gfx_order.is_empty() || fonts_changed;
         self.stats.gfx_files = parsed.len();
         self.stats.gfx_files_parsed = parsed.iter().filter(|p| p.4).count();
         self.gfx_order = parsed.iter().map(|p| p.0.clone()).collect();
@@ -261,15 +234,16 @@ impl Assets {
         }
         if changed {
             self.sprites.clear();
-            self.fonts.clear();
+            self.fonts = FontCatalog::default();
             for key in &self.gfx_order {
                 let file = &self.gfx[key].2;
                 for sprite in &file.sprites {
                     self.sprites.insert(sprite.name.to_ascii_lowercase(), sprite.clone());
                 }
-                for (name, font) in &file.fonts {
-                    self.fonts.insert(name.to_ascii_lowercase(), font.clone());
-                }
+                self.fonts.add_gfx(&file.fonts);
+            }
+            for key in &self.font_file_order {
+                self.fonts.add_font_files(&self.font_files[key].2);
             }
             // Fonts are built from their definitions; a changed definition needs a new build.
             self.decoded.lock().unwrap_or_else(|e| e.into_inner()).fonts.clear();
@@ -382,36 +356,155 @@ impl Assets {
         self.decoded.lock().unwrap_or_else(|e| e.into_inner()).textures.len()
     }
 
-    /// A bitmap font by `bitmapfont` name (cached). `Err` says what is missing.
-    pub fn font(&self, name: &str) -> Result<Arc<Font>, String> {
-        let key = name.to_ascii_lowercase();
+    /// Re-reads the `gfx/fonts/*.font` files that changed; true when any changed.
+    fn refresh_font_files(&mut self) -> bool {
+        let mut effective: HashMap<String, (usize, PathBuf)> = HashMap::new();
+        for (index, layer) in self.layers.iter().enumerate() {
+            let mut found = Vec::new();
+            font_files_in(&layer.path.join("gfx").join("fonts"), "gfx/fonts", &mut found);
+            for (relative, absolute) in found {
+                let key = relative.to_ascii_lowercase();
+                let folder = key.rsplit_once('/').map_or("", |(dir, _)| dir).to_string();
+                if !self.layers.iter().skip(index + 1).any(|l| l.replace_paths.contains(&folder)) {
+                    effective.insert(key, (index, absolute));
+                }
+            }
+        }
+        let mut order: Vec<(usize, String)> = effective.iter().map(|(key, (layer, _))| (*layer, key.clone())).collect();
+        order.sort();
+        let previous = std::mem::take(&mut self.font_files);
+        let mut changed = previous.len() != order.len();
+        self.font_file_order = order.iter().map(|(_, key)| key.clone()).collect();
+        for (layer, key) in order {
+            let (_, absolute) = &effective[&key];
+            let Some(current) = stamp(absolute) else { continue };
+            if let Some((old, old_path, file)) = previous.get(&key)
+                && *old == current
+                && old_path == absolute
+            {
+                self.font_files.insert(key, (current, absolute.clone(), Arc::clone(file)));
+                continue;
+            }
+            changed = true;
+            let Ok(bytes) = fs::read(absolute) else { continue };
+            let source = format!("{}:{}", self.layers[layer].name, key);
+            let blocks = read_font_files(&Document::parse(bytes), &source);
+            self.font_files.insert(key, (current, absolute.clone(), Arc::new(blocks)));
+        }
+        changed
+    }
+
+    /// The font `name` as `language` sees it, from the workspace's definitions.
+    pub fn font_definition(&self, name: &str, language: &str) -> Result<ResolvedFont, String> {
+        self.fonts.resolve(name, language)
+    }
+
+    fn face(&self, path: &Path) -> Result<ab_glyph::FontArc, String> {
+        let current = stamp(path).ok_or_else(|| format!("cannot read {}", path.display()))?;
+        if let Some((old, result)) = self.decoded.lock().unwrap_or_else(|e| e.into_inner()).faces.get(path)
+            && *old == current
+        {
+            return result.clone();
+        }
+        let result = if current.0 > MAX_FONT_FILE_BYTES {
+            Err(format!("{} is larger than {MAX_FONT_FILE_BYTES} bytes", path.display()))
+        } else {
+            fs::read(path)
+                .map_err(|e| format!("{}: {e}", path.display()))
+                .and_then(|bytes| ab_glyph::FontVec::try_from_vec(bytes).map(ab_glyph::FontArc::from).map_err(|e| format!("{}: {e}", path.display())))
+        };
+        self.decoded.lock().unwrap_or_else(|e| e.into_inner()).faces.insert(path.to_path_buf(), (current, result.clone()));
+        result
+    }
+
+    /// A font by name for a language (cached): a `bitmapfont` with its `.fnt` files and pages, or
+    /// a `truetypefont` with the font files of the language's `fontfiles` group. `Err` says what
+    /// is missing.
+    pub fn font(&self, name: &str, language: &str) -> Result<Arc<Font>, String> {
+        let key = (name.to_ascii_lowercase(), language.to_ascii_lowercase());
         if let Some(font) = self.decoded.lock().unwrap_or_else(|e| e.into_inner()).fonts.get(&key) {
             return Ok(Arc::clone(font));
         }
-        let def = self.fonts.get(&key).ok_or_else(|| format!("bitmap font {name} is not defined"))?;
-        let mut files = Vec::new();
-        for file in &def.files {
-            let fnt = format!("{file}.fnt");
-            let Some(path) = self.resolve(&fnt) else { continue };
-            let Ok(text) = fs::read(&path) else { continue };
-            let parsed = FontFile::parse(&String::from_utf8_lossy(&text));
-            let folder = normalize_texture_path(file).rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_string());
-            let pages = parsed
-                .pages
-                .iter()
-                .map(|page| {
-                    let relative = if folder.is_empty() { page.clone() } else { format!("{folder}/{page}") };
-                    self.texture(&relative).ok()
-                })
-                .collect();
-            files.push((parsed, pages));
-        }
-        if files.is_empty() {
-            return Err(format!("bitmap font {name}: none of its .fnt files exist"));
-        }
-        let font = Arc::new(Font { files, colour: def.colour, text_colours: def.text_colours.clone() });
+        let def = self.fonts.resolve(name, language)?;
+        let colour = def.colour.as_deref().and_then(parse_hex).unwrap_or([255, 255, 255, 255]);
+        let text_colours =
+            def.text_colours.iter().filter_map(|(code, hex)| Some((code.chars().next()?, parse_hex(hex).map(|c| [c[0], c[1], c[2]])?))).collect();
+        let font = match def.kind {
+            FontKind::Bitmapfont => {
+                let mut files = Vec::new();
+                for file in &def.files {
+                    let fnt = format!("{file}.fnt");
+                    let Some(path) = self.resolve(&fnt) else { continue };
+                    let Ok(text) = fs::read(&path) else { continue };
+                    let parsed = FontFile::parse(&String::from_utf8_lossy(&text));
+                    let folder = normalize_texture_path(file).rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_string());
+                    let pages = parsed
+                        .pages
+                        .iter()
+                        .map(|page| {
+                            let relative = if folder.is_empty() { page.clone() } else { format!("{folder}/{page}") };
+                            self.texture(&relative).ok()
+                        })
+                        .collect();
+                    files.push((parsed, pages));
+                }
+                if files.is_empty() {
+                    return Err(format!("bitmap font {name}: none of its .fnt files exist"));
+                }
+                Font::bitmap(files, colour, text_colours)
+            }
+            FontKind::Truetypefont => {
+                let mut faces = Vec::new();
+                let mut problems = Vec::new();
+                for file in &def.files {
+                    match self.resolve(file) {
+                        Some(path) => match self.face(&path) {
+                            Ok(face) => faces.push(face),
+                            Err(problem) => problems.push(problem),
+                        },
+                        None => problems.push(format!("{file} does not exist in any loaded layer")),
+                    }
+                }
+                if faces.is_empty() {
+                    let fontfiles = def.fontfiles.as_deref().unwrap_or("?");
+                    let detail = if problems.is_empty() { format!("fontfiles {fontfiles} lists no file for {language}") } else { problems.join("; ") };
+                    return Err(format!("truetype font {name}: none of its font files can be read ({detail})"));
+                }
+                let style = TrueTypeStyle {
+                    size: def.size.unwrap_or(16.0).max(1.0) as f32,
+                    line_height: def.line_height.map(|v| v as f32),
+                    baseline: def.baseline.map(|v| v as f32),
+                    antialias: def.antialias,
+                    embolden: def.embolden.map(|v| v as f32),
+                    outline: def.outline,
+                    shadow: def.shadow,
+                    gradient: def.gradient,
+                    opacity: def.opacity.unwrap_or(1.0) as f32,
+                    linear_advances: def.linear_advances.unwrap_or(true),
+                };
+                Font::truetype(faces, style, colour, def.border_colour.as_deref().and_then(parse_hex), text_colours)
+            }
+        };
+        let font = Arc::new(font);
         self.decoded.lock().unwrap_or_else(|e| e.into_inner()).fonts.insert(key, Arc::clone(&font));
         Ok(font)
+    }
+}
+
+/// The `.font` files directly in `dir` (the game keeps its sets in `gfx/fonts/`), with their
+/// paths relative to the layer root.
+fn font_files_in(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else { continue };
+        if file_type.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let relative = format!("{prefix}/{name}");
+        if file_type.is_file() && name.to_ascii_lowercase().ends_with(".font") {
+            out.push((relative, entry.path()));
+        }
     }
 }
 
@@ -434,10 +527,13 @@ mod tests {
         assert_eq!(parsed.sprites[1].border, Some((495, 495)));
         assert_eq!(parsed.sprites[1].size, Some((988, 1031)));
         assert!(!parsed.sprites[1].tiling_center);
-        let (name, font) = &parsed.fonts[0];
-        assert_eq!(name, "hoi_16mbs");
-        assert_eq!(font.files, ["gfx/fonts/hoi_16mbs", "gfx/fonts/x"]);
-        assert_eq!(font.colour, [255, 0, 0, 255]);
+        let font = &parsed.fonts.fonts[0];
+        assert_eq!(font.name, "hoi_16mbs");
+        assert_eq!(font.bitmap_files, ["gfx/fonts/hoi_16mbs", "gfx/fonts/x"]);
         assert_eq!(font.text_colours[&'Y'], [1, 2, 3]);
+        let mut catalog = FontCatalog::default();
+        catalog.add_gfx(&parsed.fonts);
+        // `color` is 0xAARRGGBB: this one is opaque blue.
+        assert_eq!(catalog.resolve("HOI_16MBS", DEFAULT_LANGUAGE).unwrap().colour.as_deref(), Some("#0000ffff"));
     }
 }

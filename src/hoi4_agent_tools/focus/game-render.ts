@@ -117,7 +117,12 @@ export async function renderFocusGameView(input: {
       },
     ];
   });
-  const request = { focuses, scale: input.scale, maxPixels: input.maxPixels };
+  const request = {
+    focuses,
+    scale: input.scale,
+    maxPixels: input.maxPixels,
+    language: input.language,
+  };
   const engine = input.engine ?? sharedResidentEngine();
   const outcome: ResidentEngineOutcome = await engine.request(
     'focus.render',
