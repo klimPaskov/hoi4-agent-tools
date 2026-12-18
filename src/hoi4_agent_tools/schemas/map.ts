@@ -1356,6 +1356,28 @@ export const mapOperationSchema = z.discriminatedUnion('kind', [
         .describe(
           'Where land drawn as snow in the reference keeps permanent snow; other drawn snow is ordinary land with seasonal snow. iceCapLatitude (default 0.8; 0 is the middle row, 1 the top and bottom edge, 1 turns ice caps off) and peakHeight (heightmap value, default 150; 256 turns it off). paintedHeight (heightmap value, no default) is the lowest the snow line of painted mountains, volcanoes and impassable land may go; without it that line runs from 232 at the equator to 140 at the poles, and 256 puts none. snowlines keeps permanent snow only above the snow lines of ranges and painted mountains. MAP_PERMANENT_SNOW_SHARE reports the result against the base game, by source; a synthesisCheck preview estimates it as MAP_PERMANENT_SNOW_ESTIMATE.',
         ),
+      climate: z
+        .object({
+          temperatureRamp: z
+            .array(
+              z
+                .object({
+                  y: z.number().min(0).max(1),
+                  temperature: z.number().min(-30).max(30),
+                })
+                .strict(),
+            )
+            .min(2)
+            .max(32)
+            .refine((points) => new Set(points.map(({ y }) => y)).size === points.length, {
+              message: 'each temperatureRamp row (y) may appear only once',
+            }),
+        })
+        .strict()
+        .optional()
+        .describe(
+          'The world climate. Without it the world is Earth-like: warm at the middle row and cold toward the top and bottom edges. temperatureRamp sets the annual mean temperature in C (-30 to 30) at rows of the map, y from 0 (top edge) to 1 (bottom edge), linear between rows and flat beyond the first and last; for example [{ y: 0, temperature: -12 }, { y: 1, temperature: 26 }] is cold in the north and warm all the way to the south edge. Region weather, terrain classes and ice caps follow it, with northern seasons everywhere.',
+        ),
       startDate: z
         .string()
         .regex(/^\d{3,4}\.\d{1,2}\.\d{1,2}$/u)
