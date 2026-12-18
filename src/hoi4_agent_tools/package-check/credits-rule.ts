@@ -1,9 +1,8 @@
-import { open, realpath, stat } from 'node:fs/promises';
-import path from 'node:path';
 import { hashCanonical, sha256Bytes } from '../core/canonical.js';
 import type { CoreEngine } from '../core/engine.js';
-import { readBoundedFile } from '../core/scanner.js';
-import { isWithin, type ResolvedWorkspace, type RootKind } from '../core/workspace.js';
+import { ServiceError } from '../core/result.js';
+import { prepareSource, readBoundedFile, verifySource } from '../core/scanner.js';
+import type { ResolvedWorkspace, RootKind } from '../core/workspace.js';
 
 /**
  * `hoi4.package_check` rule `interface-credits-too-short` (issue #191).
@@ -95,23 +94,22 @@ async function readGameCredits(
 ): Promise<{ lines: number; sha256: string } | undefined> {
   const gameRoot = workspace.roots.find((root) => root.kind === 'game');
   if (gameRoot === undefined) return undefined;
-  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  let source: Awaited<ReturnType<typeof prepareSource>> | undefined;
   try {
-    const canonical = await realpath(
-      path.join(gameRoot.path, ...INTERFACE_CREDITS_PATH.split('/')),
-    );
-    if (!isWithin(gameRoot.path, canonical)) return undefined;
-    const metadata = await stat(canonical);
-    if (!metadata.isFile() || metadata.size > MAX_CREDITS_FILE_BYTES) return undefined;
-    handle = await open(canonical, 'r');
-    const bytes = await readBoundedFile(handle, metadata.size, signal);
-    if (bytes.length !== metadata.size) return undefined;
+    source = await prepareSource(gameRoot, INTERFACE_CREDITS_PATH, signal);
+    if (!source.metadata.isFile() || source.metadata.size > MAX_CREDITS_FILE_BYTES) {
+      return undefined;
+    }
+    const bytes = await readBoundedFile(source.handle, source.metadata.size, signal);
+    await verifySource(gameRoot, source);
+    if (bytes.length !== source.metadata.size) return undefined;
     return { lines: interfaceCreditsLines(bytes), sha256: sha256Bytes(bytes) };
   } catch (error) {
     if ((error as Error).name === 'AbortError' || signal?.aborted === true) throw error;
+    if (error instanceof ServiceError) throw error;
     return undefined;
   } finally {
-    await handle?.close();
+    await source?.handle.close();
   }
 }
 

@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
+import * as sourceScanner from '../../src/hoi4_agent_tools/core/scanner.js';
 import { sha256Bytes } from '../../src/hoi4_agent_tools/core/canonical.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import {
@@ -85,7 +86,7 @@ async function fixture(options: {
       : { scanMaxFileBytes: options.scanMaxFileBytes }),
   });
   const engine = new CoreEngine(await WorkspaceResolver.create(configuration));
-  return { engine, mod };
+  return { engine, mod, game };
 }
 
 async function packageCheck(engine: CoreEngine, expectedRevision?: string) {
@@ -268,6 +269,35 @@ describe('hoi4.package_check interface/credits.txt rule', () => {
       scanMaxFileBytes: 65_536,
     });
     await expect(packageCheck(engine)).rejects.toMatchObject({ code: 'SCAN_BYTE_LIMIT' });
+  });
+
+  it('rejects a game credits path swapped to an outside symlink before direct read', async () => {
+    const { engine, game } = await fixture({ gameLines: 95, replacePath: 'interface' });
+    const gameCredits = path.join(game, 'interface', 'credits.txt');
+    const outside = path.join(path.dirname(game), 'outside-credits.txt');
+    await writeFile(outside, creditsText(95));
+    let gameCreditsPrepares = 0;
+    const originalPrepare = sourceScanner.prepareSource;
+    const spy = vi
+      .spyOn(sourceScanner, 'prepareSource')
+      .mockImplementation(async (root, relativePath, signal) => {
+        if (
+          (root as { kind?: string }).kind === 'game' &&
+          relativePath === 'interface/credits.txt'
+        ) {
+          gameCreditsPrepares += 1;
+          if (gameCreditsPrepares === 1) {
+            await unlink(gameCredits);
+            await symlink(outside, gameCredits);
+          }
+        }
+        return originalPrepare(root, relativePath, signal);
+      });
+    try {
+      await expect(packageCheck(engine)).rejects.toMatchObject({ code: 'SCAN_ROOT_ESCAPE' });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('runs package cases with the credits-aware suite revision and pins continuations to it', async () => {
