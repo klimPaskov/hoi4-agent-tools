@@ -387,7 +387,15 @@ mod tests {
         let cliff = vec![1_u8; half * half];
         let build = |coast_cliff: Option<&[u8]>| {
             build_full_resolution_heights(&FullResolutionInput {
-                macro_relief: MacroReliefView { width: half, height: half, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff, range_footprint: None },
+                macro_relief: MacroReliefView {
+                    width: half,
+                    height: half,
+                    kind: &macro_kind,
+                    heights: &macro_heights,
+                    footprint: &footprint,
+                    coast_cliff,
+                    range_footprint: None,
+                },
                 kind: &kind,
                 width: size,
                 height: size,
@@ -425,7 +433,15 @@ mod tests {
         let macro_heights = vec![150.0_f32; mw * mh];
         let footprint = vec![0.5_f32; mw * mh];
         let input = FullResolutionInput {
-            macro_relief: MacroReliefView { width: mw, height: mh, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff: None, range_footprint: None },
+            macro_relief: MacroReliefView {
+                width: mw,
+                height: mh,
+                kind: &macro_kind,
+                heights: &macro_heights,
+                footprint: &footprint,
+                coast_cliff: None,
+                range_footprint: None,
+            },
             kind: &kind,
             width,
             height,
