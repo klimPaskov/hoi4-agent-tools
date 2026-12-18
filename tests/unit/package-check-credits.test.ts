@@ -11,7 +11,11 @@ import {
   INTERFACE_CREDITS_RULE,
 } from '../../src/hoi4_agent_tools/package-check/credits-rule.js';
 import { PackageAnalyzer } from '../../src/hoi4_agent_tools/package-check/service.js';
-import { packageCheckRequestSchema } from '../../src/hoi4_agent_tools/schemas/scenarios.js';
+import { ScenarioAnalyzer } from '../../src/hoi4_agent_tools/scenario-suite/service.js';
+import {
+  packageCheckRequestSchema,
+  scenarioTestRequestSchema,
+} from '../../src/hoi4_agent_tools/schemas/scenarios.js';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -264,5 +268,48 @@ describe('hoi4.package_check interface/credits.txt rule', () => {
       scanMaxFileBytes: 65_536,
     });
     await expect(packageCheck(engine)).rejects.toMatchObject({ code: 'SCAN_BYTE_LIMIT' });
+  });
+
+  it('runs package cases with the credits-aware suite revision and pins continuations to it', async () => {
+    const { engine, mod } = await fixture({ gameLines: 95, modLines: 95 });
+    const suite = {
+      schemaVersion: '1.0',
+      id: 'credits-suite',
+      cases: [
+        {
+          id: 'credits_first',
+          domain: 'package',
+          manifest: { schemaVersion: '1.0', id: 'credits' },
+        },
+        {
+          id: 'credits_second',
+          domain: 'package',
+          manifest: { schemaVersion: '1.0', id: 'credits-again' },
+        },
+      ],
+    };
+    const analyzer = new ScenarioAnalyzer(engine);
+    const first = await analyzer.test(
+      scenarioTestRequestSchema.parse({ workspaceId: 'mod', suite, maxCases: 1 }),
+    );
+    const direct = await packageCheck(engine);
+    expect(first.data).toMatchObject({ start: 0, end: 1, pending: 1, failed: 0, unresolved: 0 });
+    expect(first.data.sourceRevision).toBe(direct.data.sourceRevision);
+    expect(first.data.continuation).toBeDefined();
+    await writeFile(
+      path.join(mod, 'interface', 'credits.txt'),
+      creditsText(95).replace('credit 1\n', 'credit one\n'),
+    );
+    await expect(
+      analyzer.test(
+        scenarioTestRequestSchema.parse({
+          workspaceId: 'mod',
+          suite,
+          maxCases: 1,
+          continuation: first.data.continuation,
+          refresh: true,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'SCENARIO_CONTINUATION_STALE' });
   });
 });

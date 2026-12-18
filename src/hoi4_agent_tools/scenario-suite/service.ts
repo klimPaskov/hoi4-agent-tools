@@ -13,7 +13,8 @@ import { registerFocusJobs } from '../focus/job-operations.js';
 import { registerGuiJobs } from '../gui/job-operations.js';
 import { registerMapJobs } from '../map/job-operations.js';
 import { runMechanicCase } from '../mechanic/service.js';
-import { PackageAnalyzer } from '../package-check/service.js';
+import { checkInterfaceCredits } from '../package-check/credits-rule.js';
+import { PackageAnalyzer, packageSourceRevision } from '../package-check/service.js';
 import { registerProbabilityJobs } from '../probability/job-operations.js';
 import {
   scenarioSuiteSchema,
@@ -126,7 +127,14 @@ export class ScenarioAnalyzer {
     const workspace = this.engine.resolver.get(input.workspaceId, input.principal);
     if (input.refresh) this.engine.invalidate(input.workspaceId);
     const snapshot = await this.engine.scan(input.workspaceId, {}, input.principal, input.signal);
-    if (input.expectedRevision !== undefined && input.expectedRevision !== snapshot.revision)
+    const credits = await checkInterfaceCredits(
+      this.engine,
+      input.workspaceId,
+      input.principal,
+      input.signal,
+    );
+    const sourceRevision = packageSourceRevision(snapshot.revision, credits.revision);
+    if (input.expectedRevision !== undefined && input.expectedRevision !== sourceRevision)
       throw new ServiceError('SCENARIO_SOURCE_STALE', 'Scenario source revision changed');
     let suite: ScenarioSuite;
     let suiteFileHash: string | undefined;
@@ -153,7 +161,7 @@ export class ScenarioAnalyzer {
       (resumed.workspaceIdentity !== workspace.workspaceIdentity ||
         resumed.principal !== (input.principal ?? '') ||
         resumed.suiteHash !== suiteHash ||
-        resumed.sourceRevision !== snapshot.revision ||
+        resumed.sourceRevision !== sourceRevision ||
         resumed.nextIndex >= suite.cases.length ||
         resumed.failed + resumed.unresolved > resumed.nextIndex)
     )
@@ -170,10 +178,10 @@ export class ScenarioAnalyzer {
       resumed?.completedHash ??
       hashCanonical({
         suiteHash,
-        sourceRevision: snapshot.revision,
+        sourceRevision,
         workspaceIdentity: workspace.workspaceIdentity,
       });
-    const evidence = analysisSourceEvidence(snapshot);
+    const evidence = analysisSourceEvidence(snapshot, undefined, credits.sourceHashes);
     for (let index = start; index < end; index += 1) {
       input.signal?.throwIfAborted();
       const item = suite.cases[index]!;
@@ -203,7 +211,7 @@ export class ScenarioAnalyzer {
             const checked = await packageAnalyzer.check({
               workspaceId: input.workspaceId,
               manifest: item.manifest,
-              expectedRevision: snapshot.revision,
+              expectedRevision: sourceRevision,
               ...(input.principal === undefined ? {} : { principal: input.principal }),
               ...(input.signal === undefined ? {} : { signal: input.signal }),
               refresh: false,
@@ -272,7 +280,7 @@ export class ScenarioAnalyzer {
         caseId: item.id,
         index,
         domain: item.domain,
-        sourceRevision: snapshot.revision,
+        sourceRevision,
         status,
         assertions,
         ...(reason === undefined ? {} : { reason }),
@@ -289,7 +297,7 @@ export class ScenarioAnalyzer {
           toolVersion: PACKAGE_VERSION,
           schemaVersion: 'scenario-case.v1',
           sourceHashes: evidence.sourceHashes,
-          metadata: { beforeRevision: snapshot.revision, suiteHash, caseId: item.id },
+          metadata: { beforeRevision: sourceRevision, suiteHash, caseId: item.id },
         },
         'Content-addressed suite case result',
         input.signal,
@@ -313,6 +321,16 @@ export class ScenarioAnalyzer {
       if (observed.revision !== snapshot.revision)
         throw new ServiceError('SCENARIO_SOURCE_STALE', 'Source changed during suite execution');
     }
+    if (credits.revision !== undefined) {
+      const observedCredits = await checkInterfaceCredits(
+        this.engine,
+        input.workspaceId,
+        input.principal,
+        input.signal,
+      );
+      if (observedCredits.revision !== credits.revision)
+        throw new ServiceError('SCENARIO_SOURCE_STALE', 'Source changed during suite execution');
+    }
     const failed =
       (resumed?.failed ?? 0) + caseResults.filter(({ status }) => status === 'failed').length;
     const unresolved =
@@ -325,7 +343,7 @@ export class ScenarioAnalyzer {
             workspaceIdentity: workspace.workspaceIdentity,
             principal: input.principal ?? '',
             suiteHash,
-            sourceRevision: snapshot.revision,
+            sourceRevision,
             nextIndex: end,
             completedHash,
             failed,
@@ -336,7 +354,7 @@ export class ScenarioAnalyzer {
       schemaVersion: 'scenario-suite-batch.v1',
       suiteId: suite.id,
       suiteHash,
-      sourceRevision: snapshot.revision,
+      sourceRevision,
       start,
       end,
       total: suite.cases.length,
@@ -357,13 +375,13 @@ export class ScenarioAnalyzer {
         toolVersion: PACKAGE_VERSION,
         schemaVersion: 'scenario-suite-batch.v1',
         sourceHashes: evidence.sourceHashes,
-        metadata: { beforeRevision: snapshot.revision, suiteHash, start, end },
+        metadata: { beforeRevision: sourceRevision, suiteHash, start, end },
       },
       'Revision-pinned suite batch and continuation evidence',
       input.signal,
     );
     const result = emptyServiceResult(input.workspaceId, {
-      sourceRevision: snapshot.revision,
+      sourceRevision,
       suiteHash,
       reportHash,
       start,

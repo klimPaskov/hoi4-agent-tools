@@ -33,6 +33,16 @@ export interface PackageItemResult {
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
+/** Combine the shared scan revision with the credits-input revision when credits inputs exist. */
+export function packageSourceRevision(
+  snapshotRevision: string,
+  creditsRevision: string | undefined,
+): string {
+  return creditsRevision === undefined
+    ? snapshotRevision
+    : hashCanonical({ snapshot: snapshotRevision, credits: creditsRevision });
+}
+
 function registrationPresent(bytes: Buffer, path: string, token: string): boolean | undefined {
   if (!/\.(?:txt|gfx|gui|asset)$/iu.test(path)) return undefined;
   const document = parseClausewitz(bytes, path);
@@ -126,10 +136,7 @@ export class PackageAnalyzer {
       input.principal,
       input.signal,
     );
-    const packageRevision =
-      credits.revision === undefined
-        ? snapshot.revision
-        : hashCanonical({ snapshot: snapshot.revision, credits: credits.revision });
+    const packageRevision = packageSourceRevision(snapshot.revision, credits.revision);
     if (input.expectedRevision !== undefined && input.expectedRevision !== packageRevision)
       throw new ServiceError('PACKAGE_SOURCE_STALE', 'Package source revision changed', {
         expectedRevision: input.expectedRevision,
