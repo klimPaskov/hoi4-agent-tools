@@ -6,6 +6,7 @@
  * network are derived afterwards from the generated map by the shared planners in derived.ts.
  */
 import { ServiceError } from '../core/result.js';
+import { fractal2 } from './relief/math.js';
 import { createBmp, type RgbColor } from './bmp.js';
 import type { ReferenceWorldRaster } from './reference-world.js';
 import { generateWorldDrainage } from './world-drainage.js';
@@ -2812,29 +2813,96 @@ export function generateWorld(
     }),
     'image/bmp',
   );
-  // trees.bmp: 75/256 of the map size, forests and jungles only.
+  // trees.bmp: 75/256 of the map size. Trees grow by climate, as the base game's do (issue 382):
+  // the type from the annual mean temperature of the row (5 and 6 in the cold and temperate
+  // north, 28 and 29 in the tropics, 2 and 3 in the warm dry belt, 11 in marshes), the density
+  // from the terrain, the moisture and the nearness of a river. Deserts, mountains, towns, ice and
+  // high ground stay bare.
   const treeWidth = Math.round((width * 75) / 256);
   const treeHeight = Math.round((height * 75) / 256);
   const treePixels = new Uint8Array(treeWidth * treeHeight);
-  for (let y = 0; y < treeHeight; y += 1)
-    for (let x = 0; x < treeWidth; x += 1) {
-      const source =
-        Math.floor((y * height) / treeHeight) * width + Math.floor((x * width) / treeWidth);
-      const type = visualTerrain(source);
-      const dense = surface.moisture[source]! > 0.6;
-      treePixels[y * treeWidth + x] =
-        lattice(spec.seed + 32452843, x, y) > (dense ? 0.5 : 0.3)
-          ? 0
-          : type === 'forest'
-            ? dense
-              ? 6
-              : 5
-            : type === 'jungle'
-              ? dense
-                ? 29
-                : 28
-              : 0;
+  const riverCell = new Uint8Array(treeWidth * treeHeight);
+  for (let pixel = 0; pixel < width * height; pixel += 1)
+    if (riverPixels[pixel]! <= 11) {
+      const x = pixel % width;
+      const y = (pixel - x) / width;
+      riverCell[
+        Math.min(treeHeight - 1, Math.floor((y * treeHeight) / height)) * treeWidth +
+          Math.min(treeWidth - 1, Math.floor((x * treeWidth) / width))
+      ] = 1;
     }
+  const nearRiver = (x: number, y: number): boolean => {
+    for (let dy = -2; dy <= 2; dy += 1)
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const cx = x + dx;
+        const cy = y + dy;
+        if (
+          cx >= 0 &&
+          cy >= 0 &&
+          cx < treeWidth &&
+          cy < treeHeight &&
+          riverCell[cy * treeWidth + cx] === 1
+        )
+          return true;
+      }
+    return false;
+  };
+  const treeDensity: Record<string, number> = {
+    forest: 0.8,
+    jungle: 0.8,
+    marsh: 0.55,
+    hills: 0.3,
+    plains: 0.22,
+  };
+  // Trees grow in stands, as the base game's do: a noise field, not chance per pixel, decides where
+  // a wood stands, so woods are solid with ragged edges and clearings. A broad field and a mixed
+  // band of a few degrees blur the borders between the climate types.
+  const standScale = Math.max(6, treeWidth * 0.012);
+  const borderScale = Math.max(16, treeWidth * 0.05);
+  for (let y = 0; y < treeHeight; y += 1) {
+    const row = Math.floor((y * height) / treeHeight);
+    const rowTemperature = 30 - 45 * pixelLatitude(row, height, spec.climate);
+    for (let x = 0; x < treeWidth; x += 1) {
+      const temperature =
+        rowTemperature +
+        (fractal2(spec.seed + 104729, x, y, borderScale, 3) - 0.5) * 18 +
+        (lattice(spec.seed + 15485863, x, y) - 0.5) * 8;
+      const source = row * width + Math.floor((x * width) / treeWidth);
+      if (surface.kind[source] !== LAND) continue;
+      const type = visualTerrain(source);
+      const base = treeDensity[type];
+      if (base === undefined || snowAt(source, type) || iceCapOrPeak(source)) continue;
+      if (heights[source]! >= 160 || temperature < -8) continue;
+      const river = nearRiver(x, y);
+      const moisture = Math.min(1, surface.moisture[source]! + (river ? 0.3 : 0));
+      // Open land needs water; forests and jungles are drawn as wooded already.
+      const wooded = type === 'forest' || type === 'jungle';
+      // Fine noise on the stand field gives the woods ragged edges without speckling their inside.
+      const field =
+        fractal2(spec.seed + 7919, x, y, standScale, 4) +
+        (lattice(spec.seed + 32452843, x, y) - 0.5) * 0.06;
+      const cover = wooded
+        ? base
+        : Math.min(0.6, base * 1.6 * Math.max(0, (moisture - 0.25) / 0.5));
+      // The share of land a fractal field leaves above a threshold falls steeply around its mean.
+      if (field < 0.5 + (0.5 - cover) * 0.45) continue;
+      const dense = wooded && moisture > 0.55;
+      treePixels[y * treeWidth + x] =
+        type === 'marsh'
+          ? 11
+          : temperature >= 22 && (wooded || moisture > 0.5)
+            ? dense
+              ? 29
+              : 28
+            : temperature <= 14 || wooded
+              ? dense
+                ? 6
+                : 5
+              : moisture < 0.5
+                ? 2
+                : 3;
+    }
+  }
   add(
     `${map}/trees.bmp`,
     createBmp({
