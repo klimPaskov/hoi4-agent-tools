@@ -26,6 +26,7 @@ export const mapLayerSchema = z.enum([
   'cores',
   'claims',
   'coast',
+  'look',
 ]);
 
 export const mapOverlaySchema = z.enum([
@@ -43,6 +44,27 @@ export const mapOverlaySchema = z.enum([
   'weather-positions',
   'border-quality',
 ]);
+
+/** Options of the `look` layer: the map drawn the way the game draws it. */
+export const mapLookOptionsSchema = z
+  .object({
+    width: z
+      .number()
+      .int()
+      .min(256)
+      .max(4096)
+      .optional()
+      .describe(
+        'Output width in pixels (default 1920); the box is scaled to it, so it sets the zoom.',
+      ),
+    mode: z
+      .enum(['terrain', 'political'])
+      .optional()
+      .describe(
+        'terrain (default) draws the ground only; political also tints each owner like the game.',
+      ),
+  })
+  .strict();
 
 const mapTileSchema = z
   .object({
@@ -68,7 +90,7 @@ const mapAreaSchema = z
   );
 
 /** Fields that select a rendered map view instead of validation and lookups. */
-export const MAP_VIEW_FIELDS = ['layer', 'overlays', 'scale', 'tile', 'area'] as const;
+export const MAP_VIEW_FIELDS = ['layer', 'overlays', 'scale', 'tile', 'area', 'look'] as const;
 const MAP_LOOKUP_FIELDS = [
   'provinceIds',
   'stateIds',
@@ -149,9 +171,20 @@ export const mapInspectRequestSchema = z
     area: mapAreaSchema
       .optional()
       .describe('Render the bounding area of these provinces, states or regions.'),
+    look: mapLookOptionsSchema
+      .optional()
+      .describe(
+        'Options of layer "look", which draws the area as the game draws it (ground textures, relief, water, borders, rivers) from the mod files with the game as fallback. The result lists what it does not draw.',
+      ),
   })
   .strict()
   .superRefine((value, context) => {
+    if (value.look !== undefined && value.layer !== 'look')
+      context.addIssue({
+        code: 'custom',
+        path: ['look'],
+        message: 'look options belong to layer "look"',
+      });
     if (value.tile !== undefined && value.area !== undefined)
       context.addIssue({
         code: 'custom',
@@ -208,6 +241,7 @@ export const mapRenderRequestSchema = z
     scale: z.number().int().min(1).max(16).optional(),
     tile: mapTileSchema.optional(),
     area: mapAreaSchema.optional(),
+    look: mapLookOptionsSchema.optional(),
   })
   .strict()
   .refine(
