@@ -41,6 +41,8 @@ You describe what you want; the agent picks the right tools.
 
 ## Quick start
 
+Agent Tools is an MCP server: a program your AI coding agent starts and calls for its HOI4 tools. The agent app that does this is the MCP client. Any client that supports MCP servers works, for example Claude Code, Claude Desktop, Cursor or Codex.
+
 1. Install [Node.js](https://nodejs.org/) 22 (22.19 or later) or 24, and keep Hearts of Iron IV installed for vanilla files, artwork and fonts.
    The package ships its analysis engine for Windows x64, Linux x64 and arm64, and macOS on Apple silicon and Intel. On another platform, such as Windows on Arm, the tools that need the engine say so and how to build it; set `HOI4_ENGINE` to that build.
 2. Install the server:
@@ -57,14 +59,16 @@ You describe what you want; the agent picks the right tools.
 
    Paste the `globalInstall` block into a JSON client such as Claude Code, Claude Desktop or Cursor, or the `codexTomlGlobal` block into Codex's `config.toml`.
 
-   As printed, the entry lists the 13 core tools (documentation, script checks, localisation and skills). Add only the profile your work needs, because every listed tool costs context on every turn. For the world map, add `"env": { "HOI4_AGENT_TOOLS_PROFILES": "core,map" }` to the JSON server entry, or `HOI4_AGENT_TOOLS_PROFILES = "core,map"` inside the Codex `env` table. For the focus, event, GUI, technology and decision editors, use `core,advanced`. Use `all` only in a client that loads tool definitions on demand, such as Claude Code with tool search, because the full list is about 112 KB of tool definitions against 24 KB for `core` ([tool profiles](docs/setup.md#choose-tool-profiles)).
+   As printed, the entry lists the 13 core tools (documentation, script checks, localisation and skills). Add only the profile your work needs, because every listed tool costs context on every turn. For the world map, add `"env": { "HOI4_AGENT_TOOLS_PROFILES": "core,map" }` to the JSON server entry, or `HOI4_AGENT_TOOLS_PROFILES = "core,map"` inside the Codex `env` table. For the focus, event, GUI, technology and decision editors, use `core,advanced`. Use `all` only in a client that loads tool definitions on demand, such as Claude Code with tool search, because `all` lists the definition of every tool ([tool profiles](docs/setup.md#choose-tool-profiles)).
 
-4. Open your mod folder as the agent's workspace and tell it what you want to build or fix.
+4. Open your mod folder as the agent's workspace.
+5. Check that it works: ask the agent to run `hoi4.mod_health` on your mod. It checks the whole mod in up to a minute and lists the problems that matter most, each with its fix. If the tool is missing, restart the client so it reads the new configuration.
+6. Tell the agent what you want to build or fix.
 
 The [setup guide](docs/setup.md) covers several mods, explicit game paths, local wiki snapshots and troubleshooting with `--discover` and `--diagnose`.
 
 [Watch the Agent Tools demo](https://www.youtube.com/watch?v=Dd36E_NK4rQ) or use [HOI4 Agentic Setup](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest) to install and connect the server for your mod.
-Part of the HOI4 modding toolkit with [Agentic HOI4 Modding](https://github.com/klimPaskov/Agentic-HOI4-Modding) (skills and instructions for your agent) and [HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools) (testing in the running game).
+Part of the HOI4 modding toolkit with [Agentic HOI4 Modding](https://github.com/klimPaskov/Agentic-HOI4-Modding) (skills and instructions for your agent) and [HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools) (testing in the running game, on Windows and macOS).
 
 ## Examples
 

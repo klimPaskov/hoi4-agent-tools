@@ -1,0 +1,1 @@
+- The README says what an MCP client is, adds a step that checks the install with `hoi4.mod_health`, and says that HOI4 Live Tools runs on Windows and macOS.

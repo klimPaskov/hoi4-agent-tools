@@ -23,6 +23,7 @@ export const GUI_BMFONT_MAX_FIELDS_PER_RECORD = 32;
 export const GUI_BMFONT_MAX_PAGES = 256;
 export const GUI_BMFONT_MAX_CHARACTERS = 32_768;
 export const GUI_BMFONT_MAX_KERNING_PAIRS = 32_768;
-export const GUI_BINARY_FONT_MAX_BYTES = 8_388_608;
+// The game's own CJK font files (1.20.3) are up to about 17 MB.
+export const GUI_BINARY_FONT_MAX_BYTES = 33_554_432;
 export const GUI_TEXT_PACKAGE_MAX_FILES = 32;
 export const GUI_TEXT_PACKAGE_MAX_BYTES = 16_777_216;

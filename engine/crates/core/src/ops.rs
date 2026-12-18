@@ -7,6 +7,8 @@
 //! adds an operation without editing the dispatcher.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 
@@ -32,11 +34,48 @@ impl OpResponse {
     }
 }
 
+/// Runs another registered operation by name: how a tool operation calls another domain's tool
+/// operation (for example `tool.scenario_test` running the cases of other tools). [`Registry`]
+/// implements it; the server passes its registry in the context.
+pub trait OpDispatch: Send + Sync {
+    fn dispatch_op(&self, name: &str, context: &OpContext, request: &Value, payload: &[u8]) -> Option<OpResponse>;
+}
+
 /// What an operation may know about the request beyond its body. Fields are added here, by the
-/// integrator, as the core services move (workspace grants, cancellation, limits).
-#[derive(Debug, Default)]
+/// integrator, as the core services move (workspace grants, limits).
+#[derive(Default, Clone)]
 #[non_exhaustive]
-pub struct OpContext {}
+pub struct OpContext {
+    /// The registry of this server process, when the caller allows calls to other operations.
+    pub dispatcher: Option<Arc<dyn OpDispatch>>,
+    /// Set when the caller cancelled the request; long operations check it between steps.
+    pub cancelled: Option<Arc<AtomicBool>>,
+}
+
+impl std::fmt::Debug for OpContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpContext").field("dispatcher", &self.dispatcher.is_some()).field("cancelled", &self.is_cancelled()).finish()
+    }
+}
+
+impl OpContext {
+    /// A context that lets the operation call other operations of `dispatcher` and that reports
+    /// the cancellation flag `cancelled`.
+    pub fn new(dispatcher: Option<Arc<dyn OpDispatch>>, cancelled: Option<Arc<AtomicBool>>) -> Self {
+        Self { dispatcher, cancelled }
+    }
+
+    /// True once the caller cancelled the request.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.as_ref().is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+
+    /// Runs another operation with this context, or `None` when there is no dispatcher or no
+    /// operation of that name.
+    pub fn call(&self, name: &str, request: &Value, payload: &[u8]) -> Option<OpResponse> {
+        self.dispatcher.as_ref()?.dispatch_op(name, self, request, payload)
+    }
+}
 
 /// One engine operation, named like `event.graph` (domain, dot, action).
 pub trait Operation: Send + Sync {
@@ -124,6 +163,12 @@ impl Registry {
     }
 }
 
+impl OpDispatch for Registry {
+    fn dispatch_op(&self, name: &str, context: &OpContext, request: &Value, payload: &[u8]) -> Option<OpResponse> {
+        self.dispatch(name, context, request, payload)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,6 +186,27 @@ mod tests {
         assert_eq!(error.result.unwrap_err()["code"], "invalid_request");
         assert!(registry.dispatch("c.missing", &OpContext::default(), &json!({}), &[]).is_none());
         assert_eq!(registry.check(), Ok(()));
+    }
+
+    #[test]
+    fn an_operation_calls_another_through_the_context_and_sees_cancellation() {
+        let mut registry = Registry::new();
+        registry.add_fn("a.inner", |context, request, _| OpResponse::ok(json!({ "got": request, "cancelled": context.is_cancelled() })));
+        registry.add_fn("b.outer", |context, _, _| match context.call("a.inner", &json!(7), &[]) {
+            Some(answer) => answer,
+            None => OpResponse::error("NO_DISPATCHER", "no dispatcher"),
+        });
+        let registry: Arc<Registry> = Arc::new(registry);
+        let flag = Arc::new(AtomicBool::new(false));
+        let dispatcher: Arc<dyn OpDispatch> = registry.clone();
+        let context = OpContext::new(Some(dispatcher), Some(flag.clone()));
+        let answer = registry.dispatch("b.outer", &context, &json!({}), &[]).unwrap();
+        assert_eq!(answer.result.unwrap(), json!({ "got": 7, "cancelled": false }));
+        flag.store(true, Ordering::Release);
+        assert!(context.is_cancelled());
+        let alone = registry.dispatch("b.outer", &OpContext::default(), &json!({}), &[]).unwrap();
+        assert_eq!(alone.result.unwrap_err()["code"], "NO_DISPATCHER");
+        assert!(context.call("c.missing", &json!({}), &[]).is_none());
     }
 
     #[test]
