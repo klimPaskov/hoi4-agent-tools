@@ -205,6 +205,8 @@ pub struct MacroReliefView<'a> {
     pub footprint: &'a [f32],
     /// 1 on the land cells of a cliff-edged plateau, where the coast may rise as a cliff.
     pub coast_cliff: Option<&'a [u8]>,
+    /// 0 to 1: how much a cell belongs to a range or volcano body; the coast ease keeps it.
+    pub range_footprint: Option<&'a [f32]>,
 }
 
 /// The TS `signal` field is dropped: the engine has its own cancellation. TS names the first
@@ -231,6 +233,7 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
     let edge = land_edge_distance(kind, width, height, COAST_RAMP_PIXELS);
     let ease = soft_coast_distance(kind, &coast_distance(kind, width, height, COAST_EASE_PIXELS), width, height, COAST_EASE_PIXELS);
     let coast_cliff = macro_relief.coast_cliff;
+    let range_footprint = macro_relief.range_footprint;
     let wavelength = f64::max(12.0, 0.0046 * width as f64);
     let broad = f64::max(24.0, 0.0125 * width as f64);
     let detail_amplitude = 0.4 + 1.2 * input.detail;
@@ -281,12 +284,15 @@ pub fn build_full_resolution_heights(input: &FullResolutionInput) -> Vec<f32> {
                     let cell = (y / 2).min(mh - 1) * mw + (x / 2).min(mw - 1);
                     if coast_cliff.is_none_or(|cliff| cliff[cell] != 1) {
                         let rise = COAST_RISE_PER_PIXEL * (0.6 + 0.8 * fractal2(seed + 307.0, fx, fy, broad, 2));
-                        // Fades out over the last third of its reach, so it ends without a seam.
+                        // Fades out over the last third of its reach, so it ends without a seam. A
+                        // range or volcano body keeps its height, so its passes stay lower than its
+                        // flanks.
                         let reach = f64::from(COAST_EASE_PIXELS);
+                        let keep = clamp(2.0 * range_footprint.map_or(0.0, |body| f64::from(body[cell])), 0.0, 1.0);
                         level = lerp(
                             soft_min(level, LAND_FLOOR + rise * f64::max(0.0, far - 1.0), COAST_EASE_SOFTNESS),
                             level,
-                            smoothstep((far - (reach * 2.0) / 3.0) / (reach / 3.0)),
+                            f64::max(smoothstep((far - (reach * 2.0) / 3.0) / (reach / 3.0)), keep),
                         );
                     }
                 }
@@ -381,7 +387,7 @@ mod tests {
         let cliff = vec![1_u8; half * half];
         let build = |coast_cliff: Option<&[u8]>| {
             build_full_resolution_heights(&FullResolutionInput {
-                macro_relief: MacroReliefView { width: half, height: half, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff },
+                macro_relief: MacroReliefView { width: half, height: half, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff, range_footprint: None },
                 kind: &kind,
                 width: size,
                 height: size,
@@ -419,7 +425,7 @@ mod tests {
         let macro_heights = vec![150.0_f32; mw * mh];
         let footprint = vec![0.5_f32; mw * mh];
         let input = FullResolutionInput {
-            macro_relief: MacroReliefView { width: mw, height: mh, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff: None },
+            macro_relief: MacroReliefView { width: mw, height: mh, kind: &macro_kind, heights: &macro_heights, footprint: &footprint, coast_cliff: None, range_footprint: None },
             kind: &kind,
             width,
             height,

@@ -128,6 +128,9 @@ pub struct MacroRelief {
     /// 1 on the land cells of a plateau with a cliff edge, where the coast may rise as a cliff;
     /// every other coast eases down to the shore (issue 264). `None` when no plateau has one.
     pub coast_cliff: Option<Vec<u8>>,
+    /// 0 to 1: how much a cell belongs to a range or volcano body, without plateau edges. The
+    /// coast ease leaves these cells at their height, so passes stay lower than their flanks.
+    pub range_footprint: Option<Vec<f32>>,
     pub ranges: Vec<RangeTable>,
     pub scale: f64,
 }
@@ -163,6 +166,7 @@ impl MacroRelief {
             heights: &self.heights,
             footprint: &self.footprint,
             coast_cliff: self.coast_cliff.as_deref(),
+            range_footprint: self.range_footprint.as_deref(),
         }
     }
 }
@@ -950,6 +954,7 @@ pub fn synthesize_macro_relief(input: &MacroReliefInput) -> MacroRelief {
         barrier: targets.barrier,
         pass_cap,
         coast_cliff,
+        range_footprint: Some(targets.footprint),
         ranges,
         scale,
     }

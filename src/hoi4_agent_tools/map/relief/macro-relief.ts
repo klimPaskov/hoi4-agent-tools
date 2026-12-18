@@ -125,6 +125,12 @@ export interface MacroRelief {
    * other coast eases down to the shore (issue 264). Absent when no plateau has a cliff edge.
    */
   readonly coastCliff?: Uint8Array | undefined;
+  /**
+   * 0 to 1: how much a cell belongs to a range or volcano body, without plateau edges. The coast
+   * ease leaves these cells at their height, so a range near the shore keeps its flanks and its
+   * passes stay lower than them.
+   */
+  readonly rangeFootprint?: Float32Array | undefined;
   readonly ranges: readonly RangeTable[];
   readonly scale: number;
 }
@@ -868,6 +874,7 @@ export function synthesizeMacroRelief(input: MacroReliefInput): MacroRelief {
     barrier: targets.barrier,
     ...(passCap === undefined ? {} : { passCap }),
     ...(coastCliff === undefined ? {} : { coastCliff }),
+    rangeFootprint: targets.footprint,
     ranges,
     scale,
   };

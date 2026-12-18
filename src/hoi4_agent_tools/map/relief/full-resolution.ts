@@ -203,6 +203,7 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
     COAST_EASE_PIXELS,
   );
   const coastCliff = macro.coastCliff;
+  const rangeFootprint = macro.rangeFootprint;
   const wavelength = Math.max(12, 0.0046 * width);
   const broad = Math.max(24, 0.0125 * width);
   const detailAmplitude = 0.4 + 1.2 * input.detail;
@@ -259,11 +260,16 @@ export function buildFullResolutionHeights(input: FullResolutionInput): Float32A
             clamp(Math.floor(y / 2), 0, mh - 1) * mw + clamp(Math.floor(x / 2), 0, mw - 1);
           if (coastCliff?.[cell] !== 1) {
             const rise = COAST_RISE_PER_PIXEL * (0.6 + 0.8 * fractal2(seed + 307, x, y, broad, 2));
-            // Fades out over the last third of its reach, so it ends without a seam.
+            // Fades out over the last third of its reach, so it ends without a seam. A range or
+            // volcano body keeps its height, so its passes stay lower than its flanks.
+            const keep = clamp(2 * (rangeFootprint?.[cell] ?? 0), 0, 1);
             level = lerp(
               softMin(level, LAND_FLOOR + rise * Math.max(0, far - 1), COAST_EASE_SOFTNESS),
               level,
-              smoothstep((far - (COAST_EASE_PIXELS * 2) / 3) / (COAST_EASE_PIXELS / 3)),
+              Math.max(
+                smoothstep((far - (COAST_EASE_PIXELS * 2) / 3) / (COAST_EASE_PIXELS / 3)),
+                keep,
+              ),
             );
           }
         }
