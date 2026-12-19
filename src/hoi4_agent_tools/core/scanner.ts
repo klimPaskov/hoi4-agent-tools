@@ -1,5 +1,5 @@
 import { open, readdir, realpath, stat, type FileHandle } from 'node:fs/promises';
-import type { Stats } from 'node:fs';
+import { constants, type Stats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { iterateFiles } from './file-glob.js';
@@ -86,14 +86,20 @@ export async function prepareSource(
     throw new ServiceError('SCAN_ROOT_ESCAPE', 'Source path resolves outside its authorized root', {
       file: relativePath,
     });
-  const handle = await open(canonicalPath, 'r');
+  // O_NONBLOCK keeps a path swapped to a FIFO from wedging the reader; regular files ignore it.
+  const handle = await open(canonicalPath, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
+    const metadata = await handle.stat();
+    if (!metadata.isFile())
+      throw new ServiceError('SCAN_SOURCE_CHANGED', 'Source is not a regular file', {
+        file: relativePath,
+      });
     const source = {
       relativePath,
       absolutePath,
       canonicalPath,
       handle,
-      metadata: await handle.stat(),
+      metadata,
     };
     await verifySource(root, source);
     signal?.throwIfAborted();
