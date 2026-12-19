@@ -410,6 +410,11 @@ export class ReferenceToolService {
           },
         ],
       };
+      const coverage = healthCoverageCheck(health.checks);
+      if (coverage !== undefined) {
+        result.validation.passed = false;
+        result.validation.checks.push(coverage);
+      }
     }
     if (name === 'hoi4.error_log') {
       const log = errorLogDataSchema.parse(data);
@@ -1307,6 +1312,25 @@ const HEALTH_SCRIPT_PATTERNS = [
   'common/scripted_effects/**/*.txt',
   'common/scripted_triggers/**/*.txt',
 ];
+/**
+ * A `hoi4.mod_health` pass that covered only part of the mod (an audit partial or unavailable)
+ * as a failed validation check of its own, so its findings are never read as the whole mod's.
+ */
+export function healthCoverageCheck(
+  checks: readonly { check: string; status: string; note?: string | undefined }[],
+): { id: string; passed: false; message: string } | undefined {
+  const short = checks.filter(({ status }) => status === 'partial' || status === 'unavailable');
+  if (short.length === 0) return undefined;
+  const parts = short.map(
+    ({ check, status, note }) => `${check} ${status}${note === undefined ? '' : ` (${note})`}`,
+  );
+  return {
+    id: 'mod-health-coverage',
+    passed: false,
+    message: `Not the whole mod: ${parts.join('; ')}`.slice(0, 1000),
+  };
+}
+
 const HEALTH_SCRIPT_BUDGET_MS = 30_000;
 /** The families script validation reads, for the guard's second pass. */
 const SCRIPT_FILE =

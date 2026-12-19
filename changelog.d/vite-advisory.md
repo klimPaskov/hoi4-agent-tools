@@ -1,1 +1,0 @@
-- Development only: vitest 4.1.12 and vite 8.2.6 (an override) fix the critical vite advisory GHSA-p4f5-76q4-ffq7 and two vitest mocker advisories. Nothing users install changes.

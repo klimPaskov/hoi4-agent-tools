@@ -1,1 +1,0 @@
-- Added a weekly dependency audit (`.github/workflows/audit.yml`, Mondays and on demand): the npm gates of CI and `cargo audit` on the engine, so a new advisory shows on main before it blocks pull requests.

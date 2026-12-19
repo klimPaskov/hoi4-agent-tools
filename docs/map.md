@@ -216,6 +216,8 @@ Pass `area: { provinceIds, stateIds, regionIds, padding }` to render the exact b
 
 The result lists in `data.look.notDrawn` every game effect the render leaves out (the camera tilt, weather and the place of snow, fog of war, bloom, shadows and specular light, water waves, tree and building models, names and icons), and which values are estimated because the game sets them at run time (the sun direction, the exposure, the gradient border width and the camera height). `data.look.missing` names a texture it could not read (the render then runs without it) and `data.look.files` the files it used. It is an approximation to judge the look of the map by, never a capture. The PNG and its JSON record are the artifacts. A before and after pair needs two calls, one for each mod root.
 
+Political mode needs owners: when no land province of the box has one, the call answers `MAP_LOOK_NO_OWNERS` rather than drawing the terrain picture. Check that `history/states` is read; a folder reached through a junction or symbolic link is not indexed.
+
 ## Border naturalness
 
 A map can be structurally valid and still look artificial because its borders ignore the land. `hoi4.map_inspect` with `quality: true` measures how well province, state, strategic-region and country borders follow natural lines, and the `border-quality` overlay shows where they do not. The measurement is offline, deterministic and bounded; it reads `provinces.bmp` and the definitions, the states and regions, and (when present and the size of the province map) `heightmap.bmp`, `rivers.bmp` and `terrain.bmp` with the `common/terrain` entries. A bitmap that is absent or of another size is skipped, listed in `data.quality.skippedInputs` and reported as `MAP_BORDER_INPUT_MISSING`.

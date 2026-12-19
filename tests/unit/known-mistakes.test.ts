@@ -213,6 +213,16 @@ describe('known-mistake detectors', () => {
     expect(run('events', 'country_event = { id = a.1 title = $X$ }\n')).toEqual([]);
     const call = 'country_event = { id = a.1 immediate = { kb_add = { AMOUNT = 12 } } }\n';
     expect(run('events', call)).toHaveLength(1);
+    // A decision named like a scripted effect is its definition, not a call.
+    const decision =
+      'kb_category = {\n\tkb_add = { icon = generic cost = 10 complete_effect = { kb_add = yes } }\n}\n';
+    expect(run('decisions', decision)).toEqual([]);
+    expect(
+      run(
+        'decisions',
+        'kb_category = { kb_other = { complete_effect = { kb_add = { A = 1 } } } }\n',
+      ),
+    ).toHaveLength(1);
     expect(run('events', call.replace('{ AMOUNT = 12 }', 'yes'))).toEqual([]);
     // Engine effects that take a block are never flagged, and without helpers no call is.
     const engine =
