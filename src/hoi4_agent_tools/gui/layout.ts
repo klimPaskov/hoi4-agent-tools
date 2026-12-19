@@ -2809,7 +2809,12 @@ async function layoutElement(
       definition,
     );
 
-  const childParentRect = { ...unclippedRect, y: unclippedRect.y - scrollOffset };
+  // The game lays children out inside the margin: a child at x 0 starts at the margin's inner edge.
+  const childParentRect = {
+    ...unclippedRect,
+    x: unclippedRect.x + left,
+    y: unclippedRect.y + top - scrollOffset,
+  };
   const childClip = ownClipping
     ? inheritedClip === undefined
       ? contentRect
