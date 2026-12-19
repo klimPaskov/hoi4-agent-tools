@@ -17,6 +17,14 @@ export const RIVER_DISTRIBUTARY_START_INDEX = 2;
 export const RIVER_LAND_INDEX = 255;
 export const RIVER_WATER_INDEX = 254;
 
+/**
+ * The river width a game map carries for a computed width: the base game's rivers.bmp uses only
+ * widths 3, 4, 6, 7, 9, 10 and 11, so 5 and 8 take the next wider width it does use.
+ */
+export function gameRiverWidth(width: number): number {
+  return width === 5 || width === 8 ? width + 1 : width;
+}
+
 export interface PixelRiver {
   readonly id: string;
   readonly named: boolean;
@@ -755,7 +763,7 @@ export function rasterizeRivers(input: RiverRasterInput): RiverRasterResult {
       const w = river.width[cell]!;
       level = Math.min(level, heights[pixel]! - (0.25 + 0.06 * (w - 3)));
       heights[pixel] = Math.max(96, level);
-      bitmap[pixel] = w;
+      bitmap[pixel] = gameRiverWidth(w);
       order[pixel] = Math.min(255, river.order);
     }
     if (river.parent < 0) bitmap[path[0]!] = RIVER_SOURCE_INDEX;

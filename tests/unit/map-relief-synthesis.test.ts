@@ -170,7 +170,7 @@ describe('terrain synthesis from a geography model', () => {
     // platform. A change that moves them is a change to every seed's terrain: update them on
     // purpose, with a changelog entry, never to silence a failing run.
     expect(sha(terrain.heights).slice(0, 16)).toBe('3462334a36a8129b');
-    expect(sha(terrain.riverBitmap).slice(0, 16)).toBe('7f36649726e6577e');
+    expect(sha(terrain.riverBitmap).slice(0, 16)).toBe('dfe1d3fb07eac6b4');
     expect(sha(terrain.normals).slice(0, 16)).toBe('d7a96606f39e5c5e');
   });
 
