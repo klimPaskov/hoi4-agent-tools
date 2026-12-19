@@ -113,7 +113,9 @@ pub struct Tune {
     pub gb_width: f32,
     pub gb_strength: f32,
     pub gb_cutoff: f32,
-    /// Camera height times map scale (estimated), to turn the zoom into the game's camera height.
+    /// Camera height times map scale, to turn the zoom into the game's camera height. Measured: at
+    /// 10 to 20 output pixels per map pixel 1.20 captures show every country filled, which the
+    /// game's `GB_CAM_MIN` and `GB_CAM_MAX` give from a height of about 300 there.
     pub cam_height: f32,
     /// `BORDER_LIGHT_REMOVAL_FACTOR`.
     pub light_removal: f32,
@@ -152,7 +154,7 @@ impl Default for Tune {
             gb_width: 9.5,
             gb_strength: 0.85,
             gb_cutoff: 0.99,
-            cam_height: 930.0,
+            cam_height: 6000.0,
             light_removal: 0.8,
             border_width: 1.5,
             province_strength: 0.45,
@@ -1308,7 +1310,10 @@ mod tests {
     #[test]
     fn ground_water_and_borders_take_the_pixels_of_the_textures() {
         let dir = scratch("basic");
-        let (png, report) = render(&request(&dir)).expect("render");
+        let mut req = request(&dir);
+        // A near camera, where the game draws province lines (they fade out from a height of 200).
+        req.tune.cam_height = 400.0;
+        let (png, report) = render(&req).expect("render");
         let image = decode(&png);
         assert_eq!((image.width, image.height), (128, 64));
         assert_eq!(report.scale, 4.0);
