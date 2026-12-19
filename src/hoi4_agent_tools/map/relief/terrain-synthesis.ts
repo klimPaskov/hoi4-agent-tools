@@ -218,7 +218,7 @@ function adjustMacroHeights(
       if (macro.kind[cell] !== LAND) continue;
       const before = macro.heights[cell]!;
       macro.heights[cell] = adjust(2 * x + 1, 2 * y + 1, before);
-      const lift = macro.heights[cell]! - before;
+      const lift = macro.heights[cell] - before;
       if (lift > 0) kept[cell] = Math.max(kept[cell]!, Math.min(0.5, lift / 20));
     }
   return { ...macro, rangeFootprint: kept };
