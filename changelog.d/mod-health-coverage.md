@@ -1,0 +1,1 @@
+- `hoi4.mod_health` fails its result's validation with a `mod-health-coverage` check when an audit covered only part of the mod or could not run, naming each one and how far it got (for example the script audit's files checked out of the mod's total), so a partial pass is never read as the whole mod's.
