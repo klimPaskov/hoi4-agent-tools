@@ -218,6 +218,16 @@ const mapRenderDataSchema = z
       })
       .strict()
       .optional(),
+    look: z
+      .object({
+        mode: z.enum(['terrain', 'political']),
+        scale: z.number().positive(),
+        notDrawn: z.array(z.string().max(256)).max(32),
+        missing: z.array(z.string().max(512)).max(32),
+        files: z.array(z.string().max(512)).max(64),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 const mapInspectOutputSchema = strictOperationResultSchema(
