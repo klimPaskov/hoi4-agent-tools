@@ -303,6 +303,16 @@ export async function renderLook(input: LookInput): Promise<MapLookBundle> {
       regions.length === 1 ? (regions[0]?.id ?? -1) : -1,
     ]);
   }
+  // Political mode with land and no owner would quietly return the terrain picture. That happens
+  // when the state files were not read, for example a history folder reached through a link,
+  // which the workspace index does not follow.
+  const landProvinces = request.provinces.filter((row) => row[1] === 0).length;
+  if (mode === 'political' && landProvinces > 0 && request.owners.length === 0)
+    throw new ServiceError(
+      'MAP_LOOK_NO_OWNERS',
+      `Political mode found no owner for any of the ${landProvinces} land provinces in the box, so it would draw the terrain picture. The state files were not read or name no owner: check history/states in the mod and the base game (a folder reached through a junction or symbolic link is not indexed), or ask for mode "terrain".`,
+      { landProvinces, statesIndexed: index.states.length },
+    );
 
   const directory = await mkdtemp(path.join(tmpdir(), 'hoi4-map-look-'));
   try {
