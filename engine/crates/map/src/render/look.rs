@@ -95,14 +95,17 @@ pub struct Tune {
     pub fog_color: [f32; 3],
     /// `WATER_HEIGHT` times ten: the heightmap value of the sea level.
     pub sea_level: f32,
-    /// `WATER_COLOR_LIGHTNESS`.
+    /// `WATER_COLOR_LIGHTNESS` is 0.5 in the game. 0.9 here, measured: the game blends in a colour
+    /// space this render does not reproduce, and at 0.5 the shelf by the coast shows half as light
+    /// against the open sea as in 1.20 captures.
     pub water_lightness: f32,
     /// The sea floor shows from this height (in tenths) and is fully visible at the other.
     pub depth_min: f32,
     pub depth_max: f32,
     /// Map pixels the whole atlas covers on the sea floor.
     pub floor_period: f32,
-    /// The colour the water reflects, half of the sea colour (the sky cube map, estimated).
+    /// The colour the water reflects, half of the sea colour (the sky cube map, estimated; set with
+    /// `water_lightness` so the open Mediterranean matches a 1.20 capture at mid zoom, RGB 51,62,87).
     pub sea_reflect: [f32; 3],
     /// The water's darkness offset.
     pub sea_dark: f32,
@@ -140,11 +143,11 @@ impl Default for Tune {
             snow: 0.0,
             fog_color: [0.12, 0.28, 0.6],
             sea_level: 95.0,
-            water_lightness: 0.5,
+            water_lightness: 0.9,
             depth_min: 5.3,
             depth_max: 13.0,
             floor_period: 32.0,
-            sea_reflect: [0.10, 0.16, 0.26],
+            sea_reflect: [0.24, 0.25, 0.29],
             sea_dark: 0.2,
             gb_width: 9.5,
             gb_strength: 0.85,
@@ -503,7 +506,6 @@ struct Ctx {
     sea_region: Option<Profile>,
     inv: Vec<f32>,
     edge_dist: Vec<f32>,
-    edge_label: Vec<i32>,
 }
 
 impl Ctx {
@@ -588,12 +590,23 @@ impl Ctx {
         let (x0, y0) = (x.floor(), y.floor());
         let (fx, fy) = (x - x0, y - y0);
         let (ix, iy) = (x0 as i64, y0 as i64);
-        let samples = [
-            (self.terrain_index(ix, iy), (1.0 - fx) * (1.0 - fy)),
-            (self.terrain_index(ix + 1, iy), fx * (1.0 - fy)),
-            (self.terrain_index(ix, iy + 1), (1.0 - fx) * fy),
-            (self.terrain_index(ix + 1, iy + 1), fx * fy),
+        let mut samples = [
+            (self.terrain_index(ix, iy), (1.0 - fx) * (1.0 - fy), self.kind[self.grid_index(ix, iy)]),
+            (self.terrain_index(ix + 1, iy), fx * (1.0 - fy), self.kind[self.grid_index(ix + 1, iy)]),
+            (self.terrain_index(ix, iy + 1), (1.0 - fx) * fy, self.kind[self.grid_index(ix, iy + 1)]),
+            (self.terrain_index(ix + 1, iy + 1), fx * fy, self.kind[self.grid_index(ix + 1, iy + 1)]),
         ];
+        // Ground on the shore takes its texture from the land pixels only: the sea pixels'
+        // terrain is a pale tile that would draw a stepped rim wherever the heightmap rises just
+        // above the sea level next to the coast, which the game does not show.
+        if samples.iter().any(|s| s.2 == 0) {
+            for s in &mut samples {
+                if s.2 != 0 {
+                    s.1 = 0.0;
+                }
+            }
+        }
+        let samples = samples.map(|(index, weight, _)| (index, weight));
         let period = self.tune.tile_period.max(1.0);
         let texels_per_pixel = 512.0 / (period * self.scale);
         let lod = (texels_per_pixel.log2() - 0.5).clamp(0.0, 6.0);
@@ -711,6 +724,26 @@ impl Ctx {
         Some(top + (bottom - top) * fy)
     }
 
+    /// The height smoothed with the cubic B-spline over 4 by 4 pixels, for the shore line: the
+    /// heightmap drops from land to sea within one pixel, and a bilinear contour of it shows each
+    /// pixel as a step at close zoom, where the game's coast is smooth.
+    fn height_smooth(&self, mx: f32, my: f32) -> Option<f32> {
+        let h = self.heights.as_ref()?;
+        let (x, y) = (mx - 0.5, my - 0.5);
+        let (x0, y0) = (x.floor(), y.floor());
+        let (wx, wy) = (spline(x - x0), spline(y - y0));
+        let (ix, iy) = (x0 as i64, y0 as i64);
+        let mut out = 0.0_f32;
+        for j in 0..4 {
+            for i in 0..4 {
+                let xx = (ix + i as i64 - 1).clamp(0, i64::from(h.width) - 1) as u32;
+                let yy = (iy + j as i64 - 1).clamp(0, i64::from(h.height) - 1) as u32;
+                out += wx[i] * wy[j] * f32::from(h.palette_index_at(xx, yy));
+            }
+        }
+        Some(out)
+    }
+
     fn map_width(&self) -> f32 {
         self.terrain.as_ref().map_or(5632.0, |t| t.width as f32)
     }
@@ -763,14 +796,19 @@ impl Ctx {
         // The sea is drawn over the ground where the heightmap is below the shore: fully water
         // under 91.3 and fully ground over 95.1 (`pdxwater.shader`).
         let height = self.height_at(mx, my);
-        let water_alpha = match height {
+        let water_alpha = match self.height_smooth(mx, my) {
             Some(h) => {
                 let scale_h = h / (t.sea_level + 0.7);
                 1.0 - ((scale_h - 0.954) * 25.0).clamp(0.0, 1.0)
             }
             None => smoothstep(0.35, 0.65, water),
         };
-        let (o1, _, _, _) = vo.top2();
+        // The owner of the ground: on the shore the sea (no owner) can win the vote, and the
+        // ground there would show untinted in a stepped rim, so the land owner is taken.
+        let o1 = match vo.top2() {
+            (o, _, second, w) if o < 0 && second >= 0 && w > 0.0 => second,
+            (o, _, _, _) => o,
+        };
         let owner_color = |i: i32| -> Option<[f32; 3]> {
             self.owners.get(usize::try_from(i).ok()?).map(|c| [f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0])
         };
@@ -861,13 +899,8 @@ impl Ctx {
                 under = lerp3(tint, floor_lit, depth);
             }
             let mut refracted = lerp3(under, t.sea_reflect, 0.5);
-            if self.political {
-                let g = self.edge_label[self.grid_index(mx.floor() as i64, my.floor() as i64)];
-                if let Some(color) = owner_color(g) {
-                    let d_edge = self.grid_bilinear(&self.edge_dist, mx, my);
-                    refracted = self.gradient(refracted, color, d_edge, 0.0, t.gb_cutoff * 0.99).0;
-                }
-            }
+            // Political mode draws no owner colour over the sea: in the game's captures the sea
+            // stays water colour up to the coast at every zoom.
             refracted = lerp3(refracted, [0.0; 3], t.sea_dark);
             let l = self.light_rgb([0.0, 1.0, 0.0]);
             sea = [refracted[0] * l[0] * t.exposure, refracted[1] * l[1] * t.exposure, refracted[2] * l[2] * t.exposure];
@@ -1099,7 +1132,7 @@ pub fn render(request: &LookRequest) -> Result<(Vec<u8>, LookReport), String> {
             }
         }
     }
-    let (edge_dist, edge_label) = chamfer(gw, gh, &edge_sources);
+    let (edge_dist, _) = chamfer(gw, gh, &edge_sources);
 
     let scale = request.out_width as f32 / r.width as f32;
     let ctx = Ctx {
@@ -1135,7 +1168,6 @@ pub fn render(request: &LookRequest) -> Result<(Vec<u8>, LookReport), String> {
         sea_region,
         inv: step_inverse(),
         edge_dist,
-        edge_label,
     };
 
     let (w, h) = (request.out_width, request.out_height);
