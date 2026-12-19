@@ -86,6 +86,15 @@ describe('rivers.bmp', () => {
     expect(validateMap(indexOfFiles(files)).passed).toBe(false);
   });
 
+  it('warns about river widths 5 and 8, which the base game never uses', () => {
+    const files = patch(clean, 'map/rivers.bmp', [{ x: 60, y: 70, index: 8 }]);
+    expect(find(files, 'MAP_RIVER_WIDTH_UNUSED')).toMatchObject({
+      severity: 'warning',
+      details: { pixels: 1, samples: [{ x: 60, y: 70, value: 8 }] },
+    });
+    expect(find(clean, 'MAP_RIVER_WIDTH_UNUSED')).toBeUndefined();
+  });
+
   it('warns about a second source, a missing source, and a stray pixel', () => {
     const two = patch(clean, 'map/rivers.bmp', [{ x: 60, y: 75, index: 0 }]);
     expect(find(two, 'MAP_RIVER_SOURCE_COUNT')?.details).toMatchObject({ withSeveralSources: 1 });
