@@ -81,8 +81,21 @@ struct Args {
     options: Vec<(String, Option<String>)>,
 }
 
-const VALUE_OPTIONS: &[&str] =
-    &["--mod", "--game", "--dependency", "--baseline", "--fail-on", "--format", "--output", "--input", "--prefix", "--request", "--allowlist", "--max-pixels", "--tune"];
+const VALUE_OPTIONS: &[&str] = &[
+    "--mod",
+    "--game",
+    "--dependency",
+    "--baseline",
+    "--fail-on",
+    "--format",
+    "--output",
+    "--input",
+    "--prefix",
+    "--request",
+    "--allowlist",
+    "--max-pixels",
+    "--tune",
+];
 
 impl Args {
     fn parse(raw: Vec<String>) -> Result<Args, String> {
@@ -643,7 +656,8 @@ fn cmd_map_look(args: &Args) -> Result<ExitCode, String> {
     let mut value: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("invalid map-look request: {e}"))?;
     // --tune FILE overlays numbers of the render's tuning, for trying a look without the server.
     if let Some(tune_path) = args.value("--tune") {
-        let tune: serde_json::Value = serde_json::from_str(&fs::read_to_string(tune_path).map_err(|e| format!("cannot read {tune_path}: {e}"))?).map_err(|e| format!("invalid tune file: {e}"))?;
+        let tune: serde_json::Value = serde_json::from_str(&fs::read_to_string(tune_path).map_err(|e| format!("cannot read {tune_path}: {e}"))?)
+            .map_err(|e| format!("invalid tune file: {e}"))?;
         if let (Some(target), Some(extra)) = (value.as_object_mut(), tune.as_object()) {
             let slot = target.entry("tune").or_insert_with(|| serde_json::json!({}));
             if let Some(slot) = slot.as_object_mut() {

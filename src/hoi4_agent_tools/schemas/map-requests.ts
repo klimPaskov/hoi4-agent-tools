@@ -54,23 +54,9 @@ export const mapLookOptionsSchema = z
       .min(256)
       .max(4096)
       .optional()
-      .describe(
-        'Output width in pixels (default 1920); the box is scaled to it, so it sets the zoom.',
-      ),
-    mode: z
-      .enum(['terrain', 'political'])
-      .optional()
-      .describe(
-        'terrain (default) draws the ground only; political also tints each owner like the game.',
-      ),
-    snow: z
-      .number()
-      .min(0)
-      .max(1)
-      .optional()
-      .describe(
-        'Snow cover from 0 (none, default) to 1, as the game shows in winter. The game takes it from the weather and the season, which a mod file does not hold.',
-      ),
+      .describe('Output width in px (default 1920), so the zoom.'),
+    mode: z.enum(['terrain', 'political']).optional().describe('political also tints owners.'),
+    snow: z.number().min(0).max(1).optional().describe('Snow cover 0-1 (default 0).'),
   })
   .strict();
 
@@ -181,9 +167,7 @@ export const mapInspectRequestSchema = z
       .describe('Render the bounding area of these provinces, states or regions.'),
     look: mapLookOptionsSchema
       .optional()
-      .describe(
-        'Options of layer "look", which draws the area as the game draws it (ground textures, relief, water, borders, rivers) from the mod files with the game as fallback. The result lists what it does not draw.',
-      ),
+      .describe('Layer "look": the area as the game draws it; the result lists what it omits.'),
   })
   .strict()
   .superRefine((value, context) => {

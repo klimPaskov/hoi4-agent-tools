@@ -222,10 +222,7 @@ const mapRenderDataSchema = z
       .object({
         mode: z.enum(['terrain', 'political']),
         scale: z.number().positive(),
-        notDrawn: z
-          .array(z.string().max(256))
-          .max(32)
-          .describe('Every game effect the look render does not reproduce.'),
+        notDrawn: z.array(z.string().max(256)).max(32),
         missing: z.array(z.string().max(512)).max(32),
         files: z.array(z.string().max(512)).max(64),
       })
