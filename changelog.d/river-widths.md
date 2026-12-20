@@ -1,1 +1,0 @@
-- River generation (`create_world`, `add_landmass`) writes only the river widths the base game's `rivers.bmp` uses: computed widths 5 and 8 become 6 and 9. The map check gains `MAP_RIVER_WIDTH_UNUSED`, a warning for river pixels of width 5 or 8.
