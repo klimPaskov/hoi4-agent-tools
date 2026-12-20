@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://hoi4factory.app"><img alt="Website" src="https://img.shields.io/badge/Website-hoi4factory.app-1f6feb"></a>
   <a href="https://www.npmjs.com/package/hoi4-agent-tools"><img alt="npm" src="https://img.shields.io/npm/v/hoi4-agent-tools"></a>
   <a href="https://nodejs.org/"><img alt="Node.js" src="https://img.shields.io/node/v/hoi4-agent-tools"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/npm/l/hoi4-agent-tools"></a>
@@ -68,6 +69,7 @@ Agent Tools is an MCP server: a program your AI coding agent starts and calls fo
 The [setup guide](docs/setup.md) covers several mods, explicit game paths, local wiki snapshots and troubleshooting with `--discover` and `--diagnose`.
 
 [Watch the Agent Tools demo](https://www.youtube.com/watch?v=Dd36E_NK4rQ) or use [HOI4 Agentic Setup](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest) to install and connect the server for your mod.
+Downloads and docs for all HOI4 Factory tools are on [hoi4factory.app](https://hoi4factory.app) ([docs.hoi4factory.app](https://docs.hoi4factory.app)).
 Part of the HOI4 modding toolkit with [Agentic HOI4 Modding](https://github.com/klimPaskov/Agentic-HOI4-Modding) (skills and instructions for your agent) and [HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools) (testing in the running game, on Windows and macOS).
 
 ## Examples
@@ -113,6 +115,7 @@ See the [configuration reference](docs/configuration.md) and the [HTTP guide](do
 - [Background jobs](docs/jobs.md) and [HTTP](docs/http.md)
 - [Development](docs/development.md), [changelog](CHANGELOG.md) and [security policy](SECURITY.md)
 - [Documentation index](docs/README.md)
+- [docs.hoi4factory.app](https://docs.hoi4factory.app): docs for all HOI4 Factory tools
 
 ## Development
 
