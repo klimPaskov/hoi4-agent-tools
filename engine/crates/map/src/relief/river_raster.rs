@@ -32,6 +32,12 @@ pub const RIVER_DISTRIBUTARY_START_INDEX: u8 = 2;
 pub const RIVER_LAND_INDEX: u8 = 255;
 pub const RIVER_WATER_INDEX: u8 = 254;
 
+/// The river width a game map carries for a computed width: the base game's rivers.bmp uses only
+/// widths 3, 4, 6, 7, 9, 10 and 11, so 5 and 8 take the next wider width it does use.
+pub fn game_river_width(width: u8) -> u8 {
+    if width == 5 || width == 8 { width + 1 } else { width }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PixelRiver {
     pub id: String,
@@ -950,7 +956,7 @@ pub fn rasterize_rivers(input: RiverRasterInput) -> RiverRasterResult {
             let w = river.width[cell];
             level = js_min(level, f64::from(heights[pixel]) - (0.25 + 0.06 * (f64::from(w) - 3.0)));
             heights[pixel] = js_max(96.0, level) as f32;
-            bitmap[pixel] = w;
+            bitmap[pixel] = game_river_width(w);
             order[pixel] = 255.min(river.order) as u8;
         }
         if river.parent < 0 {
