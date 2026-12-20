@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 4.23.1 - 2026-12-20
+
+- River generation (`create_world`, `add_landmass`) writes only the river widths the base game's `rivers.bmp` uses: computed widths 5 and 8 become 6 and 9. The map check gains `MAP_RIVER_WIDTH_UNUSED`, a warning for river pixels of width 5 or 8.
+
 ## 4.23.0 - 2026-12-19
 
 - Fix `KNOWN_MISTAKE_SCRIPTED_ARGUMENTS` reporting a decision as a scripted effect called with a block when the decision has the same name as a scripted effect of the mod. In a decisions file a decision is defined by its name inside its category, so those are no longer read as calls.
