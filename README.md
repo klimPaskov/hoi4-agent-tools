@@ -21,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="https://hoi4factory.app">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="https://www.npmjs.com/package/hoi4-agent-tools">npm</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -40,7 +41,17 @@ Your agent can build and edit focus trees, events, decisions and maps, and gener
 It previews focus trees, technology folders, windows and maps, finds the right rule in the game's documentation, fixes broken script and tunes AI choices.
 You describe what you want; the agent picks the right tools.
 
+**Website:** [hoi4factory.app](https://hoi4factory.app) has the downloads, the [docs](https://docs.hoi4factory.app) and every other HOI4 Factory tool.
+
 ## Quick start
+
+### Recommended: HOI4 Agentic Setup
+
+1. Download **[HOI4 Agentic Setup](https://hoi4factory.app)** from the website (Windows, macOS and Linux), or open it [in your browser](https://hoi4factory.app/setup/).
+2. Create a mod or import an existing one, and pick your coding client. Setup installs Agent Tools, registers it with the client and keeps it updated, together with the rest of the kit.
+3. Open the mod in your coding client and describe what you want to build or fix.
+
+### Manual install
 
 Agent Tools is an MCP server: a program your AI coding agent starts and calls for its HOI4 tools. The agent app that does this is the MCP client. Any client that supports MCP servers works, for example Claude Code, Claude Desktop, Cursor or Codex.
 
@@ -68,8 +79,7 @@ Agent Tools is an MCP server: a program your AI coding agent starts and calls fo
 
 The [setup guide](docs/setup.md) covers several mods, explicit game paths, local wiki snapshots and troubleshooting with `--discover` and `--diagnose`.
 
-[Watch the Agent Tools demo](https://www.youtube.com/watch?v=Dd36E_NK4rQ) or use [HOI4 Agentic Setup](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest) to install and connect the server for your mod.
-Downloads and docs for all HOI4 Factory tools are on [hoi4factory.app](https://hoi4factory.app) ([docs.hoi4factory.app](https://docs.hoi4factory.app)).
+[Watch the Agent Tools demo](https://www.youtube.com/watch?v=Dd36E_NK4rQ). Downloads and docs for all HOI4 Factory tools are on [hoi4factory.app](https://hoi4factory.app).
 Part of the HOI4 modding toolkit with [Agentic HOI4 Modding](https://github.com/klimPaskov/Agentic-HOI4-Modding) (skills and instructions for your agent) and [HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools) (testing in the running game, on Windows and macOS).
 
 ## Examples
