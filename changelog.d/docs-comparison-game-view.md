@@ -1,0 +1,1 @@
+- Docs: the focus tree comparison previews are redrawn with the game-view renderer in the game's own look, and the comparison page, README and examples say so.

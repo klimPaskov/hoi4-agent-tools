@@ -1,7 +1,7 @@
 # Focus and technology examples
 
 Compare supplied in-game captures with MCP previews from real Chaos Redux and installed HOI4 files.
-Focus previews help review structure and routes; they do not reproduce the game's entire focus-screen styling.
+Focus previews are drawn by the game-view renderer: the engine draws each tree from the game's own sprites, textures, bitmap font and focus-screen GUI, using the layout computed from mod source, so the preview looks like the in-game focus screen.
 Technology previews follow the loaded source's card layouts and artwork.
 
 ## Focus trees
@@ -12,8 +12,8 @@ Technology previews follow the loaded source's card layouts and artwork.
 | ![Large focus tree in game](images/comparisons/holy-realm-ingame.png) | ![Large focus tree preview](images/comparisons/holy-realm-mcp.png) |
 | ![Branching focus tree in game](images/comparisons/utopia-ingame.png) | ![Branching focus tree preview](images/comparisons/utopia-mcp.png) |
 
-The recorded trees contain 52, 111 and 124 focuses.
-The MCP uses cards and curved connectors for structural review, while the game uses its own icons, labels, frame and continuous-focus panel.
+The recorded trees contain 51, 111 and 124 focuses.
+The previews use the game's own plaque frames, icons, fonts and right-angle connectors, as the captures do; the country banner and continuous-focus panel belong to the running game and are outside the preview.
 
 ## Technology folders
 
@@ -45,12 +45,11 @@ Use the [examples guide](examples.md) for practical prompts and the [interface g
 
 The [manifest](images/comparisons/manifest.json) records tool version, source revisions, folder/tree coverage, layouts and sprite resolution.
 Captures were supplied in September 2026.
-On 4 October 2026 the 3.8.0 renderer reproduced all three focus previews and the historical mod-folder preview byte for byte.
+On 21 December 2026 the 4.23.1 game-view renderer drew all three focus previews from Chaos Redux revision `4bc2b54b5e62e327dab004146af3810be534a084815ebe7796b3f0e775b5bc8d` with no missing assets.
 The infantry preview changed only where DLC-provided armored-car artwork replaced missing silhouettes.
 The captures lack complete zoom, viewport, country, research-state and DLC metadata.
 
-The focus previews use 96-pixel horizontal and 130-pixel vertical spacing.
-The three trees contain 1, 1 and 5 alternative prerequisite groups in the recorded source.
+The three trees contain 2, 1 and 5 alternative prerequisite groups in the recorded source.
 
 Infantry resolves 50 requested sprites across 29 small and 14 wide items.
 The supplied wide-card capture matches technology and research-GUI definitions at Chaos Redux revision `4efc01fc87f1137e98c864f928dd5603e6b7d2f1`.
@@ -61,6 +60,8 @@ It contains 30 placed technologies: nine wide and 21 small, with no unresolved r
 Its labels use technology names rather than equipment names, its declared research state produces gray cards, and some section text/tabs/framing are absent.
 
 To reproduce, set `HOI4_GAME_ROOT` and `HOI4_EXTERNAL_MOD_ROOT`, then run `npm run docs:comparison-examples`.
+Set `HOI4_COMPARISON_STAGE=focus` to redraw only the focus previews.
+The game view needs the `hoi4-engine` binary: releases ship it and `HOI4_ENGINE` can point to another build.
 The historical mod-folder comparison also requires the pinned commit in the mod checkout.
 The command reads the checked-in captures and writes renders and the manifest.
 
