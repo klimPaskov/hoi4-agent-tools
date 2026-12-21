@@ -183,7 +183,7 @@ describe('offline package and Registry metadata', () => {
       const contents = await readFile(filePath, 'utf8');
       const schema = JSON.parse(contents) as { $id: string; $schema: string };
       expect(schema.$id).toBe(
-        `https://github.com/klimPaskov/hoi4-agent-tools/blob/v${version}/schemas/${fileName}`,
+        `https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/v${version}/schemas/${fileName}`,
       );
       expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
       expect(contents).toBe(`${JSON.stringify(schema, null, 2)}\n`);
@@ -212,10 +212,10 @@ describe('offline package and Registry metadata', () => {
       description: packageJson.description,
       version: packageJson.version,
       repository: {
-        url: 'https://github.com/klimPaskov/hoi4-agent-tools',
+        url: 'https://github.com/hoops-mccann-dev/hoi4-agent-tools',
         source: 'github',
       },
-      websiteUrl: 'https://github.com/klimPaskov/hoi4-agent-tools#readme',
+      websiteUrl: 'https://github.com/hoops-mccann-dev/hoi4-agent-tools#readme',
       packages: [
         {
           registryType: 'npm',
@@ -770,7 +770,7 @@ describe('offline package and Registry metadata', () => {
 
     expect(workflow).toContain('on:\n  workflow_dispatch:');
     expect(workflow).not.toMatch(/^\s{2}push:/mu);
-    expect(workflow).toContain('test "$GITHUB_REPOSITORY" = \'klimPaskov/hoi4-agent-tools\'');
+    expect(workflow).toContain('test "$GITHUB_REPOSITORY" = \'hoops-mccann-dev/hoi4-agent-tools\'');
     expect(workflow).toContain('test "$GITHUB_REF" = \'refs/heads/main\'');
     expect(workflow).toContain('test "$REPOSITORY_VISIBILITY" = \'public\'');
     expect(workflow).toContain('permissions: {}');
@@ -779,7 +779,7 @@ describe('offline package and Registry metadata', () => {
     expect(new Set(secretReferences)).toEqual(new Set(['GITHUB_TOKEN']));
     expect(workflow).not.toContain('github.token');
     expect(workflow).toContain('persist-credentials: false');
-    expect(workflow).toContain('tags: ghcr.io/klimpaskov/hoi4-agent-tools:bootstrap');
+    expect(workflow).toContain('tags: ghcr.io/hoops-mccann-dev/hoi4-agent-tools:bootstrap');
     expect(workflow).not.toContain('type=semver');
     expect(workflow).not.toContain('action-gh-release');
     expect(workflow).toContain('platforms: linux/amd64,linux/arm64');

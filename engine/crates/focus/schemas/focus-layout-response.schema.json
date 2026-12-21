@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/klimPaskov/hoi4-agent-tools/blob/main/engine/crates/focus/schemas/focus-layout-response.schema.json",
+  "$id": "https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/engine/crates/focus/schemas/focus-layout-response.schema.json",
   "title": "hoi4-focus-layout/1",
   "oneOf": [{ "$ref": "#/$defs/response" }, { "$ref": "#/$defs/invalid" }],
   "$defs": {

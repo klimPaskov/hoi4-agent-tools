@@ -724,7 +724,7 @@ describe.each<Mode>(['stdio', 'http'])('2026-07-28 tasks over %s serving', (mode
       resultType: 'complete',
       content: stored.result!.content,
       structuredContent: stored.result!.structuredContent,
-      _meta: { 'io.github.klimPaskov/hoi4-agent-tools/job': { jobId, status: 'completed' } },
+      _meta: { 'io.github.hoops-mccann-dev/hoi4-agent-tools/job': { jobId, status: 'completed' } },
     });
     expect(completed.result).toMatchObject({
       content: inspected.content,
@@ -916,7 +916,7 @@ describe.each<Mode>(['stdio', 'http'])('2026-07-28 tasks over %s serving', (mode
         blob: z.string(),
         _meta: z
           .object({
-            'io.github.klimpaskov/hoi4-agent-tools.artifact-byte-range': z
+            'io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range': z
               .object({
                 continuationUri: z.string().nullable(),
               })
@@ -934,7 +934,7 @@ describe.each<Mode>(['stdio', 'http'])('2026-07-28 tasks over %s serving', (mode
         .parse(result(await wire.request('resources/read', { uri: next })));
       reconstructed.push(Buffer.from(page.contents[0]!.blob, 'base64'));
       next =
-        page.contents[0]!._meta['io.github.klimpaskov/hoi4-agent-tools.artifact-byte-range']
+        page.contents[0]!._meta['io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range']
           .continuationUri;
     }
     expect(next).toBeNull();

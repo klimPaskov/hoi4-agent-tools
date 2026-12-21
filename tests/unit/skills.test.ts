@@ -36,7 +36,7 @@ async function mod(files: Record<string, string>, locked?: string[]) {
       path.join(root, SETUP_LOCK_PATH),
       JSON.stringify({
         source: {
-          repository: 'klimPaskov/Agentic-HOI4-Modding',
+          repository: 'hoops-mccann-dev/Agentic-HOI4-Modding',
           revision: REVISION,
           release: 'v1.2.0',
           manifest_sha256: 'a'.repeat(64),
@@ -76,7 +76,7 @@ describe('hoi4.skill', () => {
     const workspace = await mod(installed, Object.keys(installed));
     const listed = await listSkills(workspace);
     expect(listed.kit).toEqual({
-      repository: 'klimPaskov/Agentic-HOI4-Modding',
+      repository: 'hoops-mccann-dev/Agentic-HOI4-Modding',
       revision: REVISION,
       release: 'v1.2.0',
       manifestSha256: 'a'.repeat(64),

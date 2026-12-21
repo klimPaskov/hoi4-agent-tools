@@ -242,7 +242,7 @@ describe('MCP discovery', () => {
     expect(resourceTemplates[0]).toMatchObject({
       description: expect.stringContaining('byte offset'),
       _meta: {
-        'io.github.klimpaskov/hoi4-agent-tools.artifact-byte-range': {
+        'io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range': {
           version: 1,
           unit: 'byte',
           maxChunkSize: 1_048_576,

@@ -159,7 +159,7 @@ the planned GFX validation call it instead of keeping their own copies. The crat
 `publish = false` and build standalone, so another workspace can depend on them from Git:
 
 ```toml
-hoi4-engine = { git = "https://github.com/klimPaskov/hoi4-agent-tools", package = "hoi4-engine" }
+hoi4-engine = { git = "https://github.com/hoops-mccann-dev/hoi4-agent-tools", package = "hoi4-engine" }
 ```
 
 ```rust

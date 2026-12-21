@@ -37,7 +37,7 @@ export function createMcpServer(engine: CoreEngine, context: ServerContext = {})
     {
       name: PACKAGE_NAME,
       version: PACKAGE_VERSION,
-      websiteUrl: 'https://github.com/klimPaskov/hoi4-agent-tools',
+      websiteUrl: 'https://github.com/hoops-mccann-dev/hoi4-agent-tools',
     },
     {
       capabilities: {

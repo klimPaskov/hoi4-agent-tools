@@ -117,7 +117,7 @@ for (const [name, schema] of schemas) {
     path.join(output, name),
     `${JSON.stringify(
       {
-        $id: `https://github.com/klimPaskov/hoi4-agent-tools/blob/v${packageJson.version}/schemas/${name}`,
+        $id: `https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/v${packageJson.version}/schemas/${name}`,
         ...jsonSchema,
       },
       null,

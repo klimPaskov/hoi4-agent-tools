@@ -1054,4 +1054,4 @@ Not published: release validation stopped before publication because the authore
 - Removed runtime workspace registration, manual rollback, legacy write-policy inputs, and package-level library/schema exports.
 - Renamed the HTTP discovery grant to `allowDiscoveredMods`; it grants discovered mod IDs only.
 
-Earlier release history is preserved in the [commit history](https://github.com/klimPaskov/hoi4-agent-tools/commits/main).
+Earlier release history is preserved in the [commit history](https://github.com/hoops-mccann-dev/hoi4-agent-tools/commits/main).

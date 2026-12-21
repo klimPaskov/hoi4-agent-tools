@@ -5,7 +5,7 @@
 
 ## Decision
 
-Publish the unscoped npm package `hoi4-agent-tools`, with `mcpName` set to `io.github.klimPaskov/hoi4-agent-tools`, matching the canonical case-sensitive GitHub owner used for Registry OIDC namespace ownership. The package exposes only stable stdio, HTTP, and setup executables; it does not publish a library export or repository JSON schemas. Builds omit declarations, declaration maps, and source maps. Build a reproducible container for self-hosted HTTP from immutable Dockerfile-frontend and base-image digests. Validate `server.json` against the Registry's 2025-12-11 schema and live validation API before immutable Registry publication.
+Publish the unscoped npm package `hoi4-agent-tools`, with `mcpName` set to `io.github.hoops-mccann-dev/hoi4-agent-tools`, matching the canonical case-sensitive GitHub owner used for Registry OIDC namespace ownership. The package exposes only stable stdio, HTTP, and setup executables; it does not publish a library export or repository JSON schemas. Builds omit declarations, declaration maps, and source maps. Build a reproducible container for self-hosted HTTP from immutable Dockerfile-frontend and base-image digests. Validate `server.json` against the Registry's 2025-12-11 schema and live validation API before immutable Registry publication.
 
 ## Rationale
 

@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const REPOSITORY = 'klimPaskov/Agentic-HOI4-Modding';
+const REPOSITORY = 'hoops-mccann-dev/Agentic-HOI4-Modding';
 const FOLDER = 'hoi4_wiki';
 const LICENSE =
   'HOI4 wiki text under CC BY-SA 3.0; kit text under the same terms. Sources and attribution: LICENSE.txt and SOURCES.json in the pack.';
