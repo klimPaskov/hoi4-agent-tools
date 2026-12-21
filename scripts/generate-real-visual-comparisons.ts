@@ -8,11 +8,9 @@ import { focusDomainScanPatterns } from '../src/hoi4_agent_tools/core/domain-sca
 import { CoreEngine } from '../src/hoi4_agent_tools/core/engine.js';
 import { parseClausewitz } from '../src/hoi4_agent_tools/core/source/index.js';
 import { WorkspaceResolver } from '../src/hoi4_agent_tools/core/workspace.js';
-import {
-  FocusWorkbench,
-  importFocusTrees,
-  resolveFocusPresentation,
-} from '../src/hoi4_agent_tools/focus/index.js';
+import { FocusWorkbench, importFocusTrees } from '../src/hoi4_agent_tools/focus/index.js';
+import { renderFocusGameView } from '../src/hoi4_agent_tools/focus/game-render.js';
+import { RENDER_MAX_PIXELS } from '../src/hoi4_agent_tools/core/render-budget.js';
 import { TechnologyTreeViewer } from '../src/hoi4_agent_tools/technology/index.js';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
@@ -121,26 +119,29 @@ try {
         ({ id }) => id === treeId,
       );
       if (plan === undefined) throw new Error(`Missing focus tree ${treeId} in ${sourcePath}`);
-      const presentation = await resolveFocusPresentation({
-        plans: [plan],
-        files: focusSnapshot.files,
-        index: focusSnapshot.index,
-        scanner: engine.scanner,
+      // The PNG is the game view: the Rust engine draws it from the game's own
+      // sprites, textures, bitmap font and nationalfocusview.gui.
+      const layout = await focusWorkbench.layoutAsync(plan, {});
+      const view = await renderFocusGameView({
         workspace,
-      });
-      const result = await focusWorkbench.renderAndStore(workspaceId, plan, {
-        horizontalSpacing: 96,
-        verticalSpacing: 130,
-        outputScale: 0.5,
-        presentation,
+        plan,
+        layout,
         index: focusSnapshot.index,
+        language: 'l_english',
+        scale: plan.focuses.length >= 200 ? 0.5 : 1,
+        maxPixels: RENDER_MAX_PIXELS,
       });
-      const renderedImage = await sharp(result.bundle.png)
+      if (!view.ok) throw new Error(`Focus game view failed (${view.code}): ${view.message}`);
+      const renderedImage = await sharp(view.png)
         .resize({ width: 2400, withoutEnlargement: true })
         .png()
         .toBuffer();
       await writeFile(path.join(outputRoot, filename), renderedImage);
       focusManifest.push({
+        renderer: 'game view',
+        width: view.report.width,
+        height: view.report.height,
+        missingAssets: view.report.missing.length,
         treeId,
         sourcePath,
         sourceSha256: source.sha256,

@@ -86,7 +86,7 @@ Part of the HOI4 modding toolkit with [Agentic HOI4 Modding](https://github.com/
 
 [![A large focus tree rendered from mod source](docs/images/comparisons/holy-realm-mcp.png)](docs/images/comparisons/holy-realm-mcp.png)
 
-Each pair shows a capture from the game next to the server's preview of the same source.
+Each pair shows a capture from the game next to the server's preview of the same source. Focus trees are drawn in the game's own look: its sprites, textures, bitmap font and focus screen.
 
 | In game                                                                                                                                | Server preview                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

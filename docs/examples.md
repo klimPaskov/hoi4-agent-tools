@@ -16,6 +16,7 @@ Use [Local references](reference.md) to configure an offline wiki snapshot or na
 [![Branching focus tree preview](images/comparisons/utopia-mcp.png)](images/comparisons/utopia-mcp.png)
 
 Open the image at full size for the complete layout.
+It is drawn in the game's own look from the mod source.
 The [focus guide](focus.md) covers inspecting, rendering and reorganizing trees.
 
 ## Preview technology layouts and artwork
