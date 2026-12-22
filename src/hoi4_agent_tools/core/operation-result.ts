@@ -145,6 +145,25 @@ export function strictOperationResultSchema(successDataSchema: z.ZodType) {
   });
 }
 
+/**
+ * Check a finished answer against its tool's exact schema before it is sent. An answer that still
+ * has the published envelope is delivered even when a field of its data is unknown to that schema:
+ * the work is done, and a rewrite has already changed files. The mismatch goes to the server log.
+ */
+export function checkFinishedAnswer(tool: string, schema: z.ZodType, structured: unknown): void {
+  const exact = schema.safeParse(structured);
+  if (exact.success) return;
+  if (!compactPublicOperationResultSchema.safeParse(structured).success) throw exact.error;
+  process.stderr.write(
+    `${JSON.stringify({
+      level: 'error',
+      event: 'answer_schema_mismatch',
+      tool,
+      fields: exact.error.issues.slice(0, 8).map(({ path }) => path.join('.')),
+    })}\n`,
+  );
+}
+
 /** Keep source inventories compact; complete inventories belong in linked resources. */
 export function setInlineFilesScanned(
   result: ServiceResult<unknown>,
