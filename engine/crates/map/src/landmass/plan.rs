@@ -41,6 +41,13 @@ const DEFAULT_PROVINCES_PER_STATE: f64 = 6.0;
 const DEFAULT_MANPOWER_PER_PROVINCE: f64 = 1_000.0;
 /// Water colour reaches this far from land (`land_distance_field`'s limit).
 const WATER_DISTANCE_LIMIT: u8 = 255;
+/// The shallow ring of a new coast on a map of the base game's width: full to the first distance,
+/// gone at the second. Around the base game's own small islands in open sea the light water holds to
+/// about 8 pixels and is back at the colour of the open sea by about 16; the ring here falls slower,
+/// because added islands are larger than those.
+const SHELF_FULL_PX: f64 = 6.0;
+const SHELF_END_PX: f64 = 28.0;
+const VANILLA_MAP_WIDTH: f64 = 5632.0;
 /// Deepest the island's sea shelf may lower the existing sea (heights stay water, below 95).
 const SHELF_CEILING: u8 = 94;
 
@@ -944,7 +951,10 @@ fn write_colour_maps(
         };
     }
     let distance = land_distance_field(&whole, width, height, WATER_DISTANCE_LIMIT);
-    let reach = bounds.grown(u32::from(WATER_DISTANCE_LIMIT), width as u32, height as u32);
+    let scale = (width as f64 / VANILLA_MAP_WIDTH).clamp(0.35, 1.5);
+    let (full, end) = (SHELF_FULL_PX * scale, SHELF_END_PX * scale);
+    let reach = bounds.grown(end.ceil() as u32, width as u32, height as u32);
+    let island = IslandDistance::new(&partition.kind, width, reach);
     for level in 0..3u32 {
         let path = map_path(index, &format!("terrain/colormap_water_{level}.dds"));
         let Some(bytes) = files.current(&path) else { continue };
@@ -955,12 +965,12 @@ fn write_colour_maps(
             water_colour_level(&WaterColourInput { width, height, kind: &whole, land_distance: &distance, seed: request.seed as f64, darken: None }, level);
         for y in (reach.min_y as usize / factor)..=(reach.max_y as usize / factor).min(lh - 1) {
             for x in (reach.min_x as usize / factor)..=(reach.max_x as usize / factor).min(lw - 1) {
-                // Only texels whose distance to land the island changed.
-                let p = y * factor * width + x * factor;
-                let near_island = nearest_is_island(partition, &distance, p, width, height, bounds);
-                if near_island {
+                let weight = shelf_weight(island.at(x * factor, y * factor, end), full, end);
+                if weight > 0.0 {
                     let at = (y * lw + x) * 4;
-                    dds.bgra[at..at + 4].copy_from_slice(&tint[at..at + 4]);
+                    for (old, &new) in dds.bgra[at..at + 4].iter_mut().zip(&tint[at..at + 4]) {
+                        *old = (f64::from(*old) + (f64::from(new) - f64::from(*old)) * weight).round() as u8;
+                    }
                 }
             }
         }
@@ -969,26 +979,55 @@ fn write_colour_maps(
     Ok(())
 }
 
-/// Whether the island is at least as near to pixel `p` as its distance to land says: the texel's
-/// tint then follows the new coast.
-fn nearest_is_island(partition: &Partition, distance: &[u8], p: usize, width: usize, height: usize, bounds: PixelBounds) -> bool {
-    let d = i64::from(distance[p]);
-    let (x, y) = ((p % width) as i64, (p / width) as i64);
-    let dx = (i64::from(bounds.min_x) - x).max(0).max(x - i64::from(bounds.max_x));
-    let dy = (i64::from(bounds.min_y) - y).max(0).max(y - i64::from(bounds.max_y));
-    if dx > d || dy > d {
-        return false;
-    }
-    let r = d.min(255);
-    for yy in (y - r).max(0)..=(y + r).min(height as i64 - 1) {
-        for xx in (x - r).max(0)..=(x + r).min(width as i64 - 1) {
-            let q = yy as usize * width + xx as usize;
-            if partition.kind[q] != SEA {
-                return true;
-            }
+/// True distances to the island inside `bounds`. The step counts of `land_distance_field` would
+/// draw the ring as a diamond.
+struct IslandDistance {
+    bounds: PixelBounds,
+    columns: usize,
+    /// Rows to the nearest island pixel of the same column.
+    vertical: Vec<f64>,
+}
+
+impl IslandDistance {
+    fn new(kind: &[u8], width: usize, bounds: PixelBounds) -> IslandDistance {
+        let columns = (bounds.max_x - bounds.min_x) as usize + 1;
+        let rows = (bounds.max_y - bounds.min_y) as usize + 1;
+        let mut vertical = vec![f64::INFINITY; columns * rows];
+        for x in 0..columns {
+            let mut sweep = |order: &mut dyn Iterator<Item = usize>| {
+                let mut distance = f64::INFINITY;
+                for y in order {
+                    let pixel = (bounds.min_y as usize + y) * width + bounds.min_x as usize + x;
+                    distance = if kind[pixel] == SEA { distance + 1.0 } else { 0.0 };
+                    let cell = &mut vertical[y * columns + x];
+                    *cell = cell.min(distance);
+                }
+            };
+            sweep(&mut (0..rows));
+            sweep(&mut (0..rows).rev());
         }
+        IslandDistance { bounds, columns, vertical }
     }
-    false
+
+    /// The distance of map pixel (`x`, `y`), or infinity outside the bounds or beyond `limit`.
+    fn at(&self, x: usize, y: usize, limit: f64) -> f64 {
+        let b = self.bounds;
+        if x < b.min_x as usize || x > b.max_x as usize || y < b.min_y as usize || y > b.max_y as usize {
+            return f64::INFINITY;
+        }
+        let (column, row) = (x - b.min_x as usize, y - b.min_y as usize);
+        let reach = limit.ceil() as usize;
+        (column.saturating_sub(reach)..=(column + reach).min(self.columns - 1))
+            .map(|other| (other.abs_diff(column) as f64).hypot(self.vertical[row * self.columns + other]))
+            .fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// How much of the shallow tint a texel takes at this distance from the island: all of it beside
+/// the coast, then a smooth fall to none, so the sea floor around the island stays as it was.
+fn shelf_weight(distance: f64, full: f64, end: f64) -> f64 {
+    let t = ((end - distance) / (end - full)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 fn continent_of(index: &MapIndex, request: &AddLandmass, partition: &Partition) -> Result<i64, MapError> {
