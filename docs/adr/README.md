@@ -98,3 +98,4 @@ Implementation rationale for contributors. For using the server, start with the 
 88. [The stdio server answers before the workspaces load](0092-stdio-answers-before-workspaces-load.md)
 89. [An island with relief on an existing map](0093-add-landmass.md)
 90. [One connected terrain system built from shared pixel fields](0094-connected-terrain-system.md)
+91. [Source facts kept between calls](0095-source-facts-kept-between-calls.md)

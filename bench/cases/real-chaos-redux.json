@@ -179,6 +179,8 @@
       "title": "A focused trace lists only its own files and stays under 8 KB",
       "evidence": "Live test: every reply carried 12 unrelated filesScanned entries (on_actions of other events).",
       "tool": "hoi4.event_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "mode": "trace",
         "selector": {
@@ -206,6 +208,8 @@
       "title": "An unknown decision id is an explicit not-found",
       "evidence": "No decision named chaosx_no_such_decision exists.",
       "tool": "hoi4.decision_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "mode": "inspect",
         "id": "chaosx_no_such_decision",
@@ -236,6 +240,8 @@
       "title": "An unknown window is a small not-found, not a huge artifact",
       "evidence": "Live test: a missing GUI window returned a 116 MB artifact.",
       "tool": "hoi4.gui_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "windowName": "chaosx_no_such_window"
       },
@@ -285,6 +291,8 @@
       "title": "A sweep of a decision uses the decision adapter and the requested 5 steps",
       "evidence": "death_consume_another_island in common/decisions/010_death_decisions.txt:22 is a decision with ai_will_do and no mission timeout. Live test: decision_ai_will_do came back as mission_ai_will_do with 1 sweep point instead of 5.",
       "tool": "hoi4.probability_analyze",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "analysis": "sweep",
         "adapter": "decision_ai_will_do",
@@ -389,6 +397,8 @@
       "title": "Text scripted localisation shows as written is information, not a problem",
       "evidence": "common/scripted_localisation/chaosx_scripted_localisation_settings.txt:62 uses localization_key = \"event_system.enabled\" to show a setting name as written.",
       "tool": "hoi4.localisation_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "mode": "audit"
       },
@@ -429,6 +439,8 @@
       "title": "An unknown idea is an explicit not-found",
       "evidence": "No file of the game or Chaos Redux defines chaosx_no_such_idea.",
       "tool": "hoi4.idea_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "kind": "idea",
         "id": "chaosx_no_such_idea"
@@ -451,6 +463,8 @@
       "title": "Raids named by their id instead of raid_type_<id> are not reported",
       "evidence": "common/raids/016_brilliant_scientist_biological_raids.txt defines brilliant_scientist_anthrax_battlefield_biological_raid; the mod localises it as brilliant_scientist_anthrax_battlefield_biological_raid and _desc rather than raid_type_<id>.",
       "tool": "hoi4.system_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "kind": "raid",
         "audit": true
@@ -514,6 +528,8 @@
       "title": "Chaos Redux orders of battle have no unit problems",
       "evidence": "Hand-checked sweep (2026-11-06): the 15 history/units files of Chaos Redux name only templates, sub-units, equipment, variants, provinces and states that load.",
       "tool": "hoi4.unit_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "kind": "oob",
         "audit": true
@@ -556,6 +572,8 @@
       "title": "Chaos Redux sounds name only audio files and sounds that load",
       "evidence": "Hand-checked sweep (2026-11-06) of the 1209 sound, sound effect and music definitions Chaos Redux makes.",
       "tool": "hoi4.asset_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "kind": "sound",
         "audit": true
@@ -744,6 +762,8 @@
       "title": "impact_inspect for a symbol nothing defines is an explicit not-found",
       "evidence": "No file defines the scripted effect chaosx_no_such_effect.",
       "tool": "hoi4.impact_inspect",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "symbols": [
           {
@@ -803,6 +823,8 @@
       "title": "Two event files the game loads without unknown-command errors have no invented names",
       "evidence": "events/000_chaosx_events.txt and events/001_communism_spread.txt load in game 1.19.4.2; a guard run on 2026-11-06 with the engine reported verdict clean for both. A name the guard reports in them would be a false positive.",
       "tool": "hoi4.script_guard",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "paths": ["events/000_chaosx_events.txt", "events/001_communism_spread.txt"]
       },
@@ -824,6 +846,8 @@
       "title": "The whole-mod check of the health audit runs on a large mod and the answer stays inline",
       "evidence": "Chaos Redux is the largest maintainer mod; the engine check, localisation audit and script validation each run on it, and ten ranked problems fit the 32 KiB reply.",
       "tool": "hoi4.mod_health",
+      "timing": "warm",
+      "repeat": 5,
       "arguments": {
         "checks": ["engine_check", "localisation", "script"]
       },

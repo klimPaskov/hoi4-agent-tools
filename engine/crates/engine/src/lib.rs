@@ -26,6 +26,7 @@ pub mod repair;
 pub mod report;
 pub mod roundtrip;
 pub mod source_lookup;
+pub mod source_cache;
 pub mod sprite_audit;
 pub mod sprite_trace;
 pub mod sprites;
