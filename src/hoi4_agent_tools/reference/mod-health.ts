@@ -197,6 +197,11 @@ const descriptions: Readonly<Record<string, Description>> = {
     fix: 'Save these textures as BC3 or uncompressed DDS.',
     weight: 75,
   },
+  ASSET_CREDITS_TOO_SHORT: {
+    title: 'A short interface/credits.txt, which crashed the game at the main menu',
+    fix: "Remove the file so the game's own credits load, or make it at least 90 lines long.",
+    weight: 100,
+  },
   ASSET_FILE_MISSING: {
     title: 'Sounds whose audio file is missing',
     fix: 'Add the audio file, or correct its path.',

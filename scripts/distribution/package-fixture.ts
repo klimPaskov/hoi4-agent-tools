@@ -126,7 +126,7 @@ export interface InstalledPackageFixture {
   tarballPath: string;
 }
 
-function npmInvocation(arguments_: readonly string[]): readonly [string, string[]] {
+export function npmInvocation(arguments_: readonly string[]): readonly [string, string[]] {
   const configuredCli = process.env.npm_execpath;
   if (configuredCli !== undefined && /\.(?:c|m)?js$/iu.test(configuredCli)) {
     return [process.execPath, [configuredCli, ...arguments_]];
@@ -205,6 +205,23 @@ export function forbiddenPackedPaths(files: readonly PackedFile[]): string[] {
       );
     })
     .sort();
+}
+
+/**
+ * npm 12 stopped reading and packing `npm-shrinkwrap.json` on purpose (npm's own package-lock
+ * documentation), so a pack made with it lacks the file whatever `files` says. The check stays
+ * strict (D-88); the message says which npm to use instead of reading like a packaging bug.
+ */
+export const PACKAGE_NPM_VERSION_REQUIRED = '11.16.0';
+
+export function missingRequiredFilesMessage(
+  missing: readonly string[],
+  npmVersion?: string,
+): string {
+  const base = `missing required files: ${missing.join(', ')}`;
+  const major = npmVersion === undefined ? Number.NaN : Number.parseInt(npmVersion, 10);
+  if (!missing.includes('npm-shrinkwrap.json') || !(major >= 12)) return base;
+  return `${base}. This npm (${npmVersion}) no longer packs npm-shrinkwrap.json by design: npm 12 stopped reading and writing it, and a consumer's npm 12 ignores the one inside a dependency. The release workflows pin npm ${PACKAGE_NPM_VERSION_REQUIRED}, which packs it. Run the package checks with that npm (for example npx npm@${PACKAGE_NPM_VERSION_REQUIRED} run pack:check) and keep the file in REQUIRED_PACKAGE_FILES (issue 259).`;
 }
 
 export function missingRequiredPackedPaths(files: readonly PackedFile[]): string[] {
@@ -321,7 +338,16 @@ export async function buildPackAndInstall(
   }
   const missing = missingRequiredPackedPaths(pack.files);
   if (missing.length > 0) {
-    throw new Error(`Package is missing required files: ${missing.join(', ')}`);
+    const [versionExecutable, versionArguments] = npmInvocation(['--version']);
+    const npmVersion = await runCommand(versionExecutable, versionArguments, {
+      cwd: absoluteProjectRoot,
+      env: cleanEnvironment(),
+      timeoutMs: PACKAGE_LIFECYCLE_TIMEOUT_MS,
+    }).then(
+      ({ stdout }) => stdout.trim(),
+      () => undefined,
+    );
+    throw new Error(`Package is ${missingRequiredFilesMessage(missing, npmVersion)}`);
   }
 
   const [installExecutable, installArguments] = npmInvocation([

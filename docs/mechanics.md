@@ -8,6 +8,7 @@ Supply `expectedRevision` when continuing analysis against a reviewed scan.
 
 `hoi4.mechanic_test` copies a versioned scenario, selects each active source effect, applies explicit steps, and evaluates typed assertions.
 Source selectors support `scripted_effect`, `event_option`, `decision`, and `focus_reward`; event options also need `option`.
+The scenario declares the starting state: `state` for variables and resources, `flags` for country flags (`"flags": ["envoy_ready"]`) and `globalFlags` for global ones. With `closedFlags: true` a flag you do not list counts as not set; without it, an effect that tests such a flag stays unresolved. The linked report's `finalState` holds the flags and variables after the last step.
 An `advance_days` step only expires modeled timed flags; it never runs on actions.
 
 ```json

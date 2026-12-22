@@ -39,6 +39,34 @@ describe('bounded mechanic interpreter', () => {
     expect(runner.result().complete).toBe(true);
   });
 
+  it('starts from declared country flags and runs the branch they gate (issue 372)', () => {
+    const effect = `
+      if = {
+        limit = { has_country_flag = envoy_ready }
+        add_to_variable = { treasury = -3 }
+        clr_country_flag = envoy_ready
+        set_country_flag = envoy_sent
+      }
+    `;
+    const run = (flags: string[]) => {
+      const runner = new MechanicInterpreter(
+        { ...scenario(), flags, closedFlags: true },
+        definitions,
+        new Map(),
+      );
+      runner.execute(parseMechanicBlock(effect));
+      return runner.result();
+    };
+    expect(run(['envoy_ready'])).toMatchObject({
+      complete: true,
+      state: { scenario: { flags: ['envoy_sent'], state: { treasury: 7 } } },
+    });
+    expect(run([])).toMatchObject({
+      complete: true,
+      state: { scenario: { flags: [], state: { treasury: 10 } } },
+    });
+  });
+
   it('models unscoped temporary-variable arithmetic and scope-valued assignments', () => {
     const runner = new MechanicInterpreter(
       {

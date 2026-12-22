@@ -54,7 +54,10 @@ export async function guardedFiles(
         );
       const info = await stat(absolute).catch(() => undefined);
       if (info?.isFile() !== true)
-        throw new ServiceError('SCRIPT_GUARD_FILE_NOT_FOUND', `The mod has no file ${relative}`);
+        throw new ServiceError(
+          'SCRIPT_GUARD_FILE_NOT_FOUND',
+          `The mod has no file ${relative}. The guard checks only the mod's own files, not those of the game or a dependency`,
+        );
       files.push(relative);
     }
     return { files: [...new Set(files)], candidates: files.length };

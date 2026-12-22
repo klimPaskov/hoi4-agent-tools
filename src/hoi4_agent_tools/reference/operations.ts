@@ -1,4 +1,4 @@
-import { realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CoreEngine, ScanSnapshot } from '../core/engine.js';
 import { hashCanonical } from '../core/canonical.js';
@@ -1395,6 +1395,30 @@ async function healthLocalisation(
   };
 }
 
+/**
+ * A mod `interface/credits.txt` shorter than about 90 lines aborted the game at the main menu
+ * with `std::bad_alloc` and left nothing in error.log (issue 191, Linux, game 1.19.4.2). The
+ * limit is that observed length, not the length of the game's own file (6,269 lines in 1.20.3):
+ * large released mods load with a much shorter file, the shortest measured being 363 lines.
+ */
+const CREDITS_PATH = 'interface/credits.txt';
+const CREDITS_MINIMUM_LINES = 90;
+
+async function creditsFinding(modRoot: string): Promise<HealthFinding | undefined> {
+  const bytes = await readFile(path.join(modRoot, CREDITS_PATH)).catch(() => undefined);
+  if (bytes === undefined) return undefined;
+  const text = bytes.toString('latin1');
+  const breaks = text.match(/\r\n|\r|\n/gu)?.length ?? 0;
+  const lines = breaks + (text === '' || /[\r\n]$/u.test(text) ? 0 : 1);
+  if (lines >= CREDITS_MINIMUM_LINES) return undefined;
+  return {
+    code: 'ASSET_CREDITS_TOO_SHORT',
+    severity: 'error',
+    message: `${CREDITS_PATH} has ${lines} lines. A file shorter than about ${CREDITS_MINIMUM_LINES} lines crashed the game at the main menu (std::bad_alloc, nothing in error.log).`,
+    path: CREDITS_PATH,
+  };
+}
+
 /** The engine's sprite and flag audits, without what players would not notice. */
 async function healthAssets(
   workspace: ResolvedWorkspace,
@@ -1402,6 +1426,11 @@ async function healthAssets(
 ): Promise<Omit<CheckRun, 'check' | 'ms'>> {
   const findings: HealthFinding[] = [];
   const counts: Record<string, number> = {};
+  const credits = await creditsFinding(workspace.modRoot);
+  if (credits !== undefined) {
+    findings.push(credits);
+    counts[credits.code] = 1;
+  }
   for (const kind of ['sprite', 'flag'] as const) {
     const inspected = await inspectAssets(
       workspace,
