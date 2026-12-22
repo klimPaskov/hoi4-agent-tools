@@ -1,1 +1,0 @@
-- `npm run pack:check` and the package install test now explain a missing `npm-shrinkwrap.json` when the host npm is 12 or newer: npm 12 stopped packing it on purpose, the release workflows pin npm 11.16.0, and the checks stay strict. The development guide documents the npm 12 behavior and the `bundleDependencies` route. Closes #259.

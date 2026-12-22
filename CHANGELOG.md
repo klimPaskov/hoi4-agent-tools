@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 4.24.0 - 2026-12-22
+
+- A render PNG over 1 MiB is no longer cut at the chunk size when a client reads it. A `resources/read` of an image artifact with no `offset` or `length` selector now returns the whole file up to 16 MiB (`imageWholeReadLimit` in the resource's metadata). An artifact link over 1 MiB that still reads in chunks (any non-image, or an image above 16 MiB) now says so in its description: the total size, the chunk count, and to follow `continuationUri` until `complete` is true. Closes #240.
+- The shipped `CHANGELOG.md` no longer names a real unreleased mod or its test island: four entries now use invented names of the same shape, and a package test refuses a list of such names in every file the package ships (the packed file list plus the sources that build into `dist/`).
+- `hoi4.mod_health` reports a mod `interface/credits.txt` shorter than about 90 lines as `ASSET_CREDITS_TOO_SHORT`. Such a file crashed the game at the main menu with nothing in `error.log` (#191).
+- `hoi4.gui_inspect` and `hoi4.gui_render` report a text box whose `scrollbartype` names an `extendedScrollbarType` or no declared scrollbar as `GUI_TEXT_SCROLLBAR_CRASHES_GAME`, because the game crashes while it loads the file (#242).
+- `hoi4.gui_inspect` and `hoi4.gui_render` report a quoted lower-case `orientation` on a top-level window and a quoted lower-case `format` on a text box as `GUI_VALUE_REFUSED_BY_ENGINE` (#249).
+- `hoi4.scenario_test` answers a mistake in a suite file with `INVALID_ARGUMENTS` that names the case and field, instead of an internal error that advised a retry (#371).
+- `hoi4.script_guard` says that it checks only the mod's own files when a named file is not in the mod (#277).
+- Docs: the mechanic test guide shows how a scenario starts with country and global flags (#372).
+- `hoi4.gui_render` aligns a text box that repeats `format` by the last value instead of drawing it left, and reports the repeat as `GUI_KEY_REPEATED` (#256).
+- `hoi4.gui_render` lays the children of a container out inside its `margin`, as the game does, so the last row of a scrolled list can be reached.
+- Docs: the focus tree comparison previews are redrawn with the game-view renderer in the game's own look, and the comparison page, README and examples say so.
+- `hoi4.event_render` with `view: "window"` takes a file, a namespace or a manifest with a list of event IDs. It reads the sources once and draws up to 30 event windows per call, one PNG each, and `nextAfterEventId` continues a longer list with `afterEventId`. Before, each window needed its own call.
+- `hoi4.gui_render` and `hoi4.gui_inspect` parse a window's scripted GUI file and its conditions once per render. Every state, resolution and scenario picture parsed them again, which took about a third of the working time on a window with many scripted GUIs in a large mod.
+- An idle server frees the memory of the tools that run inside it, such as `hoi4.script_validate`, `hoi4.source_lookup` and `hoi4.reference_search`, ten minutes after their last call. It kept every scan until the client closed. `serverCacheReleaseSeconds` changes the time. A job worker now also counts file and picture buffers when it decides whether to stay loaded after a big job.
+- `hoi4.map_rewrite` no longer ends in `INTERNAL_ERROR` after its work is done. The answer check did not know the stated baseline, the changed-file summary, the territory report or the outputs of a new world, so newer clients lost a finished preview, and a write reported an error although its files were written. An answer with a field the check does not know is now delivered, and the server log names the field.
+- `npm run pack:check` and the package install test now explain a missing `npm-shrinkwrap.json` when the host npm is 12 or newer: npm 12 stopped packing it on purpose, the release workflows pin npm 11.16.0, and the checks stay strict. The development guide documents the npm 12 behavior and the `bundleDependencies` route. Closes #259.
+- Added `hoi4.oob_write`, which adds, replaces or removes one division template, division, fleet or air-wing block of a mod `history/units` file and changes nothing else in it, in the `advanced` profile. The block is typed input rendered in the game's own layout, and the write checks the sub-units, equipment, provinces (land for divisions, coastal or sea for fleets), states and templates the block names against the mod and the game, refuses a layout it cannot place safely, and reports a template's regiment count and combat width. `createFile` makes a missing file, and `wireOob` with `country` also sets the `oob` line of the country's history file in the same journaled transaction. A replace refuses an old block that holds a key it cannot write back (such as `priority`, `is_locked`, `override_model` or `creator`) instead of deleting it, and names the key and its line. `apply: false` returns the diff.
+- Map docs: ADR 0094 records the direction for one connected terrain system (uplift, erosion, drainage, rivers, temperature and moisture, then terrain, colours and trees per pixel), and the terrain methods register lists the methods considered with licence and status.
+
 ## 4.23.1 - 2026-12-20
 
 - River generation (`create_world`, `add_landmass`) writes only the river widths the base game's `rivers.bmp` uses: computed widths 5 and 8 become 6 and 9. The map check gains `MAP_RIVER_WIDTH_UNUSED`, a warning for river pixels of width 5 or 8.

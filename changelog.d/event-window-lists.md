@@ -1,1 +1,0 @@
-- `hoi4.event_render` with `view: "window"` takes a file, a namespace or a manifest with a list of event IDs. It reads the sources once and draws up to 30 event windows per call, one PNG each, and `nextAfterEventId` continues a longer list with `afterEventId`. Before, each window needed its own call.

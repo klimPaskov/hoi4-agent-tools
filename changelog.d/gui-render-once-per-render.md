@@ -1,1 +1,0 @@
-- `hoi4.gui_render` and `hoi4.gui_inspect` parse a window's scripted GUI file and its conditions once per render. Every state, resolution and scenario picture parsed them again, which took about a third of the working time on a window with many scripted GUIs in a large mod.
