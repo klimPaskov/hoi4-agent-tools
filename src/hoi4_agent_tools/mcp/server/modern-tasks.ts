@@ -13,6 +13,7 @@ import {
   operationTaskStatus,
   type OperationTaskOptions,
 } from '../../core/operation-tasks.js';
+import { checkFinishedAnswer } from '../../core/operation-result.js';
 import { ServiceError } from '../../core/result.js';
 import { taskToolCatalog } from './task-tool-catalog.js';
 
@@ -103,7 +104,7 @@ function modernToolResult(record: JobRecord, result: Record<string, unknown>) {
   if (definition === undefined)
     throw new ServiceError('TASK_TOOL_UNSUPPORTED', 'The task tool is not registered');
   if (!parsed.isError || parsed.structuredContent !== undefined)
-    definition.outputSchema.parse(parsed.structuredContent);
+    checkFinishedAnswer(definition.name, definition.outputSchema, parsed.structuredContent);
   return { ...parsed, resultType: 'complete' as const, ttlMs: 0, cacheScope: 'private' as const };
 }
 

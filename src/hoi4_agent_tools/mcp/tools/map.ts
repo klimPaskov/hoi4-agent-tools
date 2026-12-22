@@ -233,6 +233,53 @@ const mapRenderDataSchema = z
 const mapInspectOutputSchema = strictOperationResultSchema(
   z.union([mapWorkspaceInspectDataSchema, mapRenderDataSchema]),
 );
+const worldOutputsSchema = z
+  .object({
+    operationId: z.string().max(256),
+    written: nonNegativeIntegerSchema,
+    retired: nonNegativeIntegerSchema,
+    released: nonNegativeIntegerSchema,
+    retiredFiles: z.array(z.string()),
+    releasedFiles: z.array(z.string()),
+    truncated: z.boolean(),
+  })
+  .strict();
+const worldRealmsSchema = z
+  .object({
+    operationId: z.string().max(256),
+    countries: z.array(z.record(z.string(), z.unknown())).max(100),
+    countryCount: nonNegativeIntegerSchema,
+    unownedStates: z.array(z.unknown()),
+    unownedStateCount: nonNegativeIntegerSchema,
+  })
+  .strict();
+const changedSummarySchema = z
+  .object({
+    total: nonNegativeIntegerSchema,
+    created: nonNegativeIntegerSchema,
+    removed: nonNegativeIntegerSchema,
+    modified: nonNegativeIntegerSchema,
+    folders: z.array(
+      z
+        .object({
+          folder: z.string(),
+          created: nonNegativeIntegerSchema,
+          removed: nonNegativeIntegerSchema,
+          modified: nonNegativeIntegerSchema,
+        })
+        .strict(),
+    ),
+    omittedFolders: nonNegativeIntegerSchema,
+  })
+  .strict();
+const statedBaselineSchema = z
+  .object({
+    stated: sha256Schema,
+    matched: z.boolean(),
+    accepted: nonNegativeIntegerSchema,
+    insideFootprint: nonNegativeIntegerSchema,
+  })
+  .strict();
 const mapPlanOutputSchema = strictOperationResultSchema(
   z
     .object({
@@ -247,6 +294,11 @@ const mapPlanOutputSchema = strictOperationResultSchema(
       semanticDiffTruncated: z.boolean(),
       fileCount: nonNegativeIntegerSchema,
       artifactCount: nonNegativeIntegerSchema,
+      changedSummary: changedSummarySchema.optional(),
+      baseline: statedBaselineSchema.optional(),
+      territory: z.array(z.record(z.string(), z.unknown())).optional(),
+      outputs: z.array(worldOutputsSchema).max(16).optional(),
+      realms: z.array(worldRealmsSchema).max(16).optional(),
       geography: z
         .array(
           z
