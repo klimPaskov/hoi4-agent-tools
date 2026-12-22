@@ -235,9 +235,39 @@ const eventWindowDataSchema = z
   })
   .strict();
 
+const eventWindowsDataSchema = z
+  .object({
+    view: z.literal('window'),
+    revision: sha256Schema,
+    selectedEvents: nonNegativeIntegerSchema,
+    windows: z
+      .array(
+        z
+          .object({
+            eventId: z.string().max(256),
+            eventType: z.string().max(64),
+            windowName: z.string().max(128),
+            artifact: z.string().max(512),
+            width: nonNegativeIntegerSchema,
+            height: nonNegativeIntegerSchema,
+            findings: z.array(z.string().max(128)).max(32),
+          })
+          .strict(),
+      )
+      .max(30),
+    skipped: z
+      .array(z.object({ eventId: z.string().max(256), code: z.string().max(128) }).strict())
+      .max(100),
+    nextAfterEventId: z.string().max(256).optional(),
+    offlineRepresentation: z.literal(true),
+    fidelityNote: z.string().max(2_000),
+  })
+  .strict();
+
 const eventRenderOutputSchema = strictOperationResultSchema(
   z.union([
     eventWindowDataSchema,
+    eventWindowsDataSchema,
     z
       .object({
         view: eventRenderViewSchema.exclude(['window']),
@@ -345,7 +375,7 @@ export const eventTaskTools = [
     name: 'hoi4.event_render',
     title: 'Preview event chains',
     description:
-      'Preview event routes, options, timing, state and scope as JSON, SVG and PNG. Example: {"view":"overview","selector":"my_mod"}. Images are linked artifacts; calls that cannot be resolved statically stay explicit unresolved edges.',
+      'Preview event routes, options, timing, state and scope as JSON, SVG and PNG. Example: {"view":"overview","selector":"my_mod"}. View window draws event popups: one event, or a file, namespace or manifest page by page. Images are linked artifacts; calls that cannot be resolved statically stay explicit unresolved edges.',
     inputSchema: eventRenderInputSchema,
     outputSchema: eventRenderOutputSchema,
     annotations: readOnlyEventTool,

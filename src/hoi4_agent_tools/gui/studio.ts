@@ -7,6 +7,7 @@ import {
   publicArtifactLink,
   type ArtifactProvenance,
   type ArtifactWrite,
+  type StoredArtifact,
 } from '../core/artifacts.js';
 import {
   compareCodeUnits,
@@ -923,6 +924,8 @@ function withGraphDiagnostics(
   };
 }
 
+const PICTURES_PER_CATALOG = 10;
+
 const galleryStates: readonly GuiPreviewState[] = [
   'normal',
   'hover',
@@ -970,6 +973,23 @@ export interface GuiStudioRenderInput extends RenderProgress {
   sourceBaseline?: GuiTextPackageFileInput;
   principal?: string;
   signal?: AbortSignal;
+}
+
+export interface GuiStudioPicturesInput {
+  workspaceId: string;
+  windowName: string;
+  /** One picture each, in this order. */
+  scenarios: readonly { name: string; scenario: unknown }[];
+  principal?: string;
+  signal?: AbortSignal;
+}
+
+export interface GuiStudioPicture {
+  name: string;
+  scene: GuiScene;
+  width: number;
+  height: number;
+  artifact: StoredArtifact;
 }
 
 export interface GuiStudioLintInput extends RenderProgress {
@@ -1919,6 +1939,79 @@ export class ScriptedGuiStudio {
       comparison: JSON.parse(comparison.json) as unknown,
     })}\n`;
     return { before, after, comparison, evidenceJson, graph: scanned.graph };
+  }
+
+  /**
+   * One window drawn once per scenario, cropped to the window. The sources are scanned once for
+   * all of them, and each picture is stored before the next one is drawn, so a long list holds
+   * one picture in memory.
+   */
+  public async renderPictures(
+    input: GuiStudioPicturesInput,
+  ): Promise<{ filesScanned: readonly string[]; pictures: GuiStudioPicture[] }> {
+    const workspace = this.resolver.get(input.workspaceId, input.principal);
+    const requested = input.scenarios.map(({ name, scenario }) => ({
+      name,
+      scenario: parsePreviewScenario(scenario),
+    }));
+    const scenarios = requested.map(({ scenario }) => scenario);
+    const scanned = await this.scanWindow(
+      input.workspaceId,
+      input.windowName,
+      input.principal,
+      input.signal,
+      scenarios.map(({ language }) => language),
+      scenarioSpriteNames(scenarios),
+      scenarioTemplateNames(scenarios),
+      scenarioCountryAssetPatterns(scenarios),
+      scenarioLocalisationKeys(scenarios),
+      scenarios.some(({ tooltip }) => tooltip !== undefined),
+    );
+    let definitions: ClausewitzEvaluationDefinitions | undefined;
+    let catalog: GuiAssetCatalog | undefined;
+    const pictures: GuiStudioPicture[] = [];
+    for (const [index, { name, scenario }] of requested.entries()) {
+      input.signal?.throwIfAborted();
+      // Decoded textures count against a catalog's budget, so a long list starts a new one.
+      if (catalog === undefined || index % PICTURES_PER_CATALOG === 0)
+        catalog = new GuiAssetCatalog(
+          scanned.graph,
+          scanned.files,
+          new RenderBudget(),
+          scenario.language,
+          scanned.linkedFolders,
+        );
+      const scene = await buildGuiScene(
+        scanned.graph,
+        scanned.files,
+        input.windowName,
+        resolveScenarioScriptedLocalisation(
+          scanned.graph,
+          input.windowName,
+          scenario,
+          () => (definitions ??= ClausewitzEvaluationDefinitions.build(scanned)),
+        ),
+        catalog,
+      );
+      const render = await renderGuiScene(
+        scene,
+        ['full', 'cropped'],
+        input.signal,
+        new RenderBudget(),
+      );
+      const image = render.images.find(({ variant }) => variant === 'cropped') ?? fullImage(render);
+      const artifact = await this.artifacts.putChunked(
+        workspace,
+        `${safeSlug(name)}.png`,
+        'image/png',
+        image.png,
+        guiArtifactProvenance(scanned.graph, 'gui-window-picture', scene),
+        undefined,
+        input.signal,
+      );
+      pictures.push({ name, scene, width: image.width, height: image.height, artifact });
+    }
+    return { filesScanned: scanned.graph.filesScanned, pictures };
   }
 
   public async renderAndStore(input: GuiStudioRenderInput): Promise<GuiArtifactSet> {
