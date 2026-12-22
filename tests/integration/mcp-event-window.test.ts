@@ -233,6 +233,74 @@ describe('hoi4.event_render view window', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(unknown.structuredContent.code).toBe('EVENT_NOT_FOUND');
   });
 
+  it('draws the windows of a file page by page, the same pictures as single calls', async () => {
+    const { client } = await fixture();
+    const windows = async (extra: Record<string, unknown>): Promise<RenderedContent> =>
+      (await client.callTool(
+        {
+          name: 'hoi4.event_render',
+          arguments: {
+            workspaceId: 'test',
+            view: 'window',
+            selector: { kind: 'file', sourcePath: 'events/evwin.txt' },
+            ...extra,
+          },
+        },
+        undefined,
+        { timeout: TEST_TIMEOUT_MS },
+      )) as unknown as RenderedContent;
+    const first = await windows({ maxWindows: 2 });
+    expect(first.structuredContent.code).toBe('EVENT_WINDOWS_RENDERED');
+    expect(first.structuredContent.data).toMatchObject({
+      selectedEvents: 4,
+      nextAfterEventId: 'evwin.2',
+      skipped: [],
+      windows: [
+        { eventId: 'evwin.1', windowName: 'EventWindow' },
+        { eventId: 'evwin.2', windowName: 'EventWindow_News' },
+      ],
+    });
+    expect(first.structuredContent.artifacts).toHaveLength(2);
+    expect(first.content.some(({ type }) => type === 'image')).toBe(false);
+    expect(first.structuredContent.diagnostics.map(({ code }) => code)).toContain(
+      'EVENT_WINDOW_PICTURE_SPRITE_MISSING',
+    );
+    const second = await windows({ maxWindows: 2, afterEventId: 'evwin.2' });
+    expect(second.structuredContent.data).toMatchObject({
+      skipped: [{ eventId: 'evwin.4', code: 'EVENT_WINDOW_HIDDEN' }],
+      windows: [{ eventId: 'evwin.3' }],
+    });
+    expect(second.structuredContent.data).not.toHaveProperty('nextAfterEventId');
+
+    const link = first.structuredContent.artifacts[0] as unknown as { uri: string };
+    const stored = (await client.readResource({ uri: link.uri })).contents[0] as { blob?: string };
+    const single = await renderWindow(client, 'evwin.1');
+    expect(stored.blob).toBe(single.content.find(({ type }) => type === 'image')?.data);
+
+    const wrong = await windows({ afterEventId: 'evwin.99' });
+    expect(wrong.structuredContent.code).toBe('EVENT_WINDOW_CURSOR_NOT_FOUND');
+  });
+
+  it('draws a list of event IDs and names the unknown ones', async () => {
+    const { client } = await fixture();
+    const result = (await client.callTool(
+      {
+        name: 'hoi4.event_render',
+        arguments: {
+          workspaceId: 'test',
+          view: 'window',
+          selector: { kind: 'manifest', manifest: { eventIds: ['evwin.3', 'evwin.99'] } },
+        },
+      },
+      undefined,
+      { timeout: TEST_TIMEOUT_MS },
+    )) as unknown as RenderedContent;
+    expect(result.structuredContent.data).toMatchObject({
+      windows: [{ eventId: 'evwin.3' }],
+      skipped: [{ eventId: 'evwin.99', code: 'EVENT_NOT_FOUND' }],
+    });
+  });
+
   it('says what is missing when no interface file defines the event window', async () => {
     const { client } = await fixture(false);
     const result = await renderWindow(client, 'evwin.1');

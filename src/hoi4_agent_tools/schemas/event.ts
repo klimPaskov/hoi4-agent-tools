@@ -149,6 +149,8 @@ export const eventRenderRequestSchema = z
     expandHelpers: z.boolean().optional(),
     includeHtml: z.boolean().optional(),
     refresh: z.boolean().optional(),
+    maxWindows: z.number().int().min(1).max(30).optional(),
+    afterEventId: eventIdSchema.optional(),
   })
   .strict();
 

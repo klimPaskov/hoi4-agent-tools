@@ -197,6 +197,12 @@ export const serverConfigurationSchema = z
      * reuses them between calls. `0` releases them as soon as a call ends.
      */
     idleCacheReleaseSeconds: z.number().int().min(0).max(3_600).default(30),
+    /**
+     * The same release for the tools that run inside the server process, such as script checks and
+     * documentation search. It is longer because no warm worker keeps their scans; `0` releases
+     * them as soon as a call ends.
+     */
+    serverCacheReleaseSeconds: z.number().int().min(0).max(86_400).default(600),
     scanMaxBytes: z
       .number()
       .int()

@@ -26,7 +26,26 @@ export function guiExplicitConditionValues(
   return values;
 }
 
-function parsedCondition(expression: string): { block?: BlockNode; invalid: boolean } {
+interface ParsedCondition {
+  readonly block?: BlockNode;
+  readonly invalid: boolean;
+}
+
+const PARSED_CONDITIONS_MAX = 4096;
+/** Parsed conditions by their text: every scene of a render evaluates the same ones. */
+const parsedConditions = new Map<string, ParsedCondition>();
+
+/** The parsed form of a condition. It is shared between calls, so no caller may change it. */
+function parsedCondition(expression: string): ParsedCondition {
+  const known = parsedConditions.get(expression);
+  if (known !== undefined) return known;
+  const parsed = parseCondition(expression);
+  if (parsedConditions.size >= PARSED_CONDITIONS_MAX) parsedConditions.clear();
+  parsedConditions.set(expression, parsed);
+  return parsed;
+}
+
+function parseCondition(expression: string): ParsedCondition {
   const text = expression.trim();
   const document = parseClausewitz(
     Buffer.from(`condition = ${text.startsWith('{') ? text : `{ ${text} }`}`),

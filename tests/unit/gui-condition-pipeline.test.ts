@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
+import { sourceDocuments } from '../../src/hoi4_agent_tools/core/source/cache.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { ScriptedGuiStudio, renderGuiScene } from '../../src/hoi4_agent_tools/gui/index.js';
 import { scenarioMatrixEvidence } from '../../src/hoi4_agent_tools/gui/studio.js';
@@ -72,6 +73,38 @@ async function fixture() {
 }
 
 describe('generated scenario to production GUI render', () => {
+  it('parses a scripted GUI file and its conditions once, however many pictures a render draws', async () => {
+    const studio = await fixture();
+    const lookups = vi.spyOn(sourceDocuments, 'get');
+    const parses = async (states: Array<'normal' | 'hover' | 'selected' | 'locked'>) => {
+      lookups.mockClear();
+      const rendered = await studio.renderAndStore({
+        workspaceId: 'fixture',
+        windowName: 'condition_window',
+        scenario: { id: 'repeat', values: { a: 10, b: 10 } },
+        states,
+        resolutions: [{ width: 640, height: 280 }],
+      });
+      const keys = lookups.mock.calls.map(([key]) => key);
+      return {
+        pictures: rendered.stateScenes.length,
+        file: keys.filter((key) => key.endsWith('common/scripted_guis/conditions.txt')).length,
+        conditions: keys.filter((key) => key.endsWith('scenario:condition')).length,
+      };
+    };
+    try {
+      await parses(['normal']);
+      const one = await parses(['normal']);
+      const four = await parses(['normal', 'hover', 'selected', 'locked']);
+      expect(one.pictures).toBe(1);
+      expect(four.pictures).toBe(4);
+      expect(four.file).toBe(one.file);
+      expect(four.conditions).toBe(0);
+    } finally {
+      lookups.mockRestore();
+    }
+  });
+
   it('keeps missing dynamic visible/enabled properties unresolved until boolean values are declared', async () => {
     const studio = await fixture();
     const preview = async (id: string, values: Record<string, string | number | boolean>) =>

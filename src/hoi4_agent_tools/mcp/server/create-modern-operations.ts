@@ -17,8 +17,8 @@ import { z } from 'zod/v4';
 import type { CoreEngine } from '../../core/engine.js';
 import { isJobControlTool, JobControlService } from '../../core/job-controls.js';
 import type { OperationContext } from '../../core/operation-context.js';
+import { checkFinishedAnswer, errorResult } from '../../core/operation-result.js';
 import { OperationTaskService, releaseIdleWorkers } from '../../core/operation-tasks.js';
-import { errorResult } from '../../core/operation-result.js';
 import { PACKAGE_NAME, PACKAGE_VERSION } from '../../version.js';
 import { MODERN_TASK_ROUTES, ModernTaskRoutingServer } from '../transports/modern-task-routing.js';
 import { registerModernResources } from '../resources/register-modern.js';
@@ -205,7 +205,8 @@ export function createModernOperationServer(
             ),
           modernProgressReporter(extra),
         );
-        definition.outputSchema?.parse(result.structuredContent);
+        if (definition.outputSchema !== undefined)
+          checkFinishedAnswer(definition.name, definition.outputSchema, result.structuredContent);
         return CallToolResultSchema.parse({
           ...result,
           resultType: 'complete',

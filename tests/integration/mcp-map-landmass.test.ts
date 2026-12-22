@@ -8,6 +8,7 @@ import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/confi
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { createMcpServer } from '../../src/hoi4_agent_tools/mcp/server/create.js';
+import { mapTaskTools } from '../../src/hoi4_agent_tools/mcp/tools/map.js';
 import type { GeographyModelInput } from '../../src/hoi4_agent_tools/schemas/geography.js';
 
 /**
@@ -25,6 +26,7 @@ afterEach(async () => {
 interface PublicResult {
   status: string;
   code: string;
+  data: Record<string, unknown>;
   changedFiles: string[];
   blockers: Array<{ code: string; message: string }>;
   diagnostics: Array<{ code: string; severity: string; message: string }>;
@@ -147,11 +149,16 @@ function landmass(extra: Record<string, unknown> = {}) {
   };
 }
 
+const mapRewriteOutput = mapTaskTools.find(({ name }) => name === 'hoi4.map_rewrite')!.outputSchema;
+
 async function rewrite(client: Client, args: Record<string, unknown>): Promise<PublicResult> {
   const result = await client.callTool({
     name: 'hoi4.map_rewrite',
     arguments: { workspaceId: 'test', ...args },
   });
+  // Clients of the newer protocol get this exact check before the answer; a field it does not
+  // know turned a finished map write into an internal error.
+  if (result.structuredContent !== undefined) mapRewriteOutput.parse(result.structuredContent);
   return result.structuredContent as unknown as PublicResult;
 }
 
@@ -229,7 +236,20 @@ describe('add_landmass through hoi4.map_rewrite', () => {
     expect(preview.status, JSON.stringify(preview.blockers)).toBe('ok');
     expect(await inventory(modRoot)).toEqual(before);
 
-    const written = await rewrite(client, { operations: [landmass()] });
+    const stated = await fingerprint(client);
+    const checked = await rewrite(client, {
+      preview: true,
+      baselineFingerprint: stated,
+      operations: [landmass()],
+    });
+    expect(checked.status, JSON.stringify(checked.blockers)).toBe('ok');
+    expect(checked.data).toMatchObject({ baseline: { stated, matched: true } });
+    expect(await inventory(modRoot)).toEqual(before);
+
+    const written = await rewrite(client, {
+      baselineFingerprint: stated,
+      operations: [landmass()],
+    });
     expect(written.status, JSON.stringify(written.blockers)).toBe('ok');
     expect(JSON.stringify(written)).not.toMatch(/transactionId|planHash/u);
     // The written-file list is long enough that the response is cut to its essentials.

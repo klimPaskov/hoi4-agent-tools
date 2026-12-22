@@ -92,7 +92,7 @@ Example `explain_path` arguments, which explain the route from one event to anot
 
 ### Event window preview
 
-`view: "window"` draws the popup a player sees for one event. It needs a selector of kind `event`, and the workspace must have the game's `interface/eventwindow.gui` in its scan (the game folder, or a mod copy). The tool reads the event's own source and renders the vanilla window through the GUI renderer, so the result carries the GUI renderer's PNG and SVG artifacts and the cropped window as an inline image.
+`view: "window"` draws the popup a player sees for an event. For one event, pass a selector of kind `event`. The workspace must have the game's `interface/eventwindow.gui` in its scan (the game folder, or a mod copy). The tool reads the event's own source and renders the vanilla window through the GUI renderer, so the result carries the GUI renderer's PNG and SVG artifacts and the cropped window as an inline image.
 
 ```json
 { "view": "window", "selector": { "kind": "event", "eventId": "namespace.1" } }
@@ -112,6 +112,21 @@ The result is an offline representation (`offlineRepresentation: true`), never a
 The window layout is the game's, so the GUI renderer's layout lint of it (resolution drift and the like) is left out of the diagnostics and counted in `omittedGuiFindings`. If no scanned interface file defines the window, the tool answers `EVENT_WINDOW_GUI_UNAVAILABLE`.
 
 A hidden event (`hidden = yes` or `hide_window = yes`) opens no window, so the tool answers `EVENT_WINDOW_HIDDEN_BLOCKED` and renders nothing.
+
+For many events, pass a selector of kind `file`, `namespace` or `manifest`. The tool reads the sources once and draws the windows one after another, each as one cropped PNG artifact. `windows` lists every picture with its artifact name and finding codes, and no picture is inline.
+
+```json
+{ "view": "window", "selector": { "kind": "file", "sourcePath": "events/my_events.txt" } }
+```
+
+```json
+{
+  "view": "window",
+  "selector": { "kind": "manifest", "manifest": { "eventIds": ["my_mod.1", "my_mod.2"] } }
+}
+```
+
+A call covers 20 events, or `maxWindows` (up to 30), in source order. When more are left, the answer has `nextAfterEventId`. Repeat the call with the same selector and that value as `afterEventId`. Hidden events and unknown IDs count as covered and are listed in `skipped` with the reason.
 
 Large overview requests return a compact overview plus bounded branch JSON/SVG/PNG resources and a coverage manifest. The manifest indexes every generated data artifact by canonical MCP resource URI, including artifacts omitted from the compact tool response. Follow those links instead of asking the agent to reason from one unreadable all-node image.
 
