@@ -96,14 +96,30 @@ export function guiScrollbarTypes(
   for (const file of files) {
     if (file.shadowedBy !== undefined || !file.relativePath.toLowerCase().endsWith('.gui'))
       continue;
-    for (const use of guiElementKeyUses(parseClausewitz(file.bytes, file.displayPath))) {
-      const elementType = use.elementType.toLowerCase();
-      if (elementType !== 'scrollbartype' && elementType !== 'extendedscrollbartype') continue;
-      const name = use.elementName.toLowerCase();
+    for (const [name, elementType] of declaredScrollbars(file))
       types.set(name, (types.get(name) ?? new Set()).add(elementType));
-    }
   }
   return types;
+}
+
+const SCROLLBAR_FILES_MAX = 4096;
+/** The scrollbars each file declares, by its content: most files stay the same between calls. */
+const scrollbarsByContent = new Map<string, ReadonlyArray<readonly [string, string]>>();
+
+function declaredScrollbars(file: ScannedFile): ReadonlyArray<readonly [string, string]> {
+  const known = scrollbarsByContent.get(file.sha256);
+  if (known !== undefined) return known;
+  const declared = new Map<string, readonly [string, string]>();
+  for (const use of guiElementKeyUses(parseClausewitz(file.bytes, file.displayPath))) {
+    const elementType = use.elementType.toLowerCase();
+    if (elementType !== 'scrollbartype' && elementType !== 'extendedscrollbartype') continue;
+    const name = use.elementName.toLowerCase();
+    declared.set(`${elementType}:${name}`, [name, elementType]);
+  }
+  const scrollbars = [...declared.values()];
+  if (scrollbarsByContent.size >= SCROLLBAR_FILES_MAX) scrollbarsByContent.clear();
+  scrollbarsByContent.set(file.sha256, scrollbars);
+  return scrollbars;
 }
 
 /**

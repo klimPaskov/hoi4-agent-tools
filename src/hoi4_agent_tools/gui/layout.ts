@@ -40,7 +40,7 @@ import type {
 import { emptyFidelityReport, fidelityCategories } from './types.js';
 import { ClausewitzEvaluationDefinitions } from '../core/clausewitz-evaluation.js';
 import { evaluateGuiCondition, guiConditionScenario } from './scenario-conditions.js';
-import { parseClausewitz } from '../core/source/index.js';
+import { parseClausewitz, type SourceDocument } from '../core/source/index.js';
 
 const clickableTypes = /(?:button|checkbox|editbox|scrollbar|progressbar)/iu;
 const numericDynamicPlaceholder = '[X]';
@@ -206,6 +206,9 @@ function unionRects(rectangles: readonly GuiRect[]): GuiRect {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+/** What each report already holds, so a scene with thousands of notes does not search them all. */
+const reportedFidelity = new WeakMap<FidelityReport, Set<string>>();
+
 function addFidelity(
   report: FidelityReport,
   category: FidelityCategory,
@@ -218,16 +221,30 @@ function addFidelity(
     detail,
     ...(element === undefined ? {} : { elementId: element.id, sourcePath: element.sourcePath }),
   };
-  if (
-    !report[category].some(
-      (candidate) =>
-        candidate.field === item.field &&
-        candidate.detail === item.detail &&
-        candidate.elementId === item.elementId,
-    )
-  ) {
-    report[category].push(item);
-  }
+  let reported = reportedFidelity.get(report);
+  if (reported === undefined) reportedFidelity.set(report, (reported = new Set()));
+  const key = JSON.stringify([category, field, detail, element?.id]);
+  if (reported.has(key)) return;
+  reported.add(key);
+  report[category].push(item);
+}
+
+/**
+ * The parsed script files of one render, by the asset catalog its scenes share. A render builds a
+ * scene for every state, resolution and scenario, and each one evaluates the same scripted GUIs.
+ * The shared parse cache can be full of a large mod's other files, and then every scene parsed the
+ * file again for every scripted GUI in it. The documents go when the render's catalog does.
+ */
+const renderDocuments = new WeakMap<GuiAssetCatalog, Map<ScannedFile, SourceDocument>>();
+
+function renderDocument(catalog: GuiAssetCatalog, file: ScannedFile): SourceDocument {
+  let documents = renderDocuments.get(catalog);
+  if (documents === undefined)
+    renderDocuments.set(catalog, (documents = new Map<ScannedFile, SourceDocument>()));
+  let document = documents.get(file);
+  if (document === undefined)
+    documents.set(file, (document = parseClausewitz(file.bytes, file.displayPath)));
+  return document;
 }
 
 function diagnostic(
@@ -3261,9 +3278,7 @@ export async function buildGuiScene(
     const subject = {
       id: scripted.id,
       provenance: [],
-      ...(source === undefined
-        ? {}
-        : { document: parseClausewitz(source.bytes, source.displayPath) }),
+      ...(source === undefined ? {} : { document: renderDocument(catalog, source) }),
     };
     for (const image of scripted.imageDefinitions ?? []) {
       let selected: string | undefined;
