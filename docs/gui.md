@@ -190,6 +190,11 @@ The game's GUI loader reads only certain keys on each element type and inside ea
 `hoi4.gui_inspect` (with a window and scenario) and `hoi4.gui_render` report these for the window's own mod elements as `GUI_KEY_REFUSED_BY_ENGINE` and `GUI_VALUE_MALFORMED` errors, with the line, and a `gui-engine-keys` validation check.
 The allowed keys are the ones the installed game's own `.gui` files write at the same place (element type and enclosing blocks, game and DLC files), read once per game version. A place the game's files never use is not checked, and without an installed game there is no check. A key the game accepts but never writes in its own files would be reported wrongly; please report such a case.
 
+Three values are reported by the same check, although the game reads their keys:
+
+- `GUI_TEXT_SCROLLBAR_CRASHES_GAME`: the `scrollbartype` of an `instantTextBoxType` names an `extendedScrollbarType`, or a scrollbar that no interface file declares. The game crashes while it loads and writes nothing to `error.log`. Name a `scrollbarType`, such as the game's `standardtext_slider`.
+- `GUI_VALUE_REFUSED_BY_ENGINE`: a top-level `containerWindowType` writes a quoted lower-case `orientation` (`"upper_left"`), or an `instantTextBoxType` a quoted lower-case `format` (`"left"`). The game refuses both forms. Write the word without quotes.
+
 ## Source-backed button shading
 
 The renderer reads referenced shader source, including legacy `.lua` references whose implementation is a `.shader` file.

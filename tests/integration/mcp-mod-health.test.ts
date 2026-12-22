@@ -15,7 +15,11 @@ afterEach(async () => {
 });
 
 /** A mod with a scope mistake, a game with documentation, and a user folder with an error.log. */
-async function connect(prepare?: (engine: CoreEngine) => void, extraEventFiles = 0) {
+async function connect(
+  prepare?: (engine: CoreEngine) => void,
+  extraEventFiles = 0,
+  creditsLines?: number,
+) {
   const root = await mkdtemp(path.join(tmpdir(), 'hoi4-health-'));
   close.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const user = path.join(root, 'user');
@@ -45,6 +49,13 @@ async function connect(prepare?: (engine: CoreEngine) => void, extraEventFiles =
       path.join(mod, 'events', `health_extra_${index}.txt`),
       `add_namespace = extra${index}\ncountry_event = {\n  id = extra${index}.1\n  is_triggered_only = yes\n  option = { name = extra${index}.1.a }\n}\n`,
     );
+  if (creditsLines !== undefined) {
+    await mkdir(path.join(mod, 'interface'), { recursive: true });
+    await writeFile(
+      path.join(mod, 'interface', 'credits.txt'),
+      Array.from({ length: creditsLines }, (_, index) => `Line ${index}\n`).join(''),
+    );
+  }
   await writeFile(
     path.join(game, 'documentation', 'effects_documentation.md'),
     '# Effects\n## add_political_power\n* Supported Scopes: COUNTRY\nAdds power.\n',
@@ -150,6 +161,25 @@ describe('modder tools through a client', () => {
       next: { tool: 'hoi4.explain_error' },
     });
     expect(result.structuredContent).toMatchObject({ validation: { passed: false } });
+  });
+
+  it.each([
+    [89, 1],
+    [90, 0],
+    [undefined, 0],
+  ])('reports a credits file of %s lines %s times (issue 191)', async (lines, reported) => {
+    const client = await connect(undefined, 0, lines);
+    const result = await client.callTool({
+      name: 'hoi4.mod_health',
+      arguments: { workspaceId: 'health', checks: ['assets'] },
+    });
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+    const { problems } = (
+      result.structuredContent as { data: { problems: Array<{ code: string; severity: string }> } }
+    ).data;
+    const credits = problems.filter(({ code }) => code === 'ASSET_CREDITS_TOO_SHORT');
+    expect(credits).toHaveLength(reported);
+    if (reported > 0) expect(credits[0]).toMatchObject({ severity: 'error' });
   });
 
   it('checks every script file against one scan, not one scan per file', async () => {

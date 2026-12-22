@@ -70,7 +70,11 @@ import {
 import { parseGeneratedScenarioOptions, parsePreviewScenario } from './scenario.js';
 import { buildGuiSourceGraph } from './source-graph.js';
 import { trueTypeForLanguage } from './font-catalog.js';
-import { guiEngineKeyDiagnostics, guiEngineKeyInventory } from './engine-keys.js';
+import {
+  guiEngineKeyDiagnostics,
+  guiEngineKeyInventory,
+  guiScrollbarTypes,
+} from './engine-keys.js';
 import { assertGuiSourcePatchesSafe } from './source-patch.js';
 import type {
   GuiArtifactSet,
@@ -1365,8 +1369,8 @@ function addEngineKeyValidation(
     passed: diagnostics.length === 0,
     message:
       diagnostics.length === 0
-        ? "Every key of the window's own elements is one the installed game's interface files write at the same place"
-        : `${diagnostics.length} key${diagnostics.length === 1 ? '' : 's'} of the window's own elements are refused by the game at load (GUI_KEY_REFUSED_BY_ENGINE, GUI_VALUE_MALFORMED)`,
+        ? "Every key of the window's own elements is one the installed game's interface files write at the same place, with a value the game reads"
+        : `${diagnostics.length} key${diagnostics.length === 1 ? '' : 's'} or values of the window's own elements are refused by the game at load (GUI_KEY_REFUSED_BY_ENGINE, GUI_VALUE_MALFORMED, GUI_VALUE_REFUSED_BY_ENGINE, GUI_TEXT_SCROLLBAR_CRASHES_GAME)`,
   });
 }
 
@@ -1626,6 +1630,7 @@ export class ScriptedGuiStudio {
             definitionFiles,
             selectedElements(definitions.graph, windowName, additionalTemplateNames),
             engineKeyInventory,
+            guiScrollbarTypes([...overlayLayouts, ...gameLayoutFiles]),
           );
     const referencedPatterns = [
       ...referencedAssetPatternsForWindow(

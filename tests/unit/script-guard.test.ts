@@ -83,7 +83,10 @@ describe('script guard', () => {
     ).rejects.toMatchObject({ code: 'SCRIPT_GUARD_PATH_OUTSIDE_MOD' });
     await expect(
       guardedFiles(modRoot, { paths: ['events/missing.txt'], sinceMinutes: 120 }),
-    ).rejects.toMatchObject({ code: 'SCRIPT_GUARD_FILE_NOT_FOUND' });
+    ).rejects.toMatchObject({
+      code: 'SCRIPT_GUARD_FILE_NOT_FOUND',
+      message: expect.stringContaining("only the mod's own files") as string,
+    });
   });
 
   it("reports only invented names in the guarded files of the mod's own layer", () => {

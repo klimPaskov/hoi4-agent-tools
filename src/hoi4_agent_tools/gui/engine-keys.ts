@@ -83,6 +83,73 @@ export function guiEngineKeyInventory(
   return inventory;
 }
 
+/**
+ * The element types that declare a scrollbar, by lowercase name. A text box takes a
+ * `scrollbarType`; an `extendedScrollbarType` belongs to a container's `verticalScrollbar` or
+ * `horizontalScrollbar`. Later files do not matter here: a name declared as both kinds counts as
+ * both, so only a name that no file declares as a `scrollbarType` is reported.
+ */
+export function guiScrollbarTypes(
+  files: readonly ScannedFile[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const types = new Map<string, Set<string>>();
+  for (const file of files) {
+    if (file.shadowedBy !== undefined || !file.relativePath.toLowerCase().endsWith('.gui'))
+      continue;
+    for (const use of guiElementKeyUses(parseClausewitz(file.bytes, file.displayPath))) {
+      const elementType = use.elementType.toLowerCase();
+      if (elementType !== 'scrollbartype' && elementType !== 'extendedscrollbartype') continue;
+      const name = use.elementName.toLowerCase();
+      types.set(name, (types.get(name) ?? new Set()).add(elementType));
+    }
+  }
+  return types;
+}
+
+/**
+ * A value the game cannot use, although it reads the key.
+ *
+ * - `scrollbartype` of a text box that names an `extendedScrollbarType`, or no scrollbar at all,
+ *   crashes the game while it loads (issue 242, two in-game starts on Linux 1.19.4.1 that differ
+ *   in these lines only). All 103 uses in the game's own files name a plain `scrollbarType`.
+ * - A quoted lower-case `orientation` on a top-level window and a quoted lower-case `format` are
+ *   refused at load (issue 249). The game's own files never write either. They do write quoted
+ *   upper-case values, bare words, and quoted lower-case orientations on child elements.
+ */
+function refusedValue(
+  use: GuiElementKeyUse,
+  scrollbars: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+): { code: string; message: string } | undefined {
+  if (use.parents.length > 0 || use.value === undefined || use.value === '') return undefined;
+  const key = use.key.toLowerCase();
+  const elementType = use.elementType.toLowerCase();
+  const where = `${use.elementType} ${use.elementName}`;
+  if (key === 'scrollbartype' && elementType === 'instanttextboxtype' && scrollbars !== undefined) {
+    const declared = scrollbars.get(use.value.toLowerCase());
+    if (declared?.has('scrollbartype') === true) return undefined;
+    return {
+      code: 'GUI_TEXT_SCROLLBAR_CRASHES_GAME',
+      message: `${where} has ${use.key} = ${use.value}, which ${declared === undefined ? 'no interface file declares' : 'is an extendedScrollbarType'}. The game crashes while it loads such a text box and writes nothing to error.log. Name a scrollbarType, such as the game's standardtext_slider.`,
+    };
+  }
+  const quotedLower =
+    use.quoted === true &&
+    use.value === use.value.toLowerCase() &&
+    use.value !== use.value.toUpperCase();
+  if (!quotedLower) return undefined;
+  if (key === 'orientation' && use.topLevel === true && elementType === 'containerwindowtype')
+    return {
+      code: 'GUI_VALUE_REFUSED_BY_ENGINE',
+      message: `${where} writes ${use.key} = "${use.value}". On a top-level window the game refuses a quoted lower-case orientation ("Not a valid orientation: ${use.value}" in error.log) and places the window without it. Write ${use.key} = ${use.value} without quotes.`,
+    };
+  if (key === 'format' && elementType === 'instanttextboxtype')
+    return {
+      code: 'GUI_VALUE_REFUSED_BY_ENGINE',
+      message: `${where} writes ${use.key} = "${use.value}". The game refuses a quoted lower-case format ("Unknown format token ${use.value}" in error.log). Write ${use.key} = ${use.value} without quotes.`,
+    };
+  return undefined;
+}
+
 interface ElementPosition {
   path: string;
   start: { line: number; column: number };
@@ -101,12 +168,15 @@ function written(use: GuiElementKeyUse): string {
  * the game does not parse it, and `GUI_VALUE_MALFORMED` for a coordinate the game does not read
  * in a point block (`width` where it reads `x`, or a bare word). The children of a refused key
  * are not reported again. Only the given elements are checked (by source path, name and
- * location), and only files outside the installed game, which defines the inventory.
+ * location), and only files outside the installed game, which defines the inventory. With the
+ * `scrollbars` of every loaded file, values the game cannot use are reported too
+ * ({@link refusedValue}).
  */
 export function guiEngineKeyDiagnostics(
   files: readonly ScannedFile[],
   elements: readonly { name: string; sourcePath: string; location?: ElementPosition }[],
   inventory: GuiEngineKeyInventory | undefined,
+  scrollbars?: ReadonlyMap<string, ReadonlySet<string>>,
 ): Diagnostic[] {
   if (inventory === undefined) return [];
   const selected = new Set(
@@ -148,7 +218,23 @@ export function guiEngineKeyDiagnostics(
         inventory.blockKeys.get(place)?.has(key) !== true;
       const unread =
         use.bareWord === true || (allowed !== undefined && !allowed.has(key)) || blockForValue;
-      if (!unread) continue;
+      if (!unread) {
+        const value = refusedValue(use, scrollbars);
+        if (value !== undefined)
+          diagnostics.push({
+            ...value,
+            severity: 'error',
+            category: 'syntax',
+            location: use.location,
+            details: {
+              elementType: use.elementType,
+              elementName: use.elementName,
+              key: written(use),
+              value: use.value,
+            },
+          });
+        continue;
+      }
       refused.add(`${element}\0${written(use)}`);
       const details = {
         elementType: use.elementType,

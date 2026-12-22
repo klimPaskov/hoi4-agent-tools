@@ -129,8 +129,9 @@ export function readOnlyCalls(subjects: SmokeSubjects): SmokeCall[] {
       tool: 'hoi4.script_guard',
       label: 'look for invented commands in an event file',
       args: { paths: [subjects.eventFile] },
-      // CI builds no Rust engine; the tool then says so instead of answering.
-      tolerate: ['ENGINE_UNAVAILABLE'],
+      // CI builds no Rust engine; the tool then says so instead of answering. The guard reads the
+      // mod's own files only, so a subject taken from the installed game is refused (#277).
+      tolerate: ['ENGINE_UNAVAILABLE', 'SCRIPT_GUARD_FILE_NOT_FOUND'],
     },
     {
       tool: 'hoi4.mod_health',

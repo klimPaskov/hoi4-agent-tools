@@ -2204,6 +2204,12 @@ export interface GuiElementKeyUse {
   block: boolean;
   /** A bare word (no `= value`) inside a point block such as `size = { width height }`. */
   bareWord?: boolean;
+  /** The value as written without its quotes, when it is not a block. */
+  value?: string;
+  /** Whether that value is quoted: the game reads some words only bare or in upper case. */
+  quoted?: boolean;
+  /** Whether the element stands directly in `guiTypes`, not inside another element. */
+  topLevel?: boolean;
 }
 
 /** Blocks whose entries are coordinates (`x`/`y` or `width`/`height`). */
@@ -2227,7 +2233,7 @@ export function guiElementKeyUses(document: SourceDocument): GuiElementKeyUse[] 
   const uses: GuiElementKeyUse[] = [];
   const walkKeys = (
     block: BlockNode,
-    element: Pick<GuiElementKeyUse, 'elementType' | 'elementName' | 'elementLocation'>,
+    element: Pick<GuiElementKeyUse, 'elementType' | 'elementName' | 'elementLocation' | 'topLevel'>,
     parents: string[],
   ): void => {
     const pointBlock =
@@ -2257,6 +2263,9 @@ export function guiElementKeyUses(document: SourceDocument): GuiElementKeyUse[] 
         key: entry.key.value,
         location: nodeLocation(document, entry.key),
         block: entry.value.type === 'block',
+        ...(entry.value.type === 'scalar'
+          ? { value: entry.value.value, quoted: entry.value.quoted }
+          : {}),
       });
       if (entry.value.type === 'block')
         walkKeys(entry.value, element, [...parents, entry.key.value]);
@@ -2275,6 +2284,7 @@ export function guiElementKeyUses(document: SourceDocument): GuiElementKeyUse[] 
         elementType: assignment.key.value,
         elementName: name,
         elementLocation: nodeLocation(document, assignment, name),
+        topLevel: parentType === undefined,
       },
       [],
     );
