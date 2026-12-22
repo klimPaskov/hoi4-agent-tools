@@ -97,14 +97,12 @@ export class IdleCacheLifetime {
 
 /**
  * The cache lifetime of one group of operations on `engine`: its caches are released after the
- * configured `idleCacheReleaseSeconds` without a call (default 30 s).
+ * configured `idleCacheReleaseSeconds` without a call (default 30 s), or after `idleSeconds`.
  */
 export function idleCacheLifetime(
   engine: CoreEngine,
   releaseCaches: () => void,
+  idleSeconds = engine.resolver.config().idleCacheReleaseSeconds,
 ): IdleCacheLifetime {
-  return new IdleCacheLifetime(
-    releaseCaches,
-    engine.resolver.config().idleCacheReleaseSeconds * 1000,
-  );
+  return new IdleCacheLifetime(releaseCaches, idleSeconds * 1000);
 }

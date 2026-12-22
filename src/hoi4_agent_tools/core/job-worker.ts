@@ -1,11 +1,11 @@
-import { setFlagsFromString, getHeapStatistics } from 'node:v8';
-import { runInNewContext } from 'node:vm';
+import { getHeapStatistics } from 'node:v8';
 import { z } from 'zod/v4';
 import { hashCanonical } from './canonical.js';
 import { serverConfigurationSchema, type ServerConfiguration } from './configuration.js';
 import { CoreEngine } from './engine.js';
 import { JobExecutor, type JobOperations } from './job-executor.js';
 import { JobService } from './job-service.js';
+import { compactManagedHeap } from './managed-heap.js';
 import { WorkspaceResolver } from './workspace.js';
 import { registerWorkerOperations, workerDomain } from './job-operation-registration.js';
 import { workerErrorMarker } from './worker-exit.js';
@@ -41,26 +41,25 @@ let busy = false;
 let started = false;
 let idleTimer: NodeJS.Timeout | undefined;
 
-/** Share of the heap limit a worker may still hold after a job and a full collection. */
+/** Share of the heap limit a worker may still hold in memory after a job and a full collection. */
 const WARM_HEAP_SHARE = 0.4;
-/** Absolute ceiling on that retained heap, so a large heap limit does not keep gigabytes idle. */
+/** Absolute ceiling on that retained memory, so a large heap limit does not keep gigabytes idle. */
 const WARM_HEAP_MAXIMUM_BYTES = 1_536 * 1024 * 1024;
 
-/** Whether the heap, after a full collection, is small enough to serve another job. */
+/** Memory the worker holds: script objects plus the file and picture buffers outside the heap. */
+function heldBytes(): number {
+  return getHeapStatistics().used_heap_size + process.memoryUsage().external;
+}
+
+/** Whether that memory, after a full collection, is small enough to serve another job. */
 function heapAllowsReuse(): boolean {
   const limit = Math.min(
     getHeapStatistics().heap_size_limit * WARM_HEAP_SHARE,
     WARM_HEAP_MAXIMUM_BYTES,
   );
-  if (getHeapStatistics().used_heap_size <= limit) return true;
-  try {
-    setFlagsFromString('--expose-gc');
-    (runInNewContext('gc') as () => void)();
-  } catch {
-    // Without a collection the figure above stands: recycle rather than risk the next job.
-    return false;
-  }
-  return getHeapStatistics().used_heap_size <= limit;
+  if (heldBytes() <= limit) return true;
+  // Without a collection the figure above stands: recycle rather than risk the next job.
+  return compactManagedHeap() && heldBytes() <= limit;
 }
 
 const startup = setTimeout(() => {
