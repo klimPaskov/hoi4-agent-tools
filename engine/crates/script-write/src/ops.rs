@@ -17,6 +17,7 @@ use crate::decision::{self, DecisionWriteInput};
 use crate::doctrine::{self, DoctrineWriteInput};
 use crate::event::{self, EventWriteInput};
 use crate::idea::{self, IdeaWriteInput};
+use crate::oob::{self, Facts, OobWriteInput};
 use crate::source::WriteResult;
 use crate::tech::{self, TechWriteInput};
 
@@ -154,7 +155,36 @@ fn country_plan(_: &OpContext, request: &Value, payload: &[u8]) -> OpResponse {
     respond(country::plan_country_write(source, &request.path, &request.input).map(|plan| (plan.to_json(), plan.bytes)))
 }
 
+fn oob_plan(_: &OpContext, request: &Value, payload: &[u8]) -> OpResponse {
+    let parsed = match parse::<OobWriteInput>(request) {
+        Ok(parsed) => parsed,
+        Err(response) => return response,
+    };
+    let facts = match request.get("facts") {
+        None | Some(Value::Null) => Facts::default(),
+        Some(facts) => match serde_json::from_value::<Facts>(facts.clone()) {
+            Ok(facts) => facts,
+            Err(error) => return OpResponse::error("invalid_request", format!("The oob facts are malformed: {error}")),
+        },
+    };
+    let plan = if parsed.new_file {
+        oob::plan_new_oob_file(&parsed.path, &parsed.input, &facts)
+    } else {
+        oob::plan_oob_write(payload, &parsed.path, &parsed.input, &facts)
+    };
+    respond(plan.map(|plan| (plan.to_json(), plan.bytes)))
+}
+
+fn oob_wire(_: &OpContext, request: &Value, payload: &[u8]) -> OpResponse {
+    let (Some(path), Some(stem)) = (request.get("path").and_then(Value::as_str), request.get("stem").and_then(Value::as_str)) else {
+        return OpResponse::error("invalid_request", "The wire request needs a path and a stem");
+    };
+    respond(oob::plan_wire_oob(payload, path, stem).map(|plan| (plan.to_json(), plan.bytes)))
+}
+
 pub fn register(registry: &mut Registry) {
+    registry.add_fn("oob_write.plan", oob_plan);
+    registry.add_fn("oob_write.wire", oob_wire);
     registry.add_fn("common.block_write.plan", common_plan);
     registry.add_fn("country_write.plan", country_plan);
     registry.add_fn("event_write.plan", event_plan);
