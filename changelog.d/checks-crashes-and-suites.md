@@ -1,8 +1,0 @@
-- `hoi4.mod_health` reports a mod `interface/credits.txt` shorter than about 90 lines as `ASSET_CREDITS_TOO_SHORT`. Such a file crashed the game at the main menu with nothing in `error.log` (#191).
-- `hoi4.gui_inspect` and `hoi4.gui_render` report a text box whose `scrollbartype` names an `extendedScrollbarType` or no declared scrollbar as `GUI_TEXT_SCROLLBAR_CRASHES_GAME`, because the game crashes while it loads the file (#242).
-- `hoi4.gui_inspect` and `hoi4.gui_render` report a quoted lower-case `orientation` on a top-level window and a quoted lower-case `format` on a text box as `GUI_VALUE_REFUSED_BY_ENGINE` (#249).
-- `hoi4.scenario_test` answers a mistake in a suite file with `INVALID_ARGUMENTS` that names the case and field, instead of an internal error that advised a retry (#371).
-- `hoi4.script_guard` says that it checks only the mod's own files when a named file is not in the mod (#277).
-- Docs: the mechanic test guide shows how a scenario starts with country and global flags (#372).
-- `hoi4.gui_render` aligns a text box that repeats `format` by the last value instead of drawing it left, and reports the repeat as `GUI_KEY_REPEATED` (#256).
-- `hoi4.gui_render` lays the children of a container out inside its `margin`, as the game does, so the last row of a scrolled list can be reached.

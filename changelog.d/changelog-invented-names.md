@@ -1,1 +1,0 @@
-- The shipped `CHANGELOG.md` no longer names a real unreleased mod or its test island: four entries now use invented names of the same shape, and a package test refuses a list of such names in every file the package ships (the packed file list plus the sources that build into `dist/`).

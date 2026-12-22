@@ -1,1 +1,0 @@
-- Map docs: ADR 0094 records the direction for one connected terrain system (uplift, erosion, drainage, rivers, temperature and moisture, then terrain, colours and trees per pixel), and the terrain methods register lists the methods considered with licence and status.
