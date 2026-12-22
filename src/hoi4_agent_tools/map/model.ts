@@ -216,6 +216,30 @@ export interface IndexedMapLocalisationEntry {
   entry: LocalisationEntry;
 }
 
+interface ParsedMapLocalisation {
+  document: LocalisationDocument;
+  entries: readonly IndexedMapLocalisationEntry[];
+}
+
+/**
+ * The parsed texts of a source file, shared by every map index that holds the same file. A map
+ * write builds an index of the map before and after each operation, and the texts of the whole
+ * game are the largest part of each one.
+ */
+const parsedLocalisation = new WeakMap<ScannedFile, ParsedMapLocalisation>();
+
+function mapLocalisation(file: ScannedFile): ParsedMapLocalisation {
+  const known = parsedLocalisation.get(file);
+  if (known?.document.path === file.displayPath) return known;
+  const document = parseLocalisation(file.bytes, file.displayPath);
+  const parsed = {
+    document,
+    entries: document.entries.map((entry) => ({ file, document, entry })),
+  };
+  parsedLocalisation.set(file, parsed);
+  return parsed;
+}
+
 export interface PortRecord {
   stateId: number;
   provinceId: number;
@@ -1592,7 +1616,6 @@ export class MapWorkspaceIndex {
   readonly entityLocators: EntityLocatorRecord[];
   readonly ports: PortRecord[] = [];
   readonly coastalProvinceIds: ReadonlySet<number>;
-  readonly localisationKeys = new Set<string>();
   readonly localisationEntries: IndexedMapLocalisationEntry[] = [];
   readonly localisationByKey = new Map<string, IndexedMapLocalisationEntry[]>();
   readonly provinceBitmapFile: ScannedFile | undefined;
@@ -1929,7 +1952,7 @@ export class MapWorkspaceIndex {
         inConfiguredRoot(entry.relativePath, this.sourceRoots.localisation) &&
         normalizedPath(entry.relativePath).endsWith('.yml'),
     )) {
-      const document = parseLocalisation(file.bytes, file.displayPath);
+      const { document, entries } = mapLocalisation(file);
       if (file.rootKind === 'mod' || file.rootKind === 'fixture') {
         addMapDiagnostics(this.diagnostics, document.diagnostics);
       }
@@ -1937,14 +1960,12 @@ export class MapWorkspaceIndex {
       // it separately so a normal full-game language database cannot exhaust the domain-record
       // budget before provinces, states, regions, railways, and adjacencies are available.
       modelBudget.addLocalisationRecords(document.entries.length);
-      for (const entry of document.entries) {
-        this.localisationKeys.add(`${entry.language}:${entry.key}`);
-        const indexed = { file, document, entry };
+      for (const indexed of entries) {
         this.localisationEntries.push(indexed);
-        const key = `${entry.language}:${entry.key}`;
-        const values = this.localisationByKey.get(key) ?? [];
-        values.push(indexed);
-        this.localisationByKey.set(key, values);
+        const key = `${indexed.entry.language}:${indexed.entry.key}`;
+        const values = this.localisationByKey.get(key);
+        if (values === undefined) this.localisationByKey.set(key, [indexed]);
+        else values.push(indexed);
       }
     }
     this.coastalProvinceIds = this.raster?.coastalProvinceIds ?? new Set<number>();

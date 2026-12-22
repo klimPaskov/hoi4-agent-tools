@@ -1,0 +1,1 @@
+- Map calls need much less memory. Every map index held its own parsed copy of all localisation of the game and the mod, and a map write builds several indexes. They share one copy now. On a small test map an `add_landmass` preview peaked at about 800 MB instead of 1,700 MB and took 13 s instead of 18 s.

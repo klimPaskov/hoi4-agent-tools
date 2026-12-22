@@ -430,7 +430,13 @@ describe('Agent Nudger map model and operations', () => {
     });
     const index = MapWorkspaceIndex.build(files);
     expect(index.localisationEntries).toHaveLength(localisationCount);
-    expect(index.localisationKeys.size).toBe(localisationCount);
+    expect(index.localisationByKey.size).toBe(localisationCount);
+    // The next index of the same files reads the parsed texts it shares with this one: each index
+    // held its own copy of the whole game's texts, and a map write builds several.
+    const next = MapWorkspaceIndex.build([...files]);
+    expect(next.localisationEntries).toHaveLength(localisationCount);
+    expect(next.localisationEntries[0]).toBe(index.localisationEntries[0]);
+    expect(next.localisationEntries.at(-1)).toBe(index.localisationEntries.at(-1));
   });
 
   it('does not treat game model assets as writable map locator sources', () => {
@@ -3088,7 +3094,7 @@ describe('Agent Nudger map model and operations', () => {
     const snapshot = await nudger.scan('custom-map');
     expect(snapshot.index.definitionFile?.relativePath).toBe('geography/definition.csv');
     expect(snapshot.index.statesById.has(1)).toBe(true);
-    expect(snapshot.index.localisationKeys.has('l_english:STATE_1')).toBe(true);
+    expect(snapshot.index.localisationByKey.has('l_english:STATE_1')).toBe(true);
     const plan = planMapOperations(snapshot.index, [
       {
         id: 'custom-adjacency',
