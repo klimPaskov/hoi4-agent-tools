@@ -760,13 +760,27 @@ function textIconSpriteCandidates(token: string): string[] {
   return [normalized, `${normalized}_texticon`, `${normalized}_text_icon`];
 }
 
+/**
+ * The text format of an element. A repeated key (the base game writes `format = left` and then
+ * `format = center` on one text box) keeps its last value, not the default (issue 256). Which one
+ * the game honours when the values differ is not captured.
+ */
+function textFormat(attributes: Record<string, GuiPropertyValue>): {
+  value?: string;
+  repeated: boolean;
+} {
+  const written = property(attributes, 'format');
+  const value = scalarString(Array.isArray(written) ? written.at(-1) : written)
+    ?.toLowerCase()
+    .replaceAll('centre', 'center');
+  return { ...(value === undefined ? {} : { value }), repeated: Array.isArray(written) };
+}
+
 function alignment(
   attributes: Record<string, GuiPropertyValue>,
   buttonText: boolean,
 ): Pick<GuiTextLayout, 'horizontalAlignment' | 'verticalAlignment'> {
-  const explicitFormat = scalarString(property(attributes, 'format'))
-    ?.toLowerCase()
-    .replaceAll('centre', 'center');
+  const explicitFormat = textFormat(attributes).value;
   const format = explicitFormat ?? '';
   const horizontalAlignment = format.includes('center')
     ? 'center'
@@ -1594,7 +1608,7 @@ async function layoutAttachedScrollbars(
       context.fidelity,
       'modelled',
       'margin',
-      'Container margins preserve fixed border content and inset the scrolling clip without adding child-layout padding.',
+      'Container margins inset the scrolling clip and the origin of the children.',
       definition,
     );
   const autohide = scalarBoolean(property(definition.attributes, 'autohide_scrollbars')) ?? true;
@@ -2285,6 +2299,16 @@ async function layoutElement(
       (colourCode === undefined
         ? undefined
         : (textColours[colourCode] ?? hoi4TextColours[colourCode])) ?? fontDefinition?.colour;
+    const format = textFormat(definition.attributes);
+    if (format.repeated)
+      context.diagnostics.push(
+        diagnostic(
+          'GUI_KEY_REPEATED',
+          'warning',
+          `${definition.elementType} ${definition.name} writes format more than once. The preview uses the last value, ${format.value ?? 'unreadable'}. Keep one.`,
+          definition,
+        ),
+      );
     const visibleText = visibleHoiText(displayText, textColours);
     displayText = visibleText.text;
     context.work.admitText(displayText, `GUI text for ${definition.name}`);
@@ -2809,7 +2833,14 @@ async function layoutElement(
       definition,
     );
 
-  const childParentRect = { ...unclippedRect, y: unclippedRect.y - scrollOffset };
+  // The game lays children out inside the margin: a child at x 0 starts at the margin's inner edge.
+  // About 100 scrolling containers of the base game place their rows at y 0 under a 13 px margin,
+  // and the terrain grid of unitview.gui at y -2; without the move their edges would be cut off.
+  const childParentRect = {
+    ...unclippedRect,
+    x: unclippedRect.x + left,
+    y: unclippedRect.y + top - scrollOffset,
+  };
   const childClip = ownClipping
     ? inheritedClip === undefined
       ? contentRect

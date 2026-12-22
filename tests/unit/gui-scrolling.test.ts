@@ -176,7 +176,7 @@ describe('native container scrolling', () => {
     }`);
     for (const rows of [[], [{ index: 0 }]]) {
       const scene = await sceneFor(files, { lists: { rows } });
-      expect(scene.elements.find(({ name }) => name === 'owner')!.scroll!.maximumY).toBe(5);
+      expect(scene.elements.find(({ name }) => name === 'owner')!.scroll!.maximumY).toBe(10);
       expect(
         scene.elements.find(({ elementType }) => elementType === 'extendedScrollbarType')!.visible,
       ).toBe(true);
@@ -308,7 +308,7 @@ describe('native container scrolling', () => {
       name = "viewport" position = { x = 20 y = 30 } size = { width = 100 height = 80 }
       background = { name = "panel" spriteType = "GFX_tile" }
       margin = { top = 5 bottom = 5 } verticalScrollbar = "vertical"
-      buttonType = { name = "fixed_header" spriteType = "GFX_thumb" size = { width = 50 height = 4 } }
+      buttonType = { name = "first_line" spriteType = "GFX_thumb" size = { width = 50 height = 4 } }
       gridBoxType = { name = "rows" size = { width = 90 height = 75 } slotsize = { width = 80 height = 30 } max_slots_horizontal = 1
         containerWindowType = { name = "row" size = { width = 80 height = 30 }
           iconType = { name = "row_icon" spriteType = "GFX_thumb" position = { x = 3 y = 5 } }
@@ -320,7 +320,7 @@ describe('native container scrolling', () => {
     for (const [requested, offset] of [
       [0, 0],
       [40, 40],
-      [1000, 75],
+      [1000, 80],
     ]) {
       const scene = await sceneFor(files, {
         lists: { rows: Array.from({ length: 5 }, (_, index) => ({ index })) },
@@ -330,11 +330,11 @@ describe('native container scrolling', () => {
       expect(viewport.scroll).toEqual({
         viewport: { x: 20, y: 35, width: 100, height: 70 },
         contentWidth: 100,
-        contentHeight: 145,
+        contentHeight: 150,
         offsetX: 0,
         offsetY: offset,
         maximumX: 0,
-        maximumY: 75,
+        maximumY: 80,
       });
       const bar = scene.elements.find(
         ({ elementType }) => elementType === 'extendedScrollbarType',
@@ -350,7 +350,7 @@ describe('native container scrolling', () => {
         height: 55,
       });
       expect(scene.elements.find(({ name }) => name === 'thumb')!.unclippedRect.y).toBeCloseTo(
-        43 + (47 * offset!) / 75,
+        43 + (47 * offset!) / 80,
       );
       expect(scene.elements.find(({ name }) => name === 'increase')!.unclippedRect).toEqual({
         x: 107,
@@ -358,25 +358,25 @@ describe('native container scrolling', () => {
         width: 10,
         height: 10,
       });
-      expect(scene.elements.find(({ name }) => name === 'fixed_header')).toMatchObject({
-        visible: true,
-        unclippedRect: { x: 20, y: 30, width: 50, height: 4 },
-        clipRect: { x: 20, y: 30, width: 100, height: 80 },
+      expect(scene.elements.find(({ name }) => name === 'first_line')).toMatchObject({
+        visible: offset === 0,
+        unclippedRect: { x: 20, y: 35 - offset!, width: 50, height: 4 },
+        clipRect: { x: 20, y: 35, width: 100, height: 70 },
       });
       const lastRow = scene.elements.find(
         ({ name, rowIndex }) => name === 'row' && rowIndex === 4,
       )!;
-      expect(lastRow.unclippedRect.y).toBe(150 - offset!);
-      expect(lastRow.visible).toBe(offset === 75);
+      expect(lastRow.unclippedRect.y).toBe(155 - offset!);
+      expect(lastRow.visible).toBe(offset === 80);
       expect(
         scene.elements.find(({ name, rowIndex }) => name === 'row_action' && rowIndex === 4),
       ).toMatchObject({
-        visible: offset === 75,
-        clickable: offset === 75,
-        visibilityReason: offset === 75 ? 'visible' : 'outside_clip',
-        ...(offset === 75 ? {} : { disabledReason: 'hidden' }),
+        visible: offset === 80,
+        clickable: offset === 80,
+        visibilityReason: offset === 80 ? 'visible' : 'outside_clip',
+        ...(offset === 80 ? {} : { disabledReason: 'hidden' }),
       });
-      if (offset === 75) {
+      if (offset === 80) {
         const lastIcon = scene.elements.find(
           ({ name, rowIndex }) => name === 'row_icon' && rowIndex === 4,
         )!;
@@ -392,7 +392,7 @@ describe('native container scrolling', () => {
         ];
         expect(pixel(24, 81)).toEqual([255, 0, 0, 255]);
         expect(pixel(24, 106)).toEqual([16, 32, 48, 255]);
-        expect(pixel(24, 31)).toEqual([255, 0, 0, 255]);
+        expect(pixel(24, 31)).toEqual([16, 32, 48, 255]);
       }
     }
     expect(files.map(({ sha256 }) => sha256)).toEqual(original);
