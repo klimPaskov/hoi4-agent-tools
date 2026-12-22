@@ -9,9 +9,15 @@ import {
   ArtifactStore,
   type ChunkedArtifactIndex,
 } from '../../src/hoi4_agent_tools/core/artifacts.js';
+import {
+  artifactImageWholeReadLimit,
+  artifactPartialReadNotice,
+} from '../../src/hoi4_agent_tools/core/artifact-resource.js';
 import { sha256Bytes } from '../../src/hoi4_agent_tools/core/canonical.js';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
+import { toolResult } from '../../src/hoi4_agent_tools/core/operation-result.js';
+import { emptyServiceResult } from '../../src/hoi4_agent_tools/core/result.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { createMcpServer } from '../../src/hoi4_agent_tools/mcp/server/create.js';
 
@@ -407,5 +413,110 @@ describe('MCP artifact resources', () => {
           rawSource.includes(retainedMarker),
       ),
     ).toBe(true);
+  });
+  async function imageResourceClient(): Promise<{
+    client: Client;
+    engine: CoreEngine;
+    putPng: (name: string, size: number) => Promise<{ uri: string; sha256: string }>;
+  }> {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'hoi4-agent-resource-png-'));
+    const mod = path.join(root, 'mod');
+    const artifactRoot = path.join(root, 'artifacts');
+    await Promise.all([mkdir(mod), mkdir(artifactRoot)]);
+    const configuration = serverConfigurationSchema.parse({
+      version: 1,
+      serverStateRoot: path.join(root, 'server-state'),
+      storageRoots: [artifactRoot],
+      workspaces: [{ id: 'png', name: 'Png', root: mod, artifactRoot }],
+    });
+    const engine = new CoreEngine(await WorkspaceResolver.create(configuration));
+    const workspace = engine.resolver.get('png');
+    const server = createMcpServer(engine);
+    const client = new Client({ name: 'artifact-png-test', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport as unknown as Transport);
+    await client.connect(clientTransport as unknown as Transport);
+    cleanup.push(
+      async () => client.close(),
+      async () => server.close(),
+      async () => rm(root, { recursive: true, force: true }),
+    );
+    const putPng = async (name: string, size: number) => {
+      const bytes = Buffer.alloc(size, 0x5a);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+      return engine.artifacts.put(workspace, name, 'image/png', bytes, {
+        kind: 'test',
+        toolVersion: 'test',
+        schemaVersion: 'test.v1',
+        sourceHashes: {},
+      });
+    };
+    return { client, engine, putPng };
+  }
+
+  it('serves a render PNG over the chunk size whole, never cut at 1 MiB', async () => {
+    const { client, putPng } = await imageResourceClient();
+    const size = resourceChunkBytes * 3 + 1_234;
+    const artifact = await putPng('render-large.png', size);
+    const resource = await client.readResource({ uri: artifact.uri });
+    const content = resource.contents[0];
+    expect(content !== undefined && 'blob' in content).toBe(true);
+    const bytes = Buffer.from(
+      content !== undefined && 'blob' in content ? content.blob : '',
+      'base64',
+    );
+    expect(bytes).toHaveLength(size);
+    expect(sha256Bytes(bytes)).toBe(artifact.sha256);
+    expect(byteRangeMetadata(content)).toMatchObject({
+      totalSize: size,
+      returnedRange: { offset: 0, length: size, endExclusive: size },
+      complete: true,
+      continuationUri: null,
+    });
+  });
+
+  it('never presents a PNG above the whole-image limit as complete', async () => {
+    const { client, putPng } = await imageResourceClient();
+    const size = artifactImageWholeReadLimit + 4_096;
+    const artifact = await putPng('render-huge.png', size);
+    const resource = await client.readResource({ uri: artifact.uri });
+    const content = resource.contents[0];
+    const bytes = Buffer.from(
+      content !== undefined && 'blob' in content ? content.blob : '',
+      'base64',
+    );
+    expect(bytes).toHaveLength(resourceChunkBytes);
+    const metadata = byteRangeMetadata(content);
+    expect(metadata.complete).toBe(false);
+    expect(metadata.totalSize).toBe(size);
+    expect(metadata.continuationUri).not.toBeNull();
+    // An explicit range is still honoured on a smaller image.
+    const second = await client.readResource({ uri: metadata.continuationUri! });
+    expect(byteRangeMetadata(second.contents[0]).returnedRange.offset).toBe(resourceChunkBytes);
+  }, 60_000);
+
+  it('says in the tool result that a large artifact is read in chunks', () => {
+    const notice = (mimeType: string, size: number | undefined) =>
+      artifactPartialReadNotice({ mimeType, ...(size === undefined ? {} : { size }) });
+    expect(notice('application/json', resourceChunkBytes)).toBeUndefined();
+    expect(notice('application/json', undefined)).toBeUndefined();
+    expect(notice('image/png', resourceChunkBytes * 5)).toBeUndefined();
+    expect(notice('image/png', artifactImageWholeReadLimit + 1)).toContain('Read all 17 chunks');
+    expect(notice('application/json', resourceChunkBytes * 2 + 1)).toContain(
+      `${resourceChunkBytes * 2 + 1} bytes in total`,
+    );
+    expect(notice('application/json', resourceChunkBytes * 2 + 1)).toContain('3 chunks');
+    const link = {
+      uri: 'hoi4-agent://workspace/w/artifact/a/b/graph.json',
+      name: 'graph.json',
+      mimeType: 'application/json',
+      size: resourceChunkBytes * 4,
+      description: 'Complete graph.',
+    };
+    const wire = toolResult({ ...emptyServiceResult('fixture', {}), artifacts: [link] });
+    const resourceLink = wire.content.find((entry) => entry.type === 'resource_link');
+    expect(resourceLink).toMatchObject({
+      description: expect.stringContaining('Complete graph. Partial read: 4194304 bytes'),
+    });
   });
 });
