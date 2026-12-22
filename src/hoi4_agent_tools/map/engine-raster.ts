@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod/v4';
 import { compareCodeUnits } from '../core/canonical.js';
+import { engineEndedWithoutAnswer } from '../core/engine-memory.js';
 import { locateEngineBinary } from '../core/engine-client.js';
 import { ServiceError } from '../core/result.js';
 import { rgbKey, type BmpImage } from './bmp.js';
@@ -118,8 +119,11 @@ export function engineProvinceRaster(
     );
   const newline = stdout.indexOf(0x0a);
   if (newline < 0)
-    throw unavailable(
-      `hoi4-engine map-provinces gave no answer (exit ${child.status ?? 'none'}): ${child.stderr.toString('utf8').slice(-300)}`,
+    throw engineEndedWithoutAnswer(
+      'map-provinces',
+      child.status,
+      child.stderr.toString('utf8'),
+      {},
     );
   const frame = frameSchema.safeParse(JSON.parse(stdout.subarray(0, newline).toString('utf8')));
   if (!frame.success) throw unavailable('hoi4-engine map-provinces answered an unknown frame');

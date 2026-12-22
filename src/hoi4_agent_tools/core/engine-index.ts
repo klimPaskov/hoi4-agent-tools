@@ -6,6 +6,7 @@ import { z } from 'zod/v4';
 import { locateEngineBinary } from './engine-client.js';
 import { SymbolIndex, type EngineIndexFileAnswer, type EngineIndexFileRequest } from './index.js';
 import { sharedResidentEngine, type ResidentEngine } from './resident-engine.js';
+import { engineEndedWithoutAnswer } from './engine-memory.js';
 import { ServiceError } from './result.js';
 import type { Diagnostic, SourceLocation } from './diagnostics.js';
 import type { SymbolKind } from './index.js';
@@ -298,11 +299,7 @@ function runSync({ header, payload }: Frame): unknown {
   try {
     line = JSON.parse(output.toString('utf8'));
   } catch {
-    throw new ServiceError(
-      'ENGINE_UNAVAILABLE',
-      `hoi4-engine index-files gave no answer (exit ${child.status ?? 'none'}): ${child.stderr.toString('utf8').slice(-300)}`,
-      { reason: 'invalid_output' },
-    );
+    throw engineEndedWithoutAnswer('index-files', child.status, child.stderr.toString('utf8'), {});
   }
   const answer = line as {
     ok?: unknown;
