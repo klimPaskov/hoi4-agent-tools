@@ -20,7 +20,9 @@ const close: Array<() => Promise<void>> = [];
 // 110,720: raised by 3,840 bytes for hoi4.country_write (440-byte description, 2.6 KB compact input schema); the list was 110,720 bytes.
 // 111,616: raised by 896 bytes for 4.22.0, which adds the writers' body and localisation text descriptions, add_landmass and the baselineFingerprint description; the list is 111,587 bytes.
 // 111,872: raised by 256 bytes for the blocked-render sentences in the focus_render and gui_render descriptions (issue 367); the list is 111,802 bytes.
-const toolsListByteBudget = 112_384; // +512 for the map_inspect look layer (#392)
+// 112,384: raised by 512 bytes for the map_inspect look layer (issue 392).
+// 115,456: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; about 3,034 bytes listed).
+const toolsListByteBudget = 115_456;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;
@@ -64,6 +66,7 @@ describe('MCP discovery', () => {
       'hoi4.map_rewrite',
       'hoi4.localisation_write',
       'hoi4.idea_write',
+      'hoi4.oob_write',
       'hoi4.character_write',
       'hoi4.country_write',
       'hoi4.event_write',
@@ -161,6 +164,7 @@ describe('MCP discovery', () => {
       'hoi4.map_rewrite',
       'hoi4.localisation_write',
       'hoi4.idea_write',
+      'hoi4.oob_write',
       'hoi4.character_write',
       'hoi4.country_write',
       'hoi4.event_write',

@@ -23,6 +23,8 @@ export interface EnginePlanCall<S extends z.ZodType> {
   op: string;
   path: string;
   input: Record<string, unknown>;
+  /** What the mod defines for the ids of the input, for a writer that checks them (`hoi4.oob_write`). */
+  facts?: object;
   /** The source file the edit starts from, absent when the call creates the file. */
   source?: Uint8Array;
   result: S;
@@ -43,7 +45,12 @@ export async function callWritePlan<S extends z.ZodType>(
 ): Promise<EnginePlanAnswer<z.infer<S>>> {
   const answer = await callEngineOperation<z.infer<S>>({
     op: call.op,
-    body: { input: call.input, path: call.path, newFile: call.source === undefined },
+    body: {
+      input: call.input,
+      path: call.path,
+      newFile: call.source === undefined,
+      ...(call.facts === undefined ? {} : { facts: call.facts }),
+    },
     ...(call.source === undefined ? {} : { payload: Buffer.from(call.source) }),
     result: call.result as z.ZodType<z.infer<S>>,
   });

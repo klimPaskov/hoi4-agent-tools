@@ -87,6 +87,42 @@ function atPath(object: unknown, path: readonly string[]): unknown {
   return cursor;
 }
 
+/** The suite in a workspace file. A mistake in it names the case and field, not a raw parser error. */
+export function parseSuiteFile(suitePath: string, text: string): ScenarioSuite {
+  const invalid = (problems: Array<{ field: string; problem: string }>): ServiceError =>
+    new ServiceError(
+      'INVALID_ARGUMENTS',
+      `The suite file ${suitePath} is not valid: ${problems.map(({ field, problem }) => `${field}: ${problem}`).join('; ')}. Correct the file, then run it again; docs/mechanics.md describes the suite format.`.slice(
+        0,
+        1_500,
+      ),
+      { tool: 'hoi4.scenario_test', suitePath, issues: problems },
+    );
+  let value: unknown;
+  try {
+    value = JSON.parse(text.replace(/^\uFEFF/u, '')) as unknown;
+  } catch (error) {
+    throw invalid([
+      { field: '(file)', problem: error instanceof Error ? error.message : 'not JSON' },
+    ]);
+  }
+  const parsed = scenarioSuiteSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  throw invalid(
+    parsed.error.issues.slice(0, 6).map((issue) => {
+      const caseId =
+        issue.path[0] === 'cases' && typeof issue.path[1] === 'number'
+          ? atPath(value, ['cases', String(issue.path[1]), 'id'])
+          : undefined;
+      const field = issue.path.length === 0 ? '(file)' : issue.path.map(String).join('.');
+      return {
+        field: typeof caseId === 'string' ? `case ${caseId.slice(0, 128)}, ${field}` : field,
+        problem: issue.message.slice(0, 300),
+      };
+    }),
+  );
+}
+
 function caseAssertions(assertions: ScenarioSuite['cases'][number]['assertions'], output: unknown) {
   return assertions.map((assertion) => {
     const observed = atPath(output, assertion.path);
@@ -143,7 +179,7 @@ export class ScenarioAnalyzer {
         throw new ServiceError('SCENARIO_SUITE_LIMIT', 'Suite file exceeds the bounded reader');
       const bytes = await readFile(resolved.path);
       suiteFileHash = sha256Bytes(bytes);
-      suite = scenarioSuiteSchema.parse(JSON.parse(bytes.toString('utf8')) as unknown);
+      suite = parseSuiteFile(input.suitePath, bytes.toString('utf8'));
     } else suite = scenarioSuiteSchema.parse(input.suite);
     const suiteHash = hashCanonical({ suite, suiteFileHash });
     const resumed =

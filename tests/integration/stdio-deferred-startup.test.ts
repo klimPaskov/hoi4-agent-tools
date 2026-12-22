@@ -188,7 +188,7 @@ describe('stdio startup does not wait for the workspaces', () => {
     });
     input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
     const tools = await request(2, 'tools/list');
-    expect((tools.result as { tools: unknown[] }).tools).toHaveLength(47);
+    expect((tools.result as { tools: unknown[] }).tools).toHaveLength(48);
     // The handshake and the list started no discovery.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(hold.started()).toBe(false);
@@ -224,7 +224,7 @@ describe('stdio startup does not wait for the workspaces', () => {
       result: { supportedVersions: ['2026-07-28'] },
     });
     const tools = await request(2, 'tools/list', { _meta: modernMeta });
-    expect((tools.result as { tools: unknown[] }).tools).toHaveLength(47);
+    expect((tools.result as { tools: unknown[] }).tools).toHaveLength(48);
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(hold.started()).toBe(false);
     let answered = false;

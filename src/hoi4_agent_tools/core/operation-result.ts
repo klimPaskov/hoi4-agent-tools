@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import { artifactPartialReadNotice } from './artifact-resource.js';
 import { canonicalJson } from './canonical.js';
 import type { Diagnostic } from './diagnostics.js';
 import type { ServiceResult } from './result.js';
@@ -578,14 +579,21 @@ function buildToolResult(
     )
     .slice(0, MAX_CONTENT_RESOURCE_LINKS)
     .map(({ artifact }) => artifact);
-  const links = shown.map((artifact) => ({
-    type: 'resource_link' as const,
-    uri: artifact.uri,
-    name: artifact.name,
-    mimeType: artifact.mimeType,
-    ...(artifact.description === undefined ? {} : { description: artifact.description }),
-    ...(artifact.size === undefined ? {} : { size: artifact.size }),
-  }));
+  const links = shown.map((artifact) => {
+    const partialNotice = artifactPartialReadNotice(artifact);
+    const description =
+      partialNotice === undefined
+        ? artifact.description
+        : `${artifact.description === undefined ? '' : `${artifact.description} `}${partialNotice}`;
+    return {
+      type: 'resource_link' as const,
+      uri: artifact.uri,
+      name: artifact.name,
+      mimeType: artifact.mimeType,
+      ...(description === undefined ? {} : { description }),
+      ...(artifact.size === undefined ? {} : { size: artifact.size }),
+    };
+  });
   // Clients show an error's text, not its structured content, so an error or a blocked
   // result carries what went wrong and how to proceed in the text as well.
   const summary = canonicalJson({

@@ -36,6 +36,7 @@ export const ALL_TOOLS = [
   'hoi4.map_rewrite',
   'hoi4.localisation_write',
   'hoi4.idea_write',
+  'hoi4.oob_write',
   'hoi4.character_write',
   'hoi4.country_write',
   'hoi4.event_write',
@@ -129,8 +130,9 @@ export function readOnlyCalls(subjects: SmokeSubjects): SmokeCall[] {
       tool: 'hoi4.script_guard',
       label: 'look for invented commands in an event file',
       args: { paths: [subjects.eventFile] },
-      // CI builds no Rust engine; the tool then says so instead of answering.
-      tolerate: ['ENGINE_UNAVAILABLE'],
+      // CI builds no Rust engine; the tool then says so instead of answering. The guard reads the
+      // mod's own files only, so a subject taken from the installed game is refused (#277).
+      tolerate: ['ENGINE_UNAVAILABLE', 'SCRIPT_GUARD_FILE_NOT_FOUND'],
     },
     {
       tool: 'hoi4.mod_health',
@@ -406,6 +408,7 @@ export function wrongFieldCalls(workspaceId: string): WrongFieldCall[] {
     wrong('hoi4.map_rewrite', 'ops', { ops: [] }),
     wrong('hoi4.localisation_write', 'text', { mode: 'add', text: 'My focus' }),
     wrong('hoi4.idea_write', 'text', { operation: 'add', text: 'My idea' }),
+    wrong('hoi4.oob_write', 'text', { operation: 'add', kind: 'fleet', text: 'My fleet' }),
     wrong('hoi4.character_write', 'text', { operation: 'add', text: 'My character' }),
     wrong('hoi4.country_write', 'text', { operation: 'add', text: 'My country' }),
     wrong('hoi4.event_write', 'text', { operation: 'add', text: 'My event' }),

@@ -7,6 +7,7 @@ import { parseClausewitz } from '../../src/hoi4_agent_tools/core/source/index.js
 import {
   guiEngineKeyDiagnostics,
   guiEngineKeyInventory,
+  guiScrollbarTypes,
 } from '../../src/hoi4_agent_tools/gui/engine-keys.js';
 import { guiElementKeyUses } from '../../src/hoi4_agent_tools/gui/source-graph.js';
 
@@ -154,5 +155,60 @@ describe('GUI keys the game refuses at load (issue 220)', () => {
     expect(guiEngineKeyInventory([game])).toBe(first);
     const changed = file('game', 'interface/core.gui', `${game.bytes.toString('utf8')}\n`);
     expect(guiEngineKeyInventory([changed])).not.toBe(first);
+  });
+});
+
+describe('GUI values the game cannot use (issues 242 and 249)', () => {
+  const core = file(
+    'game',
+    'interface/core.gui',
+    `guiTypes = {
+  containerWindowType = { name = "w" position = { x = 0 y = 0 } orientation = UPPER_LEFT
+    iconType = { name = "i" orientation = "upper_left" } }
+  instantTextboxType = { name = "t" format = left scrollbartype = "plain_slider" }
+  scrollbarType = { name = "plain_slider" slider = "B" }
+  extendedScrollbarType = { name = "extended_slider" slider = { name = "S" } }
+}
+`,
+  );
+  const window = (body: string) => {
+    const source = file('mod', 'interface/test.gui', `guiTypes = {\n${body}\n}\n`);
+    return guiEngineKeyDiagnostics(
+      [source],
+      elementsOf(source),
+      guiEngineKeyInventory([core]),
+      guiScrollbarTypes([core, source]),
+    ).map(({ code, severity, location }) => [code, severity, location?.start.line]);
+  };
+  const text = (key: string) => window(`instantTextboxType = { name = "label" ${key} }`);
+
+  it('reports a text box whose scrollbar is extended or declared nowhere', () => {
+    const crash = [['GUI_TEXT_SCROLLBAR_CRASHES_GAME', 'error', 2]];
+    expect(text('scrollbartype = "extended_slider"')).toEqual(crash);
+    expect(text('scrollbartype = "missing_slider"')).toEqual(crash);
+  });
+
+  it('accepts a plain scrollbar of the game or the mod, and none', () => {
+    expect(text('scrollbartype = "plain_slider"')).toEqual([]);
+    expect(
+      text('scrollbartype = own_slider }\nscrollbarType = { name = "own_slider" slider = "B"'),
+    ).toEqual([]);
+    expect(text('scrollbartype = ""')).toEqual([]);
+  });
+
+  it('reports only the quoted lower-case forms the game refuses', () => {
+    const refused = [['GUI_VALUE_REFUSED_BY_ENGINE', 'error', 2]];
+    const top = (value: string) =>
+      window(`containerWindowType = { name = "mine" orientation = ${value} }`);
+    expect(top('"upper_left"')).toEqual(refused);
+    expect(text('format = "left"')).toEqual(refused);
+    for (const value of ['upper_left', 'UPPER_LEFT', '"UPPER_LEFT"'])
+      expect(top(value)).toEqual([]);
+    for (const value of ['left', '"LEFT"']) expect(text(`format = ${value}`)).toEqual([]);
+    expect(
+      window(
+        'containerWindowType = { name = "mine" iconType = { name = "icon" orientation = "upper_left" } }',
+      ),
+    ).toEqual([]);
   });
 });

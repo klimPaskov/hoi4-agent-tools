@@ -793,3 +793,21 @@ describe('native GUI geometry and composition', () => {
     ]);
   });
 });
+
+describe('repeated text format (issue 256)', () => {
+  it.each([
+    ['format = centre format = center', 'center'],
+    ['format = left format = center', 'center'],
+    ['format = center format = right', 'right'],
+  ])('aligns %s as %s and reports the repeat', async (format, expected) => {
+    const scene = await sceneFor(
+      await fixture(
+        `containerWindowType = { name = "native_window" size = { width = 200 height = 80 }
+          instantTextBoxType = { name = "amount" text = "12" ${format} maxWidth = 100 maxHeight = 20 } }`,
+      ),
+    );
+    const amount = scene.elements.find(({ name }) => name === 'amount');
+    expect(amount?.text?.horizontalAlignment).toBe(expected);
+    expect(scene.diagnostics.filter(({ code }) => code === 'GUI_KEY_REPEATED')).toHaveLength(1);
+  });
+});
