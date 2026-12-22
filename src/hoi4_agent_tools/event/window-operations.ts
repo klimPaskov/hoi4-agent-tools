@@ -1,8 +1,9 @@
-import { publicArtifactLink } from '../core/artifacts.js';
+import { publicArtifactLink, type StoredArtifact } from '../core/artifacts.js';
 import type { Diagnostic } from '../core/diagnostics.js';
 import { setInlineFilesScanned, type ToolResultImage } from '../core/operation-result.js';
 import { emptyServiceResult, ServiceError, type ServiceResult } from '../core/result.js';
-import type { ScriptedGuiStudio } from '../gui/studio.js';
+import type { GuiStudioPicture, ScriptedGuiStudio } from '../gui/studio.js';
+import type { EventSelector } from './queries.js';
 import type { EventRenderServiceInput, EventChainViewer } from './service.js';
 import { buildEventWindowModel, EVENT_WINDOW_FIDELITY_NOTE } from './window.js';
 
@@ -35,18 +36,128 @@ function pictureDiagnostics(
     }));
 }
 
+function windowUnavailable(windowName: string): ServiceError {
+  return new ServiceError(
+    'EVENT_WINDOW_GUI_UNAVAILABLE',
+    `No scanned interface file defines ${windowName}. The window comes from the game's interface/eventwindow.gui, so configure the game folder for this workspace.`,
+    { windowName },
+  );
+}
+
+const DEFAULT_WINDOWS_PER_CALL = 20;
+
+/**
+ * Draw the popups of several events: one cropped picture each, stored one after another. Events
+ * that share a window share one scan of the interface, localisation and picture files.
+ */
+async function renderEventWindows(
+  viewer: EventChainViewer,
+  studio: ScriptedGuiStudio,
+  input: EventRenderServiceInput,
+  selector: EventSelector,
+): Promise<EventWindowExecution> {
+  const scope = {
+    workspaceId: input.workspaceId,
+    ...(input.principal === undefined ? {} : { principal: input.principal }),
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  };
+  const page = await viewer.windowDefinitions({
+    ...scope,
+    selector,
+    limit: input.maxWindows ?? DEFAULT_WINDOWS_PER_CALL,
+    ...(input.afterEventId === undefined ? {} : { afterEventId: input.afterEventId }),
+    ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
+  });
+  const skipped = [
+    ...page.unread,
+    ...page.windows
+      .filter(({ hidden }) => hidden)
+      .map(({ eventId }) => ({ eventId, code: 'EVENT_WINDOW_HIDDEN' })),
+  ];
+  const models = page.windows
+    .filter(({ hidden }) => !hidden)
+    .map((definition) => ({ definition, model: buildEventWindowModel(definition) }));
+  const drawn = new Map<string, GuiStudioPicture>();
+  const filesScanned = new Set<string>();
+  for (const windowName of new Set(models.map(({ model }) => model.windowName))) {
+    const rendered = await studio
+      .renderPictures({
+        ...scope,
+        windowName,
+        scenarios: models
+          .filter(({ model }) => model.windowName === windowName)
+          .map(({ definition, model }) => ({
+            name: definition.eventId,
+            scenario: model.scenario,
+          })),
+      })
+      .catch((error: unknown) => {
+        throw error instanceof ServiceError && error.code === 'GUI_WINDOW_NOT_FOUND'
+          ? windowUnavailable(windowName)
+          : error;
+      });
+    for (const file of rendered.filesScanned) filesScanned.add(file);
+    for (const picture of rendered.pictures) {
+      if (picture.scene.diagnostics.some(({ code }) => code === 'GUI_WINDOW_MISSING'))
+        throw windowUnavailable(windowName);
+      drawn.set(picture.name, picture);
+    }
+  }
+  const diagnostics: Diagnostic[] = [];
+  const artifacts: StoredArtifact[] = [];
+  const windows = models.flatMap(({ definition, model }) => {
+    const picture = drawn.get(definition.eventId);
+    if (picture === undefined) return [];
+    const findings = [
+      ...pictureDiagnostics(picture.scene.diagnostics, model.pictureSprite, definition.eventId),
+      ...model.diagnostics,
+    ];
+    diagnostics.push(...findings.filter(({ severity }) => severity !== 'info'));
+    artifacts.push(picture.artifact);
+    return [
+      {
+        eventId: definition.eventId,
+        eventType: definition.eventType,
+        windowName: model.windowName,
+        artifact: picture.artifact.name,
+        width: picture.width,
+        height: picture.height,
+        findings: [...new Set(findings.map(({ code }) => code))],
+      },
+    ];
+  });
+  const result = emptyServiceResult(input.workspaceId, {
+    view: 'window' as const,
+    revision: page.graph.revision,
+    selectedEvents: page.selected,
+    windows,
+    skipped: skipped.slice(0, 100),
+    ...(page.nextAfterEventId === undefined ? {} : { nextAfterEventId: page.nextAfterEventId }),
+    offlineRepresentation: true as const,
+    fidelityNote: EVENT_WINDOW_FIDELITY_NOTE,
+  });
+  result.code = 'EVENT_WINDOWS_RENDERED';
+  setInlineFilesScanned(result, [...filesScanned]);
+  result.diagnostics = diagnostics.slice(0, 100);
+  result.artifacts = artifacts.map(publicArtifactLink);
+  return { result, sourceRevision: page.graph.revision, images: [] };
+}
+
 /** Render the popup a player sees for one event, offline, by the GUI renderer. */
 export async function renderEventWindow(
   viewer: EventChainViewer,
   studio: ScriptedGuiStudio,
   input: EventRenderServiceInput,
 ): Promise<EventWindowExecution> {
-  if (input.selector?.kind !== 'event')
+  const { selector } = input;
+  if (selector?.kind === 'file' || selector?.kind === 'namespace' || selector?.kind === 'manifest')
+    return renderEventWindows(viewer, studio, input, selector);
+  if (selector?.kind !== 'event')
     throw new ServiceError(
       'EVENT_WINDOW_SELECTOR_REQUIRED',
-      'The window view renders one event. Pass selector {"kind":"event","eventId":"..."}.',
+      'The window view needs to know which events to draw. Pass selector {"kind":"event","eventId":"..."} for one, {"kind":"file","sourcePath":"events/..."} for a file, or {"kind":"manifest","manifest":{"eventIds":["..."]}} for a list.',
     );
-  const { eventId } = input.selector;
+  const { eventId } = selector;
   const { graph, definition } = await viewer.windowDefinition({
     workspaceId: input.workspaceId,
     eventId,
@@ -61,12 +172,7 @@ export async function renderEventWindow(
       { eventId: eventId.slice(0, 256) },
     );
   const model = buildEventWindowModel(definition);
-  const unavailable = (): ServiceError =>
-    new ServiceError(
-      'EVENT_WINDOW_GUI_UNAVAILABLE',
-      `No scanned interface file defines ${model.windowName}. The window comes from the game's interface/eventwindow.gui, so configure the game folder for this workspace.`,
-      { windowName: model.windowName },
-    );
+  const unavailable = (): ServiceError => windowUnavailable(model.windowName);
   const rendered = await studio
     .renderAndStore({
       generatedScenarios: { enabled: false },

@@ -22,7 +22,8 @@ const close: Array<() => Promise<void>> = [];
 // 111,872: raised by 256 bytes for the blocked-render sentences in the focus_render and gui_render descriptions (issue 367); the list is 111,802 bytes.
 // 112,384: raised by 512 bytes for the map_inspect look layer (issue 392).
 // 115,456: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; about 3,034 bytes listed).
-const toolsListByteBudget = 115_456;
+// 115,712: raised by 256 bytes for event window lists in event_render (maxWindows, afterEventId); the list is 115,540 bytes.
+const toolsListByteBudget = 115_712;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;

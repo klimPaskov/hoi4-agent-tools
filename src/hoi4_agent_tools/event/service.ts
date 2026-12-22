@@ -34,6 +34,7 @@ import {
   assignments,
   firstScalar,
   parseClausewitz,
+  type SourceDocument,
 } from '../core/source/index.js';
 import { eventWindowDefinition, type EventWindowDefinition } from './window.js';
 import { isPortablePathSegment } from '../core/workspace.js';
@@ -140,8 +141,24 @@ export interface EventRenderServiceInput {
   includeHtml?: boolean;
   compactLayout?: boolean;
   refresh?: boolean;
+  /** Windows one `window` call draws when the selector names several events. */
+  maxWindows?: number;
+  /** Continue such a call after this event. */
+  afterEventId?: string;
   principal?: string;
   signal?: AbortSignal;
+}
+
+/** One page of the events a selector names, read for the window view. */
+export interface EventWindowPage {
+  graph: EventGraphSnapshot;
+  /** Events the selector names that a scanned file defines. */
+  selected: number;
+  windows: EventWindowDefinition[];
+  /** Named events that cannot be read, with the reason. */
+  unread: Array<{ eventId: string; code: string }>;
+  /** Pass as `afterEventId` for the next page; absent on the last one. */
+  nextAfterEventId?: string;
 }
 
 export interface EventRenderServiceResult {
@@ -1631,21 +1648,109 @@ export class EventChainViewer {
     if (node === undefined) {
       throw selectorNotFound(graph, { kind: 'event', eventId: input.eventId });
     }
+    return { graph, definition: this.readWindowDefinition(graph, node, input.eventId, new Map()) };
+  }
+
+  /**
+   * The window-relevant source of a page of the events a file, namespace or manifest selector
+   * names, in source order. The graph is scanned once and each source file parsed once.
+   */
+  public async windowDefinitions(input: {
+    workspaceId: string;
+    selector: EventSelector;
+    limit: number;
+    afterEventId?: string;
+    refresh?: boolean;
+    principal?: string;
+    signal?: AbortSignal;
+  }): Promise<EventWindowPage> {
+    const graph = await this.scan(input.workspaceId, {
+      ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
+      projectHelpers: false,
+      analysisMode: 'focused',
+      ...(input.principal === undefined ? {} : { principal: input.principal }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    // The first node of an ID is the one a single-event call draws.
+    const byId = new Map<string, EventGraphNode>();
+    for (const node of selectEventNodes(graph, input.selector, input.signal))
+      if (node.kind === 'event' && node.eventId !== undefined && !byId.has(node.eventId))
+        byId.set(
+          node.eventId,
+          graph.nodes.find(
+            (candidate) => candidate.kind === 'event' && candidate.eventId === node.eventId,
+          ) ?? node,
+        );
+    const requested =
+      input.selector.kind === 'manifest' ? (input.selector.manifest.eventIds ?? []) : [];
+    const unknown = [...new Set(requested)].filter((eventId) => !byId.has(eventId));
+    if (byId.size === 0 && unknown.length === 0) throw selectorNotFound(graph, input.selector);
+    const ordered = [...byId].sort(
+      ([, left], [, right]) =>
+        compareCodeUnits(left.sourcePath ?? '', right.sourcePath ?? '') ||
+        (left.location?.start.offset ?? 0) - (right.location?.start.offset ?? 0),
+    );
+    let start = 0;
+    if (input.afterEventId !== undefined) {
+      start = ordered.findIndex(([eventId]) => eventId === input.afterEventId) + 1;
+      if (start === 0)
+        throw new ServiceError(
+          'EVENT_WINDOW_CURSOR_NOT_FOUND',
+          `afterEventId ${input.afterEventId.slice(0, 256)} is not one of the selected events. Pass the nextAfterEventId of the previous answer with the same selector.`,
+          { afterEventId: input.afterEventId.slice(0, 256) },
+        );
+    }
+    const page = ordered.slice(start, start + input.limit);
+    const unread =
+      start === 0 ? unknown.map((eventId) => ({ eventId, code: 'EVENT_NOT_FOUND' })) : [];
+    const windows: EventWindowDefinition[] = [];
+    const documents = new Map<string, SourceDocument>();
+    for (const [eventId, node] of page) {
+      input.signal?.throwIfAborted();
+      try {
+        windows.push(this.readWindowDefinition(graph, node, eventId, documents));
+      } catch (error) {
+        if (!(error instanceof ServiceError)) throw error;
+        unread.push({ eventId, code: error.code });
+      }
+    }
+    const last = page.at(-1)?.[0];
+    return {
+      graph,
+      selected: ordered.length,
+      windows,
+      unread,
+      ...(last === undefined || start + page.length >= ordered.length
+        ? {}
+        : { nextAfterEventId: last }),
+    };
+  }
+
+  private readWindowDefinition(
+    graph: EventGraphSnapshot,
+    node: EventGraphNode,
+    eventId: string,
+    documents: Map<string, SourceDocument>,
+  ): EventWindowDefinition {
     const cached = [...this.#state.current.values()].find((entry) => entry.graph === graph);
     const file = cached?.files.find(({ displayPath }) => displayPath === node.sourcePath);
     if (file === undefined)
       throw new ServiceError(
         'EVENT_WINDOW_SOURCE_UNAVAILABLE',
-        `The source file that defines event ${input.eventId.slice(0, 256)} is no longer scanned; retry with refresh.`,
-        { eventId: input.eventId.slice(0, 256) },
+        `The source file that defines event ${eventId.slice(0, 256)} is no longer scanned; retry with refresh.`,
+        { eventId: eventId.slice(0, 256) },
       );
-    const document = parseClausewitz(file.bytes, file.displayPath);
+    let document = documents.get(file.displayPath);
+    if (document === undefined) {
+      document = parseClausewitz(file.bytes, file.displayPath);
+      documents.set(file.displayPath, document);
+    }
     const eventType = node.metadata.eventType;
     const candidates = assignments(document.root).filter(
       (assignment) =>
         assignment.key.value === eventType &&
         assignment.value.type === 'block' &&
-        firstScalar(assignment.value, 'id')?.value === input.eventId,
+        firstScalar(assignment.value, 'id')?.value === eventId,
     );
     // A duplicate ID in one file keeps the definition the graph selected, by its start offset.
     const match =
@@ -1654,17 +1759,14 @@ export class EventChainViewer {
     if (match?.value.type !== 'block')
       throw new ServiceError(
         'EVENT_WINDOW_SOURCE_UNAVAILABLE',
-        `Event ${input.eventId.slice(0, 256)} could not be read from its source file.`,
-        { eventId: input.eventId.slice(0, 256) },
+        `Event ${eventId.slice(0, 256)} could not be read from its source file.`,
+        { eventId: eventId.slice(0, 256) },
       );
-    return {
-      graph,
-      definition: eventWindowDefinition(
-        match.value,
-        input.eventId,
-        eventType as EventWindowDefinition['eventType'],
-      ),
-    };
+    return eventWindowDefinition(
+      match.value,
+      eventId,
+      eventType as EventWindowDefinition['eventType'],
+    );
   }
 
   public async renderAndStore(input: EventRenderServiceInput): Promise<EventRenderServiceResult> {
