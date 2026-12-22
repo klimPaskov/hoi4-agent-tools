@@ -45,6 +45,8 @@ describe('the reviewed known-mistake list', () => {
     expect(activeKnownMistakes('decision').map(({ id }) => id)).toEqual([
       'temp_variable_scope_prefix',
       'scripted_arguments',
+      'idea_swapped_for_itself',
+      'else_if_repeats_condition',
     ]);
     expect(activeKnownMistakes(undefined, rules).some(({ id }) => id === 'old_engine_bug')).toBe(
       false,
@@ -188,6 +190,39 @@ describe('known-mistake detectors', () => {
         'scripted_effects',
         'a = { set_temp_variable = { n = 1 } set_variable = { n = 1 } b = { c = ROOT.n } }\n',
       ),
+    ).toEqual([]);
+  });
+
+  it('flags an idea swapped for itself', () => {
+    const swap = (remove: string, add: string) =>
+      `a = { swap_ideas = { remove_idea = ${remove} add_idea = ${add} } }\n`;
+    expect(codes('decisions', swap('my_idea', 'my_idea'))).toEqual([
+      'KNOWN_MISTAKE_IDEA_SWAPPED_FOR_ITSELF',
+    ]);
+    expect(codes('decisions', swap('my_idea', 'my_idea_2'))).toEqual([]);
+  });
+
+  it('flags an else_if whose limit an earlier branch of the chain already has', () => {
+    const repeated = ['KNOWN_MISTAKE_ELSE_IF_REPEATS_CONDITION'];
+    const branch = (key: string, limit: string) => `${key} = { limit = { ${limit} } x = yes }\n`;
+    const effect = (...branches: string[]) =>
+      codes('scripted_effects', `a = {\n${branches.join('')}}\n`);
+    expect(effect(branch('if', 'tag = GER'), branch('else_if', 'tag = GER'))).toEqual(repeated);
+    // Layout and comments do not make a condition different.
+    expect(
+      effect(
+        branch('if', 'tag = GER'),
+        branch('else_if', 'tag = ITA'),
+        branch('else_if', '# again\n\ttag   =   ITA\n'),
+      ),
+    ).toEqual(repeated);
+    expect(effect(branch('if', 'date > 1940.1.1'), branch('else_if', 'date < 1940.1.1'))).toEqual(
+      [],
+    );
+    // A new `if` starts a new chain, and an effect in between can change what the limit reads.
+    expect(effect(branch('if', 'tag = GER'), branch('if', 'tag = GER'))).toEqual([]);
+    expect(
+      effect(branch('if', 'x > 1'), 'add_stability = 0.1\n', branch('else_if', 'x > 1')),
     ).toEqual([]);
   });
 

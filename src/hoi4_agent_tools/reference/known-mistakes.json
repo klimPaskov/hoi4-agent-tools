@@ -168,6 +168,42 @@
         }
       ],
       "logPattern": "Unknown effect-type: "
+    },
+    {
+      "id": "idea_swapped_for_itself",
+      "status": "active",
+      "severity": "warning",
+      "surfaces": ["idea", "event", "decision", "focus"],
+      "title": "swap_ideas removes and adds the same idea",
+      "mistake": "A swap_ideas block names the same idea in remove_idea and add_idea.",
+      "symptom": "The country keeps the idea it had, although the tooltip announces a change, and the game logs nothing.",
+      "fix": "Name the idea that should replace it in add_idea, or remove the swap.",
+      "sources": [
+        {
+          "kind": "game_doc",
+          "page": "documentation/effects_documentation.md",
+          "heading": "swap_ideas",
+          "item": "swap 2 ideas."
+        }
+      ]
+    },
+    {
+      "id": "else_if_repeats_condition",
+      "status": "active",
+      "severity": "warning",
+      "surfaces": ["event", "decision", "idea", "focus", "ai"],
+      "title": "else_if repeats an earlier condition",
+      "mistake": "An else_if has the same limit as the if or an else_if before it in the same chain.",
+      "symptom": "The earlier branch always takes the case, so this branch never runs, and the game logs nothing.",
+      "fix": "Correct the limit of this branch, or remove the branch.",
+      "sources": [
+        {
+          "kind": "game_doc",
+          "page": "documentation/triggers_documentation.md",
+          "heading": "if",
+          "item": "if = { limit = { <triggers> } <trigger> }"
+        }
+      ]
     }
   ]
 }

@@ -221,6 +221,17 @@ function placeholdersOf(definition: AssignmentNode): string[] {
   return [...names];
 }
 
+/** The text of a block without its layout and comments, so two blocks can be compared. */
+function normalized(block: BlockNode): string {
+  return JSON.stringify(
+    block.entries.map(function text(entry): unknown {
+      if (entry.type === 'scalar') return [entry.value, entry.quoted];
+      if (entry.type === 'block') return entry.entries.map(text);
+      return [entry.key.value, entry.operator.text, text(entry.value)];
+    }),
+  );
+}
+
 const detectors: Readonly<Record<string, Detector>> = {
   event_triggered_only_with_mtth: (document) =>
     eventsOf(document).flatMap(({ body }) => {
@@ -388,6 +399,46 @@ const detectors: Readonly<Record<string, Detector>> = {
         });
     return findings;
   },
+
+  idea_swapped_for_itself: (document) =>
+    descendants(document.root).flatMap((swap) => {
+      if (swap.key.value !== 'swap_ideas' || swap.value.type !== 'block') return [];
+      const removed = scalarField(swap.value, 'remove_idea');
+      return removed !== undefined && removed === scalarField(swap.value, 'add_idea')
+        ? [{ node: swap, message: `swap_ideas replaces ${removed} with itself` }]
+        : [];
+    }),
+
+  else_if_repeats_condition: (document) => {
+    const findings: Array<{ node: AssignmentNode; message: string }> = [];
+    const visit = (block: BlockNode): void => {
+      // The limits of the running chain. Anything between two branches may change what a limit
+      // reads, so only branches that follow each other directly are compared.
+      let limits = new Set<string>();
+      for (const entry of block.entries) {
+        if (entry.type === 'block') visit(entry);
+        if (entry.type !== 'assignment' || entry.value.type !== 'block') {
+          limits = new Set();
+          continue;
+        }
+        visit(entry.value);
+        const key = entry.key.value.toLowerCase();
+        if (key !== 'else_if') limits = new Set();
+        if (key !== 'if' && key !== 'else_if') continue;
+        const limit = field(entry.value, 'limit');
+        if (limit?.value.type !== 'block') continue;
+        const condition = normalized(limit.value);
+        if (limits.has(condition))
+          findings.push({
+            node: limit,
+            message: 'This else_if has the same limit as an earlier branch of its chain',
+          });
+        limits.add(condition);
+      }
+    };
+    visit(document.root);
+    return findings;
+  },
 };
 
 /** The rule ids that have a detector. */
@@ -410,6 +461,8 @@ const ruleFamilies: Readonly<Record<string, readonly string[] | 'any'>> = {
     'scripted_effects',
     'scripted_triggers',
   ],
+  idea_swapped_for_itself: 'any',
+  else_if_repeats_condition: 'any',
 };
 
 export interface KnownMistakeFinding extends PlayerTextFinding {

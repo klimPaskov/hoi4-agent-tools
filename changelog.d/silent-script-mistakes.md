@@ -1,0 +1,1 @@
+- `hoi4.script_validate` warns about a `swap_ideas` that replaces an idea with itself and about an `else_if` whose `limit` repeats an earlier branch of its chain. The game loads both without a message, and neither does anything.
