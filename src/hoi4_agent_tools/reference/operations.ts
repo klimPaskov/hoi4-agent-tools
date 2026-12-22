@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CoreEngine, ScanSnapshot } from '../core/engine.js';
+import { idleCacheLifetime, type IdleCacheLifetime } from '../core/idle-cache-lifetime.js';
 import { hashCanonical } from '../core/canonical.js';
 import { parseClausewitz } from '../core/source/index.js';
 import {
@@ -203,20 +204,44 @@ export function isReferenceTool(name: string): name is ReferenceToolName {
   return Object.hasOwn(schemas, name);
 }
 
-const sharedReferences = new WeakMap<CoreEngine, ReferenceService>();
+interface SharedReferences {
+  service: ReferenceService;
+  /** These tools scan in the server process, which would otherwise keep every scan until it exits. */
+  lifetime: IdleCacheLifetime;
+}
+const sharedReferences = new WeakMap<CoreEngine, SharedReferences>();
+
+function createSharedReferences(engine: CoreEngine): SharedReferences {
+  const { docsRoot, serverCacheReleaseSeconds } = engine.resolver.config();
+  const service = new ReferenceService({ docsRoot });
+  const release = (): void => {
+    service.clearCaches();
+    engine.releaseScanCaches();
+  };
+  return { service, lifetime: idleCacheLifetime(engine, release, serverCacheReleaseSeconds) };
+}
 
 /** One authorization and execution contract for both MCP protocol adapters. */
 export class ReferenceToolService {
   private readonly references: ReferenceService;
+  private readonly lifetime: IdleCacheLifetime;
   constructor(private readonly engine: CoreEngine) {
-    const cached =
-      sharedReferences.get(engine) ??
-      new ReferenceService({ docsRoot: engine.resolver.config().docsRoot });
-    sharedReferences.set(engine, cached);
-    this.references = cached;
+    const shared = sharedReferences.get(engine) ?? createSharedReferences(engine);
+    sharedReferences.set(engine, shared);
+    this.references = shared.service;
+    this.lifetime = shared.lifetime;
   }
 
-  async call(
+  call(
+    name: ReferenceToolName,
+    input: unknown,
+    context: OperationContext,
+    signal?: AbortSignal,
+  ): Promise<ReturnType<typeof toolResult>> {
+    return this.lifetime.run(() => this.execute(name, input, context, signal));
+  }
+
+  private async execute(
     name: ReferenceToolName,
     input: unknown,
     context: OperationContext,

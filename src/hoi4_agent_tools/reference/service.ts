@@ -601,6 +601,13 @@ export class ReferenceService {
     return this.#docsRoot !== undefined;
   }
 
+  /** Drop the parsed documentation and its ranking indexes; the next search reads them again. */
+  clearCaches(): void {
+    this.#cache.clear();
+    this.#indexes.clear();
+    this.#cacheBytes = 0;
+  }
+
   private retain(key: string, value: CachedFile): void {
     this.#cacheBytes -= this.#cache.get(key)?.bytes ?? 0;
     this.#cache.delete(key);

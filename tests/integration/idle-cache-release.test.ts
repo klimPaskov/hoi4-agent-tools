@@ -15,6 +15,7 @@ import {
 } from '../../src/hoi4_agent_tools/core/idle-cache-lifetime.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { registerFocusJobs } from '../../src/hoi4_agent_tools/focus/job-operations.js';
+import { ReferenceToolService } from '../../src/hoi4_agent_tools/reference/operations.js';
 
 const cleanup: Array<() => Promise<void>> = [];
 
@@ -133,6 +134,30 @@ describe('idle cache release', () => {
     expect(await inspect(engine, operations)).toMatchObject({
       structuredContent: { status: 'ok' },
     });
+    expect(build.mock.calls.length).toBeGreaterThan(builtFirst);
+  }, 120_000);
+
+  it('releases what tools inside the server process read, on their own longer idle time', async () => {
+    const engine = await engineWith({ idleCacheReleaseSeconds: 0, serverCacheReleaseSeconds: 2 });
+    const release = vi.spyOn(engine, 'releaseScanCaches');
+    const build = vi.spyOn(SymbolIndex, 'buildAsync');
+    const references = new ReferenceToolService(engine);
+    const lookup = () =>
+      references.call(
+        'hoi4.source_lookup',
+        { workspaceId: 'fixture', path: 'common/national_focus/idle.txt', line: 1 },
+        {},
+      );
+    expect(await lookup()).toMatchObject({ structuredContent: { status: 'ok' } });
+    const builtFirst = build.mock.calls.length;
+    expect(builtFirst).toBeGreaterThan(0);
+    // The next call at once reads the kept scan.
+    expect(await lookup()).toMatchObject({ structuredContent: { status: 'ok' } });
+    expect(build.mock.calls.length).toBe(builtFirst);
+    expect(release).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(release).toHaveBeenCalled(), { timeout: 15_000 });
+    expect(await lookup()).toMatchObject({ structuredContent: { status: 'ok' } });
     expect(build.mock.calls.length).toBeGreaterThan(builtFirst);
   }, 120_000);
 });
