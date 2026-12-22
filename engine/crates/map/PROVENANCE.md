@@ -1,7 +1,7 @@
 # Provenance: hoi4-map
 
 Sources this crate adapts, one row per adapted file. Every source is in
-`klimPaskov/hoi4-agent-tools` at commit `9b7dc80d` (P13a) or `97fc54d6` (the relief, world, position,
+`hoops-mccann-dev/hoi4-agent-tools` at commit `9b7dc80d` (P13a) or `97fc54d6` (the relief, world, position,
 supply and landmass rows of packet T4).
 
 | Rust file                       | Adapted from                                                                                                          | Functions                                                                                                                                                                                                                                                                                                                                                            |

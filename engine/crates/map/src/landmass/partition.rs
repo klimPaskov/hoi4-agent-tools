@@ -212,7 +212,8 @@ pub fn partition_island(
     // Compactness: a piece under a third of the target size is merged into the neighbouring piece it
     // shares the longest border with, smallest first. A piece that holds an absorbed sea province
     // is only ever a receiver.
-    let (pixel, absorbed_piece, land_count_all) = merge_small_pieces(&land.pixel, land_count_pieces, ww, wh, target / 3.0, absorbed_piece);
+    let (mut pixel, absorbed_piece, land_count_all) = merge_small_pieces(&land.pixel, land_count_pieces, ww, wh, target / 3.0, absorbed_piece);
+    erode_spurs(&mut pixel, land_count_all, ww, wh);
     let land_count = land_count_all - absorbed_piece.len();
     // Land piece index -> final id.
     let mut piece_id = vec![0i64; land_count_all];
@@ -293,6 +294,57 @@ pub fn partition_island(
         ));
     }
     Ok(Partition { ids, kind: final_kind, provinces, returned_to_sea: returned, absorbed: absorbed.iter().copied().collect(), land_neighbours })
+}
+
+/// Gives each one-pixel spur of a land piece to the neighbouring land piece it touches most, until
+/// none is left: a pixel with at most one 4-neighbour of its own piece is a spur tip, and eroding
+/// tips one by one removes a whole one-pixel tail. The game's map check reports such a tail as a
+/// one-pixel corridor. A tip with no other land piece beside it stays, and so does a piece's last
+/// pixel.
+fn erode_spurs(pixel: &mut [i32], pieces: usize, ww: usize, wh: usize) {
+    let mut size = vec![0usize; pieces];
+    for &label in pixel.iter() {
+        if label >= 0 {
+            size[label as usize] += 1;
+        }
+    }
+    for _ in 0..(ww + wh) {
+        let mut changed = false;
+        for y in 0..wh {
+            for x in 0..ww {
+                let w = y * ww + x;
+                let own = pixel[w];
+                if own < 0 || size[own as usize] <= 1 {
+                    continue;
+                }
+                let mut same = 0;
+                let mut others: BTreeMap<i32, usize> = BTreeMap::new();
+                for (nx, ny) in [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)] {
+                    if nx >= ww || ny >= wh {
+                        continue;
+                    }
+                    let label = pixel[ny * ww + nx];
+                    if label == own {
+                        same += 1;
+                    } else if label >= 0 {
+                        *others.entry(label).or_default() += 1;
+                    }
+                }
+                if same > 1 {
+                    continue;
+                }
+                // Most touching neighbour, ties to the lowest label.
+                let Some((&to, _)) = others.iter().max_by_key(|(label, count)| (**count, std::cmp::Reverse(**label))) else { continue };
+                pixel[w] = to;
+                size[own as usize] -= 1;
+                size[to as usize] += 1;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
 }
 
 /// Merges every land piece smaller than `minimum` pixels into the neighbour it shares the longest
@@ -528,4 +580,51 @@ pub fn coastal_flags(index: &MapIndex, partition: &Partition, width: usize, heig
         }
     }
     coastal
+}
+
+#[cfg(test)]
+mod tests {
+    use super::erode_spurs;
+
+    /// The map check's one-pixel corridor: same piece left and right but not above and below, or
+    /// the other way round.
+    fn corridors(pixel: &[i32], ww: usize, wh: usize) -> usize {
+        let mut n = 0;
+        for y in 1..wh - 1 {
+            for x in 1..ww - 1 {
+                let c = pixel[y * ww + x];
+                if c < 0 {
+                    continue;
+                }
+                let (l, r) = (pixel[y * ww + x - 1] == c, pixel[y * ww + x + 1] == c);
+                let (u, d) = (pixel[(y - 1) * ww + x] == c, pixel[(y + 1) * ww + x] == c);
+                if (l && r && !u && !d) || (!l && !r && u && d) {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn a_one_pixel_tail_goes_to_the_piece_around_it() {
+        // Piece 0 on the left sends a three-pixel tail into piece 1 on the right (#363 follow-up:
+        // the Kircher test island had two such tails).
+        let rows = ["0000111111", "0000111111", "0000000111", "0000111111", "0000111111"];
+        let (ww, wh) = (10, rows.len());
+        let mut pixel: Vec<i32> = rows.iter().flat_map(|r| r.bytes().map(|b| i32::from(b - b'0'))).collect();
+        assert!(corridors(&pixel, ww, wh) > 0);
+        erode_spurs(&mut pixel, 2, ww, wh);
+        assert_eq!(corridors(&pixel, ww, wh), 0, "{pixel:?}");
+        assert_eq!(&pixel[2 * ww..3 * ww], &[0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn a_tail_into_the_sea_stays() {
+        // No other land piece beside the tail: eroding it would need the sea, so it stays.
+        let mut pixel = vec![0, 0, 0, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1];
+        let before = pixel.clone();
+        erode_spurs(&mut pixel, 1, 5, 3);
+        assert_eq!(pixel, before);
+    }
 }

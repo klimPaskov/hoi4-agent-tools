@@ -13,6 +13,8 @@ import {
   synthesizeTerrain,
   type SynthesizedTerrain,
 } from '../../src/hoi4_agent_tools/map/relief/index.js';
+import { buildFullResolutionHeights } from '../../src/hoi4_agent_tools/map/relief/full-resolution.js';
+import type { MacroRelief } from '../../src/hoi4_agent_tools/map/relief/macro-relief.js';
 import { reliefGeography } from '../helpers/relief-fixture.js';
 import {
   checkRiverBitmap,
@@ -55,6 +57,95 @@ function resolved(model = reliefGeography()): ResolvedGeography {
 
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
+/**
+ * The measure of issue 264: the share of shore pixels (land beside water) whose land rises by 30
+ * or more within 4 px. The base game has 4.4%; a generated map had 33.1% before the coast ease.
+ */
+function shoreJumpShare(
+  kind: Uint8Array,
+  heights: ArrayLike<number>,
+  width: number,
+  height: number,
+): number {
+  let shore = 0;
+  let jumps = 0;
+  for (let index = 0; index < kind.length; index += 1) {
+    if (kind[index] !== 1) continue;
+    const x = index % width;
+    const y = Math.floor(index / width);
+    const besideWater =
+      (x > 0 && kind[index - 1] !== 1) ||
+      (x < width - 1 && kind[index + 1] !== 1) ||
+      (y > 0 && kind[index - width] !== 1) ||
+      (y < height - 1 && kind[index + width] !== 1);
+    if (!besideWater) continue;
+    shore += 1;
+    const base = heights[index]!;
+    let highest = base;
+    for (let dy = -4; dy <= 4; dy += 1)
+      for (let dx = -4; dx <= 4; dx += 1) {
+        const ox = x + dx;
+        const oy = y + dy;
+        if (ox < 0 || oy < 0 || ox >= width || oy >= height) continue;
+        const other = oy * width + ox;
+        if (kind[other] === 1) highest = Math.max(highest, heights[other]!);
+      }
+    if (highest - base >= 30) jumps += 1;
+  }
+  return shore === 0 ? 0 : jumps / shore;
+}
+
+describe('the coast of the full-resolution height field (issue 264)', () => {
+  // A disc of land whose macro relief stands at 200 right up to the sea: a high table meeting
+  // the coast, as the drawn areas of an illustrated reference make it.
+  const size = 256;
+  const half = size / 2;
+  const land = (x: number, y: number): boolean =>
+    (x - size / 2) ** 2 + (y - size / 2) ** 2 < 90 ** 2;
+  const kind = new Uint8Array(size * size);
+  for (let y = 0; y < size; y += 1)
+    for (let x = 0; x < size; x += 1) if (land(x, y)) kind[y * size + x] = 1;
+  const macroKind = new Uint8Array(half * half);
+  for (let y = 0; y < half; y += 1)
+    for (let x = 0; x < half; x += 1) if (land(2 * x + 1, 2 * y + 1)) macroKind[y * half + x] = 1;
+  const macro = (coastCliff?: Uint8Array): MacroRelief => ({
+    width: half,
+    height: half,
+    kind: macroKind,
+    base: new Float32Array(half * half).fill(200),
+    heights: new Float32Array(half * half).fill(200),
+    footprint: new Float32Array(half * half),
+    snowLine: new Uint8Array(half * half).fill(255),
+    crest: new Uint8Array(half * half),
+    barrier: new Uint8Array(half * half),
+    ...(coastCliff === undefined ? {} : { coastCliff }),
+    ranges: [],
+    scale: 1,
+  });
+  const heightsOf = (relief: MacroRelief): Float32Array =>
+    buildFullResolutionHeights({
+      macro: relief,
+      kind,
+      width: size,
+      height: size,
+      seed: 7,
+      detail: 0.5,
+    });
+
+  it('eases a high table down to the shore at the base game rate', () => {
+    const heights = heightsOf(macro());
+    expect(shoreJumpShare(kind, heights, size, size)).toBeLessThan(0.08);
+    // The shore still stands at the floor and the table keeps its height inland.
+    expect(heights[(size / 2) * size + 39]).toBeLessThan(100);
+    expect(heights[(size / 2) * size + size / 2]).toBeGreaterThan(190);
+  });
+
+  it('keeps a cliff where a cliff plateau meets the sea', () => {
+    const heights = heightsOf(macro(new Uint8Array(half * half).fill(1)));
+    expect(shoreJumpShare(kind, heights, size, size)).toBeGreaterThan(0.5);
+  });
+});
+
 describe('terrain synthesis from a geography model', () => {
   let geography: ResolvedGeography;
   let terrain: SynthesizedTerrain;
@@ -78,9 +169,9 @@ describe('terrain synthesis from a geography model', () => {
     // The synthesis uses only + - * /, sqrt, floor and round, so these hashes hold on every
     // platform. A change that moves them is a change to every seed's terrain: update them on
     // purpose, with a changelog entry, never to silence a failing run.
-    expect(sha(terrain.heights).slice(0, 16)).toBe('a2d69e80806316b1');
-    expect(sha(terrain.riverBitmap).slice(0, 16)).toBe('7f36649726e6577e');
-    expect(sha(terrain.normals).slice(0, 16)).toBe('14466f8014282916');
+    expect(sha(terrain.heights).slice(0, 16)).toBe('3462334a36a8129b');
+    expect(sha(terrain.riverBitmap).slice(0, 16)).toBe('dfe1d3fb07eac6b4');
+    expect(sha(terrain.normals).slice(0, 16)).toBe('d7a96606f39e5c5e');
   });
 
   it('writes land from 96, the sea at 89 and a bank of 93 and 91 beside land', () => {
@@ -257,6 +348,10 @@ describe('terrain synthesis from a geography model', () => {
       rim - 80,
     );
     expect(terrain.notes.map(({ code }) => code)).not.toContain('MAP_VOLCANO_NO_CRATER');
+  });
+
+  it('keeps coast jumps within the issue 264 measure on the fixture world', () => {
+    expect(shoreJumpShare(kind, terrain.heights, WIDTH, HEIGHT)).toBeLessThan(0.08);
   });
 
   it('writes plateaus and chasms with their edges', () => {

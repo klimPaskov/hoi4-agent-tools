@@ -459,6 +459,7 @@ fn validate_rivers(index: &MapIndex, kinds: &Kinds, out: &mut Findings) {
     let river = |v: u8| v <= 11;
     let (mut river_pixels, mut bad_count, mut blocks, mut not_orthogonal, mut on_sea) = (0u64, 0u64, 0u64, 0u64, 0u64);
     let (mut bad, mut block_samples, mut orthogonal_samples, mut sea_samples) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut unused_width, mut unused_samples) = (0u64, Vec::new());
     for y in 0..height {
         let current = row_of(&image, y as u32);
         let next = (y + 1 < height).then(|| row_of(&image, y as u32 + 1));
@@ -475,6 +476,12 @@ fn validate_rivers(index: &MapIndex, kinds: &Kinds, out: &mut Findings) {
                 continue;
             }
             river_pixels += 1;
+            if value == 5 || value == 8 {
+                unused_width += 1;
+                if unused_samples.len() < SAMPLE_LIMIT {
+                    unused_samples.push(json!({ "x": x, "y": y, "value": value }));
+                }
+            }
             if kinds.kind[y * width + x] == SEA {
                 on_sea += 1;
                 if sea_samples.len() < SAMPLE_LIMIT {
@@ -507,6 +514,15 @@ fn validate_rivers(index: &MapIndex, kinds: &Kinds, out: &mut Findings) {
             format!("{bad_count} river pixels use an index other than 0 to 11, 254 or 255"),
             location(),
             Some(json!({ "pixels": bad_count, "samples": bad })),
+        );
+    }
+    if unused_width > 0 {
+        out.map(
+            "MAP_RIVER_WIDTH_UNUSED",
+            Severity::Warning,
+            format!("{unused_width} river pixels use width 5 or 8, which the base game's rivers.bmp never uses; give them width 6 or 9"),
+            location(),
+            Some(json!({ "pixels": unused_width, "samples": unused_samples })),
         );
     }
     if blocks > 0 {

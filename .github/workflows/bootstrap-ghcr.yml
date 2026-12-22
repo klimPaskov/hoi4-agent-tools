@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   image:
-    if: github.repository == 'klimPaskov/hoi4-agent-tools'
+    if: github.repository == 'hoops-mccann-dev/hoi4-agent-tools'
     permissions:
       contents: read
       packages: write
@@ -23,7 +23,7 @@ jobs:
         env:
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
         run: |
-          test "$GITHUB_REPOSITORY" = 'klimPaskov/hoi4-agent-tools'
+          test "$GITHUB_REPOSITORY" = 'hoops-mccann-dev/hoi4-agent-tools'
           test "$GITHUB_REF" = 'refs/heads/main'
           test "$REPOSITORY_VISIBILITY" = 'public'
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -42,14 +42,14 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/klimpaskov/hoi4-agent-tools:bootstrap
+          tags: ghcr.io/hoops-mccann-dev/hoi4-agent-tools:bootstrap
           platforms: linux/amd64,linux/arm64
           provenance: mode=max
           sbom: true
       - name: Verify the published bootstrap tag and exact runtime platforms
         shell: bash
         run: |
-          IMAGE='ghcr.io/klimpaskov/hoi4-agent-tools:bootstrap'
+          IMAGE='ghcr.io/hoops-mccann-dev/hoi4-agent-tools:bootstrap'
           MANIFEST="$(docker buildx imagetools inspect --raw "$IMAGE")"
           RUNTIME_PLATFORMS="$(jq --raw-output \
             '[.manifests[] | select(.platform.os == "linux") | "\(.platform.os)/\(.platform.architecture)"] | unique | sort | join(",")' \

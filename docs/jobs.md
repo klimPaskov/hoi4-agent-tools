@@ -5,7 +5,7 @@ Long-running operations support optional MCP tasks and ordinary tool calls.
 Clients that negotiate task support can request a task, disconnect, reconnect with the same authorized identity, inspect or cancel it, and retrieve the original tool result after completion.
 Clients that do not request a task receive the ordinary synchronous tool result.
 
-The server routes 2025-era clients through the stateful adapter and 2026-07-28 clients through the [modern operation/task adapter](https://github.com/klimPaskov/hoi4-agent-tools/blob/main/docs/adr/0031-modern-mcp-task-adapter.md) on both stdio and HTTP.
+The server routes 2025-era clients through the stateful adapter and 2026-07-28 clients through the [modern operation/task adapter](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/adr/0031-modern-mcp-task-adapter.md) on both stdio and HTTP.
 Modern requests independently negotiate the Tasks extension, use authenticated flat handles, and receive terminal results in `tasks/get`.
 
 Clients can request ordinary-call progress with a progress token.

@@ -96,7 +96,7 @@ export interface GuiSpriteDefinition {
   rawSource: string;
 }
 
-export type GuiFontKind = 'outline' | 'bmfont' | 'bitmapfont' | 'unknown';
+export type GuiFontKind = 'outline' | 'bmfont' | 'bitmapfont' | 'truetypefont' | 'unknown';
 
 export interface GuiFontDefinition {
   id: string;
@@ -112,6 +112,31 @@ export interface GuiFontDefinition {
   borderColour?: string;
   textColours?: Record<string, string>;
   rawSource?: string;
+  /** `truetypefont`: the name of the `fontfiles` set of `gfx/fonts/*.font` it draws with. */
+  fontFiles?: string;
+  /** `truetypefont`: the groups of that set, each with its languages and files in order. */
+  fontFileGroups?: GuiFontFileGroup[];
+  /** `truetypefont`: declared line height and baseline (from the line's top), in pixels. */
+  lineHeight?: number;
+  baseline?: number;
+  /** `antialias = no` draws hard-edged glyphs. */
+  antialias?: boolean;
+  languageOverrides?: GuiFontLanguageOverride[];
+}
+
+export interface GuiFontFileGroup {
+  languages: string[];
+  files: string[];
+}
+
+export interface GuiFontLanguageOverride {
+  languages: string[];
+  size?: number;
+  lineHeight?: number;
+  baseline?: number;
+  antialias?: boolean;
+  colour?: string;
+  borderColour?: string;
 }
 
 export interface GuiPoint {

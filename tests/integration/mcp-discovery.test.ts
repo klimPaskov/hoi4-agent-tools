@@ -20,8 +20,9 @@ const close: Array<() => Promise<void>> = [];
 // 110,720: raised by 3,840 bytes for hoi4.country_write (440-byte description, 2.6 KB compact input schema); the list was 110,720 bytes.
 // 111,616: raised by 896 bytes for 4.22.0, which adds the writers' body and localisation text descriptions, add_landmass and the baselineFingerprint description; the list is 111,587 bytes.
 // 111,872: raised by 256 bytes for the blocked-render sentences in the focus_render and gui_render descriptions (issue 367); the list is 111,802 bytes.
-// 114,944: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; about 3,034 bytes listed).
-const toolsListByteBudget = 114_944;
+// 112,384: raised by 512 bytes for the map_inspect look layer (issue 392).
+// 115,456: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; about 3,034 bytes listed).
+const toolsListByteBudget = 115_456;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;
@@ -245,7 +246,7 @@ describe('MCP discovery', () => {
     expect(resourceTemplates[0]).toMatchObject({
       description: expect.stringContaining('byte offset'),
       _meta: {
-        'io.github.klimpaskov/hoi4-agent-tools.artifact-byte-range': {
+        'io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range': {
           version: 1,
           unit: 'byte',
           maxChunkSize: 1_048_576,

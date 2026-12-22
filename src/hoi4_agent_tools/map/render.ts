@@ -6,7 +6,7 @@ import type { PixelDiffBounds, RgbColor } from './bmp.js';
 import { borderQualityInputFromIndex } from './border-quality-input.js';
 import { borderEdgePixels, forEachBorderEdge, measureBorderNaturalness } from './border-quality.js';
 import { buildMapCatalog } from './catalog.js';
-import type { MapWorkspaceIndex, ProvinceGeometry, StateRecord } from './model.js';
+import type { MapWorkspaceIndex, ProvinceGeometry, ProvinceRaster, StateRecord } from './model.js';
 import { validateMapAsync, type MapValidationResult } from './validation.js';
 
 export type MapBaseLayer =
@@ -37,7 +37,8 @@ export type MapOverlay =
   | 'border-quality';
 
 export interface MapRenderOptions {
-  layer?: MapBaseLayer;
+  /** A base layer, or `look`, which the look renderer draws (`renderLook`). */
+  layer?: MapBaseLayer | 'look';
   overlays?: MapOverlay[];
   scale?: number;
   tile?: { x: number; y: number; width: number; height: number };
@@ -46,6 +47,12 @@ export interface MapRenderOptions {
     stateIds?: number[] | undefined;
     regionIds?: number[] | undefined;
     padding?: number | undefined;
+  };
+  /** Options of the `look` layer (width of the output in pixels, terrain or political). */
+  look?: {
+    width?: number | undefined;
+    mode?: 'terrain' | 'political' | undefined;
+    snow?: number | undefined;
   };
   budget?: RenderBudget;
   signal?: AbortSignal;
@@ -552,8 +559,11 @@ async function applyOverlays(
 }
 
 type RenderMetadataOptions = Required<
-  Omit<MapRenderOptions, 'signal' | 'budget' | 'tile' | 'area' | 'positionRecords'>
->;
+  Omit<
+    MapRenderOptions,
+    'signal' | 'budget' | 'tile' | 'area' | 'positionRecords' | 'look' | 'layer'
+  >
+> & { layer: MapBaseLayer };
 
 async function renderMetadata(
   index: MapWorkspaceIndex,
@@ -643,37 +653,12 @@ async function encodePng(
   return pipeline.png({ compressionLevel: 9, adaptiveFiltering: false, palette: false }).toBuffer();
 }
 
-export async function renderMap(
+/** The tile an options object selects: its `tile`, or the box of its `area`, or none. */
+export function resolveRenderTile(
   index: MapWorkspaceIndex,
-  options: MapRenderOptions = {},
-): Promise<MapRenderBundle> {
-  const raster = index.raster;
-  if (raster === undefined) {
-    const budgetDiagnostic = index.diagnostics.find(({ code }) => code.startsWith('RENDER_'));
-    if (budgetDiagnostic !== undefined) {
-      throw new ServiceError(
-        budgetDiagnostic.code,
-        budgetDiagnostic.message,
-        budgetDiagnostic.details ?? {},
-      );
-    }
-    throw new ServiceError(
-      'MAP_RENDER_RASTER_MISSING',
-      'Cannot render without a valid province bitmap and definitions',
-    );
-  }
-  const resolved: RenderMetadataOptions = {
-    layer: options.layer ?? 'province',
-    overlays: [...new Set(options.overlays ?? [])].sort(),
-    scale: options.scale ?? 1,
-  };
-  if (!Number.isInteger(resolved.scale) || resolved.scale < 1 || resolved.scale > 16)
-    throw new ServiceError(
-      'MAP_RENDER_SCALE_INVALID',
-      'Map render scale must be an integer from 1 through 16',
-    );
-  const budget = options.budget ?? new RenderBudget();
-  assertRenderDimensions(raster.width, raster.height, 'map RGBA source plane');
+  raster: ProvinceRaster,
+  options: Pick<MapRenderOptions, 'tile' | 'area'>,
+): { x: number; y: number; width: number; height: number } | undefined {
   let tile = options.tile;
   if (options.area !== undefined) {
     if (tile !== undefined)
@@ -725,6 +710,46 @@ export async function renderMap(
         { tile },
       );
   }
+  return tile;
+}
+
+export async function renderMap(
+  index: MapWorkspaceIndex,
+  options: MapRenderOptions = {},
+): Promise<MapRenderBundle> {
+  const raster = index.raster;
+  if (raster === undefined) {
+    const budgetDiagnostic = index.diagnostics.find(({ code }) => code.startsWith('RENDER_'));
+    if (budgetDiagnostic !== undefined) {
+      throw new ServiceError(
+        budgetDiagnostic.code,
+        budgetDiagnostic.message,
+        budgetDiagnostic.details ?? {},
+      );
+    }
+    throw new ServiceError(
+      'MAP_RENDER_RASTER_MISSING',
+      'Cannot render without a valid province bitmap and definitions',
+    );
+  }
+  if (options.layer === 'look')
+    throw new ServiceError(
+      'MAP_LOOK_RENDERER',
+      'The look layer is drawn by renderLook, not by renderMap',
+    );
+  const resolved: RenderMetadataOptions = {
+    layer: options.layer ?? 'province',
+    overlays: [...new Set(options.overlays ?? [])].sort(),
+    scale: options.scale ?? 1,
+  };
+  if (!Number.isInteger(resolved.scale) || resolved.scale < 1 || resolved.scale > 16)
+    throw new ServiceError(
+      'MAP_RENDER_SCALE_INVALID',
+      'Map render scale must be an integer from 1 through 16',
+    );
+  const budget = options.budget ?? new RenderBudget();
+  assertRenderDimensions(raster.width, raster.height, 'map RGBA source plane');
+  const tile = resolveRenderTile(index, raster, options);
   if (
     tile !== undefined &&
     (tile.x + tile.width > raster.width || tile.y + tile.height > raster.height)

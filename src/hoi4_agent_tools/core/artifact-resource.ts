@@ -4,7 +4,7 @@ import { ServiceError } from './result.js';
 import type { OperationContext } from './operation-context.js';
 
 const artifactResourceLimit = 1_048_576;
-const artifactChunkMetadataKey = 'io.github.klimpaskov/hoi4-agent-tools.artifact-byte-range';
+const artifactChunkMetadataKey = 'io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range';
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export const artifactResourceDefinition = {

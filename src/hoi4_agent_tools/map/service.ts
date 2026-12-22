@@ -66,6 +66,7 @@ import { WORLD_OUTPUT_MANIFEST } from './world-outputs.js';
 import { readLandmassMask } from './landmass-source.js';
 import type { PreparedLandmassMask } from './landmass.js';
 import type { ReferenceSourceEvidence } from '../core/bounded-source.js';
+import { renderLook, type MapLookDetails } from './look.js';
 import {
   renderMap,
   renderMapDiff,
@@ -114,6 +115,8 @@ export interface MapPlanResult {
 
 export interface StoredMapRender {
   bundle: MapRenderBundle;
+  /** What the look layer drew, and what it did not. */
+  look?: MapLookDetails;
   artifacts: StoredArtifact[];
   revision: string;
   filesScanned: string[];
@@ -1864,10 +1867,29 @@ export class AgentNudger {
       false,
       options.overlays?.includes('border-quality') === true,
     );
-    const rawBundle = await renderMap(snapshot.index, {
-      ...options,
-      budget: options.budget ?? new RenderBudget(),
-    });
+    const lookBundle =
+      options.layer === 'look'
+        ? await renderLook({
+            index: snapshot.index,
+            options,
+            mapRoots: this.resolver.get(workspaceId, options.principal).registration.roots.map,
+            scan: async (patterns) =>
+              (
+                await this.engine.scanFiles(
+                  workspaceId,
+                  { patterns },
+                  options.principal,
+                  options.signal,
+                )
+              ).files,
+          })
+        : undefined;
+    const rawBundle =
+      lookBundle ??
+      (await renderMap(snapshot.index, {
+        ...options,
+        budget: options.budget ?? new RenderBudget(),
+      }));
     const completeSourceHashes = sourceHashes(snapshot);
     const sourceEvidence = boundedSourceHashEvidence(completeSourceHashes);
     const bundle = mapBundleWithSourceHashes(rawBundle, completeSourceHashes);
@@ -1876,7 +1898,7 @@ export class AgentNudger {
     const tileSuffix =
       options.tile === undefined && options.area === undefined
         ? ''
-        : `-tile-${hashCanonical({ tile: bundle.tile, area: options.area, overlays: [...new Set(options.overlays ?? [])].sort(), scale: options.scale ?? 1 }).slice(0, 12)}`;
+        : `-tile-${hashCanonical({ tile: bundle.tile, area: options.area, overlays: [...new Set(options.overlays ?? [])].sort(), scale: options.scale ?? 1, look: options.look }).slice(0, 12)}`;
     const provenance = {
       kind: 'map-render',
       toolVersion: PACKAGE_VERSION,
@@ -1889,6 +1911,7 @@ export class AgentNudger {
         scale: options.scale ?? 1,
         ...(bundle.tile === undefined ? {} : { tile: bundle.tile }),
         ...(options.area === undefined ? {} : { area: options.area }),
+        ...(lookBundle === undefined ? {} : { look: lookBundle.look }),
       },
       metadata: { sourceHashInventory: sourceEvidence.inventory },
     };
@@ -1905,12 +1928,17 @@ export class AgentNudger {
         content: bundle.json,
         provenance,
       },
-      {
-        name: `map-${layer}${tileSuffix}.html`,
-        mimeType: 'text/html',
-        content: bundle.html,
-        provenance,
-      },
+      // The look render is one picture and its record, with no clickable navigator.
+      ...(lookBundle === undefined
+        ? [
+            {
+              name: `map-${layer}${tileSuffix}.html`,
+              mimeType: 'text/html',
+              content: bundle.html,
+              provenance,
+            },
+          ]
+        : []),
     ];
     const artifacts = await this.artifacts.withAtomicChunkedWrites(
       workspace,
@@ -1920,6 +1948,7 @@ export class AgentNudger {
     );
     return {
       bundle,
+      ...(lookBundle === undefined ? {} : { look: lookBundle.look }),
       artifacts,
       revision: snapshot.revision,
       filesScanned: mapSourceEvidence(snapshot).map(({ displayPath }) => displayPath),

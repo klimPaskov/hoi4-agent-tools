@@ -56,11 +56,11 @@ function provenanceFixture(): {
     buildType: 'https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1',
     builderId: 'https://github.com/actions/runner/github-hosted',
     certificateIdentity:
-      'https://github.com/klimPaskov/hoi4-agent-tools/.github/workflows/release.yml@refs/tags/v0.1.0',
+      'https://github.com/hoops-mccann-dev/hoi4-agent-tools/.github/workflows/release.yml@refs/tags/v0.1.0',
     certificateIssuer: 'https://token.actions.githubusercontent.com',
     commit: '0123456789abcdef0123456789abcdef01234567',
     packageName: 'hoi4-agent-tools',
-    repository: 'https://github.com/klimPaskov/hoi4-agent-tools',
+    repository: 'https://github.com/hoops-mccann-dev/hoi4-agent-tools',
     version: '0.1.0',
     workflowPath: '.github/workflows/release.yml',
     workflowRef: 'refs/tags/v0.1.0',
@@ -133,7 +133,7 @@ describe('public release notes', () => {
   const changelog =
     '# Changelog\n\n## Unreleased\n\n- Future work.\n\n## 3.6.0 - 2026-09-27\n\n- Tooltip preview.\n\n### Details\n\nSource fonts are required.\n\n## 3.5.1 - 2026-09-27\n\n- Older work.\n';
   const authored =
-    '# HOI4 Agent Tools 3.6.0\n\nGive your agent the HOI4 tools.\n\n```bash\nnpm install --global hoi4-agent-tools@3.6.0\n```\n\n[Browse examples](https://github.com/klimPaskov/hoi4-agent-tools#examples)\n';
+    '# HOI4 Agent Tools 3.6.0\n\nGive your agent the HOI4 tools.\n\n```bash\nnpm install --global hoi4-agent-tools@3.6.0\n```\n\n[Browse examples](https://github.com/hoops-mccann-dev/hoi4-agent-tools#examples)\n';
 
   it.each(['\n', '\r\n'])(
     'publishes the authored page for the selected version with normalized newlines',
@@ -310,7 +310,7 @@ describe('immutable GitHub release state verification', () => {
         size: bytes.byteLength,
         state: 'uploaded',
         uploader: githubActionsBot,
-        url: `https://api.github.com/repos/klimPaskov/hoi4-agent-tools/releases/assets/${id}`,
+        url: `https://api.github.com/repos/hoops-mccann-dev/hoi4-agent-tools/releases/assets/${id}`,
       };
     };
     const allAssets = [...contents.keys()].map((name, index) => asset(name, index + 1));
@@ -780,16 +780,16 @@ describe('release artifact verification', () => {
 
   it('binds container provenance and SBOM subjects to the platform and source commit', () => {
     const expected = {
-      imageRepository: 'ghcr.io/klimpaskov/hoi4-agent-tools',
+      imageRepository: 'ghcr.io/hoops-mccann-dev/hoi4-agent-tools',
       platform: 'linux/amd64',
       sourceCommit: 'a'.repeat(40),
-      sourceRepository: 'https://github.com/klimPaskov/hoi4-agent-tools',
+      sourceRepository: 'https://github.com/hoops-mccann-dev/hoi4-agent-tools',
       sourceTag: 'refs/tags/v0.1.0',
       subjectDigest: `sha256:${'b'.repeat(64)}`,
     };
     const subject = [
       {
-        name: 'pkg:docker/ghcr.io/klimpaskov/hoi4-agent-tools@0.1.0?platform=linux%2Famd64',
+        name: 'pkg:docker/ghcr.io/hoops-mccann-dev/hoi4-agent-tools@0.1.0?platform=linux%2Famd64',
         digest: { sha256: 'b'.repeat(64) },
       },
     ];
@@ -811,9 +811,9 @@ describe('release artifact verification', () => {
             github_ref: expected.sourceTag,
             github_ref_name: 'v0.1.0',
             github_ref_type: 'tag',
-            github_repository: 'klimPaskov/hoi4-agent-tools',
+            github_repository: 'hoops-mccann-dev/hoi4-agent-tools',
             github_workflow_ref:
-              'klimPaskov/hoi4-agent-tools/.github/workflows/release.yml@refs/tags/v0.1.0',
+              'hoops-mccann-dev/hoi4-agent-tools/.github/workflows/release.yml@refs/tags/v0.1.0',
             github_workflow_sha: expected.sourceCommit,
           },
         },
@@ -883,7 +883,7 @@ describe('release artifact verification', () => {
       },
       (candidate) => {
         candidate.predicate.invocation.environment.github_workflow_ref =
-          'klimPaskov/hoi4-agent-tools/.github/workflows/attacker.yml@refs/tags/v0.1.0';
+          'hoops-mccann-dev/hoi4-agent-tools/.github/workflows/attacker.yml@refs/tags/v0.1.0';
       },
       (candidate) => {
         candidate.predicate.invocation.environment.github_workflow_sha = 'c'.repeat(40);

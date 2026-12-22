@@ -1343,6 +1343,7 @@ export async function renderMapView(
     ...(input.scale === undefined ? {} : { scale: input.scale }),
     ...(input.tile === undefined ? {} : { tile: input.tile }),
     ...(input.area === undefined ? {} : { area: input.area }),
+    ...(input.look === undefined ? {} : { look: input.look }),
     ...(context.principal === undefined ? {} : { principal: context.principal }),
     ...(context.signal === undefined ? {} : { signal: context.signal }),
   });
@@ -1353,6 +1354,7 @@ export async function renderMapView(
     hashes: rendered.bundle.hashes,
     offlineRepresentation: true as const,
     ...(rendered.bundle.tile === undefined ? {} : { tile: rendered.bundle.tile }),
+    ...(rendered.look === undefined ? {} : { look: rendered.look }),
   });
   result.code = 'MAP_RENDERED';
   setInlineFilesScanned(result, rendered.filesScanned);

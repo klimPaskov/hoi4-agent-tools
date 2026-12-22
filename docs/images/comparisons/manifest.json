@@ -1,25 +1,37 @@
 {
-  "toolVersion": "3.8.0",
-  "focusSourceRevision": "8ab89e1a440939aee092e50c9516def570f98fd71f5a1c9e6e693fe91a055f19",
+  "toolVersion": "4.23.1",
+  "focusSourceRevision": "4bc2b54b5e62e327dab004146af3810be534a084815ebe7796b3f0e775b5bc8d",
   "focus": [
     {
+      "renderer": "game view",
+      "width": 2787,
+      "height": 2204,
+      "missingAssets": 0,
       "treeId": "fury_focus_tree",
       "sourcePath": "common/national_focus/007_fury_focus_tree.txt",
-      "sourceSha256": "c5ae9029be5642d1b5cd871722a365c990ac0348bccf937ece3bdbedc75fbfd5",
-      "nodes": 52,
-      "alternativePrerequisiteGroups": 1
+      "sourceSha256": "b2c10b9796fa8483f5528f36a6dfa91b6d24a0c806b788b52f83af315cfff45f",
+      "nodes": 51,
+      "alternativePrerequisiteGroups": 2
     },
     {
+      "renderer": "game view",
+      "width": 4707,
+      "height": 3244,
+      "missingAssets": 0,
       "treeId": "THR_focus",
       "sourcePath": "common/national_focus/003_holy_realm.txt",
-      "sourceSha256": "2fc00143958dd042884832f922055c00ac859eebefc19dd4d1dd2146acfbd7ad",
+      "sourceSha256": "bab4df2baa83152262c3b1aeb83ef2e63e5b9c59ebf5066a7395947b2eefc1e7",
       "nodes": 111,
       "alternativePrerequisiteGroups": 1
     },
     {
+      "renderer": "game view",
+      "width": 5955,
+      "height": 2334,
+      "missingAssets": 0,
       "treeId": "utopia_manifesto_tree",
       "sourcePath": "common/national_focus/015_utopia_manifesto_focus_tree.txt",
-      "sourceSha256": "ebf16843f9c4f34be9200691a2b06d9a9f6e771b14197d39147792d323300104",
+      "sourceSha256": "6f125fe7a2bd1a580d90f4069fd4665f3e993edd7bc55cf5034b2a1da5d64e55",
       "nodes": 124,
       "alternativePrerequisiteGroups": 5
     }

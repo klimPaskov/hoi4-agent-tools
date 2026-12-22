@@ -2061,6 +2061,8 @@ mod tests {
             crest: vec![0; total],
             barrier: vec![0; total],
             pass_cap: None,
+            coast_cliff: None,
+            range_footprint: None,
             ranges: Vec::new(),
             scale: 1.0,
         }

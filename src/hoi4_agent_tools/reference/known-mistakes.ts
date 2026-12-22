@@ -366,8 +366,22 @@ const detectors: Readonly<Record<string, Detector>> = {
     }
     const helpers = context.modScriptedHelpers;
     if (helpers === undefined || helpers.size === 0) return findings;
+    // In a decisions file each decision is defined by its name inside its category, so a decision
+    // named like a scripted effect is a definition, not a call of it with a block.
+    const decisionDefinitions = new Set<AssignmentNode>(
+      family === 'decisions'
+        ? assignmentsOf(document.root).flatMap((category) =>
+            category.value.type === 'block' ? assignmentsOf(category.value) : [],
+          )
+        : [],
+    );
     for (const call of descendants(document.root))
-      if (!top.has(call) && call.value.type === 'block' && helpers.has(call.key.value))
+      if (
+        !top.has(call) &&
+        !decisionDefinitions.has(call) &&
+        call.value.type === 'block' &&
+        helpers.has(call.key.value)
+      )
         findings.push({
           node: call,
           message: `${call.key.value} is called with a block, but a scripted effect or trigger takes no arguments`,

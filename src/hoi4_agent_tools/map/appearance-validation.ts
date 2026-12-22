@@ -469,6 +469,8 @@ function* validateRivers(
   const orthogonalSamples: Array<{ x: number; y: number }> = [];
   let onSea = 0;
   const seaSamples: Array<{ x: number; y: number }> = [];
+  let unusedWidth = 0;
+  const unusedSamples: Array<{ x: number; y: number; value: number }> = [];
   const isRiver = (value: number): boolean => value <= 11;
   let previous: Uint8Array | undefined;
   let current: Uint8Array = rowOf(image, 0);
@@ -488,6 +490,10 @@ function* validateRivers(
         continue;
       }
       riverPixels += 1;
+      if (value === 5 || value === 8) {
+        unusedWidth += 1;
+        if (unusedSamples.length < SAMPLE_LIMIT) unusedSamples.push({ x, y, value });
+      }
       if (kind[y * width + x] === SEA) {
         onSea += 1;
         if (seaSamples.length < SAMPLE_LIMIT) seaSamples.push({ x, y });
@@ -516,6 +522,14 @@ function* validateRivers(
       message: `${badIndexCount} river pixels use an index other than 0 to 11, 254 or 255`,
       location: locate(file),
       details: { pixels: badIndexCount, samples: badIndex },
+    });
+  if (unusedWidth > 0)
+    report({
+      code: 'MAP_RIVER_WIDTH_UNUSED',
+      severity: 'warning',
+      message: `${unusedWidth} river pixels use width 5 or 8, which the base game's rivers.bmp never uses; give them width 6 or 9`,
+      location: locate(file),
+      details: { pixels: unusedWidth, samples: unusedSamples },
     });
   if (blocks > 0)
     report({

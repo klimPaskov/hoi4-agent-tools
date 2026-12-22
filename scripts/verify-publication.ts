@@ -47,7 +47,7 @@ if (sourceCommitValue === undefined || !/^[0-9a-f]{40}$/u.test(sourceCommitValue
 const sourceCommit: string = sourceCommitValue;
 const sourceRepository = serverJson.repository.url;
 const releaseTag = `v${packageJson.version}`;
-const imageRepository = 'ghcr.io/klimpaskov/hoi4-agent-tools';
+const imageRepository = 'ghcr.io/hoops-mccann-dev/hoi4-agent-tools';
 
 interface ReleaseArtifactFiles {
   artifact: VerifiedReleaseArtifact;
@@ -354,7 +354,7 @@ async function verifyGitHubRelease(
   container: { bytes: Buffer; manifest: ContainerReleaseManifest },
 ): Promise<void> {
   const release = await fetchJson(
-    `https://api.github.com/repos/klimPaskov/hoi4-agent-tools/releases/tags/${encodeURIComponent(releaseTag)}`,
+    `https://api.github.com/repos/hoops-mccann-dev/hoi4-agent-tools/releases/tags/${encodeURIComponent(releaseTag)}`,
   );
   if (
     release.tag_name !== releaseTag ||
@@ -396,12 +396,12 @@ async function verifyGitHubRelease(
 
 async function verifyGitHubTag(): Promise<void> {
   const tag = await fetchJson(
-    `https://api.github.com/repos/klimPaskov/hoi4-agent-tools/git/ref/tags/${encodeURIComponent(releaseTag)}`,
+    `https://api.github.com/repos/hoops-mccann-dev/hoi4-agent-tools/git/ref/tags/${encodeURIComponent(releaseTag)}`,
   );
   let object = record(tag.object, 'GitHub release tag object');
   for (let depth = 0; depth < 5 && object.type === 'tag'; depth += 1) {
     const annotated = await fetchJson(
-      `https://api.github.com/repos/klimPaskov/hoi4-agent-tools/git/tags/${encodeURIComponent(nonEmptyString(object.sha, 'GitHub annotated tag SHA'))}`,
+      `https://api.github.com/repos/hoops-mccann-dev/hoi4-agent-tools/git/tags/${encodeURIComponent(nonEmptyString(object.sha, 'GitHub annotated tag SHA'))}`,
     );
     object = record(annotated.object, 'GitHub annotated tag target');
   }
@@ -418,7 +418,7 @@ interface OciResponse {
 async function ghcrToken(): Promise<string> {
   const url = new URL('https://ghcr.io/token');
   url.searchParams.set('service', 'ghcr.io');
-  url.searchParams.set('scope', 'repository:klimpaskov/hoi4-agent-tools:pull');
+  url.searchParams.set('scope', 'repository:hoops-mccann-dev/hoi4-agent-tools:pull');
   const response = await fetch(url, {
     headers: { accept: 'application/json', 'user-agent': 'hoi4-agent-tools-publication-verifier' },
   });
@@ -428,7 +428,7 @@ async function ghcrToken(): Promise<string> {
 }
 
 async function fetchOci(pathName: string, accept: string, token: string): Promise<OciResponse> {
-  const response = await fetch(`https://ghcr.io/v2/klimpaskov/hoi4-agent-tools/${pathName}`, {
+  const response = await fetch(`https://ghcr.io/v2/hoops-mccann-dev/hoi4-agent-tools/${pathName}`, {
     headers: {
       accept,
       authorization: `Bearer ${token}`,

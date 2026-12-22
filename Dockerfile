@@ -17,9 +17,9 @@ RUN npm run build && npm prune --omit=dev
 RUN --mount=type=bind,from=engine-bin,target=/engine-bin     set -eu;     case "$TARGETARCH" in amd64) platform=linux-x64 ;; arm64) platform=linux-arm64 ;; *) platform=none ;; esac;     mkdir -p engine/bin;     if [ -f "/engine-bin/$platform/hoi4-engine" ]; then       cp /engine-bin/manifest.json engine/bin/;       mkdir "engine/bin/$platform";       cp "/engine-bin/$platform/hoi4-engine" "engine/bin/$platform/";       chmod 755 "engine/bin/$platform/hoi4-engine";       "engine/bin/$platform/hoi4-engine" --version;     elif [ "$REQUIRE_ENGINE" = 1 ]; then       echo "The engine-bin context has no hoi4-engine for $platform" >&2;       exit 1;     fi
 
 FROM node:22-bookworm-slim@sha256:53ada149d435c38b14476cb57e4a7da73c15595aba79bd6971b547ceb6d018bf AS runtime
-LABEL org.opencontainers.image.source="https://github.com/klimPaskov/hoi4-agent-tools"
+LABEL org.opencontainers.image.source="https://github.com/hoops-mccann-dev/hoi4-agent-tools"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
-LABEL io.modelcontextprotocol.server.name="io.github.klimPaskov/hoi4-agent-tools"
+LABEL io.modelcontextprotocol.server.name="io.github.hoops-mccann-dev/hoi4-agent-tools"
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /app/package.json /app/npm-shrinkwrap.json ./
