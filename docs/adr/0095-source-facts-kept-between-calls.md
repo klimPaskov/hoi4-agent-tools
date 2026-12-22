@@ -37,6 +37,6 @@ The engine keeps, per file, the facts a tool takes from it, not the tree. `sourc
 - **Cache rules.** The unit tests in `source_cache.rs`: no second read, no stale answer after an edit of equal size, a fresh file, a deleted file, two steps on one file, a working set over the budget, making room, idle release and many threads.
 - **Speed.** `npm run bench -- --suite real --corpus chaos_redux` in a quiet slot, before and after, on the same commit of the mod. One row per tool: the repeated call (p95 of five) before and after, and the peak memory of the engine. The two `cold` cases show that a first call does not get slower.
 
-| Tool | Repeated call before | Repeated call after | Peak memory before | Peak memory after |
-| --- | --- | --- | --- | --- |
-| to be measured | | | | |
+| Tool           | Repeated call before | Repeated call after | Peak memory before | Peak memory after |
+| -------------- | -------------------- | ------------------- | ------------------ | ----------------- |
+| to be measured |                      |                     |                    |                   |
