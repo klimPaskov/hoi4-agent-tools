@@ -168,6 +168,24 @@
         }
       ],
       "logPattern": "Unknown effect-type: "
+    },
+    {
+      "id": "timed_flag_without_value",
+      "status": "active",
+      "severity": "error",
+      "surfaces": ["event", "decision", "focus", "idea", "ai"],
+      "title": "Timed flag without a value",
+      "mistake": "A country, state or global flag is set with days but no value, such as set_country_flag = { flag = my_flag days = 30 }.",
+      "symptom": "The game never sets the flag, so every check for it fails, and it logs nothing.",
+      "fix": "Add value = 1, such as set_country_flag = { flag = my_flag days = 30 value = 1 }.",
+      "sources": [
+        {
+          "kind": "game_doc",
+          "page": "Game 1.20.1 test in a running game",
+          "heading": "set_country_flag, set_state_flag and set_global_flag",
+          "item": "With days alone the flag is not set. The same line with value = 1 sets it."
+        }
+      ]
     }
   ]
 }
