@@ -1,1 +1,0 @@
-- When the computer has too little free memory for a map step, the tool says so with `ENGINE_OUT_OF_MEMORY`, the memory that is free and the amount a map edit needs. It answered `ENGINE_UNAVAILABLE` with an exit number before.

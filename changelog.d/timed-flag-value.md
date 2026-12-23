@@ -1,1 +1,0 @@
-- `hoi4.script_validate` reports a timed flag without a value, such as `set_country_flag = { flag = my_flag days = 30 }`, as an error. The game never sets such a flag and logs nothing. With `value = 1` in the same block it works. The check covers country, state and global flags.

@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/v4.24.0/schemas/gui-animation-source.schema.json",
+  "$id": "https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/v4.24.1/schemas/gui-animation-source.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
