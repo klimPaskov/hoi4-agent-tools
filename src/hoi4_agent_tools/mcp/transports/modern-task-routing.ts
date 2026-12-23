@@ -9,9 +9,9 @@ import { CancelledNotificationSchema } from '@modelcontextprotocol/core';
 import { secureId } from '../../core/canonical.js';
 
 export const MODERN_TASK_ROUTES = new Map([
-  ['tasks/get', 'io.github.hoops-mccann-dev/hoi4-agent-tools.internal/tasks/get'],
-  ['tasks/update', 'io.github.hoops-mccann-dev/hoi4-agent-tools.internal/tasks/update'],
-  ['tasks/cancel', 'io.github.hoops-mccann-dev/hoi4-agent-tools.internal/tasks/cancel'],
+  ['tasks/get', 'io.github.hoopsmc/hoi4-agent-tools.internal/tasks/get'],
+  ['tasks/update', 'io.github.hoopsmc/hoi4-agent-tools.internal/tasks/update'],
+  ['tasks/cancel', 'io.github.hoopsmc/hoi4-agent-tools.internal/tasks/cancel'],
 ]);
 const privateMethods = new Set(MODERN_TASK_ROUTES.values());
 

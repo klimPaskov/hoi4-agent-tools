@@ -5,7 +5,7 @@ Use `hoi4.gui_inspect`, `hoi4.gui_render` and `hoi4.gui_rewrite` for `.gui`, `.g
 
 ## Start with a preview
 
-The [interface examples](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/gui-comparisons.md) show real vanilla and mod windows.
+The [interface examples](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/gui-comparisons.md) show real vanilla and mod windows.
 Cyan click regions have confirmed availability under the supplied scenario.
 Dashed amber regions are potential controls with unresolved visibility or enabling conditions; they do not count as confirmed branch coverage.
 The scene retains the reason so the agent can supply the missing facts instead of guessing.

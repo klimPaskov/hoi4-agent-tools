@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/engine/crates/focus/schemas/focus-layout-request.schema.json",
+  "$id": "https://github.com/hoopsmc/hoi4-agent-tools/blob/main/engine/crates/focus/schemas/focus-layout-request.schema.json",
   "title": "hoi4-focus-layout-request/1",
   "type": "object",
   "additionalProperties": false,

@@ -1,16 +1,16 @@
 {
   "name": "hoi4-agent-tools",
-  "mcpName": "io.github.hoops-mccann-dev/hoi4-agent-tools",
+  "mcpName": "io.github.hoopsmc/hoi4-agent-tools",
   "version": "4.24.1",
   "description": "Build HOI4 mods: focus trees, events, decisions, worlds, GUI previews, docs and AI balance.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "HOI4 Agent Tools contributors",
-  "homepage": "https://github.com/hoops-mccann-dev/hoi4-agent-tools#readme",
-  "bugs": "https://github.com/hoops-mccann-dev/hoi4-agent-tools/issues",
+  "homepage": "https://github.com/hoopsmc/hoi4-agent-tools#readme",
+  "bugs": "https://github.com/hoopsmc/hoi4-agent-tools/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hoops-mccann-dev/hoi4-agent-tools.git"
+    "url": "git+https://github.com/hoopsmc/hoi4-agent-tools.git"
   },
   "keywords": [
     "mcp",

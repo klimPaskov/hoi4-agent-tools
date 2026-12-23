@@ -1,14 +1,14 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.hoops-mccann-dev/hoi4-agent-tools",
+  "name": "io.github.hoopsmc/hoi4-agent-tools",
   "title": "HOI4 Agent Tools",
   "description": "Build HOI4 mods: focus trees, events, decisions, worlds, GUI previews, docs and AI balance.",
   "version": "4.24.1",
   "repository": {
-    "url": "https://github.com/hoops-mccann-dev/hoi4-agent-tools",
+    "url": "https://github.com/hoopsmc/hoi4-agent-tools",
     "source": "github"
   },
-  "websiteUrl": "https://github.com/hoops-mccann-dev/hoi4-agent-tools#readme",
+  "websiteUrl": "https://github.com/hoopsmc/hoi4-agent-tools#readme",
   "packages": [
     {
       "registryType": "npm",

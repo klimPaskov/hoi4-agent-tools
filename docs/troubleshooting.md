@@ -67,5 +67,5 @@ The server never follows a symbolic link or a Windows junction inside a mod, a d
 
 ## Still stuck
 
-Run `hoi4-agent-tools-setup --diagnose`, then open an issue at <https://github.com/hoops-mccann-dev/hoi4-agent-tools/issues> with the tool name, the arguments (without private paths), the error code and message, and the output of `hoi4-agent-tools-setup --diagnose`, which includes the server and Node.js versions.
+Run `hoi4-agent-tools-setup --diagnose`, then open an issue at <https://github.com/hoopsmc/hoi4-agent-tools/issues> with the tool name, the arguments (without private paths), the error code and message, and the output of `hoi4-agent-tools-setup --diagnose`, which includes the server and Node.js versions.
 For a security problem use the [Security Policy](../SECURITY.md) instead of a public issue.

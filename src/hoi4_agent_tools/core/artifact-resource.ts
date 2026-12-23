@@ -10,7 +10,7 @@ const artifactResourceLimit = 1_048_576;
  * say so (`complete: false`, a continuation URI), and the tool result names their chunk count.
  */
 export const artifactImageWholeReadLimit = 16_777_216;
-const artifactChunkMetadataKey = 'io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range';
+const artifactChunkMetadataKey = 'io.github.hoopsmc/hoi4-agent-tools.artifact-byte-range';
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export const artifactResourceDefinition = {
