@@ -168,7 +168,7 @@ function releaseAssets(value: unknown): Record<string, unknown>[] {
 
 function assertCanonicalAssetUrl(value: unknown, label: string, expectedAssetId: number): string {
   const url = new URL(nonEmptyString(value, label));
-  const expectedPath = `/repos/hoops-mccann-dev/hoi4-agent-tools/releases/assets/${String(expectedAssetId)}`;
+  const expectedPath = `/repos/hoopsmc/hoi4-agent-tools/releases/assets/${String(expectedAssetId)}`;
   if (
     url.protocol !== 'https:' ||
     url.hostname !== 'api.github.com' ||

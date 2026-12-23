@@ -121,7 +121,7 @@ export class JobControlService {
         ...record.result,
         _meta: {
           ...z.record(z.string(), z.json()).parse(record.result._meta ?? {}),
-          'io.github.hoops-mccann-dev/hoi4-agent-tools/job': {
+          'io.github.hoopsmc/hoi4-agent-tools/job': {
             jobId: record.id,
             status: record.status,
             revision: record.revision,

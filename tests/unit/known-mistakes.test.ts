@@ -45,6 +45,7 @@ describe('the reviewed known-mistake list', () => {
     expect(activeKnownMistakes('decision').map(({ id }) => id)).toEqual([
       'temp_variable_scope_prefix',
       'scripted_arguments',
+      'timed_flag_without_value',
     ]);
     expect(activeKnownMistakes(undefined, rules).some(({ id }) => id === 'old_engine_bug')).toBe(
       false,
@@ -234,5 +235,26 @@ describe('known-mistake detectors', () => {
         ({ rule }) => rule.id === 'scripted_arguments',
       ),
     ).toEqual([]);
+  });
+
+  it('flags a timed country, state or global flag without a value', () => {
+    const run = (line: string) =>
+      knownMistakeFindings(
+        'events',
+        parseClausewitz(
+          Buffer.from(`country_event = { id = a.1 immediate = { ${line} } }\n`),
+          'e.txt',
+        ),
+      ).filter(({ rule }) => rule.id === 'timed_flag_without_value');
+    for (const kind of ['country', 'state', 'global']) {
+      const [finding] = run(`set_${kind}_flag = { flag = kb_ready days = 30 }`);
+      expect(finding?.message).toContain('kb_ready');
+      expect(finding?.message).toContain('value = 1');
+      expect(finding?.rule.severity).toBe('error');
+      expect(run(`set_${kind}_flag = { flag = kb_ready days = 30 value = 1 }`)).toEqual([]);
+    }
+    expect(run('set_country_flag = kb_ready')).toEqual([]);
+    expect(run('set_country_flag = { flag = kb_ready value = 2 }')).toEqual([]);
+    expect(run('set_character_flag = { flag = kb_ready days = 30 }')).toEqual([]);
   });
 });

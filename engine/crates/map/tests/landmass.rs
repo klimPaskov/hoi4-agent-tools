@@ -328,6 +328,60 @@ fn adds_an_island_without_new_errors_or_region_changes() {
     assert!(answer.files.contains_key("map/weatherpositions.txt"));
 }
 
+/// The sea floor drawn in the water colour maps belongs to the map: an island adds a shallow ring at
+/// its coast that fades out, and nothing beyond it. A wide patch of new sea with hard edges showed
+/// in the game round every added island.
+#[test]
+fn keeps_the_sea_floor_beyond_a_narrow_ring_that_fades() {
+    const HEADER: usize = 128;
+    // The ring's outer edge on this map: 28 pixels at the base game's width, scaled by the 0.35 floor.
+    const END: f64 = 28.0 * 0.35;
+    let mut base = world();
+    for level in 0..3u32 {
+        let (w, h) = (W >> (level + 1), H >> (level + 1));
+        let floor: Vec<u8> = (0..w * h).flat_map(|i| [(20 + i * 7 % 40) as u8, (10 + i * 5 % 30) as u8, (5 + i * 3 % 20) as u8, 255]).collect();
+        base = replace(base, &format!("map/terrain/colormap_water_{level}.dds"), encode_dds(w, h, &floor));
+    }
+    let answer = run(&base, operation(&island_geography(CENTER, 0.08), 7)).unwrap();
+    let old = MapIndex::build(base.clone(), SourceRoots::default()).unwrap();
+    let new = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
+    let is_land = |index: &MapIndex, x: u32, y: u32| {
+        index.definition(i64::from(index.raster.as_ref().unwrap().inner.province_ids[(y * W + x) as usize])).is_some_and(|d| d.kind != "sea")
+    };
+    let island: Vec<(f64, f64)> = (0..H)
+        .flat_map(|y| (0..W).map(move |x| (x, y)))
+        .filter(|&(x, y)| is_land(&new, x, y) && !is_land(&old, x, y))
+        .map(|(x, y)| (f64::from(x), f64::from(y)))
+        .collect();
+    assert!(!island.is_empty());
+    for level in 0..3u32 {
+        let path = format!("map/terrain/colormap_water_{level}.dds");
+        let before = &base.iter().find(|f| f.relative_path == path).unwrap().bytes[HEADER..];
+        let now = &answer.files[&path].1[HEADER..];
+        let factor = 1 << (level + 1);
+        let (w, h) = (W / factor, H / factor);
+        let (mut near, mut outer) = (0, 0);
+        for y in 0..h {
+            for x in 0..w {
+                let (px, py) = (f64::from(x * factor), f64::from(y * factor));
+                let distance = island.iter().map(|&(ix, iy)| (ix - px).hypot(iy - py)).fold(f64::INFINITY, f64::min);
+                let at = ((y * w + x) * 4) as usize;
+                let change = (0..3).map(|c| now[at + c].abs_diff(before[at + c])).max().unwrap();
+                if distance >= END {
+                    assert_eq!(change, 0, "level {level}: texel {x},{y} changed {distance:.1} pixels from the island");
+                } else if distance > END * 0.85 {
+                    outer += 1;
+                    assert!(change <= 20, "level {level}: texel {x},{y} jumps by {change} at the ring's outer edge");
+                } else if distance <= 2.0 && change > 30 {
+                    near += 1;
+                }
+            }
+        }
+        assert!(near > 0, "level {level}: no shallow water at the coast");
+        assert!(level > 0 || outer > 0);
+    }
+}
+
 #[test]
 fn the_plan_is_deterministic() {
     let base = world();

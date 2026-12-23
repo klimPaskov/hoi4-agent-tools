@@ -24,7 +24,7 @@ The [focus guide](focus.md) covers inspecting, rendering and reorganizing trees.
 [![Infantry technology folder](images/comparisons/infantry-mcp.png)](images/comparisons/infantry-mcp.png)
 
 The preview follows the loaded technology and GUI definitions, including wide equipment cards.
-The [technology comparisons](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/visual-comparisons.md#technology-folders) also show a mod folder with wide equipment cards rendered from a matching recorded source revision.
+The [technology comparisons](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/visual-comparisons.md#technology-folders) also show a mod folder with wide equipment cards rendered from a matching recorded source revision.
 See the [technology guide](technology.md) for grants, bonuses and doctrine paths.
 
 ## Preview a window
@@ -35,7 +35,7 @@ See the [technology guide](technology.md) for grants, bonuses and doctrine paths
 
 The agent can preview mod windows at different UI scales and work out which state values their controls need.
 Unknown state values must stay unresolved; a visible button alone does not establish that it is enabled in the game.
-The [interface gallery](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/gui-comparisons.md) includes a vanilla priority panel, a mod settings window, an event log, a status panel, and the decision and occupation views.
+The [interface gallery](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/gui-comparisons.md) includes a vanilla priority panel, a mod settings window, an event log, a status panel, and the decision and occupation views.
 
 ## Reshape a map
 
@@ -57,5 +57,5 @@ A decision score is not automatically a percentage chance of an AI click.
 
 The images are source previews, not recordings of the server running the game.
 Supplied game screenshots are identified separately and published with permission.
-The [comparison pages](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/visual-comparisons.md) and [interface gallery](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/gui-comparisons.md) keep source details, reproducible inputs and known differences alongside the images.
+The [comparison pages](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/visual-comparisons.md) and [interface gallery](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/gui-comparisons.md) keep source details, reproducible inputs and known differences alongside the images.
 The package does not include HOI4 or mod source files or artwork.

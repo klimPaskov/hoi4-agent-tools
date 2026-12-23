@@ -388,6 +388,16 @@ const detectors: Readonly<Record<string, Detector>> = {
         });
     return findings;
   },
+
+  // Only the three commands that were tried in the game. Character and other flags are not known.
+  timed_flag_without_value: (document) =>
+    descendants(document.root).flatMap((node) => {
+      if (!/^set_(country|state|global)_flag$/iu.test(node.key.value)) return [];
+      if (node.value.type !== 'block' || field(node.value, 'days') === undefined) return [];
+      if (field(node.value, 'value') !== undefined) return [];
+      const flag = scalarField(node.value, 'flag') ?? 'the flag';
+      return [{ node, message: `${node.key.value} sets ${flag} with days but without a value` }];
+    }),
 };
 
 /** The rule ids that have a detector. */
@@ -410,6 +420,7 @@ const ruleFamilies: Readonly<Record<string, readonly string[] | 'any'>> = {
     'scripted_effects',
     'scripted_triggers',
   ],
+  timed_flag_without_value: 'any',
 };
 
 export interface KnownMistakeFinding extends PlayerTextFinding {

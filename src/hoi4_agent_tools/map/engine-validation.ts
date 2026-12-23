@@ -14,6 +14,7 @@ import { z } from 'zod/v4';
 import type { Diagnostic } from '../core/diagnostics.js';
 import { callEngineOperation } from '../core/engine-operation.js';
 import { locateEngineBinary } from '../core/engine-client.js';
+import { engineEndedWithoutAnswer } from '../core/engine-memory.js';
 import { ServiceError } from '../core/result.js';
 import { PACKAGE_VERSION } from '../version.js';
 import type { MapWorkspaceIndex } from './model.js';
@@ -260,10 +261,7 @@ export function engineMapOperationSync<H, T>(
     throw unavailable(`hoi4-engine ${op}: ${child.error.message}`, 'spawn_failed');
   const newline = answer.indexOf(0x0a);
   if (newline < 0)
-    throw unavailable(
-      `hoi4-engine ${op} gave no answer (exit ${child.status ?? 'none'}): ${child.stderr.toString('utf8').slice(-300)}`,
-      'invalid_output',
-    );
+    throw engineEndedWithoutAnswer(op, child.status, child.stderr.toString('utf8'), { op });
   let parsedFrame: unknown;
   try {
     parsedFrame = JSON.parse(answer.subarray(0, newline).toString('utf8'));

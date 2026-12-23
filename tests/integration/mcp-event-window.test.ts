@@ -261,7 +261,7 @@ describe('hoi4.event_render view window', { timeout: TEST_TIMEOUT_MS }, () => {
       ],
     });
     expect(first.structuredContent.artifacts).toHaveLength(2);
-    expect(first.content.some(({ type }) => type === 'image')).toBe(false);
+    expect(first.content.filter(({ type }) => type === 'image')).toHaveLength(2);
     expect(first.structuredContent.diagnostics.map(({ code }) => code)).toContain(
       'EVENT_WINDOW_PICTURE_SPRITE_MISSING',
     );

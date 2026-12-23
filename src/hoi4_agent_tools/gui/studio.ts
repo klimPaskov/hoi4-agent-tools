@@ -989,6 +989,7 @@ export interface GuiStudioPicture {
   scene: GuiScene;
   width: number;
   height: number;
+  png: Buffer;
   artifact: StoredArtifact;
 }
 
@@ -2009,7 +2010,14 @@ export class ScriptedGuiStudio {
         undefined,
         input.signal,
       );
-      pictures.push({ name, scene, width: image.width, height: image.height, artifact });
+      pictures.push({
+        name,
+        scene,
+        width: image.width,
+        height: image.height,
+        png: image.png,
+        artifact,
+      });
     }
     return { filesScanned: scanned.graph.filesScanned, pictures };
   }

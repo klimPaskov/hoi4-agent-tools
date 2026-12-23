@@ -803,7 +803,7 @@ function* validateStatesAndRegions(
         location: stateLocation(state),
       });
     }
-    if (!index.localisationKeys.has(`l_english:${state.name}`)) {
+    if (!index.localisationByKey.has(`l_english:${state.name}`)) {
       const proposedState =
         options.baseline !== undefined && !options.baseline.statesById.has(state.id);
       addDiagnostic(diagnostics, options, {

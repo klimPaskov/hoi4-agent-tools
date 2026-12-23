@@ -31,6 +31,8 @@ const entryPattern = /^\s*([A-Za-z0-9_.-]+):(?:(\d+)\s+|\s*)"((?:\\.|[^"\\])*)"\
 const innerQuotePattern = /^\s*([A-Za-z0-9_.-]+):(?:(\d+)\s+|\s*)"(.*)"\s*$/u;
 
 function decodeLocalisationValue(value: string): string {
+  // Most values hold no escape; building them character by character costs several times the text.
+  if (!value.includes('\\')) return value;
   let result = '';
   for (let index = 0; index < value.length; index += 1) {
     const character = value[index]!;

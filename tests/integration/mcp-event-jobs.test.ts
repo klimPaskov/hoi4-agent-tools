@@ -143,7 +143,7 @@ describe('production event inspection jobs', () => {
       (completed.result as { structuredContent: unknown }).structuredContent,
     );
     expect(retrieved._meta).toMatchObject({
-      'io.github.hoops-mccann-dev/hoi4-agent-tools/job': {
+      'io.github.hoopsmc/hoi4-agent-tools/job': {
         jobId: completedJob.id,
         status: 'completed',
       },

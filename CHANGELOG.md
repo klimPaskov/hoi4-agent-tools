@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 4.24.1 - 2026-12-23
+
+- When the computer has too little free memory for a map step, the tool says so with `ENGINE_OUT_OF_MEMORY`, the memory that is free and the amount a map edit needs. It answered `ENGINE_UNAVAILABLE` with an exit number before.
+- `hoi4.map_rewrite` with `add_landmass` keeps the sea floor around a new island. It redrew the sea colour up to 255 pixels from the island and cut it off with hard, straight edges, which showed in the game. The coast now gets a narrow ring of shallow water that fades out within 28 pixels on a map of the base game's width, and nothing beyond it changes. An island added with an earlier version keeps its old patch: delete `map/terrain/colormap_water_0.dds`, `_1` and `_2` from the mod before you add the island again, if the mod has no water maps of its own.
+- Map calls need less memory. Every map index held its own parsed copy of all localisation of the game and the mod, and a map write builds several indexes. They share one copy now. On a small test map an `add_landmass` preview peaked at about 800 MB instead of 1,700 MB and took 13 s instead of 18 s. On a map of the size of the base game the same operation still needs about 6 GB of free memory.
+- Map validation finds strategic regions that crash the game while it loads, as the error `MAP_STRATEGIC_REGION_CENTER_CRASH`. The game takes the mean of a region's province boxes. If that point lies in none of these boxes and on the same column as the middle of the region, it divides by zero and ends without a message. The finding names a state whose move repairs the region, and `hoi4.map_rewrite` does not write such a region. It replaces the warning `MAP_STRATEGIC_REGION_PROVINCES_APART`, which described only one shape of the same fault (issue 223).
+- `hoi4.script_validate` reports a timed flag without a value, such as `set_country_flag = { flag = my_flag days = 30 }`, as an error. The game never sets such a flag and logs nothing. With `value = 1` in the same block it works. The check covers country, state and global flags.
+- `hoi4.gui_render`, `hoi4.map_inspect` and the preview of `hoi4.map_rewrite` return their picture in the answer, scaled to at most 1,400 pixels, and a list of event windows returns its first six. They returned links only, so an agent needed another call to see its work. A map preview shows the changed part of the map, and a new island as the game draws it, before anything is written. The full pictures stay linked.
+- `hoi4.event_render` with one event window draws the window once instead of in 14 states and four sizes, which say nothing about an event.
+- Update `hono` to 4.13.27, which clears six moderate advisories of the HTTP server library. `es-toolkit`, a development dependency, moves to 1.54.0 (GHSA-mc5p-3gj7-h877).
+
 ## 4.24.0 - 2026-12-22
 
 - A render PNG over 1 MiB is no longer cut at the chunk size when a client reads it. A `resources/read` of an image artifact with no `offset` or `length` selector now returns the whole file up to 16 MiB (`imageWholeReadLimit` in the resource's metadata). An artifact link over 1 MiB that still reads in chunks (any non-image, or an image above 16 MiB) now says so in its description: the total size, the chunk count, and to follow `continuationUri` until `complete` is true. Closes #240.

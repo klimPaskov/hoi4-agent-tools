@@ -21,9 +21,9 @@ You can ask your coding agent for these tasks in ordinary language; you do not n
 ## See the results
 
 - [Examples](examples.md): practical prompts with real renders.
-- [Latest release](https://github.com/hoops-mccann-dev/hoi4-agent-tools/releases/latest): a short introduction to the published server.
-- [Focus and technology comparisons](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/visual-comparisons.md): supplied game captures beside source renders.
-- [Interface comparisons](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/gui-comparisons.md): vanilla and mod windows.
+- [Latest release](https://github.com/hoopsmc/hoi4-agent-tools/releases/latest): a short introduction to the published server.
+- [Focus and technology comparisons](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/visual-comparisons.md): supplied game captures beside source renders.
+- [Interface comparisons](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/gui-comparisons.md): vanilla and mod windows.
 
 ## Detailed reference
 
@@ -34,6 +34,6 @@ You can ask your coding agent for these tasks in ordinary language; you do not n
 - [Large event and technology queries](helper-expansion.md): follow bounded results without losing coverage.
 - [Remote hosting](http.md): share the server over HTTP.
 - [Development](development.md): build, test and contribute.
-- [Architecture decisions](https://github.com/hoops-mccann-dev/hoi4-agent-tools/blob/main/docs/adr/README.md): implementation rationale for contributors.
+- [Architecture decisions](https://github.com/hoopsmc/hoi4-agent-tools/blob/main/docs/adr/README.md): implementation rationale for contributors.
 
 For vulnerability reporting, use the [security policy](../SECURITY.md).

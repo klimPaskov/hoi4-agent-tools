@@ -23,7 +23,7 @@ import { createMcpServer } from '../../src/hoi4_agent_tools/mcp/server/create.js
 
 const cleanup: Array<() => Promise<void>> = [];
 const resourceChunkBytes = 1_048_576;
-const artifactChunkMetadataKey = 'io.github.hoops-mccann-dev/hoi4-agent-tools.artifact-byte-range';
+const artifactChunkMetadataKey = 'io.github.hoopsmc/hoi4-agent-tools.artifact-byte-range';
 
 interface ArtifactByteRangeMetadata {
   version: number;

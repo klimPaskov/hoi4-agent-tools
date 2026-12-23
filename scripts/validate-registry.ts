@@ -41,7 +41,7 @@ if (!validate(server))
 const version = String(packageJson.version);
 if (
   packageJson.name !== 'hoi4-agent-tools' ||
-  serverName !== 'io.github.hoops-mccann-dev/hoi4-agent-tools'
+  serverName !== 'io.github.hoopsmc/hoi4-agent-tools'
 ) {
   throw new Error('Registry source identity differs from package.json or server.json');
 }

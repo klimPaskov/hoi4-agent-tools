@@ -29,7 +29,7 @@ async function connected() {
     path.join(modRoot, SETUP_LOCK_PATH),
     JSON.stringify({
       source: {
-        repository: 'hoops-mccann-dev/Agentic-HOI4-Modding',
+        repository: 'hoopsmc/Agentic-HOI4-Modding',
         revision: REVISION,
         release: null,
         manifest_sha256: 'a'.repeat(64),

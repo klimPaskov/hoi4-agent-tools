@@ -13,7 +13,7 @@ permissions: {}
 env:
   CONTAINER_ARTIFACT_DIR: container-release
   CONTAINER_ARTIFACT_NAME: container-release
-  CONTAINER_IMAGE: ghcr.io/hoops-mccann-dev/hoi4-agent-tools
+  CONTAINER_IMAGE: ghcr.io/hoopsmc/hoi4-agent-tools
   ENGINE_ARTIFACT_DIR: engine-artifacts
   RELEASE_ARTIFACT_DIR: release
   RELEASE_ARTIFACT_NAME: npm-release
@@ -22,14 +22,14 @@ env:
 
 jobs:
   build_engine:
-    if: github.repository == 'hoops-mccann-dev/hoi4-agent-tools'
+    if: github.repository == 'hoopsmc/hoi4-agent-tools'
     permissions:
       contents: read
     uses: ./.github/workflows/engine-binaries.yml
 
   validate_pack:
     needs: build_engine
-    if: github.repository == 'hoops-mccann-dev/hoi4-agent-tools'
+    if: github.repository == 'hoopsmc/hoi4-agent-tools'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -74,7 +74,7 @@ jobs:
           fi
           test "$REMOTE_COMMIT" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
-          test "$GITHUB_REPOSITORY" = 'hoops-mccann-dev/hoi4-agent-tools'
+          test "$GITHUB_REPOSITORY" = 'hoopsmc/hoi4-agent-tools'
           EXPECTED_MCP_NAME="io.github.${GITHUB_REPOSITORY_OWNER}/hoi4-agent-tools"
           test "$(node -p "require('./package.json').version")" = "$VERSION"
           test "$(node -p "require('./server.json').version")" = "$VERSION"
@@ -101,7 +101,7 @@ jobs:
         run: |
           ANONYMOUS_DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$ANONYMOUS_DOCKER_CONFIG"' EXIT
-          IMAGE='ghcr.io/hoops-mccann-dev/hoi4-agent-tools:bootstrap'
+          IMAGE='ghcr.io/hoopsmc/hoi4-agent-tools:bootstrap'
           MANIFEST="$(DOCKER_CONFIG="$ANONYMOUS_DOCKER_CONFIG" \
             docker buildx imagetools inspect --raw "$IMAGE")"
           RUNTIME_PLATFORMS="$(jq --raw-output \
@@ -358,7 +358,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           TOKEN="$(curl --fail --silent --show-error --location \
-            'https://ghcr.io/token?service=ghcr.io&scope=repository%3Ahoops-mccann-dev%2Fhoi4-agent-tools%3Apull' \
+            'https://ghcr.io/token?service=ghcr.io&scope=repository%3Ahoopsmc%2Fhoi4-agent-tools%3Apull' \
             | jq --exit-status --raw-output '.token')"
           HEADERS="$(mktemp)"
           RELEASE_JSON="$(mktemp)"
@@ -366,7 +366,7 @@ jobs:
           STATUS="$(curl --silent --show-error --dump-header "$HEADERS" --output /dev/null \
             --write-out '%{http_code}' --header "Authorization: Bearer ${TOKEN}" \
             --header 'Accept: application/vnd.oci.image.index.v1+json' \
-            "https://ghcr.io/v2/hoops-mccann-dev/hoi4-agent-tools/manifests/${VERSION}")"
+            "https://ghcr.io/v2/hoopsmc/hoi4-agent-tools/manifests/${VERSION}")"
           RELEASE_STATUS="$(curl --silent --show-error --location --output "$RELEASE_JSON" \
             --write-out '%{http_code}' --header 'Accept: application/vnd.github+json' \
             --header "Authorization: Bearer ${GH_TOKEN}" \
@@ -452,14 +452,14 @@ jobs:
           test "$(grep -o '^sha256:[0-9a-f]\{64\}$' <<<"$CANDIDATE_DIGEST")" = "$CANDIDATE_DIGEST"
           VERSION="${GITHUB_REF_NAME#v}"
           TOKEN="$(curl --fail --silent --show-error --location \
-            'https://ghcr.io/token?service=ghcr.io&scope=repository%3Ahoops-mccann-dev%2Fhoi4-agent-tools%3Apull' \
+            'https://ghcr.io/token?service=ghcr.io&scope=repository%3Ahoopsmc%2Fhoi4-agent-tools%3Apull' \
             | jq --exit-status --raw-output '.token')"
           HEADERS="$(mktemp)"
           trap 'rm -f "$HEADERS"' EXIT
           STATUS="$(curl --silent --show-error --dump-header "$HEADERS" --output /dev/null \
             --write-out '%{http_code}' --header "Authorization: Bearer ${TOKEN}" \
             --header 'Accept: application/vnd.oci.image.index.v1+json' \
-            "https://ghcr.io/v2/hoops-mccann-dev/hoi4-agent-tools/manifests/${VERSION}")"
+            "https://ghcr.io/v2/hoopsmc/hoi4-agent-tools/manifests/${VERSION}")"
           if test "$STATUS" = '200'; then
             OBSERVED="$(awk 'tolower($1) == "docker-content-digest:" { gsub("\\r", "", $2); print $2 }' "$HEADERS")"
             test "$OBSERVED" = "$CANDIDATE_DIGEST"

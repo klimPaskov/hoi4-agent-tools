@@ -20,7 +20,7 @@ env:
 
 jobs:
   prepare:
-    if: github.repository == 'hoops-mccann-dev/hoi4-agent-tools'
+    if: github.repository == 'hoopsmc/hoi4-agent-tools'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -84,7 +84,7 @@ jobs:
             license: 'Apache-2.0',
             repository: {
               type: 'git',
-              url: 'git+https://github.com/hoops-mccann-dev/hoi4-agent-tools.git',
+              url: 'git+https://github.com/hoopsmc/hoi4-agent-tools.git',
             },
             files: ['README.md'],
             publishConfig: { access: 'public', provenance: false, tag: 'bootstrap' },
