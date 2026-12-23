@@ -461,26 +461,34 @@ struct RegionShape {
     crashes: bool,
 }
 
-/// The two points the game compares, in whole pixels as it does.
+/// The province boxes of a region as the game holds them: on a grid of two pixels, from the
+/// bottom of the map.
 fn region_shape(index: &MapIndex, raster: &Raster, provinces: &[i64]) -> Option<RegionShape> {
     let ids: HashSet<i64> = provinces.iter().copied().filter(|&p| index.definition(p).is_some()).collect();
-    let (mut n, mut sum_x, mut sum_y) = (0i64, 0i64, 0i64);
-    let (mut min_x, mut max_x) = (i64::MAX, i64::MIN);
-    for &id in &ids {
-        let Some(g) = raster.geometry(id) else { continue };
-        let (x0, x1, y0, y1) = (i64::from(g.min_x), i64::from(g.max_x), i64::from(g.min_y), i64::from(g.max_y));
-        n += 1;
-        sum_x += x0 + (x1 - x0) / 2;
-        sum_y += y0 + (y1 - y0) / 2;
-        min_x = min_x.min(x0);
-        max_x = max_x.max(x1);
-    }
-    if n == 0 {
-        return None;
-    }
-    let (mean_x, mean_y) = (sum_x / n, sum_y / n);
-    let middle_x = min_x + (max_x - min_x) / 2;
-    let inside = ids.contains(&i64::from(raster.id_at(mean_y as usize * raster.width() as usize + mean_x as usize)));
+    let top = i64::from(raster.height()) - 1;
+    let grid = |low: i64, high: i64| (low / 2 * 2, (high / 2 + 1) * 2 - low / 2 * 2);
+    let boxes: Vec<[i64; 4]> = ids
+        .iter()
+        .filter_map(|&id| raster.geometry(id))
+        .map(|g| {
+            let (x, width) = grid(i64::from(g.min_x), i64::from(g.max_x));
+            let (y, height) = grid(top - i64::from(g.max_y), top - i64::from(g.min_y));
+            [x, y, width, height]
+        })
+        .collect();
+    shape_of(&boxes)
+}
+
+/// The two points the game compares, from `[x, y, width, height]` boxes. Every division rounds
+/// down and the edges of a box count as inside, as recorded in game 1.20.3.
+fn shape_of(boxes: &[[i64; 4]]) -> Option<RegionShape> {
+    let n = i64::try_from(boxes.len()).ok().filter(|&n| n > 0)?;
+    let mean_x = boxes.iter().map(|[x, _, width, _]| x + width / 2).sum::<i64>() / n;
+    let mean_y = boxes.iter().map(|[_, y, _, height]| y + height / 2).sum::<i64>() / n;
+    let left = boxes.iter().map(|b| b[0]).min()?;
+    let right = boxes.iter().map(|b| b[0] + b[2]).max()?;
+    let middle_x = left + (right - left) / 2;
+    let inside = boxes.iter().any(|&[x, y, width, height]| (x..=x + width).contains(&mean_x) && (y..=y + height).contains(&mean_y));
     Some(RegionShape { mean_x, mean_y, middle_x, crashes: !inside && mean_x == middle_x })
 }
 
@@ -690,7 +698,7 @@ fn validate_states_and_regions(index: &MapIndex, out: &mut Findings) {
         }
     }
     // While it loads, the game walks from the mean of the province boxes to the middle of the
-    // region's box when the mean lies in none of the region's provinces, and divides by the
+    // region's box when the mean lies in none of those province boxes, and divides by the
     // horizontal distance. Both on one column is a division by zero that ends the game without a
     // message (issue 223).
     if let Some(raster) = &index.raster {
@@ -708,7 +716,7 @@ fn validate_states_and_regions(index: &MapIndex, out: &mut Findings) {
                 "MAP_STRATEGIC_REGION_CENTER_CRASH",
                 Severity::Error,
                 format!(
-                    "Strategic region {} crashes the game while it loads. The mean of its province boxes, x {}, lies in none of its provinces and on the same column as the middle of the region, so the game divides by zero. {advice}",
+                    "Strategic region {} crashes the game while it loads. The mean of its province boxes, x {}, lies in none of these boxes and on the same column as the middle of the region, so the game divides by zero. {advice}",
                     region.id, shape.mean_x
                 ),
                 Some(region.location.clone()),
@@ -1116,4 +1124,24 @@ pub fn map_validation_checks(diagnostics: &[Diagnostic]) -> Vec<Check> {
             message: "Heightmap, terrain, river, tree, colour, normal and city bitmaps, lakes and the world edge are valid",
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shape_of;
+
+    #[test]
+    fn finds_the_recorded_crash_and_not_its_repair() {
+        // The boxes of a region that ended game 1.20.3 while it loaded, moved to a small map.
+        let crashing = [[46, 24, 6, 10], [26, 20, 8, 8], [42, 14, 8, 12], [30, 14, 8, 8], [34, 14, 10, 6]];
+        let shape = shape_of(&crashing).unwrap();
+        assert_eq!((shape.mean_x, shape.mean_y, shape.middle_x, shape.crashes), (39, 21, 39, true));
+        // With the province it had before, the region loaded.
+        let mut loading = crashing.to_vec();
+        loading.push([26, 26, 6, 14]);
+        assert!(!shape_of(&loading).unwrap().crashes);
+        // One province contains its own middle.
+        assert!(!shape_of(&crashing[..1]).unwrap().crashes);
+        assert!(shape_of(&[]).is_none());
+    }
 }
