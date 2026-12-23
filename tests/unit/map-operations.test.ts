@@ -900,8 +900,8 @@ describe('Agent Nudger map model and operations', () => {
   });
 
   it('refuses a move that leaves a region whose centre crashes the game (issue 223)', async () => {
-    // Bands of one width from left to right: 1 | 4 | 2 | 3. Without 4, the mean of the boxes of 1
-    // and 2 is the middle of the region and lies in 4.
+    // Bands of one width from left to right: 1 | 4 | 2 | 3. After the move, the mean of the boxes of
+    // 1 and 2 is the middle of their region and lies in 4, and that of 3 and 4 lies in 2.
     const code = 'MAP_STRATEGIC_REGION_CENTER_CRASH';
     const region = (id: number, provinces: string) =>
       `strategic_region = {
@@ -933,7 +933,10 @@ describe('Agent Nudger map model and operations', () => {
       changes: plan.changes,
       baselineDiagnostics: baseline,
     }).filter((diagnostic) => diagnostic.code === code);
-    expect(blocking).toMatchObject([{ severity: 'error', details: { regionId: 1 } }]);
+    expect(blocking).toMatchObject([
+      { severity: 'error', details: { regionId: 1 } },
+      { severity: 'error', details: { regionId: 2 } },
+    ]);
     expect(blocking[0]?.message).toContain('Strategic region 1 ');
   });
 

@@ -147,7 +147,7 @@ async function renderEventWindows(
     models
       .flatMap(({ definition }) => drawn.get(definition.eventId) ?? [])
       .slice(0, INLINE_WINDOWS)
-      .map(({ png }) => inlinePicture(png, undefined, 700)),
+      .map(({ png }) => inlinePicture(png, 700)),
   );
   return { result, sourceRevision: page.graph.revision, images };
 }

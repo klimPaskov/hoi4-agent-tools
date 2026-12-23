@@ -3,6 +3,8 @@ import {
   MAP_REFERENCE_SCRIPT_PATTERNS,
   mapScriptConsistency,
 } from './references.js';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { escapeFileGlob } from '../core/file-glob.js';
 import {
@@ -1853,6 +1855,45 @@ export class AgentNudger {
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     return { transaction, plan, validation };
+  }
+
+  /** The look of a box with the files of a plan in place, before anything is written. */
+  async renderPlannedLook(
+    workspaceId: string,
+    plan: Pick<MapOperationPlan, 'changes' | 'finalIndex'>,
+    options: MapRenderOptions & { principal?: string; signal?: AbortSignal },
+  ): Promise<Buffer> {
+    const key = (relativePath: string): string => relativePath.replaceAll('\\', '/').toLowerCase();
+    const directory = await mkdtemp(path.join(tmpdir(), 'hoi4-map-look-'));
+    try {
+      const planned = new Map<string, string>();
+      for (const [ordinal, { relativePath, content }] of plan.changes.entries()) {
+        if (content === null || !/\.(?:bmp|dds)$/iu.test(relativePath)) continue;
+        const target = path.join(directory, `${ordinal}${path.extname(relativePath)}`);
+        await writeFile(target, content);
+        planned.set(key(relativePath), target);
+      }
+      const { png } = await renderLook({
+        index: plan.finalIndex,
+        options: { ...options, layer: 'look' },
+        mapRoots: this.resolver.get(workspaceId, options.principal).registration.roots.map,
+        scan: async (patterns) =>
+          (
+            await this.engine.scanFiles(
+              workspaceId,
+              { patterns },
+              options.principal,
+              options.signal,
+            )
+          ).files.map((file) => {
+            const absolutePath = planned.get(key(file.relativePath));
+            return absolutePath === undefined ? file : { ...file, absolutePath };
+          }),
+      });
+      return png;
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 
   async renderAndStore(

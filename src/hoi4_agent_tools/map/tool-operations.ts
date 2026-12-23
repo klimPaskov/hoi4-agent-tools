@@ -14,7 +14,11 @@ import {
 } from '../core/transaction-execution.js';
 import { emptyServiceResult, ServiceError } from '../core/result.js';
 import { inlinePicture } from '../core/inline-picture.js';
-import { setInlineFilesScanned, setInlineImages } from '../core/operation-result.js';
+import {
+  setInlineFilesScanned,
+  setInlineImages,
+  type ToolResultImage,
+} from '../core/operation-result.js';
 import type { TransactionManifest } from '../core/transactions.js';
 import type {
   MapInspectToolRequest,
@@ -819,6 +823,60 @@ async function previewSynthesisCheck(
   return result;
 }
 
+/**
+ * The picture of a planned edit: the changed part as the game draws it when the edit changes the
+ * land, else its states without the position markers. The whole map when no part is known.
+ */
+async function previewPicture(
+  nudger: AgentNudger,
+  plan: Pick<
+    MapOperationPlan,
+    'changes' | 'finalIndex' | 'expectedChangedBounds' | 'operations' | 'blockers'
+  >,
+  wholeMap: Uint8Array,
+  context: MapOperationContext,
+): Promise<ToolResultImage> {
+  const { expectedChangedBounds: changed, finalIndex } = plan;
+  const raster = finalIndex.raster;
+  if (changed === undefined || raster === undefined || plan.blockers.length > 0)
+    return inlinePicture(wholeMap);
+  const margin = 60;
+  const x = Math.max(0, changed.minX - margin);
+  const y = Math.max(0, changed.minY - margin);
+  const tile = {
+    x,
+    y,
+    width: Math.min(raster.width, changed.maxX + 1 + margin) - x,
+    height: Math.min(raster.height, changed.maxY + 1 + margin) - y,
+  };
+  const signal = context.signal === undefined ? {} : { signal: context.signal };
+  if (plan.operations.some(({ kind }) => kind === 'add_landmass')) {
+    try {
+      const longest = Math.max(tile.width, tile.height);
+      return await inlinePicture(
+        await nudger.renderPlannedLook(context.workspaceId, plan, {
+          tile,
+          look: { width: Math.max(1, Math.round((1400 * tile.width) / longest)) },
+          ...(context.principal === undefined ? {} : { principal: context.principal }),
+          ...signal,
+        }),
+      );
+    } catch (error) {
+      // The states below still show the edit, for example when the game's textures are missing.
+      if (context.signal?.aborted === true) throw error;
+    }
+  }
+  const states = await renderMap(finalIndex, {
+    layer: 'state',
+    overlays: ['coastlines', 'victory-points', 'supply-nodes', 'railways'],
+    tile,
+    scale: Math.max(1, Math.min(4, Math.floor(1400 / Math.max(tile.width, tile.height)))),
+    positionRecords: 'counts',
+    ...signal,
+  });
+  return inlinePicture(states.png);
+}
+
 /** Generate and validate the same proposed map without creating a write transaction. */
 export async function previewMapRewrite(
   nudger: AgentNudger,
@@ -887,15 +945,11 @@ export async function previewMapRewrite(
           },
         }),
   });
-  const changed = planned.plan.expectedChangedBounds;
-  setInlineImages(result, [
-    await inlinePicture(
-      planned.proposedBundle.png,
-      changed === undefined || index.raster === undefined
-        ? undefined
-        : { region: changed, width: index.raster.width, margin: 100 },
-    ),
-  ]);
+  // A refused world generation has no map to show.
+  if (planned.proposedBundle.png.length > 0)
+    setInlineImages(result, [
+      await previewPicture(nudger, planned.plan, planned.proposedBundle.png, context),
+    ]);
   result.status = planned.validation.passed ? 'ok' : 'blocked';
   result.code = planned.validation.passed ? 'MAP_PREVIEW_READY' : 'MAP_PREVIEW_BLOCKED';
   setInlineFilesScanned(result, planned.filesScanned);
