@@ -13,7 +13,8 @@ import {
   type TransactionExecutionResult,
 } from '../core/transaction-execution.js';
 import { emptyServiceResult, ServiceError } from '../core/result.js';
-import { setInlineFilesScanned } from '../core/operation-result.js';
+import { inlinePicture } from '../core/inline-picture.js';
+import { setInlineFilesScanned, setInlineImages } from '../core/operation-result.js';
 import type { TransactionManifest } from '../core/transactions.js';
 import type {
   MapInspectToolRequest,
@@ -886,6 +887,15 @@ export async function previewMapRewrite(
           },
         }),
   });
+  const changed = planned.plan.expectedChangedBounds;
+  setInlineImages(result, [
+    await inlinePicture(
+      planned.proposedBundle.png,
+      changed === undefined || index.raster === undefined
+        ? undefined
+        : { region: changed, width: index.raster.width, margin: 100 },
+    ),
+  ]);
   result.status = planned.validation.passed ? 'ok' : 'blocked';
   result.code = planned.validation.passed ? 'MAP_PREVIEW_READY' : 'MAP_PREVIEW_BLOCKED';
   setInlineFilesScanned(result, planned.filesScanned);
@@ -1193,6 +1203,7 @@ export async function inspectMap(
       description:
         'Natural lands: every land with its kind, provinces, terrain shares, coast, and the river, crest, terrain and divide lengths of its lines to each neighbouring land',
     });
+  let overviewPng: Buffer | undefined;
   if (overviewRendered) {
     const overviewLayer = 'state' as const;
     const overviewOverlays: MapOverlay[] = [
@@ -1207,6 +1218,7 @@ export async function inspectMap(
       overlays: overviewOverlays,
       ...(context.signal === undefined ? {} : { signal: context.signal }),
     });
+    overviewPng = overview.png;
     const overviewProvenance = {
       kind: 'map-inspect-overview',
       toolVersion: PACKAGE_VERSION,
@@ -1327,6 +1339,7 @@ export async function inspectMap(
   ).slice(0, 100);
   result.artifacts = artifacts.map(publicArtifactLink);
   result.validation = validationSummary(validation);
+  if (overviewPng !== undefined) setInlineImages(result, [await inlinePicture(overviewPng)]);
   await context.progress(3, 3, 'Map inspection complete');
   return result;
 }
@@ -1359,6 +1372,7 @@ export async function renderMapView(
   result.code = 'MAP_RENDERED';
   setInlineFilesScanned(result, rendered.filesScanned);
   result.artifacts = rendered.artifacts.map(publicArtifactLink);
+  setInlineImages(result, [await inlinePicture(rendered.bundle.png)]);
   await context.progress(3, 3, 'Map render complete');
   return result;
 }

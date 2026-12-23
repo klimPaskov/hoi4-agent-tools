@@ -375,7 +375,7 @@ export const eventTaskTools = [
     name: 'hoi4.event_render',
     title: 'Preview event chains',
     description:
-      'Preview event routes, options, timing, state and scope as JSON, SVG and PNG. Example: {"view":"overview","selector":"my_mod"}. View window draws event popups: one event, or a file, namespace or manifest page by page. Images are linked artifacts; calls that cannot be resolved statically stay explicit unresolved edges.',
+      'Preview event routes, options, timing, state and scope as JSON, SVG and PNG. Example: {"view":"overview","selector":"my_mod"}. View window draws event popups: one event, or a file, namespace or manifest page by page. Windows also come back inline, up to 6 per call; images are linked artifacts. Calls that cannot be resolved statically stay explicit unresolved edges.',
     inputSchema: eventRenderInputSchema,
     outputSchema: eventRenderOutputSchema,
     annotations: readOnlyEventTool,

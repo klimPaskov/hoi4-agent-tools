@@ -476,6 +476,13 @@ fn region_shape(index: &MapIndex, raster: &Raster, provinces: &[i64]) -> Option<
             [x, y, width, height]
         })
         .collect();
+    // Provinces on both sides of the date line go into two boxes in the game. That case was never
+    // recorded, so such a region is not judged.
+    let left = boxes.iter().map(|b| b[0]).min()?;
+    let right = boxes.iter().map(|b| b[0]).max()?;
+    if (right - left) * 2 > i64::from(raster.width()) {
+        return None;
+    }
     shape_of(&boxes)
 }
 

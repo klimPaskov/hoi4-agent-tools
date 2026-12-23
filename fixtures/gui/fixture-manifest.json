@@ -19,7 +19,7 @@
     "fontAtlasPngSha256": "a4319cfd9578f9293ee04cbde3b734d7a5e1d840e518f75e6edd3900df03f05a",
     "fullSvgSha256": "7f65687762432a101ada01f32c13aa4a83600bc0fd324e4a3c04d1d4c57ed251",
     "fullPngSha256": "7879df6bfe04b14353ee3547ba5840d379e5865114c5dbd8c867f473f776fdc6",
-    "layoutJsonSha256": "cb24d4ee578c6953797e89fdb6b2a9bd2dc8906fe11935c46202ae22083a9529"
+    "layoutJsonSha256": "545e9f99f82a3cd8d2f52706b690ce641b4b428e3cba7071c6991f3b1eefd9aa"
   },
   "defectVariantIds": [
     "conflicting-tabs",

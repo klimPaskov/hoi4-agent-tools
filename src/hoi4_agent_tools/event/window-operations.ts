@@ -2,6 +2,7 @@ import { publicArtifactLink, type StoredArtifact } from '../core/artifacts.js';
 import type { Diagnostic } from '../core/diagnostics.js';
 import { setInlineFilesScanned, type ToolResultImage } from '../core/operation-result.js';
 import { emptyServiceResult, ServiceError, type ServiceResult } from '../core/result.js';
+import { inlinePicture } from '../core/inline-picture.js';
 import type { GuiStudioPicture, ScriptedGuiStudio } from '../gui/studio.js';
 import type { EventSelector } from './queries.js';
 import type { EventRenderServiceInput, EventChainViewer } from './service.js';
@@ -45,6 +46,8 @@ function windowUnavailable(windowName: string): ServiceError {
 }
 
 const DEFAULT_WINDOWS_PER_CALL = 20;
+/** Windows of a list that come as pictures in the answer; the others are links. */
+const INLINE_WINDOWS = 6;
 
 /**
  * Draw the popups of several events: one cropped picture each, stored one after another. Events
@@ -140,7 +143,13 @@ async function renderEventWindows(
   setInlineFilesScanned(result, [...filesScanned]);
   result.diagnostics = diagnostics.slice(0, 100);
   result.artifacts = artifacts.map(publicArtifactLink);
-  return { result, sourceRevision: page.graph.revision, images: [] };
+  const images = await Promise.all(
+    models
+      .flatMap(({ definition }) => drawn.get(definition.eventId) ?? [])
+      .slice(0, INLINE_WINDOWS)
+      .map(({ png }) => inlinePicture(png, undefined, 700)),
+  );
+  return { result, sourceRevision: page.graph.revision, images };
 }
 
 /** Render the popup a player sees for one event, offline, by the GUI renderer. */
@@ -176,6 +185,9 @@ export async function renderEventWindow(
   const rendered = await studio
     .renderAndStore({
       generatedScenarios: { enabled: false },
+      // The popup is the game's own window: its look in other states and sizes tells nothing here.
+      states: ['normal'],
+      resolutions: [{ width: 1920, height: 1080 }],
       workspaceId: input.workspaceId,
       windowName: model.windowName,
       scenario: model.scenario,
@@ -239,9 +251,6 @@ export async function renderEventWindow(
   return {
     result,
     sourceRevision: graph.revision,
-    images:
-      image === undefined
-        ? []
-        : [{ data: image.png.toString('base64'), mimeType: 'image/png' as const }],
+    images: image === undefined ? [] : [await inlinePicture(image.png)],
   };
 }

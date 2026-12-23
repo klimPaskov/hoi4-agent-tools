@@ -7,7 +7,8 @@ import {
   type TransactionExecutionResult,
 } from '../core/transaction-execution.js';
 import { emptyServiceResult, markIncompleteRender, ServiceError } from '../core/result.js';
-import { setInlineFilesScanned } from '../core/operation-result.js';
+import { inlinePicture } from '../core/inline-picture.js';
+import { setInlineFilesScanned, setInlineImages } from '../core/operation-result.js';
 import type { TransactionManifest } from '../core/transactions.js';
 import type {
   GuiInspectToolRequest,
@@ -385,6 +386,10 @@ export async function renderGui(
   result.artifacts = rendered.artifacts.map(publicArtifactLink);
   result.validation = validationSummary({ diagnostics, checks: rendered.validation.checks });
   markIncompleteRender(result, diagnostics, PICTURE_PART_MISSING_CODES);
+  const picture =
+    rendered.render.images.find(({ variant }) => variant === 'cropped') ??
+    rendered.render.images.find(({ variant }) => variant === 'full');
+  if (picture !== undefined) setInlineImages(result, [await inlinePicture(picture.png)]);
   await context.progress(4, 4, 'GUI render complete');
   return result;
 }

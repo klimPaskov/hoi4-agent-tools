@@ -18,7 +18,7 @@
     "output": "workspace/gfx/interface/synthetic_gui/pulse_animation.png"
   },
   "outputSha256": {
-    "workspace/hoi4_agent/animation_sources/synthetic_pulse/manifest.json": "2dc5787c2cbef175c17c901f83387e5249c5049195f847321ab7fd4ee7fb1c20",
+    "workspace/hoi4_agent/animation_sources/synthetic_pulse/manifest.json": "f238ca6455528c40bb036e24874e3de1bcb9534fab15fd8090947aaad53df695",
     "workspace/hoi4_agent/animation_sources/synthetic_pulse/pulse-frame-0.png": "c75ca7a21deebda7ebb9ae6a3cd31ae896b97f02a9b5436a9183e177d200ff69",
     "workspace/hoi4_agent/animation_sources/synthetic_pulse/pulse-frame-1.png": "69c4dee23052c84aabe09cda134398391b35c7755fa790f8605c0ae05eeb22fb",
     "workspace/hoi4_agent/animation_sources/synthetic_pulse/pulse-frame-2.png": "793405991830e8d30e0ff5c04e9ffebb6706604e7221f2125863542bb02a37c8",

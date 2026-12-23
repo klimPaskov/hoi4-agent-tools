@@ -355,7 +355,7 @@ export const mapTaskTools = [
     name: 'hoi4.map_inspect',
     title: 'Explore and preview the map',
     description:
-      'Explore and preview the map. Find provinces, states and regions by name, ID or coordinates, inspect map problems and script references, or render a layer, tile or area. Use lookupOnly for a quick lookup and references:true for script references. Example: {"query":"Brandenburg","lookupOnly":true}. Returns counts and matches inline; PNG, HTML and the catalog are artifacts.',
+      'Explore and preview the map. Find provinces, states and regions by name, ID or coordinates, inspect map problems and script references, or render a layer, tile or area. Use lookupOnly for a quick lookup and references:true for script references. Example: {"query":"Brandenburg","lookupOnly":true}. Returns counts, matches and a scaled picture inline; PNG, HTML and the catalog are artifacts.',
     inputSchema: mapInspectRequestSchema,
     outputSchema: mapInspectOutputSchema,
     annotations: artifactProducing,

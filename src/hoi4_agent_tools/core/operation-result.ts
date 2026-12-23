@@ -322,6 +322,16 @@ function boundedResult(
   };
 }
 
+const inlineImages = new WeakMap<ServiceResult<unknown>, readonly ToolResultImage[]>();
+
+/** Pictures `toolResult` sends with this result, so an agent sees them without a second call. */
+export function setInlineImages(
+  result: ServiceResult<unknown>,
+  images: readonly ToolResultImage[],
+): void {
+  inlineImages.set(result, images);
+}
+
 /** An image carried in the response itself, for clients that cannot or should not fetch a link. */
 export interface ToolResultImage {
   /** Base64 of the encoded image. */
@@ -661,7 +671,7 @@ export function toolResult(
   } = {},
 ): ToolResultOutput {
   let imageCharacters = 0;
-  const images = (options.images ?? []).filter((image) => {
+  const images = (options.images ?? inlineImages.get(result) ?? []).filter((image) => {
     imageCharacters += image.data.length;
     return imageCharacters <= MAX_TOOL_RESULT_IMAGE_CHARACTERS;
   });
