@@ -237,12 +237,13 @@ fn banded(width_1: u32) -> MapIndex {
 #[test]
 fn reports_a_region_whose_centre_crashes_the_game() {
     // The mean of the two boxes is the middle of the region, and it lies in province 2.
+    // Moving state 1 would leave region 2 more than half the map wide, which is not judged.
     let result = validate::validate(&banded(64), &Options::default());
     let found: Vec<_> =
         result.diagnostics.iter().filter(|d| d.code == "MAP_STRATEGIC_REGION_CENTER_CRASH" && d.message.starts_with("Strategic region 1 ")).collect();
     assert_eq!(found.len(), 1, "{:?}", codes(&result));
     assert_eq!(found[0].severity, Severity::Error);
-    assert!(found[0].message.contains("Move state 1 to strategic region 2."), "{}", found[0].message);
+    assert!(found[0].message.contains("Move state 3 to strategic region 2."), "{}", found[0].message);
     // A narrower first province moves the mean off the middle, which loads.
     let safe = validate::validate(&banded(32), &Options::default());
     assert!(
