@@ -2,7 +2,7 @@
 //!
 //! Ported from `src/hoi4_agent_tools/map/validation.ts` (`validateMap`, `validateDefinitions`,
 //! `validateGeometry`, `validateStatesAndRegions`, `validateNetworksAndAdjacencies`,
-//! `validatePositions`, `mapValidationChecks`, `sameLandmass`, `contiguousMissing`), commit
+//! `validatePositions`, `mapValidationChecks`, `contiguousMissing`), commit
 //! `9b7dc80d`. The checks run in the TypeScript order and report findings in the TypeScript
 //! order, because the finding ceiling keeps the first ones and the sort is stable.
 //!
@@ -21,7 +21,7 @@ use hoi4_core::diagnostics::{Category, Diagnostic, Severity, SourceLocation, sor
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::model::{MAP_PROVINCE_ENGINE_MAX_PIXELS, MapIndex, OrderedMap, as_id};
+use crate::model::{MAP_PROVINCE_ENGINE_MAX_PIXELS, MapIndex, OrderedMap, Raster, as_id};
 use crate::parse::bmp::BmpImage;
 use crate::parse::records::{ProvinceDefinition, n};
 use crate::parse::script::details;
@@ -454,27 +454,67 @@ fn validate_geometry(index: &MapIndex, out: &mut Findings) {
     }
 }
 
-/// `sameLandmass`: whether a path of bordering land provinces joins `from` and `to`.
-fn same_landmass(from: i64, to: i64, index: &MapIndex) -> bool {
-    let Some(raster) = &index.raster else { return false };
-    let mut seen = HashSet::from([from]);
-    let mut queue = vec![from];
-    let mut head = 0;
-    while head < queue.len() {
-        let current = queue[head];
-        head += 1;
-        for &neighbour in raster.ordered_neighbours(current) {
-            if neighbour == to {
-                return true;
+struct RegionShape {
+    mean_x: i64,
+    mean_y: i64,
+    middle_x: i64,
+    crashes: bool,
+}
+
+/// The two points the game compares, in whole pixels as it does.
+fn region_shape(index: &MapIndex, raster: &Raster, provinces: &[i64]) -> Option<RegionShape> {
+    let ids: HashSet<i64> = provinces.iter().copied().filter(|&p| index.definition(p).is_some()).collect();
+    let (mut n, mut sum_x, mut sum_y) = (0i64, 0i64, 0i64);
+    let (mut min_x, mut max_x) = (i64::MAX, i64::MIN);
+    for &id in &ids {
+        let Some(g) = raster.geometry(id) else { continue };
+        let (x0, x1, y0, y1) = (i64::from(g.min_x), i64::from(g.max_x), i64::from(g.min_y), i64::from(g.max_y));
+        n += 1;
+        sum_x += x0 + (x1 - x0) / 2;
+        sum_y += y0 + (y1 - y0) / 2;
+        min_x = min_x.min(x0);
+        max_x = max_x.max(x1);
+    }
+    if n == 0 {
+        return None;
+    }
+    let (mean_x, mean_y) = (sum_x / n, sum_y / n);
+    let middle_x = min_x + (max_x - min_x) / 2;
+    let inside = ids.contains(&i64::from(raster.id_at(mean_y as usize * raster.width() as usize + mean_x as usize)));
+    Some(RegionShape { mean_x, mean_y, middle_x, crashes: !inside && mean_x == middle_x })
+}
+
+/// The smallest state whose move to a bordering region leaves both regions safe.
+fn region_repair(index: &MapIndex, raster: &Raster, region: i64, provinces: &[i64], membership: &HashMap<i64, Vec<usize>>) -> Option<(i64, i64)> {
+    let mut states: Vec<_> = index
+        .states
+        .iter()
+        .filter(|s| !s.provinces.is_empty() && s.provinces.len() < provinces.len() && s.provinces.iter().all(|p| provinces.contains(p)))
+        .collect();
+    states.sort_by_key(|s| (s.provinces.len(), s.id));
+    for state in states {
+        let left: Vec<i64> = provinces.iter().copied().filter(|p| !state.provinces.contains(p)).collect();
+        if region_shape(index, raster, &left).is_none_or(|s| s.crashes) {
+            continue;
+        }
+        let mut targets: Vec<usize> = state
+            .provinces
+            .iter()
+            .flat_map(|&p| raster.ordered_neighbours(p))
+            .filter(|&&n| index.definition(n).is_some_and(|d| d.kind == "land"))
+            .flat_map(|n| membership.get(n).into_iter().flatten().copied())
+            .filter(|&ri| index.regions[ri].id != region)
+            .collect();
+        targets.sort_unstable_by_key(|&ri| index.regions[ri].id);
+        targets.dedup();
+        for ri in targets {
+            let joined: Vec<i64> = index.regions[ri].provinces.iter().chain(&state.provinces).copied().collect();
+            if region_shape(index, raster, &joined).is_some_and(|s| !s.crashes) {
+                return Some((state.id, index.regions[ri].id));
             }
-            if seen.contains(&neighbour) || index.definition(neighbour).is_none_or(|d| d.kind != "land") {
-                continue;
-            }
-            seen.insert(neighbour);
-            queue.push(neighbour);
         }
     }
-    false
+    None
 }
 
 /// Groups in first-seen order with more than one member (`duplicateValues`).
@@ -649,32 +689,36 @@ fn validate_states_and_regions(index: &MapIndex, out: &mut Findings) {
             out.add(d);
         }
     }
-    // A region of exactly two land provinces that do not border each other but lie on one landmass
-    // crashed game 1.19.4 at load (issue 223); the exact cause is not known, so this is a warning.
+    // While it loads, the game walks from the mean of the province boxes to the middle of the
+    // region's box when the mean lies in none of the region's provinces, and divides by the
+    // horizontal distance. Both on one column is a division by zero that ends the game without a
+    // message (issue 223).
     if let Some(raster) = &index.raster {
         for region in &index.regions {
-            let mut provinces: Vec<i64> = Vec::new();
-            for &p in &region.provinces {
-                if !provinces.contains(&p) && index.definition(p).is_some() {
-                    provinces.push(p);
-                }
-            }
-            if provinces.len() != 2 || provinces.iter().any(|&p| index.definition(p).is_none_or(|d| d.kind != "land")) {
+            let Some(shape) = region_shape(index, raster, &region.provinces) else { continue };
+            if !shape.crashes {
                 continue;
             }
-            let touching = provinces.iter().any(|&p| raster.ordered_neighbours(p).iter().any(|&n| n != p && provinces.contains(&n)));
-            if touching || !same_landmass(provinces[0], provinces[1], index) {
-                continue;
-            }
+            let repair = region_repair(index, raster, region.id, &region.provinces, &region_membership);
+            let advice = match repair {
+                Some((state, target)) => format!("Move state {state} to strategic region {target}."),
+                None => "Give the region another province, or move one of its provinces to a neighbouring region.".to_string(),
+            };
             out.map(
-                "MAP_STRATEGIC_REGION_PROVINCES_APART",
-                Severity::Warning,
+                "MAP_STRATEGIC_REGION_CENTER_CRASH",
+                Severity::Error,
                 format!(
-                    "Strategic region {} has exactly two land provinces, {} and {}, on one landmass with other provinces between them. Game 1.19.4 crashed at load on regions of this shape; give the region a province that joins them, or move them into the regions around them.",
-                    region.id, provinces[0], provinces[1]
+                    "Strategic region {} crashes the game while it loads. The mean of its province boxes, x {}, lies in none of its provinces and on the same column as the middle of the region, so the game divides by zero. {advice}",
+                    region.id, shape.mean_x
                 ),
                 Some(region.location.clone()),
-                Some(json!({ "provinceIds": provinces, "provinceCount": provinces.len() })),
+                Some(json!({
+                    "regionId": region.id,
+                    "meanX": shape.mean_x,
+                    "meanY": shape.mean_y,
+                    "boxMiddleX": shape.middle_x,
+                    "repair": repair.map(|(state, target)| json!({ "stateId": state, "targetRegionId": target })),
+                })),
             );
         }
     }

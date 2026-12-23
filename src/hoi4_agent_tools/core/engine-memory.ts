@@ -16,7 +16,7 @@ export function engineEndedWithoutAnswer(
   if (/memory allocation of \d+ bytes failed/u.test(stderr))
     return new ServiceError(
       'ENGINE_OUT_OF_MEMORY',
-      `This computer has too little free memory for this step (${(freemem() / GIB).toFixed(1)} GB free now). Close other programs and call again; a map edit on a map of the base game's size needs about 4 GB of free memory`,
+      `This computer has too little free memory for this step (${(freemem() / GIB).toFixed(1)} GB free now). Close other programs and call again; a map edit on a map of the base game's size needs about 6 GB of free memory`,
       { ...details, reason: 'out_of_memory' },
     );
   return new ServiceError(

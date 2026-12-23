@@ -208,3 +208,41 @@ fn keeps_a_hard_marker_when_errors_exceed_the_ceiling() {
     let marker = result.diagnostics.iter().find(|d| d.code == "MAP_DIAGNOSTICS_TRUNCATED").unwrap();
     assert_eq!(marker.severity, Severity::Blocker);
 }
+
+/// Four bands from left to right, provinces 1, 2, 3 and 4, with `width_1` pixels for the first.
+/// Region 1 holds 1 and 3, region 2 holds 2 and 4. Every province is a state of its own.
+fn banded(width_1: u32) -> MapIndex {
+    let bitmap = encode_bmp(256, 256, 24, &[], |x, _| match x {
+        x if x < width_1 => [255, 0, 0],
+        x if x < 128 => [0, 255, 0],
+        x if x < 192 => [0, 0, 255],
+        _ => [255, 255, 0],
+    });
+    let mut files = vec![
+        file("map/provinces.bmp", bitmap),
+        file(
+            "map/definition.csv",
+            b"0;0;0;0;land;false;unknown;0\n1;255;0;0;land;false;plains;1\n2;0;255;0;land;false;plains;1\n3;0;0;255;land;false;plains;1\n4;255;255;0;land;false;plains;1\n".to_vec(),
+        ),
+        file("map/strategicregions/1-r.txt", b"strategic_region = { id = 1 name = R provinces = { 1 3 } }\n".to_vec()),
+        file("map/strategicregions/2-r.txt", b"strategic_region = { id = 2 name = S provinces = { 2 4 } }\n".to_vec()),
+    ];
+    for id in 1..=4 {
+        let state = format!("state = {{ id = {id} name = STATE_{id} provinces = {{ {id} }} history = {{ owner = AAA }} }}\n");
+        files.push(file(&format!("history/states/{id}-s.txt"), state.into_bytes()));
+    }
+    MapIndex::build(files, SourceRoots::default()).unwrap()
+}
+
+#[test]
+fn reports_a_region_whose_centre_crashes_the_game() {
+    // The mean of the two boxes is the middle of the region, and it lies in province 2.
+    let result = validate::validate(&banded(64), &Options::default());
+    let found: Vec<_> = result.diagnostics.iter().filter(|d| d.code == "MAP_STRATEGIC_REGION_CENTER_CRASH" && d.message.starts_with("Strategic region 1 ")).collect();
+    assert_eq!(found.len(), 1, "{:?}", codes(&result));
+    assert_eq!(found[0].severity, Severity::Error);
+    assert!(found[0].message.contains("Move state 1 to strategic region 2."), "{}", found[0].message);
+    // A narrower first province moves the mean off the middle, which loads.
+    let safe = validate::validate(&banded(32), &Options::default());
+    assert!(!safe.diagnostics.iter().any(|d| d.code == "MAP_STRATEGIC_REGION_CENTER_CRASH" && d.message.starts_with("Strategic region 1 ")), "{:?}", codes(&safe));
+}
