@@ -69,6 +69,7 @@ The workflow runs these jobs in order, each needing the one before it:
 
 ## If a job fails
 
+- A macOS build that GitHub drops for want of a machine is rerun. If it is dropped again, set the repository variable `MAC_RUNNER` to another image label (`gh variable set MAC_RUNNER --body macos-26`) and rerun the whole run. Without the variable every macOS job uses `macos-15-intel`, and the Apple silicon engine is cross-compiled there.
 - A tag is never reused or moved. A failure before `publish_npm` is fixed on `main` and released under the next patch version.
 - npm versions are immutable. A failure after `publish_npm` is repaired by rerunning the failed job from the Actions page, not by retagging.
 - Never publish by hand with a long-lived token: the workflow refuses to run while any npm bearer-token secret exists.

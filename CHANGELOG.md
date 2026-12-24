@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 4.24.2 - 2026-12-24
+
+- 4.24.1 was tagged but never published, so this is the first release with its changes: read its section below too. The package is otherwise the same.
+
 ## 4.24.1 - 2026-12-23
 
 - When the computer has too little free memory for a map step, the tool says so with `ENGINE_OUT_OF_MEMORY`, the memory that is free and the amount a map edit needs. It answered `ENGINE_UNAVAILABLE` with an exit number before.

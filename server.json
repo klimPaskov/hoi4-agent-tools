@@ -3,7 +3,7 @@
   "name": "io.github.hoopsmc/hoi4-agent-tools",
   "title": "HOI4 Agent Tools",
   "description": "Build HOI4 mods: focus trees, events, decisions, worlds, GUI previews, docs and AI balance.",
-  "version": "4.24.1",
+  "version": "4.24.2",
   "repository": {
     "url": "https://github.com/hoopsmc/hoi4-agent-tools",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "npm",
       "identifier": "hoi4-agent-tools",
-      "version": "4.24.1",
+      "version": "4.24.2",
       "transport": {
         "type": "stdio"
       }

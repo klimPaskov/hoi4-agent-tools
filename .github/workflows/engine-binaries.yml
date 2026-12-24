@@ -33,9 +33,13 @@ jobs:
           - platform: linux-arm64
             runner: ubuntu-22.04-arm
             machine: aarch64
+          # Apple silicon: cross-compiled on the Intel image by default, because GitHub often has no
+          # arm64 machine within the 15 minutes it waits. The repository variable MAC_RUNNER picks
+          # another image for every macOS job, and a rerun then needs no new tag.
           - platform: darwin-arm64
-            runner: macos-latest
+            runner: ${{ vars.MAC_RUNNER || 'macos-15-intel' }}
             machine: arm64
+            target: aarch64-apple-darwin
           # Intel Macs: a native build on GitHub's Intel macOS runner, checked by the same smoke run.
           - platform: darwin-x64
             runner: macos-15-intel
@@ -53,20 +57,37 @@ jobs:
         with:
           persist-credentials: false
       - name: Require the runner architecture
+        if: ${{ !matrix.target }}
         run: test "$(uname -m)" = '${{ matrix.machine }}'
       - run: rustup toolchain install
-      - run: cargo build --release --locked -p hoi4-engine-cli
-      - name: Require the binary to run and report the workspace version
+      - name: Build the release binary
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if test -n "$TARGET"; then rustup target add "$TARGET"; fi
+          cargo build --release --locked -p hoi4-engine-cli ${TARGET:+--target "$TARGET"}
+      # A cross-compiled binary is run only where the machine can execute it. Elsewhere its
+      # architecture and its signature, without which Apple silicon refuses it, are checked.
+      - name: Require the binary to fit the platform and report the workspace version
         env:
           PLATFORM: ${{ matrix.platform }}
+          MACHINE: ${{ matrix.machine }}
+          TARGET: ${{ matrix.target }}
         run: |
           EXE=hoi4-engine
           if test "$PLATFORM" = 'win32-x64'; then EXE=hoi4-engine.exe; fi
           VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/ s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
           test -n "$VERSION"
-          test "$("target/release/$EXE" --version | tr -d '\r')" = "hoi4-engine $VERSION"
+          BIN="target/${TARGET:+$TARGET/}release/$EXE"
+          if test -n "$TARGET"; then
+            test "$(lipo -archs "$BIN")" = "$MACHINE"
+            codesign --verify "$BIN"
+          fi
+          if test -z "$TARGET" || test "$(uname -m)" = "$MACHINE"; then
+            test "$("$BIN" --version | tr -d '\r')" = "hoi4-engine $VERSION"
+          fi
           mkdir -p ../engine-out
-          cp "target/release/$EXE" ../engine-out/
+          cp "$BIN" ../engine-out/
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: engine-${{ matrix.platform }}
