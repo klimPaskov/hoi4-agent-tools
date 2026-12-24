@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 4.24.2 - 2026-12-24
+
+- 4.24.1 was tagged but never published, so this is the first release with its changes: read its section below too. The package is otherwise the same.
+- The Apple silicon engine is compiled on GitHub's Intel macOS image, because no arm64 machine was to be had for the release build. It is checked for its architecture and signature, not started, in the release workflow.
+
 ## 4.24.1 - 2026-12-23
 
 - When the computer has too little free memory for a map step, the tool says so with `ENGINE_OUT_OF_MEMORY`, the memory that is free and the amount a map edit needs. It answered `ENGINE_UNAVAILABLE` with an exit number before.
