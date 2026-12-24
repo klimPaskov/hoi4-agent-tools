@@ -4,7 +4,7 @@
 
 ## 4.24.2 - 2026-12-24
 
-- 4.24.1 was tagged but never published, so this is the first release with its changes: read its section below too. The package is otherwise the same.
+- No change for users. The tools are the same as in 4.24.1.
 
 ## 4.24.1 - 2026-12-23
 
