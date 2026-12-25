@@ -221,8 +221,13 @@ fn lower_path(file: &ScannedFile) -> String {
 
 /// `possibleSymbolKinds`.
 fn possible_symbol_kinds(file: &ScannedFile, definition_file: bool) -> Vec<SymbolKind> {
+    possible_symbol_kinds_of(&lower_path(file), definition_file)
+}
+
+/// `possibleSymbolKinds` for a relative path in lower case with forward slashes: what a source
+/// that could not be read might have defined. For the ported domains that build their own graph.
+pub fn possible_symbol_kinds_of(path: &str, definition_file: bool) -> Vec<SymbolKind> {
     use SymbolKind as K;
-    let path = lower_path(file);
     let mut kinds = BTreeSet::new();
     if path.ends_with(".yml") || path.ends_with(".yaml") {
         kinds.insert(K::Localisation);
@@ -288,7 +293,7 @@ fn possible_symbol_kinds(file: &ScannedFile, definition_file: bool) -> Vec<Symbo
         if path == "common/combat_tactics.txt" || starts("common/combat_tactics/") {
             kinds.insert(K::CombatTactic);
         }
-        if walk::focus_path(&path) {
+        if walk::focus_path(path) {
             kinds.extend([K::FocusTree, K::Focus, K::ContinuousFocusPalette, K::ContinuousFocus]);
         }
         if starts("common/decisions/") {

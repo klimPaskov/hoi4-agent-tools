@@ -38,3 +38,4 @@ tests/unit/inline-picture.test.ts
 tests/unit/layered-icon-rendering.test.ts
 tests/unit/render-budget.test.ts
 tests/unit/tech-layout-size.test.ts
+tests/integration/gui-parity.test.ts
