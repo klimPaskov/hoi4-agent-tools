@@ -15,14 +15,17 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use crate::ast::{SourceText, assignments, block_of};
+use crate::check::EngineFinding;
 use crate::context::{Derived, FileRef, IdentifierKind, scan_for};
 use crate::docs::{Inventory, inventory};
+use crate::hse::{self, Scopes};
 use crate::idea_keys::idea_key_findings;
 use crate::jsre;
 use crate::known_mistakes::{KnownMistakeContext, known_mistake_findings};
 use crate::patterns::default_patterns;
 use crate::player_text::{TextFinding, player_text_findings};
 use crate::popups::repeated_popup_findings;
+use crate::rules::{needs_rules, rule_findings};
 use crate::util::{edit_distance, length_units, locale_compare, service_result, slice_units};
 use crate::view::{Config, ToolError, ToolResult, View};
 
@@ -66,11 +69,14 @@ pub struct ValidateRequest {
     pub bindings: Vec<(String, String)>,
     pub limit: usize,
     pub closure: bool,
+    /// Add what the engine's rules find in the file. A call that checks many files runs the
+    /// whole-mod check once itself.
+    pub rules: bool,
 }
 
 impl ValidateRequest {
     pub fn file(path: String, limit: usize) -> ValidateRequest {
-        ValidateRequest { source: None, path: Some(path), kind: None, scope: None, documentation: "game_doc", bindings: Vec::new(), limit, closure: false }
+        ValidateRequest { source: None, path: Some(path), kind: None, scope: None, documentation: "game_doc", bindings: Vec::new(), limit, closure: false, rules: false }
     }
 
     pub fn from_value(arguments: &Value) -> ToolResult<ValidateRequest> {
@@ -95,6 +101,7 @@ impl ValidateRequest {
             bindings,
             limit: arguments.get("limit").and_then(Value::as_u64).unwrap_or(12) as usize,
             closure: arguments.get("closure").and_then(Value::as_bool) == Some(true),
+            rules: true,
         })
     }
 }
@@ -389,6 +396,8 @@ struct ScriptRoot<'e, 'a> {
     start: u32,
     kind: Kind,
     scope: &'static str,
+    /// Set for an on_action whose FROM and FROM.FROM are known.
+    from: Option<&'static Scopes>,
 }
 
 fn block_entries<'e, 'a>(block: &'e Block<'a>) -> Vec<&'e Entry<'a>> {
@@ -404,7 +413,7 @@ fn script_roots<'e, 'a>(relative: &str, root: &'e Block<'a>) -> (&'static str, V
     let top: Vec<&'e Assignment<'a>> = assignments(root).collect();
     let add = |roots: &mut Vec<ScriptRoot<'e, 'a>>, block: Option<&'e Block<'a>>, kind: Kind, scope: &'static str| {
         if let Some(block) = block {
-            roots.push(ScriptRoot { entries: block_entries(block), start: block.start, kind, scope });
+            roots.push(ScriptRoot { entries: block_entries(block), start: block.start, kind, scope, from: None });
         }
     };
     if file.starts_with("events/") {
@@ -433,7 +442,7 @@ fn script_roots<'e, 'a>(relative: &str, root: &'e Block<'a>) -> (&'static str, V
                         }
                     }
                     if !effects.is_empty() {
-                        roots.push(ScriptRoot { entries: effects, start: option.start, kind: Kind::Effect, scope });
+                        roots.push(ScriptRoot { entries: effects, start: option.start, kind: Kind::Effect, scope, from: None });
                     }
                 }
             }
@@ -497,7 +506,11 @@ fn script_roots<'e, 'a>(relative: &str, root: &'e Block<'a>) -> (&'static str, V
                 let Some(body) = block_of(action) else { continue };
                 for entry in assignments(body) {
                     if entry.key.value == "effect" {
-                        add(&mut roots, block_of(entry), Kind::Effect, UNKNOWN_SCOPE);
+                        match (hse::on_action_scopes(&action.key.value), block_of(entry)) {
+                            (None, block) => add(&mut roots, block, Kind::Effect, UNKNOWN_SCOPE),
+                            (Some(from), Some(block)) => roots.push(ScriptRoot { entries: block_entries(block), start: block.start, kind: Kind::Effect, scope: "country", from: Some(from) }),
+                            (Some(_), None) => {}
+                        }
                     }
                 }
             }
@@ -550,6 +563,8 @@ struct FileContext<'c> {
     path: String,
     relative: String,
     derived: &'c Derived,
+    /// The engine's findings about this file that need the whole mod.
+    rules: Option<Vec<EngineFinding>>,
 }
 
 struct Walker<'c, 'd> {
@@ -562,6 +577,7 @@ struct Walker<'c, 'd> {
     identifiers: Option<&'c Derived>,
     bindings: HashMap<String, String>,
     root_scope: String,
+    root_from: Option<&'static Scopes>,
     findings: Vec<Finding>,
     visited: usize,
     command_limit: usize,
@@ -683,6 +699,41 @@ impl<'c, 'd> Walker<'c, 'd> {
         }
     }
 
+    /// An `hse_` flag of a snippet: a name the extender has, set as the kind of flag it reads.
+    fn check_hse_flag(&mut self, entry: &Assignment<'_>, kind: Kind, scope: &str) {
+        let key: &str = &entry.key.value;
+        let Some(family) = ["set_", "modify_", "clr_", "has_"].iter().find_map(|p| key.strip_prefix(p)).and_then(|rest| rest.strip_suffix("_flag")) else { return };
+        if !["country", "state", "global"].contains(&family) {
+            return;
+        }
+        let value = match &entry.value {
+            Node::Scalar(scalar) => Some(scalar),
+            Node::Block(block) => block.assignments().find(|child| child.key.value == "flag").and_then(|child| match &child.value {
+                Node::Scalar(scalar) => Some(scalar),
+                Node::Block(_) => None,
+            }),
+        };
+        let Some(flag) = value.map(|scalar| scalar.value.as_ref()) else { return };
+        if !flag.starts_with("hse_") || flag.contains(['[', '$', '@', '?', '^']) {
+            return;
+        }
+        match hse::find(flag).filter(|known| known.kind == "flag") {
+            None => {
+                let suggestions = closest(flag, &hse::flag_names());
+                // A mod's own flag in the extender's namespace works; it may also be a mistyped one.
+                let message = format!("The extender has no flag {}{}", slice_units(flag, 128), did_you_mean(&suggestions));
+                self.report(entry, kind, scope, "SCRIPT_HSE_UNKNOWN_NAME", "warning", message, suggestions, None);
+            }
+            Some(known) => {
+                let wanted = known.scope.as_deref().unwrap_or("null");
+                if wanted != family {
+                    let message = format!("{} is a {wanted} flag; as a {family} flag the extender never sees it", slice_units(flag, 128));
+                    self.report(entry, kind, scope, "SCRIPT_HSE_FLAG_SCOPE", "error", message, vec![format!("set_{wanted}_flag")], None);
+                }
+            }
+        }
+    }
+
     fn walk(&mut self, entries: &[&Entry<'_>], kind: Kind, scope: &str, previous: Option<&str>) {
         for entry in entries {
             self.visited += 1;
@@ -715,6 +766,19 @@ impl<'c, 'd> Walker<'c, 'd> {
                 continue;
             }
             let name: String = if BOOLEAN_COMMANDS.contains(&raw) { raw.to_lowercase() } else { raw.to_string() };
+            // FROM and FROM.FROM of an extender on_action are fixed by the extender.
+            if let (Some(from), Node::Block(block)) = (self.root_from, &entry.value) {
+                if raw.eq_ignore_ascii_case("from") || raw.eq_ignore_ascii_case("from.from") {
+                    let linked = if raw.contains('.') { from.from_from.as_deref() } else { from.from.as_deref() };
+                    if linked.is_none() {
+                        let message = format!("The extender sets no {} for this on_action", raw.to_uppercase());
+                        self.report(entry, kind, scope, "SCRIPT_HSE_FROM_UNSET", "warning", message, Vec::new(), None);
+                    }
+                    let inner = block_entries(block);
+                    self.walk(&inner, kind, linked.unwrap_or(UNKNOWN_SCOPE), Some(scope));
+                    continue;
+                }
+            }
             let explicit: Option<String> = match raw {
                 "ROOT" => Some(self.root_scope.clone()),
                 "THIS" => Some(scope.to_string()),
@@ -799,6 +863,20 @@ impl<'c, 'd> Walker<'c, 'd> {
                 self.report(entry, kind, scope, "SCRIPT_DYNAMIC_VARIABLE_AS_TRIGGER", "error", message, vec!["check_variable".to_string()], None);
                 continue;
             }
+            if signature.is_none() && kind == Kind::Trigger && name.starts_with("hse_") {
+                let triggers = hse::triggers();
+                let known = triggers.contains(&name.as_str());
+                if known || !(name.starts_with("hse_missing_") || name.starts_with("hse_native_")) {
+                    let suggestions = if known { Vec::new() } else { closest(&name, &triggers) };
+                    let (code, message) = if known {
+                        ("SCRIPT_HSE_STUB_MISSING", format!("{name} is asked without its stub: ship common/scripted_triggers/{name}.txt, or the game drops the line and the condition passes"))
+                    } else {
+                        ("SCRIPT_HSE_UNKNOWN_NAME", format!("The extender has no trigger {name}, and the mod defines none{}", did_you_mean(&suggestions)))
+                    };
+                    self.report(entry, kind, scope, code, "error", message, suggestions, None);
+                    continue;
+                }
+            }
             // else_if and else are control flow even where the documentation lists only `if`.
             if signature.is_none() && !CONDITIONALS.contains(&name.as_str()) && !CONTAINERS.contains(&name.as_str()) {
                 let other = self.catalog(kind.other()).get(&name).cloned();
@@ -831,6 +909,14 @@ impl<'c, 'd> Walker<'c, 'd> {
                 };
                 self.report(entry, kind, scope, code, status, message, Vec::new(), Some(signature.reference.clone()));
                 self.check_identifiers(entry, kind, scope);
+                // A file's extender flags are judged by the engine with the whole mod.
+                if self.file.is_none() {
+                    self.check_hse_flag(entry, kind, scope);
+                }
+                if name == "create_unit" && kind == Kind::Effect && scope == "country" {
+                    let message = "create_unit creates nothing in a country scope (measured on 1.20.3), although the documentation allows any scope. Wrap it in capital_scope or random_owned_controlled_state with owner = PREV";
+                    self.report(entry, kind, scope, "SCRIPT_CREATE_UNIT_IN_COUNTRY", "error", message.to_string(), vec!["capital_scope".to_string()], None);
+                }
             }
             let iterator = iterator_name().captures(&name).map(|c| c[1].to_string());
             let Some(block) = block_value else {
@@ -881,6 +967,17 @@ impl<'c, 'd> Walker<'c, 'd> {
             }
         }
     }
+}
+
+fn closest(name: &str, candidates: &[&str]) -> Vec<String> {
+    let units: Vec<u16> = name.encode_utf16().collect();
+    let mut scored: Vec<(usize, &str)> = candidates.iter().map(|c| (edit_distance(&units, &c.encode_utf16().collect::<Vec<_>>()), *c)).filter(|(distance, _)| *distance <= 3).collect();
+    scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| locale_compare(a.1, b.1)));
+    scored.into_iter().take(3).map(|(_, candidate)| candidate.to_string()).collect()
+}
+
+fn did_you_mean(suggestions: &[String]) -> String {
+    if suggestions.is_empty() { String::new() } else { format!(". Did you mean {}?", suggestions.join(", ")) }
 }
 
 fn status_order(status: &str) -> u8 {
@@ -938,6 +1035,7 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         identifiers: check.identifiers,
         bindings,
         root_scope: input_scope.clone(),
+        root_from: None,
         findings: Vec::new(),
         visited: 0,
         command_limit,
@@ -965,7 +1063,7 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         });
     }
     let (family, roots): (&'static str, Vec<ScriptRoot<'_, '_>>) = match check.file {
-        None => ("snippet", vec![ScriptRoot { entries: block_entries(&document.root), start: document.root.start, kind: check.kind.unwrap_or(Kind::Effect), scope: "" }]),
+        None => ("snippet", vec![ScriptRoot { entries: block_entries(&document.root), start: document.root.start, kind: check.kind.unwrap_or(Kind::Effect), scope: "", from: None }]),
         Some(file) => script_roots(&file.relative, &document.root),
     };
     let snippet_scope = input_scope.clone();
@@ -974,6 +1072,7 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         for root in &roots {
             let scope = if check.file.is_none() { snippet_scope.clone() } else { root.scope.to_string() };
             walker.root_scope = scope.clone();
+            walker.root_from = root.from;
             walker.walk(&root.entries, root.kind, &scope, None);
         }
     }
@@ -1045,6 +1144,26 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
             }
         }
     }
+    let rules = check.file.and_then(|f| f.rules.as_deref());
+    for finding in rules.unwrap_or_default() {
+        // The command walk already named a missing stub or an unknown trigger on this line.
+        let walked = format!("SCRIPT_{}", finding.code);
+        if walker.findings.iter().any(|f| f.code == walked && f.line == finding.line) {
+            continue;
+        }
+        walker.findings.push(Finding {
+            code: finding.code.clone(),
+            status: if finding.severity == "error" { "error" } else { "warning" },
+            command: slice_units(finding.subject.as_deref().unwrap_or(""), 256),
+            kind: "definition",
+            scope: UNKNOWN_SCOPE.to_string(),
+            line: finding.line.max(1),
+            column: finding.column.max(1),
+            message: slice_units(&finding.message, 500),
+            suggestions: Vec::new(),
+            reference: None,
+        });
+    }
     let mut findings = std::mem::take(&mut walker.findings);
     let unresolved_count = findings.iter().filter(|f| f.status == "unresolved").count();
     let invalid = findings.iter().any(|f| f.status == "error");
@@ -1102,6 +1221,9 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
     }
     if check.identifiers.is_some() {
         checks.push("identifier_arguments");
+    }
+    if rules.is_some() {
+        checks.push("engine_rules");
     }
     let mut sources: Vec<(String, String)> = check.docs.sources.iter().map(|(p, r)| (p.clone(), r.clone())).collect();
     sources.sort_by(|a, b| compare_code_units(&format!("{},{}", a.0, a.1), &format!("{},{}", b.0, b.1)));
@@ -1316,7 +1438,8 @@ impl<'v> Validator<'v> {
         let derived = self.derived.as_ref().expect("scanned above");
         let docs = &self.docs[request.documentation];
         let catalogs = docs.catalogs(&derived.implicit_triggers);
-        let context = FileContext { path: file.display.clone(), relative: file.relative.clone(), derived };
+        let rules = (request.rules && needs_rules(&file.relative, &file.bytes)).then(|| rule_findings(self.view, &file.relative));
+        let context = FileContext { path: file.display.clone(), relative: file.relative.clone(), derived, rules };
         check_script(&Check { request, kind: None, catalogs: &catalogs, docs, file: Some(&context), bytes: Some(&file.bytes), identifiers: Some(derived) })
     }
 }

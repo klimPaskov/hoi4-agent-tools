@@ -47,6 +47,8 @@ beforeAll(async () => {
       section('add_ideas', 'COUNTRY'),
       section('add_population', 'STATE'),
       section('set_country_flag', 'COUNTRY'),
+      section('set_global_flag', 'any'),
+      section('create_unit', 'any'),
       section('set_temp_variable', 'any'),
       section('add_to_variable', 'any'),
       section('custom_effect_tooltip', 'any'),
@@ -121,6 +123,33 @@ beforeAll(async () => {
       ' par.1.a: "§RRed§!"',
       ' raw_flag_x: "Unused"',
     )}`,
+  );
+  await put(
+    'events/rules.txt',
+    lines(
+      'add_namespace = rules',
+      'country_event = {',
+      '\tid = rules.1',
+      '\ttrigger = { hse_featur_battles = yes hse_feature_naval = yes }',
+      '\timmediate = {',
+      '\t\tset_country_flag = hse_no_such_flag',
+      '\t\tset_global_flag = hse_present',
+      '\t\tcreate_unit = { owner = ROOT }',
+      '\t\tadd_political_power = OWNER.id',
+      '\t}',
+      '\toption = { name = rules.1.a }',
+      '}',
+    ),
+  );
+  await put(
+    'common/on_actions/rules.txt',
+    lines(
+      'on_actions = {',
+      '\thse_on_technology_finished = {',
+      '\t\teffect = { FROM = { add_population = 1 } FROM.FROM = { add_stability = 1 } }',
+      '\t}',
+      '}',
+    ),
   );
   await put('events/latin.txt', '');
   await writeFile(path.join(mod, 'events', 'latin.txt'), Buffer.from([0x61, 0x20, 0x3d, 0x20, 0xe9, 0x0a]));
@@ -206,6 +235,11 @@ const validate: Array<Record<string, unknown>> = [
   { source: 'é'.repeat(40_000), scope: 'country' },
   { source: 'a = 1', scope: 'country', bindings: [{ name: 'FROM', scope: 'state' }, { name: 'FROM', scope: 'state' }] },
   { source: 'a = 1', scope: 'country', bindings: [{ name: 'ROOT', scope: 'state' }] },
+  { path: 'events/rules.txt', limit: 32 },
+  { path: 'common/on_actions/rules.txt', limit: 32 },
+  { source: 'set_country_flag = hse_no_such_flag\nset_global_flag = { flag = hse_fog }', scope: 'country' },
+  { source: 'hse_present = yes\nhse_feature_nava = yes', kind: 'trigger', scope: 'country' },
+  { source: 'create_unit = { owner = ROOT }', scope: 'country' },
   { closure: true },
 ];
 
@@ -213,6 +247,7 @@ const guard: Array<Record<string, unknown>> = [
   { paths: ['events/parity.txt', 'common/decisions/parity.txt'] },
   { paths: ['common/scripted_effects/parity.txt'] },
   {},
+  { paths: ['events/rules.txt', 'common/on_actions/rules.txt'] },
   { paths: ['events/none.txt'] },
   { paths: ['../outside.txt'] },
 ];

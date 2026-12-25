@@ -15,6 +15,7 @@ mod errorlog;
 mod explain;
 mod guard;
 mod health;
+mod hse;
 mod idea_keys;
 mod jsre;
 mod known_mistakes;
@@ -22,6 +23,7 @@ mod patterns;
 mod paths;
 mod player_text;
 mod popups;
+mod rules;
 mod util;
 mod validate;
 mod view;
@@ -59,6 +61,7 @@ fn script_guard(view: &View, config: &Config, arguments: &Value) -> ToolResult<V
     // Script validation catches names the engine's index cannot see, such as commands inside
     // blocks of the families it checks.
     let mut unresolved: Vec<guard::InventedName> = Vec::new();
+    let mut problems: Vec<guard::Problem> = Vec::new();
     let candidates_for_validation: Vec<&String> = files.iter().filter(|file| guard::is_script_file(file)).take(50).collect();
     if !candidates_for_validation.is_empty() {
         let mut validator = validate::Validator::new(view, config);
@@ -66,6 +69,15 @@ fn script_guard(view: &View, config: &Config, arguments: &Value) -> ToolResult<V
         for file in candidates_for_validation {
             let checked = validator.validate(&validate::ValidateRequest::file(file.clone(), 32))?;
             for finding in checked["findings"].as_array().into_iter().flatten() {
+                if let Some(code) = finding["code"].as_str().filter(|code| rules::SCRIPT_RULE_CODES.contains(code)) {
+                    problems.push(guard::Problem {
+                        code: code.to_string(),
+                        severity: if finding["status"] == "error" { "error" } else { "warning" },
+                        path: file.clone(),
+                        line: finding["line"].as_u64().unwrap_or(1),
+                        message: finding["message"].as_str().unwrap_or("").to_string(),
+                    });
+                }
                 if finding["code"] != "SCRIPT_COMMAND_UNRESOLVED" || finding["command"] == "" {
                     continue;
                 }
@@ -87,7 +99,7 @@ fn script_guard(view: &View, config: &Config, arguments: &Value) -> ToolResult<V
             }
         }
     }
-    let data = guard::invented_names(&check, &files, candidates, &unresolved);
+    let data = guard::invented_names(&check, &files, candidates, &unresolved, problems);
     Ok(guard::guard_result(view, data))
 }
 

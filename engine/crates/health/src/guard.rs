@@ -17,6 +17,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::check::EngineCheck;
+use crate::rules::is_rule_code;
 use crate::docs::glob_files;
 use crate::jsre;
 use crate::paths::{below, is_absolute, mtime_ms, resolve, slashes};
@@ -26,6 +27,7 @@ use crate::view::{ToolError, ToolResult, View};
 /// Script and modifier files an agent writes; other files hold no effects or triggers.
 const SCRIPT_PATTERNS: [&str; 3] = ["events/**/*.txt", "common/**/*.txt", "history/**/*.txt"];
 const MAX_FILES: usize = 200;
+const MAX_PROBLEMS: usize = 40;
 const MAX_INVENTED: usize = 40;
 
 fn invented_kind(code: &str) -> Option<&'static str> {
@@ -98,9 +100,19 @@ pub struct InventedName {
     pub message: String,
 }
 
+/// A broken rule of the script extender or of a measured engine fact.
+#[derive(Debug, Clone)]
+pub struct Problem {
+    pub code: String,
+    pub severity: &'static str,
+    pub path: String,
+    pub line: u64,
+    pub message: String,
+}
+
 /// The invented names in the guarded files: the engine's findings, plus the names script
 /// validation could not resolve. A name both report counts once.
-pub fn invented_names(check: &EngineCheck, files: &[String], candidates: usize, unresolved: &[InventedName]) -> Value {
+pub fn invented_names(check: &EngineCheck, files: &[String], candidates: usize, unresolved: &[InventedName], checked: Vec<Problem>) -> Value {
     let layer = check.layer.as_deref();
     let wanted: HashSet<String> = files.iter().map(|f| f.to_lowercase()).collect();
     let mut found: Vec<InventedName> = check
@@ -159,14 +171,44 @@ pub fn invented_names(check: &EngineCheck, files: &[String], candidates: usize, 
             entry
         })
         .collect();
+    // Rules the engine judges in the guarded files, such as a use of the script extender.
+    let mut problems: Vec<Problem> = checked.into_iter().map(|p| Problem { path: normalized(&p.path), ..p }).collect();
+    problems.extend(
+        check
+            .findings
+            .iter()
+            .filter(|f| is_rule_code(&f.code) && f.severity != "info" && Some(f.layer.as_str()) == layer && wanted.contains(&normalized(&f.path).to_lowercase()))
+            .map(|f| Problem {
+                code: f.code.clone(),
+                severity: if f.severity == "error" { "error" } else { "warning" },
+                path: normalized(&f.path),
+                line: u64::from(f.line.max(1)),
+                message: f.message.clone(),
+            }),
+    );
+    problems.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()).then(a.line.cmp(&b.line)));
+    let listed_problems: Vec<Value> = problems
+        .iter()
+        .take(MAX_PROBLEMS)
+        .map(|p| json!({ "code": p.code, "severity": p.severity, "path": slice_units(&p.path, 1024), "line": p.line, "message": slice_units(&p.message, 400) }))
+        .collect();
+    let verdict = if !found.is_empty() {
+        "invented"
+    } else if !problems.is_empty() {
+        "problems"
+    } else {
+        "clean"
+    };
     json!({
-        "verdict": if found.is_empty() { "clean" } else { "invented" },
+        "verdict": verdict,
         "filesChecked": files.len(),
         "filesOmitted": candidates.saturating_sub(files.len()),
         "counts": { "effect": counts.0, "trigger": counts.1, "modifier": counts.2 },
         "files": files.iter().take(50).map(|file| json!({ "path": file, "invented": per_file.get(file.as_str()).copied().unwrap_or(0) })).collect::<Vec<_>>(),
         "invented": listed,
         "inventedOmitted": found.len().saturating_sub(MAX_INVENTED),
+        "problems": listed_problems,
+        "problemsOmitted": problems.len().saturating_sub(MAX_PROBLEMS),
     })
 }
 
@@ -180,6 +222,8 @@ pub fn guard_result(view: &View, data: Value) -> Value {
     let clean = data["verdict"] == "clean";
     let invented = data["counts"]["effect"].as_u64().unwrap_or(0) + data["counts"]["trigger"].as_u64().unwrap_or(0) + data["counts"]["modifier"].as_u64().unwrap_or(0);
     let files_checked = data["filesChecked"].as_u64().unwrap_or(0);
+    let broken = data["problems"].as_array().map_or(0, Vec::len) as u64 + data["problemsOmitted"].as_u64().unwrap_or(0);
+    let found_invented = data["verdict"] == "invented";
     let mut result = service_result(&view.id, data);
     result["code"] = json!("SCRIPT_GUARD_CHECKED");
     result["validation"] = json!({
@@ -189,8 +233,10 @@ pub fn guard_result(view: &View, data: Value) -> Value {
             "passed": clean,
             "message": if clean {
                 format!("Every effect, trigger and modifier in {files_checked} files is documented or defined")
-            } else {
+            } else if found_invented {
                 format!("{invented} names in {files_checked} files are neither documented nor defined")
+            } else {
+                format!("{broken} rules of the script extender or the engine are broken in {files_checked} files")
             },
         }],
     });
@@ -203,7 +249,7 @@ mod tests {
     use crate::check::{EngineCheck, EngineFinding};
 
     fn finding(code: &str, path: &str, line: u32, subject: &str) -> EngineFinding {
-        EngineFinding { code: code.into(), severity: "error".into(), message: format!("{subject} is unknown"), path: path.into(), layer: "mod".into(), line, subject: Some(subject.into()), context: None, suggestion: None }
+        EngineFinding { code: code.into(), severity: "error".into(), message: format!("{subject} is unknown"), path: path.into(), layer: "mod".into(), line, column: 1, subject: Some(subject.into()), context: None, suggestion: None }
     }
 
     #[test]
@@ -214,7 +260,7 @@ mod tests {
         };
         let files = vec!["events/a.txt".to_string(), "events/b.txt".to_string()];
         let unresolved = [InventedName { name: "foo".into(), kind: "effect", path: "events/b.txt".into(), line: 9, context: None, suggestion: None, message: "m".into() }];
-        let out = invented_names(&check, &files, 2, &unresolved);
+        let out = invented_names(&check, &files, 2, &unresolved, Vec::new());
         assert_eq!(out["verdict"], "invented");
         assert_eq!(out["counts"]["effect"], 1);
         assert_eq!(out["invented"][0]["path"], "events/a.txt");

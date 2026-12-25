@@ -84,6 +84,16 @@ struct Group {
     count: u64,
 }
 
+/// Codes two audits use for the same problem, mapped to one.
+fn same_problem(code: &str) -> &str {
+    match code {
+        "SCRIPT_HSE_STUB_MISSING" => "HSE_STUB_MISSING",
+        "SCRIPT_HSE_UNKNOWN_NAME" => "HSE_UNKNOWN_NAME",
+        "LOC_KEY_UNDEFINED" => "REF_MISSING_LOCALISATION_KEY",
+        other => other,
+    }
+}
+
 /// Rank the problems of every check that ran; the top `limit` come back with examples.
 pub fn rank_problems(runs: &[CheckRun], limit: usize) -> Value {
     // Two audits that report the same kind of problem make one problem, counted once.
@@ -92,7 +102,7 @@ pub fn rank_problems(runs: &[CheckRun], limit: usize) -> Value {
     let mut per_check: HashMap<String, u64> = HashMap::new();
     for (index, run) in runs.iter().enumerate() {
         for finding in &run.findings {
-            let code = if finding.code == "LOC_KEY_UNDEFINED" { "REF_MISSING_LOCALISATION_KEY".to_string() } else { finding.code.clone() };
+            let code = same_problem(&finding.code).to_string();
             if !groups.contains_key(&code) {
                 order.push(code.clone());
                 groups.insert(code.clone(), Group { run: index, code: code.clone(), findings: Vec::new(), count: 0 });
