@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 hoi4-core.workspace = true
 hoi4-engine.workspace = true
+hoi4-os.workspace = true
 hoi4-syntax.workspace = true
 hoi4-txn.workspace = true
 serde.workspace = true

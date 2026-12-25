@@ -159,6 +159,57 @@ pub fn file_identity(file: &File) -> io::Result<FileIdentity> {
     Ok(FileIdentity { device: 0, node: 0, size: metadata.len(), modified_ns: nanos(metadata.modified()), changed_ns: nanos(metadata.created()) })
 }
 
+/// The resident memory of a process in bytes (`process.memoryUsage().rss`); `None` when the system
+/// does not say.
+#[cfg(target_os = "linux")]
+pub fn resident_bytes(pid: u32) -> Option<u64> {
+    let statm = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
+    let pages: u64 = statm.split_ascii_whitespace().nth(1)?.parse().ok()?;
+    // SAFETY: `sysconf` takes a plain constant and returns a number.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    Some(pages * u64::try_from(page).ok()?)
+}
+
+#[cfg(target_os = "macos")]
+pub fn resident_bytes(pid: u32) -> Option<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::zeroed();
+    let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_taskinfo>()).ok()?;
+    let pid = libc::pid_t::try_from(pid).ok()?;
+    // SAFETY: `info` is a writable buffer of exactly `size` bytes for this flavor.
+    let written = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTASKINFO, 0, info.as_mut_ptr().cast(), size) };
+    if written != size {
+        return None;
+    }
+    // SAFETY: the call filled the whole struct, and it was zeroed before.
+    Some(unsafe { info.assume_init() }.pti_resident_size)
+}
+
+#[cfg(windows)]
+pub fn resident_bytes(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: `OpenProcess` takes plain values and returns a handle or null.
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return None;
+    }
+    let size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS>()).ok()?;
+    // SAFETY: the struct holds only integers, for which zero is a valid value.
+    let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+    counters.cb = size;
+    // SAFETY: `handle` is a valid process handle opened above and `counters` is `size` bytes long.
+    let read = unsafe { K32GetProcessMemoryInfo(handle, &mut counters, size) };
+    // SAFETY: `handle` is owned here and closed exactly once.
+    unsafe { CloseHandle(handle) };
+    (read != 0).then_some(counters.WorkingSetSize as u64)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+pub fn resident_bytes(_pid: u32) -> Option<u64> {
+    None
+}
+
 /// The host name as `os.hostname()` reports it; `None` when the system cannot say.
 #[cfg(unix)]
 pub fn hostname() -> Option<String> {

@@ -20,6 +20,7 @@ use std::time::Duration;
 use hoi4_core::canonical::canonical_json;
 use hoi4_server::front::{Front, serve};
 use hoi4_server::node_part::{NODE_PART_ENV, NodeCommand, NodePart};
+use hoi4_server::server_record::{HEARTBEAT_MS, ServerRecord, now_ms};
 use hoi4_server::service::{PROFILES_ENV, Surface, ToolService, parse_profiles};
 use hoi4_server::shaping::ToolError;
 use hoi4_server::stdio::{Output, PARENT_POLL_MS, StdioExitReason, StdioLifetime, error_text};
@@ -91,16 +92,22 @@ fn parents() -> Vec<u32> {
     }
 }
 
-/// Polls the lifetime rules and ends the process when no client can reach it.
-fn watch(lifetime: &Mutex<StdioLifetime>, output: &Output) {
+/// Keeps the record of this server, polls the lifetime rules and ends the process when no client
+/// can reach it.
+fn watch(lifetime: &Mutex<StdioLifetime>, output: &Output, record: &ServerRecord) {
+    let mut beaten = 0;
     loop {
+        if now_ms().saturating_sub(beaten) >= HEARTBEAT_MS {
+            beaten = now_ms();
+            record.beat();
+        }
         std::thread::sleep(Duration::from_millis(PARENT_POLL_MS));
         if output.failed() {
             report("error", "transport_error", json!({ "code": "STDIO_PROTOCOL_ERROR", "message": error_text("STDIO_OUTPUT_FAILED") }));
+            record.remove();
             std::process::exit(1);
         }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis() as u64);
-        let reason = lifetime.lock().unwrap_or_else(PoisonError::into_inner).check(now);
+        let reason = lifetime.lock().unwrap_or_else(PoisonError::into_inner).check(now_ms());
         if let Some(reason) = reason {
             let reason = match reason {
                 StdioExitReason::ParentExited => "parent_exited",
@@ -108,6 +115,7 @@ fn watch(lifetime: &Mutex<StdioLifetime>, output: &Output) {
             };
             report("info", "stdio_exit", json!({ "reason": reason }));
             // The TypeScript part sees its input close and ends by itself.
+            record.remove();
             std::process::exit(0);
         }
     }
@@ -168,25 +176,29 @@ pub fn run(arguments: &[String]) -> ExitCode {
     };
 
     let parents = parents();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis() as u64);
     let alive = {
         let parents = parents.clone();
         move |_: u32| parents.iter().all(|pid| hoi4_os::process_state(*pid).maybe_alive())
     };
-    let lifetime = Arc::new(Mutex::new(StdioLifetime::new(parents.first().copied().unwrap_or(0), Box::new(alive), idle_minutes, PARENT_POLL_MS, now)));
+    let lifetime = Arc::new(Mutex::new(StdioLifetime::new(parents.first().copied().unwrap_or(0), Box::new(alive), idle_minutes, PARENT_POLL_MS, now_ms())));
     let output = Output::new(Box::new(std::io::stdout()), Some(Arc::clone(&lifetime)));
+    let node = NodePart::new(command, Arc::clone(&output));
+    let surface = Surface::embedded();
+    let state_root = workspaces.configuration().server_state_root.as_deref();
+    let record = Arc::new(ServerRecord::new(surface.server_info["version"].clone(), state_root, Arc::clone(&lifetime), node.pid()));
     {
-        let (lifetime, output) = (Arc::clone(&lifetime), Arc::clone(&output));
+        let (lifetime, output, record) = (Arc::clone(&lifetime), Arc::clone(&output), Arc::clone(&record));
         std::thread::spawn(move || {
-            watch(&lifetime, &output);
+            watch(&lifetime, &output, &record);
         });
     }
 
-    let service = ToolService::new(Surface::embedded(), Arc::new(crate::registry::build_registry()), &workspaces);
-    let front = Front::new(service, NodePart::new(command, Arc::clone(&output)), output);
+    let service = ToolService::new(surface, Arc::new(crate::registry::build_registry()), &workspaces);
+    let front = Front::new(service, node, output).with_record(Arc::clone(&record));
     let exit = serve(BufReader::with_capacity(1 << 16, std::io::stdin()), &front, Some(&lifetime), &mut |code| {
         report("error", "transport_error", json!({ "code": code, "message": error_text(code) }));
     });
+    record.remove();
     if exit.code().is_some() { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 

@@ -491,6 +491,7 @@ dependencies = [
  "getrandom",
  "hoi4-core",
  "hoi4-engine",
+ "hoi4-os",
  "hoi4-syntax",
  "hoi4-txn",
  "serde",

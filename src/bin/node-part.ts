@@ -101,7 +101,9 @@ async function main(): Promise<void> {
   });
   closeTransport = () => transport.close();
   lifetime.start();
-  new ServerRegistry(engine.resolver, 'stdio', () => lifetime.lastActivity()).start();
+  // Behind the Rust server, that one keeps the record of the session.
+  if (process.env.HOI4_AGENT_TOOLS_BEHIND === undefined)
+    new ServerRegistry(engine.resolver, 'stdio', () => lifetime.lastActivity()).start();
 }
 
 main().catch((error: unknown) => {

@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 use crate::jsonrpc::{CallerContext, INTERNAL_ERROR, METHOD_NOT_FOUND, MessageKind, classify, error_response};
 use crate::node_part::{NODE_PART_TOOLS, NodePart};
 use crate::progress::{PROGRESS_HEARTBEAT_INTERVAL, Progress};
+use crate::server_record::{STATUS_URI, ServerRecord};
 use crate::service::{Call, CheckedArguments, ClientRoots, ToolService};
 use crate::shaping::{ToolError, error_result};
 use crate::stdio::{Frame, FrameReader, Output, STDIO_MAX_FRAME_BYTES, StdioExit, StdioLifetime, cancelled_request};
@@ -112,6 +113,8 @@ pub struct Front<'a> {
     offers_roots: AtomicBool,
     waiting: Mutex<BTreeMap<String, Sender<Value>>>,
     asked: AtomicU64,
+    /// The record of this process, for the status resource.
+    record: Option<Arc<ServerRecord>>,
     /// Set by the first message: a session of the 2026 protocol belongs to the TypeScript part.
     modern: Mutex<Option<bool>>,
 }
@@ -148,8 +151,15 @@ impl<'a> Front<'a> {
             offers_roots: AtomicBool::new(false),
             waiting: Mutex::new(BTreeMap::new()),
             asked: AtomicU64::new(1),
+            record: None,
             modern: Mutex::new(None),
         }
+    }
+
+    /// Lists this server in the status resource.
+    pub fn with_record(mut self, record: Arc<ServerRecord>) -> Self {
+        self.record = Some(record);
+        self
     }
 
     fn answer(&self, id: &Value, result: Value) {
@@ -210,10 +220,14 @@ impl<'a> Front<'a> {
                 Err(_) => self.node.forward(&message),
             },
             "tools/call" => self.call(scope, message),
-            // The reader of stored artifacts; the part answers other resources and every refusal.
+            // Stored artifacts and the server status; the part answers other resources and refusals.
             "resources/read" => {
                 scope.spawn(move || {
                     let params = message.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+                    if let Some(record) = self.record.as_deref().filter(|_| params.get("uri").and_then(Value::as_str) == Some(STATUS_URI)) {
+                        self.answer(&id, record.read(&self.service.workspaces().configuration().raw));
+                        return;
+                    }
                     match self.service.read_resource(&params, &CallerContext::default()) {
                         Ok(contents) => self.answer(&id, contents),
                         Err(_) => self.node.forward(&message),

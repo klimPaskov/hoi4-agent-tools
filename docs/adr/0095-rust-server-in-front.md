@@ -10,7 +10,7 @@ ADR 0089 puts the MCP transport last, because the TypeScript transport calls the
 
 **`hoi4-engine mcp` is the server.** It is a command of the engine binary the package already ships and checks, not a second program: the package stays its size, and the release and container builds stay as they are. The npm command starts it with the client's own pipes. Where no engine binary runs (no bundled platform, an older binary in `HOI4_ENGINE`), the TypeScript server answers alone, as before.
 
-**Rust answers what it can prove, TypeScript the rest.** Rust answers the handshake, the tool list with its schemas, the prompts, resource templates, stored artifacts, pings, unknown methods and tools, and calls with wrong arguments. The TypeScript server runs as a child process (`dist/bin/node-part.js`) for everything else: the tools not yet ported, calls with a request key, background tasks, resources that are not stored artifacts and sessions of the 2026 protocol. It starts with the first message that needs it, gets the client's handshake replayed, and its messages go to the client unchanged. So progress, cancellation, tasks and requests to the client are its own. A configuration with plugins gives it the whole session, because a plugin is a TypeScript module.
+**Rust answers what it can prove, TypeScript the rest.** Rust answers the handshake, the tool list with its schemas, the prompts, resource templates, stored artifacts, the server status, pings, unknown methods and tools, and calls with wrong arguments. The TypeScript server runs as a child process (`dist/bin/node-part.js`) for everything else: the tools not yet ported, calls with a request key, background tasks, the skill resources of a mod and sessions of the 2026 protocol. It starts with the first message that needs it, gets the client's handshake replayed, and its messages go to the client unchanged. So progress, cancellation, tasks and requests to the client are its own. A configuration with plugins gives it the whole session, because a plugin is a TypeScript module.
 
 **One place names what is left.** `engine/crates/server/src/node_part.rs` holds the list of tools the TypeScript part answers. A tool leaves the list in the commit that proves its `tool.<name>` operation equal. A test fails when a tool has neither.
 
@@ -19,5 +19,4 @@ ADR 0089 puts the MCP transport last, because the TypeScript transport calls the
 ## Consequences
 
 - Until the list is empty, a session that calls a tool runs both processes. A session that never calls one runs only the Rust server and the small starter.
-- The `hoi4-agent://server/status` resource lists a server from its first call on, because the TypeScript part keeps that record.
 - Two things need a decision before the TypeScript part can go: what replaces plugins written in JavaScript, and the HTTP server, whose Rust transport is ported but not started by a command yet.

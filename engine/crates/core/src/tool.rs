@@ -38,8 +38,8 @@ pub struct DlcLayer {
 /// TypeScript type has and this struct does not name are kept in `extra`.
 ///
 /// The server fills `extra` with `registration`, `roots`, `fixtureRoot`, `wikiRoot`,
-/// `scriptDocsRoot`, `scanLimits` (`maxFiles`, `maxBytes`, `maxFileBytes`), `toolVersion` and,
-/// for an authenticated caller, `principal`. A tool that writes also gets the binding of the
+/// `scriptDocsRoot`, `scanLimits` (`maxFiles`, `maxBytes`, `maxFileBytes`), `artifactLimits`
+/// (`maxBytes`, `maxEntries`, `maxSingleBytes`), `toolVersion` and, for an authenticated caller, `principal`. A tool that writes also gets the binding of the
 /// rewrite journal: `rootFingerprint`, `serverStateRoot` and `journalKey`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

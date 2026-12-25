@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
@@ -115,8 +116,8 @@ impl NodeCommand {
     /// The part beside this server, for the messages it is passed.
     fn piped(&self) -> Command {
         let mut command = self.command();
-        // This process ends an idle session; the part only follows it.
-        command.env("HOI4_AGENT_STDIO_IDLE_EXIT_MINUTES", "0").stdin(Stdio::piped()).stdout(Stdio::piped());
+        // This process ends an idle session and keeps the server record; the part only follows it.
+        command.env("HOI4_AGENT_STDIO_IDLE_EXIT_MINUTES", "0").env("HOI4_AGENT_TOOLS_BEHIND", "1").stdin(Stdio::piped()).stdout(Stdio::piped());
         command
     }
 
@@ -154,6 +155,8 @@ struct State {
 /// The TypeScript part of one client session.
 pub struct NodePart {
     command: Option<NodeCommand>,
+    /// Its process id for the server record, 0 while it does not run.
+    pid: Arc<AtomicU32>,
     output: Arc<Output>,
     state: Mutex<State>,
 }
@@ -199,7 +202,11 @@ fn relay(child_output: impl std::io::Read, output: &Output, open: &Open) {
 
 impl NodePart {
     pub fn new(command: Option<NodeCommand>, output: Arc<Output>) -> Self {
-        Self { command, output, state: Mutex::new(State::default()) }
+        Self { command, pid: Arc::default(), output, state: Mutex::new(State::default()) }
+    }
+
+    pub fn pid(&self) -> Arc<AtomicU32> {
+        Arc::clone(&self.pid)
     }
 
     /// Keeps the client's handshake for a child that starts later.
@@ -224,6 +231,7 @@ impl NodePart {
         let (Some(input), Some(child_output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err("The TypeScript part of the server has no pipes".to_owned());
         };
+        self.pid.store(child.id(), Ordering::Release);
         let open: Open = Arc::default();
         let (output, owed) = (Arc::clone(&self.output), Arc::clone(&open));
         std::thread::spawn(move || relay(child_output, &output, &owed));
@@ -247,6 +255,7 @@ impl NodePart {
         }
         let ended = state.running.as_mut().is_some_and(|running| !matches!(running.child.try_wait(), Ok(None)));
         if ended {
+            self.pid.store(0, Ordering::Release);
             state.running = None;
         }
         let request = (classify(message) == Some(MessageKind::Request)).then(|| message.get("id").cloned()).flatten();

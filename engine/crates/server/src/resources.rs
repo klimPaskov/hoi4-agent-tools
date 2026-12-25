@@ -2,8 +2,8 @@
 //!
 //! Ported from `src/hoi4_agent_tools/core/artifact-resource.ts` (`readArtifactResource`). The
 //! bytes come from the `artifacts.read` and `artifacts.describe` operations of `hoi4-artifacts`,
-//! which check that the artifact belongs to the workspace. The server status and the skills of a
-//! mod are other resources, answered by the TypeScript part.
+//! which check that the artifact belongs to the workspace. The skills of a mod are
+//! answered by the TypeScript part, the server status by [`crate::server_record`].
 
 use hoi4_core::canonical::canonical_json;
 use hoi4_core::ops::{OpContext, Registry};

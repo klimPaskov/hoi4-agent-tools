@@ -349,6 +349,8 @@ impl<'a> ToolService<'a> {
         let raw = &resolver.configuration().raw;
         let mut out = workspace.to_tool_workspace();
         out.extra.insert("scanLimits".to_owned(), json!({ "maxFiles": raw["scanMaxFiles"], "maxBytes": raw["scanMaxBytes"], "maxFileBytes": raw["scanMaxFileBytes"] }));
+        let artifact_limits = json!({ "maxBytes": raw["artifactMaxBytes"], "maxEntries": raw["artifactMaxEntries"], "maxSingleBytes": raw["artifactMaxSingleBytes"] });
+        out.extra.insert("artifactLimits".to_owned(), artifact_limits);
         out.extra.insert("toolVersion".to_owned(), self.surface.server_info["version"].clone());
         if let Some(principal) = principal {
             out.extra.insert("principal".to_owned(), json!(principal));
