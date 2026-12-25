@@ -94,7 +94,10 @@ const callCaseSchema = z
      * case's string arguments may use `{jobId}`, replaced by the id of the job this starts.
      */
     setupJob: z
-      .object({ tool: z.string().regex(/^hoi4\.[a-z_]+$/u), arguments: z.record(z.string(), z.unknown()) })
+      .object({
+        tool: z.string().regex(/^hoi4\.[a-z_]+$/u),
+        arguments: z.record(z.string(), z.unknown()),
+      })
       .strict()
       .optional(),
     /**
