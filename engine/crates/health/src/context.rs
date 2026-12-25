@@ -80,7 +80,6 @@ impl IdSet {
 pub struct FileRef {
     pub display: String,
     pub relative: String,
-    pub absolute: String,
     pub bytes: Vec<u8>,
 }
 
@@ -231,7 +230,7 @@ impl Derived {
             ));
         };
         let path = chosen.absolute.to_string_lossy().to_string();
-        Ok(FileRef { display: chosen.display.clone(), relative: chosen.relative.clone(), bytes: read(&path), absolute: path })
+        Ok(FileRef { display: chosen.display.clone(), relative: chosen.relative.clone(), bytes: read(&path) })
     }
 }
 
@@ -255,10 +254,10 @@ fn player_text_context(index: &SymbolIndex) -> PlayerTextContext {
         }
         let key = symbol.id["l_english:".len()..].to_string();
         let file = &index.files[symbol.file as usize];
-        if let Some((_, previous_order)) = localisation.get(&key) {
-            if *previous_order > file.load_order {
-                continue;
-            }
+        if let Some((_, previous_order)) = localisation.get(&key)
+            && *previous_order > file.load_order
+        {
+            continue;
         }
         let value = by_file.get(&(symbol.file as usize)).and_then(|m| m.get(&(symbol.id.clone(), symbol.line))).cloned().unwrap_or_default();
         localisation.insert(key, (LocalisedText { value, path: file.display.clone(), line: symbol.line }, file.load_order));
@@ -279,10 +278,10 @@ fn player_text_context(index: &SymbolIndex) -> PlayerTextContext {
             let mut name: Option<String> = None;
             let mut keys: Vec<String> = Vec::new();
             for entry in assignments(body) {
-                if entry.key.value == "name" {
-                    if let Some(value) = scalar_of(entry) {
-                        name = Some(value.to_string());
-                    }
+                if entry.key.value == "name"
+                    && let Some(value) = scalar_of(entry)
+                {
+                    name = Some(value.to_string());
                 }
                 if entry.key.value != "text" {
                     continue;

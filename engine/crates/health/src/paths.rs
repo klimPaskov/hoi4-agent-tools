@@ -4,7 +4,7 @@
 //! too; every path is handled with forward slashes and handed to the file system as it is (Windows
 //! accepts them).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 /// `path.isAbsolute` of the platform the server runs on.
@@ -116,10 +116,6 @@ pub fn parse_iso(text: &str) -> Option<f64> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
     Some((days * 86_400_000 + hour * 3_600_000 + minute * 60_000 + second * 1000 + milli) as f64)
-}
-
-pub fn to_path(path: &str) -> PathBuf {
-    PathBuf::from(path)
 }
 
 #[cfg(test)]

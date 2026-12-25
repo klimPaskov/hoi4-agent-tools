@@ -306,14 +306,11 @@ fn health_error_log(view: &View, config: &Config) -> ToolResult<CheckRun> {
             }
         })
         .collect();
-    let categories: HashMap<String, String> =
-        entries.iter().map(|e| (e["message"].as_str().unwrap_or("").to_string(), e["category"].as_str().unwrap_or("other").to_string())).collect();
     // `Array.find` takes the first entry of a message.
     let mut first_category: HashMap<String, String> = HashMap::new();
     for entry in &entries {
         first_category.entry(entry["message"].as_str().unwrap_or("").to_string()).or_insert_with(|| entry["category"].as_str().unwrap_or("other").to_string());
     }
-    let _ = categories;
     let is_stale = stale.is_some();
     let describe: Describe = Box::new(move |_code, examples| {
         let first = examples.first()?.message.clone();
@@ -553,10 +550,9 @@ pub fn mod_health_tool(view: &View, config: &Config, arguments: &Value) -> ToolR
             (error_log, localisation, assets)
         });
         let engine = scope.spawn(|| timed("engine_check", &wanted, || health_engine_check(view)));
-        let script = scope.spawn(move || {
-            let started_wanted = wanted.contains("script");
-            if started_wanted { timed("script", &wanted, || health_script(view, config, receiver)) } else { CheckRun::skipped("script") }
-        });
+        // The receiver moves into its thread; the set of wanted checks stays shared.
+        let wanted_checks = &wanted;
+        let script = scope.spawn(move || timed("script", wanted_checks, || health_script(view, config, receiver)));
         let (error_log, localisation, assets) =
             early.join().unwrap_or_else(|_| (CheckRun::skipped("error_log"), CheckRun::skipped("localisation"), CheckRun::skipped("assets")));
         (
