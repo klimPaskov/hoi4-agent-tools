@@ -420,9 +420,9 @@ pub fn measure_layout_quality(graph: &QualityGraph) -> QualityMeasurement {
                 })
                 .collect();
             for (first, first_ranges) in row_ranges.iter().enumerate() {
-                for second in first + 1..row_ranges.len() {
+                for (second, second_ranges) in row_ranges.iter().enumerate().skip(first + 1) {
                     pairs += 1;
-                    let overlap = first_ranges.iter().any(|(y, a)| row_ranges[second].get(y).is_some_and(|b| a.1.min(b.1) - a.0.max(b.0) >= 0));
+                    let overlap = first_ranges.iter().any(|(y, a)| second_ranges.get(y).is_some_and(|b| a.1.min(b.1) - a.0.max(b.0) >= 0));
                     if overlap {
                         interleaved += 1;
                         locators.interleaved_pairs.push(InterleavedPair {
