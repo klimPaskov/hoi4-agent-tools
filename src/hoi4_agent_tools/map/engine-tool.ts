@@ -41,7 +41,7 @@ async function inlineMapPicture(
   context: MapOperationContext,
 ): Promise<void> {
   const prefix = result.code === 'MAP_RENDERED' ? 'map-' : 'map-overview.';
-  if (result.code !== 'MAP_RENDERED' && result.data?.overviewRendered !== true) return;
+  if (result.code !== 'MAP_RENDERED' && result.data.overviewRendered !== true) return;
   const picture = result.artifacts.find(
     ({ name }) => name.startsWith(prefix) && name.endsWith('.png'),
   );
