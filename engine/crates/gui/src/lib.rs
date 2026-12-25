@@ -10,6 +10,7 @@ pub mod font_catalog;
 pub mod inspection_artifact;
 pub mod jsfmt;
 pub mod limits;
+pub mod ops;
 pub mod raster;
 pub mod renderer;
 pub mod scenario;
@@ -27,5 +28,5 @@ use hoi4_core::ops::Registry;
 
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
-    let _ = registry;
+    ops::register(registry);
 }
