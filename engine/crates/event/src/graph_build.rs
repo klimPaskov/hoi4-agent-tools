@@ -9,8 +9,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use hoi4_core::canonical::{compare_code_units as cmp, hash_canonical};
-use serde_json::{Map, Value, json};
+use crate::val::hash_canonical;
+use crate::val::{Map, Value, json};
+use hoi4_core::canonical::compare_code_units as cmp;
 
 use crate::algorithms::{WORK_LIMIT, WorkBlocked, strongly_connected};
 use crate::source_analysis::Budget;
@@ -78,11 +79,11 @@ pub(crate) fn text_opt<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-fn meta<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+pub(crate) fn meta<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.get("metadata").and_then(|m| m.get(key)).filter(|v| !v.is_null())
 }
 
-fn meta_text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn meta_text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     meta(value, key).and_then(Value::as_str)
 }
 
@@ -90,11 +91,11 @@ pub(crate) fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
 }
 
-fn offset(location: &Value, end: bool) -> i64 {
+pub(crate) fn offset(location: &Value, end: bool) -> i64 {
     location.get(if end { "end" } else { "start" }).and_then(|p| p.get("offset")).and_then(Value::as_i64).unwrap_or(-1)
 }
 
-fn location_key(location: Option<&Value>) -> String {
+pub(crate) fn location_key(location: Option<&Value>) -> String {
     match location {
         Some(location) => format!("{}:{}:{}", text(location, "path"), offset(location, false), offset(location, true)),
         None => ":-1:-1".to_string(),
@@ -122,17 +123,19 @@ fn worst_confidence<'a>(values: impl IntoIterator<Item = &'a str>) -> &'a str {
     worst
 }
 
-fn sorted_strings(values: impl IntoIterator<Item = String>) -> Vec<String> {
+pub(crate) fn sorted_strings(values: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut list: Vec<String> = values.into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect();
     list.sort_by(|a, b| cmp(a, b));
     list
 }
 
-fn stable_unique(values: Vec<Value>) -> Vec<Value> {
-    let mut seen = HashSet::new();
-    let mut kept: Vec<Value> = values.into_iter().filter(|value| seen.insert(text(value, "id").to_string())).collect();
-    kept.sort_by(|a, b| cmp(text(a, "id"), text(b, "id")));
-    kept
+/// The values unique by id (the first of each id in the input order) sorted by id: a stable sort puts
+/// the first of equal ids first, so dropping the later neighbours keeps it.
+pub(crate) fn stable_unique(mut values: Vec<Value>) -> Vec<Value> {
+    use rayon::prelude::*;
+    values.par_sort_by(|a, b| cmp(text(a, "id"), text(b, "id")));
+    values.dedup_by(|later, first| text(later, "id") == text(first, "id"));
+    values
 }
 
 /// The first 32 hex digits of the canonical hash.
@@ -155,7 +158,7 @@ struct Spec {
     related: Option<Vec<Value>>,
     blockers: Vec<Value>,
     subjects: Vec<String>,
-    details: Map<String, Value>,
+    details: Map,
 }
 
 fn blocker(code: &str, message: &str, location: Option<&Value>, details: Option<Value>) -> Value {
@@ -194,7 +197,7 @@ fn add_issue(issues: &mut Vec<Value>, spec: Spec) {
     issues.push(Value::Object(map));
 }
 
-fn details(pairs: &[(&str, Value)]) -> Map<String, Value> {
+fn details(pairs: &[(&str, Value)]) -> Map {
     pairs.iter().map(|(key, value)| ((*key).to_string(), value.clone())).collect()
 }
 
@@ -1032,11 +1035,13 @@ fn state_links_for(graph: &mut G, budget: &mut Budget) -> Done<Vec<Value>> {
             retain_owner_access(&mut consumers, &key, &owner, access);
         }
     }
-    let mut links: Vec<Value> = Vec::new();
+    let mut pairs: Vec<(&Value, &Value)> = Vec::new();
     let mut candidate_count = 0usize;
     let mut consumer_keys: Vec<&String> = consumers.keys().collect();
     consumer_keys.sort_by(|a, b| cmp(a, b));
     let mut issues: Vec<Value> = Vec::new();
+    // The semantic owner of an access, as an index into `owner_ids`, read once per owner id.
+    let mut owner_cache: HashMap<&str, Option<usize>> = HashMap::new();
     for key in consumer_keys {
         let mut reads: Vec<&Value> = consumers[key].values().copied().collect();
         reads.sort_by(|a, b| cmp(text(a, "id"), text(b, "id")));
@@ -1053,7 +1058,9 @@ fn state_links_for(graph: &mut G, budget: &mut Budget) -> Done<Vec<Value>> {
                 found.sort_by(|a, b| cmp(text(a, "id"), text(b, "id")));
                 found
             };
-            let consumer_owner = semantic_owner(text(consumer, "ownerId"), &nodes, &parent);
+            let consumer_owner_id = text(consumer, "ownerId");
+            let consumer_index =
+                *owner_cache.entry(consumer_owner_id).or_insert_with(|| owner_index.get(semantic_owner(consumer_owner_id, &nodes, &parent).as_str()).copied());
             for producer in &writes {
                 candidate_count += 1;
                 if candidate_count > MAX_STATE_LINK_CANDIDATES {
@@ -1074,23 +1081,26 @@ fn state_links_for(graph: &mut G, budget: &mut Budget) -> Done<Vec<Value>> {
                                 location.as_ref(),
                                 Some(json!({ "maximum": MAX_STATE_LINK_CANDIDATES })),
                             )],
-                            subjects: vec![consumer_owner.clone()],
+                            subjects: vec![semantic_owner(consumer_owner_id, &nodes, &parent)],
                             ..Spec::default()
                         },
                     );
                     graph.issues.extend(issues);
-                    return Ok(stable_unique(links));
+                    return Ok(state_link_values(&pairs));
                 }
                 budget.spend("state_link")?;
-                let producer_owner = semantic_owner(text(producer, "ownerId"), &nodes, &parent);
-                let confirmed = match (owner_index.get(producer_owner.as_str()), owner_index.get(consumer_owner.as_str())) {
-                    (Some(&from), Some(&to)) => reachable(from, to, budget)?,
+                let producer_owner_id = text(producer, "ownerId");
+                let producer_index = *owner_cache
+                    .entry(producer_owner_id)
+                    .or_insert_with(|| owner_index.get(semantic_owner(producer_owner_id, &nodes, &parent).as_str()).copied());
+                let confirmed = match (producer_index, consumer_index) {
+                    (Some(from), Some(to)) => reachable(from, to, budget)?,
                     _ => false,
                 };
                 if !confirmed {
                     continue;
                 }
-                if links.len() >= MAX_STATE_LINKS {
+                if pairs.len() >= MAX_STATE_LINKS {
                     let location = consumer.get("location").cloned();
                     add_issue(
                         &mut issues,
@@ -1109,32 +1119,55 @@ fn state_links_for(graph: &mut G, budget: &mut Budget) -> Done<Vec<Value>> {
                                 location.as_ref(),
                                 Some(json!({ "maximum": MAX_STATE_LINKS })),
                             )],
-                            subjects: vec![consumer_owner.clone()],
+                            subjects: vec![semantic_owner(consumer_owner_id, &nodes, &parent)],
                             ..Spec::default()
                         },
                     );
                     graph.issues.extend(issues);
-                    return Ok(stable_unique(links));
+                    return Ok(state_link_values(&pairs));
                 }
-                let confidence = if has_unknown_saved_scope_storage(consumer) {
-                    "unresolved"
-                } else {
-                    worst_confidence([text(producer, "confidence"), text(consumer, "confidence")])
-                };
-                links.push(json!({
-                    "id": format!("state-link:{}", short(&json!({ "producer": text(producer, "id"), "consumer": text(consumer, "id") }))),
-                    "stateKind": text(consumer, "kind"),
-                    "name": text(consumer, "name"),
-                    "producerId": text(producer, "id"),
-                    "consumerId": text(consumer, "id"),
-                    "confidence": confidence,
-                    "pathConfirmed": confirmed,
-                }));
+                pairs.push((producer, consumer));
             }
         }
     }
     graph.issues.extend(issues);
-    Ok(stable_unique(links))
+    Ok(state_link_values(&pairs))
+}
+
+/// The state links of the confirmed (producer, consumer) pairs, unique by id and sorted by id. Every
+/// pair is built independently, so the records are made in parallel; the id is the canonical hash of
+/// `{"consumer":..,"producer":..}`, written out directly instead of through a value.
+fn state_link_values(pairs: &[(&Value, &Value)]) -> Vec<Value> {
+    use rayon::prelude::*;
+    let mut links: Vec<(String, Value)> = pairs
+        .par_iter()
+        .map(|&(producer, consumer)| {
+            let canonical = format!(
+                "{{\"consumer\":{},\"producer\":{}}}",
+                serde_json::to_string(text(consumer, "id")).unwrap_or_default(),
+                serde_json::to_string(text(producer, "id")).unwrap_or_default()
+            );
+            let id = format!("state-link:{}", &hoi4_core::canonical::sha256_hex(canonical.as_bytes())[..32]);
+            let confidence = if has_unknown_saved_scope_storage(consumer) {
+                "unresolved"
+            } else {
+                worst_confidence([text(producer, "confidence"), text(consumer, "confidence")])
+            };
+            let link = json!({
+                "id": id.clone(),
+                "stateKind": text(consumer, "kind"),
+                "name": text(consumer, "name"),
+                "producerId": text(producer, "id"),
+                "consumerId": text(consumer, "id"),
+                "confidence": confidence,
+                "pathConfirmed": true,
+            });
+            (id, link)
+        })
+        .collect();
+    links.par_sort_by(|a, b| cmp(&a.0, &b.0));
+    links.dedup_by(|later, first| later.0 == first.0);
+    links.into_iter().map(|(_, link)| link).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1979,7 +2012,7 @@ pub fn build_owned(mut input: Input) -> Done<Built> {
     let mut files = input.files.clone();
     files.sort_by(|a, b| cmp(&a.0, &b.0));
     for (path, hash) in &files {
-        source_hashes.insert(path.clone(), json!(hash));
+        source_hashes.insert(path.clone().into(), json!(hash));
     }
     let statistics = statistics(&nodes, &edges, &accesses, &issues);
     let identity = input.workspace_identity.clone().unwrap_or_else(|| hash_canonical(&json!({ "workspaceId": input.workspace_id })));

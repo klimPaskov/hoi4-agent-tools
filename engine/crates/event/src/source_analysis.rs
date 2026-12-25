@@ -13,13 +13,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use hoi4_core::canonical::{compare_code_units, hash_canonical};
+use crate::val::hash_canonical;
+use crate::val::{Map, Value, json};
+use hoi4_core::canonical::compare_code_units;
 use hoi4_engine::symbol_index::reader::{
     Assignment, Block, Diagnostics, Document, Entry, Scalar, Value as Src, decode, is_js_space, parse_clausewitz_detailed, parse_localisation_detailed,
     windows_1252_loss,
 };
 use hoi4_engine::symbol_index::records::Positions;
-use serde_json::{Map, Value, json};
 
 use crate::algorithms::{WORK_LIMIT, WorkBlocked};
 use crate::native_effects::is_native_effect_key;
@@ -643,15 +644,15 @@ fn localisation_keys(value: &Src) -> Vec<String> {
     sorted_unique(keys)
 }
 
-fn push_opt(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {
+fn push_opt(map: &mut Map, key: &str, value: Option<Value>) {
     if let Some(value) = value {
-        map.insert(key.to_string(), value);
+        map.insert(key.into(), value);
     }
 }
 
 impl<'a, 'd> Analyzer<'a, 'd> {
     fn location(&self, span: Span, symbol: Option<&str>) -> Value {
-        Positions::location(self.file.display_path, self.positions.position(span.0), self.positions.position(span.1), symbol)
+        crate::val::from_json(&Positions::location(self.file.display_path, self.positions.position(span.0), self.positions.position(span.1), symbol))
     }
 
     fn source_text(&self, span: Span) -> &'d str {
@@ -1499,7 +1500,7 @@ impl<'a, 'd> Analyzer<'a, 'd> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn add_state(&mut self, context: &Walk, kind: &'static str, name: &str, access: &'static str, span: Span, dynamic: bool, metadata: Map<String, Value>) {
+    fn add_state(&mut self, context: &Walk, kind: &'static str, name: &str, access: &'static str, span: Span, dynamic: bool, metadata: Map) {
         let condition_ids: Vec<&String> = context.conditions.iter().map(|c| &c.id).collect();
         let semantic = json!({
             "ownerId": context.owner_id,
@@ -1608,7 +1609,7 @@ fn issue_from_diagnostic(diagnostic: &Value) -> Value {
 }
 
 fn diagnostics_issues(positions: &Positions, path: &str, diagnostics: &Diagnostics) -> Vec<Value> {
-    diagnostics.retained().iter().map(|d| issue_from_diagnostic(&positions.diagnostic(path, d))).collect()
+    diagnostics.retained().iter().map(|d| issue_from_diagnostic(&crate::val::from_json(&positions.diagnostic(path, d)))).collect()
 }
 
 /// `analyzeEventSource`: the fragment one file contributes, as `EventSourceFragment` JSON.
@@ -1618,7 +1619,7 @@ pub fn analyze_event_source(file: &SourceFile, context: &Context, cache_key: &st
     fragment.insert("cacheKey".into(), json!(cache_key));
     fragment.insert("sourcePath".into(), json!(file.display_path));
     fragment.insert("sourceHash".into(), json!(file.sha256));
-    let empty = |mut fragment: Map<String, Value>, issues: Vec<Value>, localisation: Vec<Value>| {
+    let empty = |mut fragment: Map, issues: Vec<Value>, localisation: Vec<Value>| {
         fragment.insert("nodes".into(), json!([]));
         fragment.insert("edges".into(), json!([]));
         fragment.insert("stateAccesses".into(), json!([]));
@@ -1685,7 +1686,7 @@ pub fn analyze_event_source(file: &SourceFile, context: &Context, cache_key: &st
         let blockers: Vec<Value> = partial
             .iter()
             .map(|d| {
-                let diagnostic = positions.diagnostic(file.display_path, d);
+                let diagnostic = crate::val::from_json(&positions.diagnostic(file.display_path, d));
                 let mut blocker = Map::new();
                 blocker.insert("code".into(), diagnostic["code"].clone());
                 blocker.insert("message".into(), diagnostic["message"].clone());

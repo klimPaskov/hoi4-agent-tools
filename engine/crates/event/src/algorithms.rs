@@ -10,9 +10,10 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use hoi4_core::canonical::{compare_code_units, hash_canonical};
+use crate::val::hash_canonical;
+use crate::val::{Value, json};
+use hoi4_core::canonical::compare_code_units;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 use crate::graph::{Edge, Graph, Node};
 
@@ -164,11 +165,11 @@ fn collapsed_helper_edge<'a>(path: &[&'a Edge], helper_stack: &[String], from: &
     let ids: Vec<&str> = path.iter().map(|edge| edge.id.as_str()).collect();
     let digest = hash_canonical(&json!({ "from": from, "to": to, "edges": ids }));
     let structural: Vec<Value> = ids.iter().map(|id| Value::String((*id).to_string())).collect();
-    let mut metadata = serde_json::Map::new();
-    metadata.insert("structuralEdgeIds".to_string(), Value::Array(structural));
-    let mut rest = serde_json::Map::new();
+    let mut metadata = crate::val::Map::new();
+    metadata.insert("structuralEdgeIds".into(), Value::Array(structural));
+    let mut rest = crate::val::Map::new();
     if let Some(location) = first.rest.get("location") {
-        rest.insert("location".to_string(), location.clone());
+        rest.insert("location".into(), location.clone());
     }
     Cow::Owned(Edge {
         id: format!("edge:lazy-helper-projection:{}", &digest[..32]),

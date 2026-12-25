@@ -4,8 +4,8 @@
 //! the port branch. Only the fields the algorithms read are typed; every other field is kept in
 //! `rest`, so a node or an edge serializes back unchanged.
 
+use crate::val::{Map, Value};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,9 +15,9 @@ pub struct Node {
     #[serde(default)]
     pub label: String,
     #[serde(default)]
-    pub metadata: Map<String, Value>,
+    pub metadata: Map,
     #[serde(flatten)]
-    pub rest: Map<String, Value>,
+    pub rest: Map,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,9 +43,9 @@ pub struct Edge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Value>,
     #[serde(default)]
-    pub metadata: Map<String, Value>,
+    pub metadata: Map,
     #[serde(flatten)]
-    pub rest: Map<String, Value>,
+    pub rest: Map,
 }
 
 /// The parts of `EventGraphSnapshot` the algorithms need.
