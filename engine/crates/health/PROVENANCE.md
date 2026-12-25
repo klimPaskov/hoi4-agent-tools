@@ -13,6 +13,8 @@ Sources this crate adapts, one row per adapted file. Paths of TypeScript sources
 | `src/explain.rs` | `reference/error-explain.ts`, `reference/error-explanations.json` (included from the TypeScript folder), `reference/documented-commands.ts` | b55a8aad |
 | `src/guard.rs` | `reference/script-guard.ts`, and the `scriptGuard` handler and post-processing of `reference/operations.ts` | b55a8aad |
 | `src/health.rs` | `reference/mod-health.ts` (`rankProblems`) and the `modHealth`, `healthErrorLog`, `healthScript`, `healthEngineCheck`, `healthLocalisation`, `healthAssets` methods of `reference/operations.ts` | b55a8aad |
+| `src/hse.rs` | `reference/hse.ts` (the names script validation reads, from `reference/hse-abilities.json`) | 163c7048 |
+| `src/rules.rs` | `reference/script-guard.ts` (`isRuleCode`, `needsRules`), `reference/operations.ts` (`ruleFindings`) | 163c7048 |
 | `src/idea_keys.rs` | `reference/idea-keys.ts` | b55a8aad |
 | `src/jsre.rs` | none: a translator from JavaScript regular expressions to the `regex` crate | b55a8aad |
 | `src/known_mistakes.rs` | `reference/known-mistakes.ts`, `reference/known-mistakes.json` (included from the TypeScript folder) | b55a8aad |
