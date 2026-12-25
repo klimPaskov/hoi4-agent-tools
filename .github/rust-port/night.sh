@@ -77,7 +77,7 @@ if test -x "$engine"; then
     if test -f scripts/compat-assets-parity.ts && test "$group" = compat-assets; then
       step parity-script 60 "npx tsx scripts/compat-assets-parity.ts --reference .tmp/main --reference-engine '$reference' --candidate-engine '$engine'"
     fi
-    servers="--reference 'HOI4_ENGINE=$reference node $root/.tmp/main/dist/bin/stdio.js' --candidate 'HOI4_ENGINE=$engine node $root/dist/bin/stdio.js' --reference-label main --candidate-label branch"
+    servers="--reference 'HOI4_ENGINE=$reference node $root/.tmp/main/dist/bin/stdio.js' --candidate 'HOI4_PORT_PARITY=off HOI4_ENGINE=$engine node $root/dist/bin/stdio.js' --reference-label main --candidate-label branch"
     if test -n "$list"; then
       step compare-small 40 "npx tsx scripts/bench/cli.ts --compare --dump --runs 3 --repeat 5 --tool $list --out '$OUT/small' $servers"
       if test "$group" != gui && test "$group" != map; then
