@@ -1,6 +1,6 @@
 [package]
 name = "hoi4-focus-write"
-description = "focus_rewrite on top of the focus layout crate (packet P11)"
+description = "The focus tools: inspect, render and rewrite (packet at5-focus)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,13 @@ publish.workspace = true
 
 [dependencies]
 hoi4-core.workspace = true
+hoi4-engine.workspace = true
+hoi4-syntax.workspace = true
+hoi4-focus-layout.workspace = true
+hoi4-preview.workspace = true
+hoi4-script-write.workspace = true
+hoi4-txn.workspace = true
+hoi4-artifacts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

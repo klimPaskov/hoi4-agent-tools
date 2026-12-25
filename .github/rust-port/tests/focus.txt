@@ -16,3 +16,4 @@ tests/unit/focus-quality-verdict.test.ts
 tests/unit/focus-reference-catalog.test.ts
 tests/unit/focus-source-drift-guard.test.ts
 tests/unit/focus.test.ts
+tests/integration/focus-parity.test.ts

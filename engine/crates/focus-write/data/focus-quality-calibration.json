@@ -1,0 +1,2265 @@
+{
+  "buckets": [
+    {
+      "id": "small",
+      "limits": {},
+      "maximumFocuses": 39,
+      "minimumFocuses": 0,
+      "statistics": {},
+      "treeCount": 2
+    },
+    {
+      "id": "medium",
+      "limits": {
+        "D1": {
+          "direction": "high",
+          "review": 4,
+          "revise": 4
+        },
+        "D2": {
+          "direction": "high",
+          "review": 0.4074,
+          "revise": 0.4074
+        },
+        "H4": {
+          "direction": "high",
+          "review": 1.0101,
+          "revise": 2.0202
+        },
+        "H5": {
+          "direction": "high",
+          "review": 0,
+          "revise": 0.02
+        },
+        "S1": {
+          "direction": "high",
+          "review": 0.2972,
+          "revise": 0.4658
+        },
+        "S10": {
+          "direction": "high",
+          "review": 4,
+          "revise": 7
+        },
+        "S11": {
+          "direction": "high",
+          "review": 0.2609,
+          "revise": 0.4218
+        },
+        "S2": {
+          "direction": "high",
+          "review": 0.3448,
+          "revise": 0.5825
+        },
+        "S3": {
+          "direction": "high",
+          "review": 0.2213,
+          "revise": 0.3879
+        },
+        "S4": {
+          "direction": "low",
+          "review": 0.3462,
+          "revise": 0.2363
+        },
+        "S5": {
+          "direction": "high",
+          "review": 0.5742,
+          "revise": 0.7744
+        },
+        "S6": {
+          "direction": "high",
+          "review": 3.2,
+          "revise": 6.4
+        },
+        "S7": {
+          "direction": "high",
+          "review": 0.05,
+          "revise": 0.1
+        },
+        "S9": {
+          "direction": "high",
+          "review": 11.9403,
+          "revise": 23.8806
+        }
+      },
+      "maximumFocuses": 120,
+      "minimumFocuses": 40,
+      "statistics": {
+        "D1": {
+          "max": 4,
+          "min": 1,
+          "p10": 2,
+          "p50": 2,
+          "p90": 4
+        },
+        "D2": {
+          "max": 0.4074,
+          "min": 0.2093,
+          "p10": 0.2232,
+          "p50": 0.2694,
+          "p90": 0.3604
+        },
+        "H4": {
+          "max": 1.0101,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        },
+        "H5": {
+          "max": 0,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        },
+        "S1": {
+          "max": 0.2972,
+          "min": 0.0652,
+          "p10": 0.0736,
+          "p50": 0.1286,
+          "p90": 0.1845
+        },
+        "S10": {
+          "max": 4,
+          "min": 0,
+          "p10": 0.5,
+          "p50": 1,
+          "p90": 3
+        },
+        "S11": {
+          "max": 0.2609,
+          "min": 0,
+          "p10": 0,
+          "p50": 0.1,
+          "p90": 0.1987
+        },
+        "S2": {
+          "max": 0.3448,
+          "min": 0,
+          "p10": 0.0277,
+          "p50": 0.1071,
+          "p90": 0.2435
+        },
+        "S3": {
+          "max": 0.2213,
+          "min": 0.0027,
+          "p10": 0.0043,
+          "p50": 0.0547,
+          "p90": 0.1341
+        },
+        "S4": {
+          "max": 0.59,
+          "min": 0.3462,
+          "p10": 0.3732,
+          "p50": 0.4561,
+          "p90": 0.5833
+        },
+        "S5": {
+          "max": 0.5742,
+          "min": 0.1487,
+          "p10": 0.201,
+          "p50": 0.374,
+          "p90": 0.4986
+        },
+        "S6": {
+          "max": 3.2,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 2.7548
+        },
+        "S7": {
+          "max": 0.05,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        },
+        "S9": {
+          "max": 11.9403,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 2.5353
+        }
+      },
+      "treeCount": 26
+    },
+    {
+      "id": "large",
+      "limits": {
+        "D1": {
+          "direction": "high",
+          "review": 4,
+          "revise": 4
+        },
+        "D2": {
+          "direction": "high",
+          "review": 0.4464,
+          "revise": 0.4464
+        },
+        "H4": {
+          "direction": "high",
+          "review": 0.4202,
+          "revise": 0.8404
+        },
+        "H5": {
+          "direction": "high",
+          "review": 0.5319,
+          "revise": 1.0638
+        },
+        "S1": {
+          "direction": "high",
+          "review": 0.4818,
+          "revise": 0.7928
+        },
+        "S10": {
+          "direction": "high",
+          "review": 7,
+          "revise": 12
+        },
+        "S11": {
+          "direction": "high",
+          "review": 0.5172,
+          "revise": 0.8711
+        },
+        "S2": {
+          "direction": "high",
+          "review": 0.619,
+          "revise": 1.0968
+        },
+        "S3": {
+          "direction": "high",
+          "review": 0.4144,
+          "revise": 0.7412
+        },
+        "S4": {
+          "direction": "low",
+          "review": 0.1373,
+          "revise": -0.0213
+        },
+        "S5": {
+          "direction": "high",
+          "review": 0.6806,
+          "revise": 0.9207
+        },
+        "S6": {
+          "direction": "high",
+          "review": 2.1277,
+          "revise": 4.2554
+        },
+        "S7": {
+          "direction": "high",
+          "review": 0.163,
+          "revise": 0.326
+        },
+        "S9": {
+          "direction": "high",
+          "review": 1.5584,
+          "revise": 3.1168
+        }
+      },
+      "maximumFocuses": 100000,
+      "minimumFocuses": 121,
+      "statistics": {
+        "D1": {
+          "max": 4,
+          "min": 2,
+          "p10": 2,
+          "p50": 3,
+          "p90": 3.2
+        },
+        "D2": {
+          "max": 0.4464,
+          "min": 0.0891,
+          "p10": 0.1941,
+          "p50": 0.2903,
+          "p90": 0.3581
+        },
+        "H4": {
+          "max": 0.4202,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0
+        },
+        "H5": {
+          "max": 0.5319,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0.1617
+        },
+        "S1": {
+          "max": 0.4818,
+          "min": 0.0745,
+          "p10": 0.0889,
+          "p50": 0.1708,
+          "p90": 0.2585
+        },
+        "S10": {
+          "max": 7,
+          "min": 1,
+          "p10": 1.8,
+          "p50": 2,
+          "p90": 5.2
+        },
+        "S11": {
+          "max": 0.5172,
+          "min": 0,
+          "p10": 0.0302,
+          "p50": 0.1633,
+          "p90": 0.3279
+        },
+        "S2": {
+          "max": 0.619,
+          "min": 0,
+          "p10": 0.026,
+          "p50": 0.1412,
+          "p90": 0.3399
+        },
+        "S3": {
+          "max": 0.4144,
+          "min": 0.0006,
+          "p10": 0.018,
+          "p50": 0.0876,
+          "p90": 0.1947
+        },
+        "S4": {
+          "max": 0.8073,
+          "min": 0.1373,
+          "p10": 0.212,
+          "p50": 0.2959,
+          "p90": 0.4681
+        },
+        "S5": {
+          "max": 0.6806,
+          "min": 0.1751,
+          "p10": 0.2845,
+          "p50": 0.4405,
+          "p90": 0.5723
+        },
+        "S6": {
+          "max": 2.1277,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 1.5937
+        },
+        "S7": {
+          "max": 0.163,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0.0117
+        },
+        "S9": {
+          "max": 1.5584,
+          "min": 0,
+          "p10": 0,
+          "p50": 0,
+          "p90": 0.8469
+        }
+      },
+      "treeCount": 39
+    }
+  ],
+  "game": {
+    "revision": "99a5ee557e73932475fd6938d7072449de13286e",
+    "versionLabel": "1.19.4.1"
+  },
+  "generatedBy": "scripts/focus-quality-calibration.ts",
+  "metricDefinitionsVersion": 1,
+  "minimumFocusesForSoftMetrics": 8,
+  "schemaVersion": 1,
+  "scoreWeights": {
+    "H4": 1,
+    "H5": 1,
+    "S1": 1.5,
+    "S10": 0.5,
+    "S11": 0.5,
+    "S2": 1.5,
+    "S3": 1.5,
+    "S4": 1,
+    "S5": 1,
+    "S6": 1,
+    "S7": 1,
+    "S9": 0.5
+  },
+  "sources": [
+    {
+      "file": "00_titlebar_styles.txt",
+      "sha256": "a3f51bfc7a8429cf3895271d259c0d65b5c4f65055b550927e6c92ab4f2f6949"
+    },
+    {
+      "file": "TSR_lingguang_incident_joint_branch.txt",
+      "sha256": "116ab54bcc9d0fb66cf176bd43d8a568ecf336e09dce3e7dc09978ae661de0aa"
+    },
+    {
+      "file": "abdacom_shared_branch.txt",
+      "sha256": "521d3b7c0241ed49e2867ec5cf1bd70910b79d67f83d32163b78ae29fac91fc7"
+    },
+    {
+      "file": "afghanistan.txt",
+      "sha256": "5a1400a52855c0bcd435faf39753b1173646c3a5604726bde3f3f8b71eb0c736"
+    },
+    {
+      "file": "argentina.txt",
+      "sha256": "a03e51d953a03238c18b83337477514de936f6ef78beb150384fd6169c1fde82"
+    },
+    {
+      "file": "australia.txt",
+      "sha256": "b4469444961ec75946cb40190853a153529f1f23717f3c9708273c53c2087a72"
+    },
+    {
+      "file": "australia_taog.txt",
+      "sha256": "903d19624a5db0cbe62c1270d5bc8a4dadec841a23abb29873ad63c3418a6bbb"
+    },
+    {
+      "file": "austria.txt",
+      "sha256": "80985c0d14bb1d41aca10d29281394f2597ea5277b8f3ab026c01e75e93f4787"
+    },
+    {
+      "file": "austro_hungarian_releasable_shared.txt",
+      "sha256": "d8c5985f46e8558bc152c8b1bc217055ebf35dd7e3017799deb337ceb5d1e193"
+    },
+    {
+      "file": "baltic_shared.txt",
+      "sha256": "7c2568c3baf10ddd7bb645935b3072121209ba097466eabcc07ad68e4f0afcac"
+    },
+    {
+      "file": "belgium.txt",
+      "sha256": "ae4ea735a2cbc02af70a82d1e39b06cbe90e01a9d521938f332497f36b0b5d5b"
+    },
+    {
+      "file": "brazil.txt",
+      "sha256": "d99f12901f85b90ee36ba12b2cfb579a12efddb03548b9493803619ae245ec29"
+    },
+    {
+      "file": "bulgaria.txt",
+      "sha256": "7019d28642285f3b448cee40c467d397699d879647f867fe0b8f19a3db77dfac"
+    },
+    {
+      "file": "canada.txt",
+      "sha256": "bf73eaf69cabcc77c4fc35b6b3f7d26bb268fbd3f6616ce15b1af29108b4b82e"
+    },
+    {
+      "file": "chile.txt",
+      "sha256": "ec945ea286f946830f488c445fdd402d7a78296da21c50e6f14f8208f772f2a0"
+    },
+    {
+      "file": "china_communist.txt",
+      "sha256": "3bd533ca4bbff23cf9d0a3f7d31c60712b09675b0f45d75826bce606a1053164"
+    },
+    {
+      "file": "china_communist_sea.txt",
+      "sha256": "ceab60947f0514f19c0dcaf46dad334c6c396a70bb843e7b968fc26d9cb67485"
+    },
+    {
+      "file": "china_communist_warlord_TSR.txt",
+      "sha256": "c940d076fb9f2e847271973412a2e00453201a2d2ca4dbf77f1799c8b1d81630"
+    },
+    {
+      "file": "china_nationalist.txt",
+      "sha256": "12747c5b8379e938455298f2d6e0ccca3f5eab42b8a43fa356de8dfa925efe5b"
+    },
+    {
+      "file": "china_nationalist_sea.txt",
+      "sha256": "65b077e0ee0e19fd1d4cf1480ccf02b48a6920fca4d304608135529ca18aad4d"
+    },
+    {
+      "file": "china_nationalist_warlord_TSR.txt",
+      "sha256": "7a941cd733ebc88cd85b2a0e6589d2f3f694416a3da6980f9b0be4ce8d6b4ece"
+    },
+    {
+      "file": "china_shared.txt",
+      "sha256": "d11968ea61264d7e98d4e416fe962747efa067dfc94c4c5fa1ecfd295e1142eb"
+    },
+    {
+      "file": "china_shared_TSR.txt",
+      "sha256": "d4e6b06a8a4967159c60c380bba6d63952e2e2e031a04c4e215782510e7bb679"
+    },
+    {
+      "file": "china_warlord.txt",
+      "sha256": "bf99d78bf0a577c1e81706d254c710adddd6ed4b22e7065355052335273dd7f5"
+    },
+    {
+      "file": "china_warlord_sea.txt",
+      "sha256": "d5759e47232964cb2dd2dac4e21e7c327a280a7c6eb82adf999526d247dace10"
+    },
+    {
+      "file": "congo.txt",
+      "sha256": "929cfb8d9653d855ec905bd68e6cf0ab10366da195858da0bb84f8f3f4e0ffe5"
+    },
+    {
+      "file": "congo_shared.txt",
+      "sha256": "2f82d8e0f65a26d69d3ef457df8e5a8dcf9c06fb60a1e1c2f3dc472f6ca5ea16"
+    },
+    {
+      "file": "czechoslovakia.txt",
+      "sha256": "181253957006490219cb0076f8c6a7e8c42e3a438e0762e49978096787bb31c3"
+    },
+    {
+      "file": "czechoslovakia_mu.txt",
+      "sha256": "e70332d3054c4197cf26e995741224f918c6096c1e7b64f7fe899322f271fb2e"
+    },
+    {
+      "file": "denmark.txt",
+      "sha256": "93a5d26c739812fe442eeb765983b82ada3c75f3ea7e3281e4f47605d318f2b4"
+    },
+    {
+      "file": "estonia.txt",
+      "sha256": "35d910138bfbc2a815d098915f6a50be11254d60a9497994496d456e8dd171fd"
+    },
+    {
+      "file": "ethiopia.txt",
+      "sha256": "6d28ea777d7ff405b0b84a0fdae7f4ea932d6c3ea5403b07852986b035ce78d3"
+    },
+    {
+      "file": "finland.txt",
+      "sha256": "0b0ab432f8f63ed91085c321e81000cfd41603f64068dfa5c9b63a02e72a5c0b"
+    },
+    {
+      "file": "france.txt",
+      "sha256": "dcc1c6dbc4ebf87e6a65dde7c00ceffa3ed7bab4735caac93adb055b42bbd242"
+    },
+    {
+      "file": "free_france.txt",
+      "sha256": "787e7d5922d1459aafde3d2a6405231bdb7c4129db267a6d6685bab8c6b2319f"
+    },
+    {
+      "file": "generic.txt",
+      "sha256": "a740b7a1a11db8972a82d739f8bce269d8aa0b4fc716db83475df157945f38fa"
+    },
+    {
+      "file": "germany.txt",
+      "sha256": "ac730be5ccc9095fb400e58b2f7d44501288a94186beb148dbbb0b32cf8ea03c"
+    },
+    {
+      "file": "goe_shared_saadabad_branch.txt",
+      "sha256": "d087ffcb432515b52e0d064b8a446f5f5af299270b3af4e377cd80050b584d95"
+    },
+    {
+      "file": "greece.txt",
+      "sha256": "284033037fbd0aaac3695d8105b63deb549684b5e354f0aad8b09fc2d0e69213"
+    },
+    {
+      "file": "habsburg_joint.txt",
+      "sha256": "adab7ef64c988b4b43c3b16383d1dfef77f5e5ece83be2ca0b0ca56ef6a22318"
+    },
+    {
+      "file": "horn_of_africa.txt",
+      "sha256": "564d510c5813a9850cc30c47bea68c1bacf8d3ab4810a506b7c7b4ca6f75d673"
+    },
+    {
+      "file": "hungary.txt",
+      "sha256": "dadc3fa04500c090d0b7c4bbf8b295cf950337f78959fb32401ad5f906e80a09"
+    },
+    {
+      "file": "hungary_wuw.txt",
+      "sha256": "b0d77d90b5303ed46e32700957a17f1ab0d34349e7083469f4497a3285e343aa"
+    },
+    {
+      "file": "iceland.txt",
+      "sha256": "a6c5c2428a213d8698aaa14250e612277889cc64a5a418346c3c51179017d30b"
+    },
+    {
+      "file": "india.txt",
+      "sha256": "2130c8d3b7c563c109729c3ecf8e27daebd4eba2c0889085be1c8d50e984f7f4"
+    },
+    {
+      "file": "india_goe.txt",
+      "sha256": "ab0a8bacac2d1f5603f087b29e05c5a43d2b63bd9b86ea07b9a7934202858dd5"
+    },
+    {
+      "file": "indonesia.txt",
+      "sha256": "1a19cf2ddaf200137b35a3789dc5326432df6aa70f20bd7741496623c60c7a4a"
+    },
+    {
+      "file": "indonesia_joint.txt",
+      "sha256": "ae649a1e36fc74b5186f64347ff4f0dcffa22ecc2d1386f82e5287d45a8c2a09"
+    },
+    {
+      "file": "iraq.txt",
+      "sha256": "53bcc07cf7e8fd347e2f22582768dacc38cc13f0dfd8768ed6b54826dc8dc3fa"
+    },
+    {
+      "file": "italy.txt",
+      "sha256": "4658f572115f0d338549b7e032d8c6143602f6b2889f3af76ce56ab6c0dfde20"
+    },
+    {
+      "file": "japan.txt",
+      "sha256": "6bd6e7866f91bd31ea5cfe62bf5651e359a9aa5d100ba179ba992c3adbf2d619"
+    },
+    {
+      "file": "latvia.txt",
+      "sha256": "ec175e25b67a68e392ed8f1ad8715eff494ec493923c48ad609000d3b4d79fd4"
+    },
+    {
+      "file": "lithuania.txt",
+      "sha256": "aa8e0ba0b1c9203cea416c04fb8fd9233c6be4d18b6613437126af32da2e21fe"
+    },
+    {
+      "file": "manchukuo.txt",
+      "sha256": "402c08f878954cda91fcdd90855aca9ead9b26ea4e4b23bc084013eec21c255d"
+    },
+    {
+      "file": "manchukuo_TSR.txt",
+      "sha256": "db69559b7b8d05025a68b38aafb5545d1290ab01365f9151981e6e0a7ee64a22"
+    },
+    {
+      "file": "mexico.txt",
+      "sha256": "d15e5737015d6d5d5fd758c650deecd19be0e1b6ce31a44cfafd596887622fcd"
+    },
+    {
+      "file": "ncns_ma_clique_joint_branch.txt",
+      "sha256": "0961e26e0d6fc8e7a241bcc1bd80489cee85d0ce557b10bc7b5881bddd3a86bd"
+    },
+    {
+      "file": "netherlands.txt",
+      "sha256": "fbf4cabc2558243b31573a4b9e5c5b3548d79e3fd83225065013a313b521acbf"
+    },
+    {
+      "file": "new_zealand.txt",
+      "sha256": "30607df40db8ae9166b19daad56aeda35d8a32073ddcd1a747b3728dfa0b7bb7"
+    },
+    {
+      "file": "nordic_shared.txt",
+      "sha256": "bd21f0272e645c55dae5f61954e131ff5d066e680a00274fa650a79a2d5d3b35"
+    },
+    {
+      "file": "norway.txt",
+      "sha256": "faaa378a25476bee2fb817a4cc9b2ed27d82c6c6174d9f42d4c6f5c90c92d8ab"
+    },
+    {
+      "file": "paraguay.txt",
+      "sha256": "578df7e7647e5f45e77e6990a8379d27d5571be7893427997fe37908a4e7b7db"
+    },
+    {
+      "file": "paraguay_uruguay_shared_branch.txt",
+      "sha256": "96f392ff7aa4e493b1608f6169d3c7a6c36ef28aff283763027dffffda629383"
+    },
+    {
+      "file": "persia.txt",
+      "sha256": "a62308870a87fda26356db2c96f571d03d314d69c4848d8c30adc761d5eacb52"
+    },
+    {
+      "file": "philippines.txt",
+      "sha256": "4f8d9439622a50955c1becce4d25348db4857cae3bbe6bbf2c9dd58c041df8b9"
+    },
+    {
+      "file": "poland.txt",
+      "sha256": "57b2f16d5ca3821b47e859c3fac377ff759c34a52212bc8dc142d1a8f4af292a"
+    },
+    {
+      "file": "portugal.txt",
+      "sha256": "f2ab08a2667a665a58c7c92f812045dc5406a4747bb2f54d702dc15f15088180"
+    },
+    {
+      "file": "romania.txt",
+      "sha256": "d27039010edc317b17c8e2968f423e3d6e59b7eaf0e45af09ca40282a9bdcd4b"
+    },
+    {
+      "file": "siam.txt",
+      "sha256": "f8491f751a49ce7ecc18755d23b3ec906003f9a52a9c765b1df0784a8582301f"
+    },
+    {
+      "file": "south_africa.txt",
+      "sha256": "da9ea729ec612682406b60a29efcad297be174a3f15229d7df4b6ccfda4f0c65"
+    },
+    {
+      "file": "soviet.txt",
+      "sha256": "759f18704cd4ef72633637958ab240315bf7b81ad3fb9771b534ccc8b4b4e602"
+    },
+    {
+      "file": "spain.txt",
+      "sha256": "8d009cdad468ca55bc524d6adce8b609c4117072f53607b92a331e3226386531"
+    },
+    {
+      "file": "sweden.txt",
+      "sha256": "0f58201ea786c4ecaa8405b4a81e2af420f4eb977f64d8af5c1f56383fb3171a"
+    },
+    {
+      "file": "switzerland.txt",
+      "sha256": "8d07f7b2a9c175ee47c2cc0c1d1e542ff431774d9d504fa08b2f6f7ff23bc270"
+    },
+    {
+      "file": "toa_shared_military_branch.txt",
+      "sha256": "8e447daee47d955f9265c06eb3b5dd855880c62b40c4cf4adffe5f49ca23f9e4"
+    },
+    {
+      "file": "turkey.txt",
+      "sha256": "3da619e74950b76d14838563f2568096e60b6495770efb0aabb3300cfc079601"
+    },
+    {
+      "file": "uk.txt",
+      "sha256": "470d4f19464c090e6d4aca86a48f108b0086f56bb460063f0aca0028ac4a21f5"
+    },
+    {
+      "file": "uruguay.txt",
+      "sha256": "e8d6d5bb91ccccb1970498456c64075f75d54de612ec27d53232a47e120486c0"
+    },
+    {
+      "file": "usa.txt",
+      "sha256": "8478594c7891883451f2b642a26b68b58818d28dacea0c121e1636e88786b165"
+    },
+    {
+      "file": "vichy_france.txt",
+      "sha256": "79c5cfc428eac495d44d22c151af477046fd0f76c8306564d19af32d9a5f9858"
+    },
+    {
+      "file": "yugoslavia.txt",
+      "sha256": "c68be77980e6a01b32a6d161d1a95ca8e4fb1c0275b4a62046f5a90737888c85"
+    }
+  ],
+  "trees": [
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "afghanistan.txt",
+      "focusCount": 205,
+      "id": "afghanistan_tree",
+      "values": {
+        "D1": 3,
+        "D2": 0.322,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1753,
+        "S10": 2,
+        "S11": 0.0313,
+        "S2": 0.1919,
+        "S3": 0.1106,
+        "S4": 0.3667,
+        "S5": 0.314,
+        "S6": 0.4082,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "argentina.txt",
+      "focusCount": 150,
+      "id": "argentine_focus_tree",
+      "values": {
+        "D1": 3,
+        "D2": 0.22,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1609,
+        "S10": 2,
+        "S11": 0.0357,
+        "S2": 0.1111,
+        "S3": 0.0755,
+        "S4": 0.2874,
+        "S5": 0.4411,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "australia_taog.txt",
+      "focusCount": 231,
+      "id": "australia_taog_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3377,
+        "H4": 1.0381,
+        "H5": 0,
+        "S1": 0.155,
+        "S10": 1,
+        "S11": 0.1633,
+        "S2": 0.087,
+        "S3": 0.0876,
+        "S4": 0.2776,
+        "S5": 0.3382,
+        "S6": 2.0761,
+        "S7": 0.0094,
+        "S9": 2.0761
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "australia.txt",
+      "focusCount": 94,
+      "id": "australian_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2447,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1489,
+        "S10": 1,
+        "S11": 0.1333,
+        "S2": 0.011,
+        "S3": 0.0288,
+        "S4": 0.5109,
+        "S5": 0.521,
+        "S6": 0.9009,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "austria.txt",
+      "focusCount": 214,
+      "id": "austria_focus_tree",
+      "values": {
+        "D1": 2,
+        "D2": 0.2336,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1941,
+        "S10": 2,
+        "S11": 0.0256,
+        "S2": 0.2,
+        "S3": 0.1289,
+        "S4": 0.2765,
+        "S5": 0.4432,
+        "S6": 0,
+        "S7": 0,
+        "S9": 1
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "austro_hungarian_releasable_shared.txt",
+      "focusCount": 56,
+      "id": "austro_hungarian_releasable_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.2143,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.099,
+        "S10": 1,
+        "S11": 0.1111,
+        "S2": 0.1071,
+        "S3": 0.0195,
+        "S4": 0.5833,
+        "S5": 0.4364,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "belgium.txt",
+      "focusCount": 173,
+      "id": "belgium_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2775,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2865,
+        "S10": 7,
+        "S11": 0.2581,
+        "S2": 0.6,
+        "S3": 0.3062,
+        "S4": 0.2002,
+        "S5": 0.5142,
+        "S6": 0.4739,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "brazil.txt",
+      "focusCount": 171,
+      "id": "brazil_tree",
+      "values": {
+        "D1": 2,
+        "D2": 0.2807,
+        "H4": 0.4202,
+        "H5": 0,
+        "S1": 0.1384,
+        "S10": 3,
+        "S11": 0.1333,
+        "S2": 0.061,
+        "S3": 0.0318,
+        "S4": 0.3654,
+        "S5": 0.4412,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0.4202
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "uk.txt",
+      "focusCount": 164,
+      "id": "british_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3171,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1026,
+        "S10": 3,
+        "S11": 0.3143,
+        "S2": 0.0552,
+        "S3": 0.0141,
+        "S4": 0.4205,
+        "S5": 0.3233,
+        "S6": 2.1277,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "bulgaria.txt",
+      "focusCount": 150,
+      "id": "bulgarian_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.32,
+        "H4": 0,
+        "H5": 0.5319,
+        "S1": 0.181,
+        "S10": 3,
+        "S11": 0.5,
+        "S2": 0.3655,
+        "S3": 0.1614,
+        "S4": 0.3233,
+        "S5": 0.3101,
+        "S6": 0.5319,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "canada.txt",
+      "focusCount": 95,
+      "id": "canadian_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2842,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1576,
+        "S10": 1,
+        "S11": 0.1429,
+        "S2": 0.0851,
+        "S3": 0.0469,
+        "S4": 0.5163,
+        "S5": 0.3278,
+        "S6": 2.4793,
+        "S7": 0.05,
+        "S9": 0.8264
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "chile.txt",
+      "focusCount": 205,
+      "id": "chilean_focus_tree",
+      "values": {
+        "D1": 3,
+        "D2": 0.3415,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0793,
+        "S10": 2,
+        "S11": 0.303,
+        "S2": 0.1531,
+        "S3": 0.0104,
+        "S4": 0.3173,
+        "S5": 0.4679,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0.7491
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "china_communist.txt",
+      "focusCount": 43,
+      "id": "china_communist_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.2093,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1691,
+        "S10": 1,
+        "S11": 0.1,
+        "S2": 0.0952,
+        "S3": 0.0166,
+        "S4": 0.4343,
+        "S5": 0.4762,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "china_communist_sea.txt",
+      "focusCount": 203,
+      "id": "china_communist_focus_sea",
+      "values": {
+        "D1": 3,
+        "D2": 0.1429,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1357,
+        "S10": 2,
+        "S11": 0.0769,
+        "S2": 0.1188,
+        "S3": 0.022,
+        "S4": 0.2563,
+        "S5": 0.5545,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "china_communist_warlord_TSR.txt",
+      "focusCount": 41,
+      "id": "china_communist_warlord_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2439,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.162,
+        "S10": 1,
+        "S11": 0.0833,
+        "S2": 0.1707,
+        "S3": 0.0554,
+        "S4": 0.3796,
+        "S5": 0.4545,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "china_nationalist.txt",
+      "focusCount": 50,
+      "id": "china_nationalist_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.28,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2381,
+        "S10": 1,
+        "S11": 0.1,
+        "S2": 0.2917,
+        "S3": 0.1354,
+        "S4": 0.3968,
+        "S5": 0.375,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "china_nationalist_sea.txt",
+      "focusCount": 275,
+      "id": "china_nationalist_sea_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3418,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1425,
+        "S10": 3,
+        "S11": 0.1385,
+        "S2": 0.0632,
+        "S3": 0.0622,
+        "S4": 0.2859,
+        "S5": 0.3787,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "china_nationalist_warlord_TSR.txt",
+      "focusCount": 78,
+      "id": "china_nationalist_warlord_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2436,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1905,
+        "S10": 1,
+        "S11": 0.0667,
+        "S2": 0.1892,
+        "S3": 0.1327,
+        "S4": 0.3714,
+        "S5": 0.325,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "china_warlord.txt",
+      "focusCount": 41,
+      "id": "china_warlord_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3415,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1371,
+        "S10": 1,
+        "S11": 0,
+        "S2": 0.1667,
+        "S3": 0.1432,
+        "S4": 0.4881,
+        "S5": 0.3913,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "china_warlord_sea.txt",
+      "focusCount": 155,
+      "id": "china_warlord_sea_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2903,
+        "H4": 9.6045,
+        "H5": 0.565,
+        "S1": 0.0893,
+        "S10": 1,
+        "S11": 0.0714,
+        "S2": 0.3113,
+        "S3": 0.102,
+        "S4": 0.8073,
+        "S5": 0.1925,
+        "S6": 0,
+        "S7": 0,
+        "S9": 41.8079
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "congo.txt",
+      "focusCount": 152,
+      "id": "congo_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3882,
+        "H4": 12.2093,
+        "H5": 1.1628,
+        "S1": 0.1,
+        "S10": 2,
+        "S11": 0.5172,
+        "S2": 0.2297,
+        "S3": 0.2122,
+        "S4": 0.4825,
+        "S5": 0.4729,
+        "S6": 0,
+        "S7": 0.163,
+        "S9": 36.0465
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "czechoslovakia.txt",
+      "focusCount": 89,
+      "id": "czech_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3146,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1311,
+        "S10": 1,
+        "S11": 0.1667,
+        "S2": 0.0714,
+        "S3": 0.0592,
+        "S4": 0.4238,
+        "S5": 0.2785,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "denmark.txt",
+      "focusCount": 175,
+      "id": "danish_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.28,
+        "H4": 0.4237,
+        "H5": 0.8475,
+        "S1": 0.0791,
+        "S10": 2,
+        "S11": 0.0789,
+        "S2": 0.1609,
+        "S3": 0.1168,
+        "S4": 0.4679,
+        "S5": 0.2418,
+        "S6": 0,
+        "S7": 0,
+        "S9": 6.7797
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "estonia.txt",
+      "focusCount": 59,
+      "id": "estonia_tree",
+      "values": {
+        "D1": 1,
+        "D2": 0.2712,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0762,
+        "S10": 2,
+        "S11": 0.0769,
+        "S2": 0,
+        "S3": 0.0027,
+        "S4": 0.59,
+        "S5": 0.1996,
+        "S6": 1.3158,
+        "S7": 0,
+        "S9": 2.6316
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "ethiopia.txt",
+      "focusCount": 204,
+      "id": "ethiopia_tree",
+      "values": {
+        "D1": 2,
+        "D2": 0.2647,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2274,
+        "S10": 2,
+        "S11": 0,
+        "S2": 0.3366,
+        "S3": 0.1565,
+        "S4": 0.3487,
+        "S5": 0.5273,
+        "S6": 0,
+        "S7": 0.0602,
+        "S9": 9.3284
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "finland.txt",
+      "focusCount": 166,
+      "id": "finnish_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3554,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0872,
+        "S10": 2,
+        "S11": 0.3333,
+        "S2": 0.1043,
+        "S3": 0.0634,
+        "S4": 0.4729,
+        "S5": 0.439,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "small",
+      "file": "free_france.txt",
+      "focusCount": 23,
+      "id": "free_french_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3043,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2444,
+        "S10": 2,
+        "S11": 0,
+        "S2": 0.2222,
+        "S3": 0.1304,
+        "S4": 0.213,
+        "S5": 0.7391,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "france.txt",
+      "focusCount": 185,
+      "id": "french_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.3027,
+        "H4": 0.9524,
+        "H5": 0,
+        "S1": 0.1714,
+        "S10": 2,
+        "S11": 0.075,
+        "S2": 0.1412,
+        "S3": 0.0804,
+        "S4": 0.3146,
+        "S5": 0.2952,
+        "S6": 0,
+        "S7": 0.0267,
+        "S9": 2.381
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "generic.txt",
+      "focusCount": 56,
+      "id": "generic_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.2143,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.099,
+        "S10": 1,
+        "S11": 0.1111,
+        "S2": 0.1071,
+        "S3": 0.0195,
+        "S4": 0.5833,
+        "S5": 0.4364,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "germany.txt",
+      "focusCount": 438,
+      "id": "german_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.2671,
+        "H4": 0.8591,
+        "H5": 1.3746,
+        "S1": 0.2054,
+        "S10": 7,
+        "S11": 0.3205,
+        "S2": 0.2587,
+        "S3": 0.1544,
+        "S4": 0.2959,
+        "S5": 0.4405,
+        "S6": 0.5155,
+        "S7": 0,
+        "S9": 5.6701
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "greece.txt",
+      "focusCount": 123,
+      "id": "greek_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.1707,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1509,
+        "S10": 1,
+        "S11": 0.0909,
+        "S2": 0.3051,
+        "S3": 0.1934,
+        "S4": 0.3534,
+        "S5": 0.3615,
+        "S6": 1.3158,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "horn_of_africa.txt",
+      "focusCount": 58,
+      "id": "horn_of_africa_tree",
+      "values": {
+        "D1": 2,
+        "D2": 0.2759,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0714,
+        "S10": 1,
+        "S11": 0.0769,
+        "S2": 0.0877,
+        "S3": 0.0836,
+        "S4": 0.5179,
+        "S5": 0.1487,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "hungary.txt",
+      "focusCount": 99,
+      "id": "hungarian_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2929,
+        "H4": 0.9434,
+        "H5": 0,
+        "S1": 0.0682,
+        "S10": 4,
+        "S11": 0.2609,
+        "S2": 0.2371,
+        "S3": 0.1164,
+        "S4": 0.375,
+        "S5": 0.2946,
+        "S6": 1.8868,
+        "S7": 0,
+        "S9": 1.8868
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "iceland.txt",
+      "focusCount": 89,
+      "id": "iceland_tree",
+      "values": {
+        "D1": 4,
+        "D2": 0.3034,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1622,
+        "S10": 0,
+        "S11": 0,
+        "S2": 0.15,
+        "S3": 0.1095,
+        "S4": 0.4944,
+        "S5": 0.2638,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "india.txt",
+      "focusCount": 71,
+      "id": "indian_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2676,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0884,
+        "S10": 1,
+        "S11": 0.0667,
+        "S2": 0.0588,
+        "S3": 0.0028,
+        "S4": 0.483,
+        "S5": 0.3196,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "india_goe.txt",
+      "focusCount": 413,
+      "id": "indian_focus_goe",
+      "values": {
+        "D1": 3,
+        "D2": 0.3196,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2618,
+        "S10": 7,
+        "S11": 0.0889,
+        "S2": 0.2506,
+        "S3": 0.1443,
+        "S4": 0.2206,
+        "S5": 0.5693,
+        "S6": 0.4124,
+        "S7": 0,
+        "S9": 0.4124
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "indonesia.txt",
+      "focusCount": 168,
+      "id": "indonesia_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.4464,
+        "H4": 1.0811,
+        "H5": 0,
+        "S1": 0.4818,
+        "S10": 3,
+        "S11": 0.2432,
+        "S2": 0.619,
+        "S3": 0.4144,
+        "S4": 0.1373,
+        "S5": 0.437,
+        "S6": 0,
+        "S7": 0,
+        "S9": 5.9459
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "iraq.txt",
+      "focusCount": 136,
+      "id": "iraq_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3676,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0952,
+        "S10": 2,
+        "S11": 0.1786,
+        "S2": 0.1061,
+        "S3": 0.0583,
+        "S4": 0.3988,
+        "S5": 0.4002,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0.6173
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "italy.txt",
+      "focusCount": 314,
+      "id": "italian_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3217,
+        "H4": 0,
+        "H5": 0.2451,
+        "S1": 0.2022,
+        "S10": 4,
+        "S11": 0.1964,
+        "S2": 0.0194,
+        "S3": 0.0091,
+        "S4": 0.2643,
+        "S5": 0.5556,
+        "S6": 0.9804,
+        "S7": 0,
+        "S9": 1.4706
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "japan.txt",
+      "focusCount": 448,
+      "id": "japan_wtt_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2813,
+        "H4": 0.3344,
+        "H5": 0,
+        "S1": 0.1699,
+        "S10": 4,
+        "S11": 0.1889,
+        "S2": 0.2072,
+        "S3": 0.1791,
+        "S4": 0.2337,
+        "S5": 0.5477,
+        "S6": 0.3344,
+        "S7": 0,
+        "S9": 2.6756
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "latvia.txt",
+      "focusCount": 56,
+      "id": "latvia_tree",
+      "values": {
+        "D1": 2,
+        "D2": 0.2321,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0758,
+        "S10": 1,
+        "S11": 0,
+        "S2": 0.0545,
+        "S3": 0.067,
+        "S4": 0.5657,
+        "S5": 0.5446,
+        "S6": 0,
+        "S7": 0,
+        "S9": 1.1628
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "lithuania.txt",
+      "focusCount": 86,
+      "id": "lithuania_tree",
+      "values": {
+        "D1": 3,
+        "D2": 0.2326,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1,
+        "S10": 1,
+        "S11": 0.1333,
+        "S2": 0.1707,
+        "S3": 0.0822,
+        "S4": 0.4778,
+        "S5": 0.4524,
+        "S6": 3.2,
+        "S7": 0,
+        "S9": 3.2
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "manchukuo.txt",
+      "focusCount": 46,
+      "id": "manchukuo_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2609,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1261,
+        "S10": 3,
+        "S11": 0.1667,
+        "S2": 0.1,
+        "S3": 0.0029,
+        "S4": 0.4107,
+        "S5": 0.4667,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "manchukuo_TSR.txt",
+      "focusCount": 87,
+      "id": "manchukuo_focus_tsr",
+      "values": {
+        "D1": 2,
+        "D2": 0.3793,
+        "H4": 1.0101,
+        "H5": 0,
+        "S1": 0.1785,
+        "S10": 3,
+        "S11": 0.0952,
+        "S2": 0.0513,
+        "S3": 0.0524,
+        "S4": 0.3655,
+        "S5": 0.4471,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "mexico.txt",
+      "focusCount": 114,
+      "id": "mexico_focus_tree",
+      "values": {
+        "D1": 3,
+        "D2": 0.2456,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1765,
+        "S10": 2,
+        "S11": 0.15,
+        "S2": 0.156,
+        "S3": 0.0755,
+        "S4": 0.3945,
+        "S5": 0.3909,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "czechoslovakia_mu.txt",
+      "focusCount": 275,
+      "id": "mu_czech_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3055,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1708,
+        "S10": 5,
+        "S11": 0.1818,
+        "S2": 0.1345,
+        "S3": 0.1108,
+        "S4": 0.2654,
+        "S5": 0.4019,
+        "S6": 0,
+        "S7": 0,
+        "S9": 1.5584
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "netherlands.txt",
+      "focusCount": 152,
+      "id": "netherlands_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2566,
+        "H4": 1.0526,
+        "H5": 0,
+        "S1": 0.0909,
+        "S10": 4,
+        "S11": 0.2188,
+        "S2": 0,
+        "S3": 0.0387,
+        "S4": 0.4691,
+        "S5": 0.5305,
+        "S6": 1.5789,
+        "S7": 0,
+        "S9": 5.7895
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "new_zealand.txt",
+      "focusCount": 73,
+      "id": "new_zealander_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.3151,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0652,
+        "S10": 0,
+        "S11": 0,
+        "S2": 0.0423,
+        "S3": 0.0056,
+        "S4": 0.529,
+        "S5": 0.2196,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "norway.txt",
+      "focusCount": 192,
+      "id": "norwegian_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2604,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.24,
+        "S10": 2,
+        "S11": 0.0789,
+        "S2": 0.2292,
+        "S3": 0.1295,
+        "S4": 0.2743,
+        "S5": 0.365,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "paraguay.txt",
+      "focusCount": 54,
+      "id": "paraguay_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.4074,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.125,
+        "S10": 3,
+        "S11": 0.2308,
+        "S2": 0.2075,
+        "S3": 0.054,
+        "S4": 0.3462,
+        "S5": 0.2024,
+        "S6": 1.4925,
+        "S7": 0.0435,
+        "S9": 11.9403
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "persia.txt",
+      "focusCount": 272,
+      "id": "persian_focus_tree",
+      "values": {
+        "D1": 3,
+        "D2": 0.2316,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2577,
+        "S10": 2,
+        "S11": 0.0364,
+        "S2": 0.3532,
+        "S3": 0.1999,
+        "S4": 0.245,
+        "S5": 0.542,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0.5602
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "philippines.txt",
+      "focusCount": 169,
+      "id": "philippines_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.1657,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.19,
+        "S10": 2,
+        "S11": 0.12,
+        "S2": 0.2857,
+        "S3": 0.1782,
+        "S4": 0.2855,
+        "S5": 0.5463,
+        "S6": 1.6529,
+        "S7": 0,
+        "S9": 0.4132
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "poland.txt",
+      "focusCount": 301,
+      "id": "polish_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3189,
+        "H4": 2.7638,
+        "H5": 1.5075,
+        "S1": 0.1322,
+        "S10": 4,
+        "S11": 0.3333,
+        "S2": 0.2308,
+        "S3": 0.0716,
+        "S4": 0.346,
+        "S5": 0.2168,
+        "S6": 0.2513,
+        "S7": 0,
+        "S9": 5.2764
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "portugal.txt",
+      "focusCount": 126,
+      "id": "portuguese_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.2857,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2029,
+        "S10": 1,
+        "S11": 0.2273,
+        "S2": 0.0968,
+        "S3": 0.057,
+        "S4": 0.3706,
+        "S5": 0.5841,
+        "S6": 0.6897,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "romania.txt",
+      "focusCount": 92,
+      "id": "romanian_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3261,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1752,
+        "S10": 1,
+        "S11": 0.2609,
+        "S2": 0.1648,
+        "S3": 0.0822,
+        "S4": 0.3932,
+        "S5": 0.373,
+        "S6": 3.0303,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "siam.txt",
+      "focusCount": 222,
+      "id": "siam_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2883,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2947,
+        "S10": 2,
+        "S11": 0.025,
+        "S2": 0.1171,
+        "S3": 0.1175,
+        "S4": 0.2124,
+        "S5": 0.622,
+        "S6": 1.8519,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "south_africa.txt",
+      "focusCount": 80,
+      "id": "south_african_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2375,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0857,
+        "S10": 1,
+        "S11": 0.0769,
+        "S2": 0.013,
+        "S3": 0.0409,
+        "S4": 0.5882,
+        "S5": 0.1653,
+        "S6": 3.1579,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": true,
+      "bucket": "large",
+      "file": "soviet.txt",
+      "focusCount": 311,
+      "id": "soviet_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3569,
+        "H4": 0,
+        "H5": 0.25,
+        "S1": 0.1823,
+        "S10": 3,
+        "S11": 0.2545,
+        "S2": 0.0258,
+        "S3": 0.0265,
+        "S4": 0.27,
+        "S5": 0.6806,
+        "S6": 0.75,
+        "S7": 0.0057,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "spain.txt",
+      "focusCount": 283,
+      "id": "spanish_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.2686,
+        "H4": 0,
+        "H5": 0.2695,
+        "S1": 0.106,
+        "S10": 3,
+        "S11": 0.26,
+        "S2": 0,
+        "S3": 0.0006,
+        "S4": 0.4514,
+        "S5": 0.1751,
+        "S6": 0.8086,
+        "S7": 0,
+        "S9": 0.5391
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "sweden.txt",
+      "focusCount": 168,
+      "id": "sweden_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.3631,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2205,
+        "S10": 6,
+        "S11": 0.1429,
+        "S2": 0.0818,
+        "S3": 0.0487,
+        "S4": 0.2087,
+        "S5": 0.6069,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "switzerland.txt",
+      "focusCount": 160,
+      "id": "swiss_focus",
+      "values": {
+        "D1": 4,
+        "D2": 0.2,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1197,
+        "S10": 3,
+        "S11": 0,
+        "S2": 0.026,
+        "S3": 0.019,
+        "S4": 0.2778,
+        "S5": 0.5331,
+        "S6": 0.4975,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "turkey.txt",
+      "focusCount": 202,
+      "id": "turkish_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.0891,
+        "H4": 0,
+        "H5": 0.3425,
+        "S1": 0.1797,
+        "S10": 2,
+        "S11": 0.1212,
+        "S2": 0.2245,
+        "S3": 0.126,
+        "S4": 0.2104,
+        "S5": 0.3468,
+        "S6": 0,
+        "S7": 0.0208,
+        "S9": 0.3425
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "uruguay.txt",
+      "focusCount": 45,
+      "id": "uruguay_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.4,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1087,
+        "S10": 0,
+        "S11": 0,
+        "S2": 0.25,
+        "S3": 0.0455,
+        "S4": 0.4091,
+        "S5": 0.2222,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "usa.txt",
+      "focusCount": 135,
+      "id": "usa_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3037,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.1733,
+        "S10": 2,
+        "S11": 0.1724,
+        "S2": 0.1045,
+        "S3": 0.0606,
+        "S4": 0.4054,
+        "S5": 0.3095,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "small",
+      "file": "vichy_france.txt",
+      "focusCount": 24,
+      "id": "vichy_french_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2917,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2727,
+        "S10": 1,
+        "S11": 0,
+        "S2": 0.2381,
+        "S3": 0.1154,
+        "S4": 0.3117,
+        "S5": 0.8462,
+        "S6": 0,
+        "S7": 0,
+        "S9": 0
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "large",
+      "file": "hungary_wuw.txt",
+      "focusCount": 238,
+      "id": "wuw_hungarian_focus",
+      "values": {
+        "D1": 2,
+        "D2": 0.3151,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.0745,
+        "S10": 2,
+        "S11": 0.3265,
+        "S2": 0.1008,
+        "S3": 0.0492,
+        "S4": 0.3696,
+        "S5": 0.3769,
+        "S6": 0,
+        "S7": 0,
+        "S9": 1.0309
+      }
+    },
+    {
+      "ambiguousPositions": false,
+      "bucket": "medium",
+      "file": "yugoslavia.txt",
+      "focusCount": 118,
+      "id": "yugoslavian_focus",
+      "values": {
+        "D1": 3,
+        "D2": 0.2458,
+        "H4": 0,
+        "H5": 0,
+        "S1": 0.2972,
+        "S10": 1,
+        "S11": 0.1,
+        "S2": 0.3448,
+        "S3": 0.2213,
+        "S4": 0.3782,
+        "S5": 0.5742,
+        "S6": 0,
+        "S7": 0,
+        "S9": 2.439
+      }
+    }
+  ],
+  "verdictRules": {
+    "advisoryMetrics": ["H4", "H5", "S9"],
+    "convergenceMinimumRows": 6,
+    "reviseCount": 5,
+    "reviseMargin": 1
+  }
+}
