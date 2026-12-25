@@ -23,6 +23,29 @@ const INVENTED: Readonly<Record<string, 'effect' | 'trigger' | 'modifier'>> = {
   LINT_UNKNOWN_MODIFIER: 'modifier',
 };
 
+/** Script validation's own certain findings, which the guard reports beside invented names. */
+export const SCRIPT_RULE_CODES: ReadonlySet<string> = new Set([
+  'SCRIPT_HSE_FROM_UNSET',
+  'SCRIPT_CREATE_UNIT_IN_COUNTRY',
+]);
+
+/** Engine rules about the script extender and about measured engine facts. */
+export function isRuleCode(code: string): boolean {
+  return (
+    code.startsWith('HSE_') ||
+    [
+      'LINT_CONSTANT_BASE_RANDOM',
+      'LINT_OWNER_ID_ZERO',
+      'LINT_CONSTANT_NOT_READ',
+      'LINT_COPY_TAG_EVENT_TARGET',
+      'LINT_MODIFIERS_HIDE_GAME',
+    ].includes(code)
+  );
+}
+
+export type GuardProblem = Output['problems'][number];
+const MAX_PROBLEMS = 40;
+
 /** Script and modifier files an agent writes; other files hold no effects or triggers. */
 const SCRIPT_PATTERNS = ['events/**/*.txt', 'common/**/*.txt', 'history/**/*.txt'];
 const MAX_FILES = 200;
@@ -101,6 +124,7 @@ export function inventedNames(
   files: readonly string[],
   candidates: number,
   unresolved: readonly InventedName[] = [],
+  checked: readonly GuardProblem[] = [],
 ): Output {
   const layer = checkedLayerName(report);
   const wanted = new Set(files.map((file) => file.toLowerCase()));
@@ -137,8 +161,30 @@ export function inventedNames(
     counts[name.kind] += 1;
     perFile.set(name.path, (perFile.get(name.path) ?? 0) + 1);
   }
+  // Rules the engine judges in the guarded files, such as a use of the script extender.
+  const problems: GuardProblem[] = [
+    ...checked.map((problem) => ({ ...problem, path: normalized(problem.path) })),
+    ...report.findings
+      .filter(
+        (finding) =>
+          isRuleCode(finding.code) &&
+          finding.severity !== 'info' &&
+          finding.layer === layer &&
+          wanted.has(normalized(finding.path).toLowerCase()),
+      )
+      .map((finding) => ({
+        code: finding.code,
+        severity: finding.severity === 'error' ? ('error' as const) : ('warning' as const),
+        path: normalized(finding.path),
+        line: Math.max(1, finding.line),
+        message: finding.message,
+      })),
+  ].sort(
+    (left, right) =>
+      (left.path < right.path ? -1 : left.path > right.path ? 1 : 0) || left.line - right.line,
+  );
   return {
-    verdict: found.length === 0 ? 'clean' : 'invented',
+    verdict: found.length > 0 ? 'invented' : problems.length > 0 ? 'problems' : 'clean',
     filesChecked: files.length,
     filesOmitted: Math.max(0, candidates - files.length),
     counts,
@@ -153,5 +199,11 @@ export function inventedNames(
       message: name.message.slice(0, 300),
     })),
     inventedOmitted: Math.max(0, found.length - MAX_INVENTED),
+    problems: problems.slice(0, MAX_PROBLEMS).map((problem) => ({
+      ...problem,
+      path: problem.path.slice(0, 1024),
+      message: problem.message.slice(0, 400),
+    })),
+    problemsOmitted: Math.max(0, problems.length - MAX_PROBLEMS),
   };
 }

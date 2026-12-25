@@ -47,6 +47,8 @@ async function fixture() {
       ['hidden_effect', 'any'],
       ['set_variable', 'any'],
       ['add_ideas', 'COUNTRY'],
+      ['set_country_flag', 'COUNTRY'],
+      ['create_unit', 'any'],
       ['add_timed_idea', 'COUNTRY'],
       ['country_event', 'COUNTRY'],
     ]),
@@ -94,7 +96,7 @@ async function fixture() {
         identifiers,
       ),
     );
-  return { effects, generated, check };
+  return { effects, generated, check, service, workspace: resolver.get('fixture') };
 }
 
 describe('documentation-backed script checks', () => {
@@ -350,5 +352,64 @@ describe('documentation-backed script checks', () => {
     expect(result.checkedCommands).toBe(32);
     expect(result.omittedFindings).toBeGreaterThan(0);
     expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(16_000);
+  });
+});
+
+describe('script extender and measured rules in a snippet', () => {
+  const codes = async (source: string, options: Record<string, unknown> = {}) => {
+    const { check } = await fixture();
+    const result = await check(source, options);
+    return result.findings.filter(({ status }) => status === 'error').map(({ code }) => code);
+  };
+
+  it('names a missing stub, an unknown trigger and flag, and a flag of the wrong kind', async () => {
+    expect(await codes('hse_present = yes', { kind: 'trigger' })).toEqual([
+      'SCRIPT_HSE_STUB_MISSING',
+    ]);
+    expect(await codes('hse_feature_mapp = yes', { kind: 'trigger' })).toEqual([
+      'SCRIPT_HSE_UNKNOWN_NAME',
+    ]);
+    expect(await codes('set_country_flag = hse_batle_win')).toEqual(['SCRIPT_HSE_UNKNOWN_NAME']);
+    expect(await codes('set_country_flag = hse_closed')).toEqual(['SCRIPT_HSE_FLAG_SCOPE']);
+    expect(await codes('set_country_flag = hse_battle_win')).toEqual([]);
+  });
+
+  it('refuses create_unit in a country scope and accepts it in a state', async () => {
+    expect(await codes('create_unit = { owner = ROOT }')).toEqual([
+      'SCRIPT_CREATE_UNIT_IN_COUNTRY',
+    ]);
+    expect(await codes('create_unit = { owner = ROOT }', { scope: 'state' })).toEqual([]);
+  });
+});
+
+describe('extender on_action scopes in a file', () => {
+  it('checks commands against ROOT and FROM and reports an unset FROM', async () => {
+    const { service, workspace } = await fixture();
+    const source = `on_actions = {
+  hse_on_province_captured = { effect = { add_population = 1 FROM = { add_population = 1 } FROM.FROM = { add_population = 1 } } }
+  hse_on_technology_finished = { effect = { add_power = 1 FROM = { add_power = 1 } } }
+}`;
+    const result = await validateScript(
+      service,
+      workspace,
+      scriptValidateRequestSchema.parse({
+        workspaceId: 'fixture',
+        path: 'common/on_actions/a.txt',
+      }),
+      undefined,
+      {
+        path: 'common/on_actions/a.txt',
+        relativePath: 'common/on_actions/a.txt',
+        bytes: Buffer.from(source),
+        helpers: { effect: new Set(), trigger: new Set() },
+        implicitTriggers: new Map(),
+      },
+    );
+    expect(result.findings.map(({ code, line }) => [code, line])).toEqual([
+      // The state command at ROOT, and in FROM, which is the country that lost the province.
+      ['SCRIPT_COMMAND_WRONG_SCOPE', 2],
+      ['SCRIPT_COMMAND_WRONG_SCOPE', 2],
+      ['SCRIPT_HSE_FROM_UNSET', 3],
+    ]);
   });
 });

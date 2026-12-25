@@ -90,6 +90,7 @@ export const scriptValidateDataSchema = z
         'event_popups',
         'known_mistakes',
         'identifier_arguments',
+        'engine_rules',
         'closure',
       ]),
     ),

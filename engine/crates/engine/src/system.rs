@@ -754,6 +754,7 @@ impl Checker<'_> {
         let state = self.state;
         if !state.hooks.is_empty()
             && !state.hooks.contains(id)
+            && !crate::hse::is_on_action(id)
             && !state.hook_prefixes.iter().any(|p| id.strip_prefix(p.as_str()).is_some_and(|tag| tag.len() == 3))
         {
             out.problems.push(problem(

@@ -47,6 +47,71 @@ const descriptions: Readonly<Record<string, Description>> = {
     fix: 'Correct each name to a documented effect, or define the scripted effect; hoi4.explain_error and hoi4.reference_search name the right command.',
     weight: 85,
   },
+  HSE_STUB_MISSING: {
+    title: 'Script extender features used without their stub trigger',
+    fix: 'Copy common/scripted_triggers/<trigger>.txt from the extender into the mod unchanged; hoi4.skill script-extender lists each.',
+    weight: 70,
+  },
+  HSE_STUB_CHANGED: {
+    title: 'Script extender stubs that no longer answer no',
+    fix: 'Put the stub back: { hidden_trigger = { always = no } }.',
+    weight: 90,
+  },
+  HSE_UNKNOWN_NAME: {
+    title: 'hse_ names the script extender does not have',
+    fix: 'Use the name the message suggests; hoi4.reference_search "script extender" lists them all.',
+    weight: 75,
+  },
+  HSE_FLAG_SCOPE: {
+    title: 'Script extender flags set as the wrong kind of flag',
+    fix: 'Set each with the flag command of its kind, country, state or global.',
+    weight: 80,
+  },
+  HSE_NO_FALLBACK: {
+    title: 'Extender effects with nothing for players without the extender',
+    fix: 'Ask the hse_feature_ trigger around the flag and give an else branch.',
+    weight: 50,
+  },
+  HSE_FLAGS_CANCEL: {
+    title: 'Extender flags that cancel each other',
+    fix: 'Keep one of the two flags, or clear the first before the second.',
+    weight: 60,
+  },
+  HSE_NEVER_REOPENED: {
+    title: 'States or borders closed for good',
+    fix: 'Clear the flag where the mod should open the way again, or set it with days.',
+    weight: 35,
+  },
+  LINT_CONSTANT_BASE_RANDOM: {
+    title: 'Weights the game reads as random numbers (base = constant:)',
+    fix: 'Write a number or an @ constant as base.',
+    weight: 85,
+  },
+  LINT_OWNER_ID_ZERO: {
+    title: 'OWNER.id or CONTROLLER.id, which are always 0',
+    fix: 'Use OWNER or CONTROLLER without .id.',
+    weight: 80,
+  },
+  LINT_CONSTANT_NOT_READ: {
+    title: 'Triggers that read no constant:',
+    fix: 'Write a number or an @ constant.',
+    weight: 70,
+  },
+  LINT_COPY_TAG_EVENT_TARGET: {
+    title: 'Dynamic countries that are never created',
+    fix: 'Pass a tag, ROOT or a variable as original_tag or copy_tag.',
+    weight: 85,
+  },
+  LINT_MODIFIERS_HIDE_GAME: {
+    title: 'Modifier files that hide the modifiers of the game',
+    fix: 'Rename the file so it sorts after 00_static_modifiers.txt.',
+    weight: 95,
+  },
+  SCRIPT_CREATE_UNIT_IN_COUNTRY: {
+    title: 'create_unit in a country scope, which creates nothing',
+    fix: 'Wrap it in capital_scope or random_owned_controlled_state with owner = PREV.',
+    weight: 80,
+  },
   REF_UNKNOWN_TRIGGER: {
     title: 'Triggers the game does not know',
     fix: 'Correct each name to a documented trigger, or define the scripted trigger; hoi4.explain_error and hoi4.reference_search name the right command.',
@@ -226,6 +291,8 @@ const descriptions: Readonly<Record<string, Description>> = {
 
 /** Codes two audits use for the same problem, mapped to one. */
 const sameProblem: Readonly<Record<string, string>> = {
+  SCRIPT_HSE_STUB_MISSING: 'HSE_STUB_MISSING',
+  SCRIPT_HSE_UNKNOWN_NAME: 'HSE_UNKNOWN_NAME',
   LOC_KEY_UNDEFINED: 'REF_MISSING_LOCALISATION_KEY',
 };
 

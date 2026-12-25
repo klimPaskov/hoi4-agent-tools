@@ -15,6 +15,7 @@ import type {
 } from '../schemas/script-validation.js';
 import { repeatedPopupFindings, type EventPopupDefinition } from './event-popups.js';
 import { playerTextFindings, playerTextPosition, type PlayerTextContext } from './player-text.js';
+import { findHseName, hseFlagNames, hseOnActionScopes, hseTriggers, isHseTrigger } from './hse.js';
 import { ideaKeyFindings } from './idea-keys.js';
 import { knownMistakeFindings, type KnownMistakeContext } from './known-mistakes.js';
 import { editDistance } from './suggestions.js';
@@ -97,6 +98,18 @@ export interface ScriptFileContext {
   eventPopups?: ReadonlyMap<string, EventPopupDefinition>;
   /** Namespaces declared across the active events files, for the known-mistake checks. */
   knownMistakes?: KnownMistakeContext;
+  /** The engine's findings about this file that need the whole mod, or why they are missing. */
+  rules?: {
+    findings: readonly {
+      code: string;
+      severity: string;
+      message: string;
+      subject?: string | undefined;
+      line: number;
+      column: number;
+    }[];
+    unchecked?: string;
+  };
 }
 
 /**
@@ -122,6 +135,8 @@ interface ScriptRoot {
   block: BlockNode;
   kind: Kind;
   scope: string;
+  /** Set for an on_action whose FROM and FROM.FROM are known; null means the scope is unset. */
+  from?: { from: string | null; fromFrom: string | null };
 }
 
 /**
@@ -271,13 +286,28 @@ export function scriptRoots(
     for (const container of top)
       for (const action of blockOf(container)?.entries ?? [])
         for (const entry of blockOf(action)?.entries ?? [])
-          if (entry.type === 'assignment' && entry.key.value === 'effect')
-            add(blockOf(entry), 'effect', UNKNOWN_SCOPE);
+          if (entry.type === 'assignment' && entry.key.value === 'effect') {
+            const known =
+              action.type === 'assignment' ? hseOnActionScopes(action.key.value) : undefined;
+            const body = blockOf(entry);
+            if (known === undefined) add(body, 'effect', UNKNOWN_SCOPE);
+            else if (body !== undefined)
+              roots.push({ block: body, kind: 'effect', scope: 'country', from: known });
+          }
     return { family: 'on_actions', roots };
   }
   if (file.startsWith('common/ideas/')) return { family: 'ideas', roots };
   return { family: 'unsupported', roots };
 }
+function closest(name: string, candidates: readonly string[]): string[] {
+  return candidates
+    .map((candidate) => ({ candidate, distance: editDistance(name, candidate) }))
+    .filter(({ distance }) => distance <= 3)
+    .sort((a, b) => a.distance - b.distance || a.candidate.localeCompare(b.candidate, 'en'))
+    .slice(0, 3)
+    .map(({ candidate }) => candidate);
+}
+
 const booleanCommands = new Set(['AND', 'OR', 'NOT', 'XOR', 'NAND', 'NOR']);
 const containers = new Set([
   'and',
@@ -364,6 +394,7 @@ export async function validateScript(
   );
   const commandLimit = file === undefined ? MAX_COMMANDS : MAX_FILE_COMMANDS;
   let rootScope = input.scope ?? UNKNOWN_SCOPE;
+  let rootFrom: ScriptRoot['from'];
   const findings: Finding[] = [];
   let visited = 0;
   let checkedCommands = 0;
@@ -466,6 +497,48 @@ export async function validateScript(
       });
     }
   };
+  /** An `hse_` flag of a snippet: a name the extender has, set as the kind of flag it reads. */
+  const checkHseFlag = (entry: AssignmentNode, kind: Kind, scope: string): void => {
+    const family = /^(?:set|modify|clr|has)_(country|state|global)_flag$/u.exec(
+      entry.key.value,
+    )?.[1];
+    if (family === undefined) return;
+    const value =
+      entry.value.type === 'scalar'
+        ? entry.value
+        : entry.value.type === 'block'
+          ? entry.value.entries.find(
+              (child) => child.type === 'assignment' && child.key.value === 'flag',
+            )
+          : undefined;
+    const flag =
+      value === undefined
+        ? undefined
+        : value.type === 'assignment'
+          ? value.value.type === 'scalar'
+            ? value.value.value
+            : undefined
+          : value.type === 'scalar'
+            ? value.value
+            : undefined;
+    if (flag === undefined || !flag.startsWith('hse_') || /[[$@?^]/u.test(flag)) return;
+    const known = findHseName(flag);
+    if (known?.type !== 'flag') {
+      const suggestions = closest(flag, hseFlagNames);
+      report(entry, kind, scope, {
+        code: 'SCRIPT_HSE_UNKNOWN_NAME',
+        status: 'error',
+        message: `The extender has no flag ${flag.slice(0, 128)}${suggestions.length === 0 ? '' : `. Did you mean ${suggestions.join(', ')}?`}`,
+        suggestions,
+      });
+    } else if (known.scope !== family)
+      report(entry, kind, scope, {
+        code: 'SCRIPT_HSE_FLAG_SCOPE',
+        status: 'error',
+        message: `${flag.slice(0, 128)} is a ${known.scope} flag; as a ${family} flag the extender never sees it`,
+        suggestions: [`set_${known.scope}_flag`],
+      });
+  };
   const walk = (block: BlockNode, kind: Kind, scope: string, previous?: string): void => {
     for (const entry of block.entries) {
       signal?.throwIfAborted();
@@ -495,6 +568,23 @@ export async function validateScript(
       const raw = entry.key.value;
       if (raw.startsWith('@')) continue;
       const name = booleanCommands.has(raw) ? raw.toLowerCase() : raw;
+      // FROM and FROM.FROM of an extender on_action are fixed by the extender.
+      if (
+        rootFrom !== undefined &&
+        entry.value.type === 'block' &&
+        /^from(?:\.from)?$/iu.test(raw)
+      ) {
+        const linked = raw.includes('.') ? rootFrom.fromFrom : rootFrom.from;
+        if (linked === null)
+          report(entry, kind, scope, {
+            code: 'SCRIPT_HSE_FROM_UNSET',
+            status: 'warning',
+            message: `The extender sets no ${raw.toUpperCase()} for this on_action`,
+            suggestions: [],
+          });
+        walk(entry.value, kind, linked ?? UNKNOWN_SCOPE, scope);
+        continue;
+      }
       const explicitScope =
         raw === 'ROOT'
           ? rootScope
@@ -596,6 +686,21 @@ export async function validateScript(
         });
         continue;
       }
+      if (signature === undefined && kind === 'trigger' && name.startsWith('hse_')) {
+        const known = isHseTrigger(name);
+        if (known || !/^hse_(?:missing|native)_/u.test(name)) {
+          const suggestions = known ? [] : closest(name, hseTriggers);
+          report(entry, kind, scope, {
+            code: known ? 'SCRIPT_HSE_STUB_MISSING' : 'SCRIPT_HSE_UNKNOWN_NAME',
+            status: 'error',
+            message: known
+              ? `${name} is asked without its stub: ship common/scripted_triggers/${name}.txt, or the game drops the line and the condition passes`
+              : `The extender has no trigger ${name}, and the mod defines none${suggestions.length === 0 ? '' : `. Did you mean ${suggestions.join(', ')}?`}`,
+            suggestions,
+          });
+          continue;
+        }
+      }
       // else_if and else are control flow even where the documentation lists only `if`.
       if (signature === undefined && !conditionals.has(name) && !containers.has(name)) {
         const other = catalogs[kind === 'effect' ? 'trigger' : 'effect'].get(name);
@@ -648,6 +753,16 @@ export async function validateScript(
               : 'Command kind and declared scope match the selected documentation',
         });
         checkIdentifiers(entry, kind, scope);
+        // A file's extender flags are judged by the engine with the whole mod.
+        if (file === undefined) checkHseFlag(entry, kind, scope);
+        if (name === 'create_unit' && kind === 'effect' && scope === 'country')
+          report(entry, kind, scope, {
+            code: 'SCRIPT_CREATE_UNIT_IN_COUNTRY',
+            status: 'error',
+            message:
+              'create_unit creates nothing in a country scope (measured on 1.20.3), although the documentation allows any scope. Wrap it in capital_scope or random_owned_controlled_state with owner = PREV',
+            suggestions: ['capital_scope'],
+          });
       }
       const iterator =
         /^(?:every|random|any|all)_(?:(?:owned|controlled|neighbor)_)?(state|country)$/u.exec(name);
@@ -716,6 +831,7 @@ export async function validateScript(
   if (document.diagnostics.every(({ severity }) => severity !== 'error' && severity !== 'blocker'))
     for (const root of plan.roots) {
       rootScope = root.scope;
+      rootFrom = root.from;
       walk(root.block, root.kind, root.scope);
     }
   const playerText = plan.family === 'snippet' ? undefined : file?.playerText;
@@ -776,6 +892,24 @@ export async function validateScript(
         suggestions: [],
       });
     }
+  for (const finding of file?.rules?.findings ?? []) {
+    // The command walk already named a missing stub or an unknown trigger on this line.
+    if (
+      findings.some(({ code, line }) => code === `SCRIPT_${finding.code}` && line === finding.line)
+    )
+      continue;
+    findings.push({
+      code: finding.code,
+      status: finding.severity === 'error' ? 'error' : 'warning',
+      command: (finding.subject ?? '').slice(0, 256),
+      kind: 'definition',
+      scope: UNKNOWN_SCOPE,
+      line: Math.max(1, finding.line),
+      column: Math.max(1, finding.column),
+      message: finding.message.slice(0, 500),
+      suggestions: [],
+    });
+  }
   const unresolvedCount = findings.filter(({ status }) => status === 'unresolved').length;
   const invalid = findings.some(({ status }) => status === 'error');
   const truncated = visited > commandLimit;
@@ -795,6 +929,7 @@ export async function validateScript(
         locationFor(documentPath, document.lineIndex, block.start, block.end).start.line,
     );
   const partialReasons = [
+    ...(file?.rules?.unchecked === undefined ? [] : [file.rules.unchecked]),
     ...(unresolvedCount > 0
       ? [
           `${unresolvedCount === 1 ? '1 command' : `${unresolvedCount} commands`} could not be resolved (see findings with status unresolved)`,
@@ -837,6 +972,9 @@ export async function validateScript(
       ...(eventPopups === undefined ? [] : (['event_popups'] as const)),
       ...(knownMistakes === undefined ? [] : (['known_mistakes'] as const)),
       ...(identifiers === undefined ? [] : (['identifier_arguments'] as const)),
+      ...(file?.rules === undefined || file.rules.unchecked !== undefined
+        ? []
+        : (['engine_rules'] as const)),
     ],
     parametersChecked: identifiers !== undefined,
     documentation: {

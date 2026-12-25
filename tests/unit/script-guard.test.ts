@@ -136,3 +136,20 @@ describe('script guard', () => {
     expect(result).toMatchObject({ verdict: 'clean', filesChecked: 1, filesOmitted: 2 });
   });
 });
+
+describe('script guard and rules', () => {
+  it('lists a broken extender rule of a guarded file and does not call it clean', () => {
+    const output = scriptGuardDataSchema.parse(
+      inventedNames(
+        report([
+          finding('HSE_STUB_MISSING', 'hse_present', 'events/new.txt', 3),
+          finding('LINT_CONSTANT_BASE_RANDOM', 'constant:a.b', 'events/other.txt', 4),
+        ]),
+        ['events/new.txt'],
+        1,
+      ),
+    );
+    expect(output.verdict).toBe('problems');
+    expect(output.problems).toMatchObject([{ code: 'HSE_STUB_MISSING', line: 3 }]);
+  });
+});

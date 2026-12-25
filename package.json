@@ -95,6 +95,7 @@
     "benchmark:cold": "tsx scripts/benchmark-cold-paths.ts",
     "audit:gate": "tsx scripts/audit-gate.ts",
     "bench": "tsx scripts/bench/cli.ts",
+    "hse:abilities": "tsx scripts/update-hse-abilities.ts",
     "docs:tools": "tsx scripts/generate-tool-docs.ts",
     "docs:examples": "tsx scripts/generate-readme-examples.ts",
     "docs:comparison-examples": "tsx scripts/generate-real-visual-comparisons.ts",
