@@ -46,6 +46,23 @@ pub fn run(analysis: &mut Analysis) {
     dlc(analysis);
     idea_keys(analysis);
     duplicates(analysis);
+    engine_facts(analysis);
+}
+
+fn engine_facts(analysis: &mut Analysis) {
+    let mut out = Vec::new();
+    // A mod that replaces `common/modifiers` loads without the game's file, so nothing is hidden.
+    let game_modifiers = analysis.workspace.loaded_files().any(|(_, file)| {
+        analysis.workspace.layers[file.layer].kind == LayerKind::Game && file.relative.eq_ignore_ascii_case("common/modifiers/00_static_modifiers.txt")
+    });
+    for p in analysis.target_parsed() {
+        for fact in p.facts_broken.iter().filter(|fact| game_modifiers || fact.code != "LINT_MODIFIERS_HIDE_GAME") {
+            let mut f = analysis.finding(fact.code, fact.severity, fact.message.clone(), p.file, fact.start, fact.end);
+            f.subject = Some(fact.subject.clone());
+            out.push(f);
+        }
+    }
+    analysis.findings.extend(out);
 }
 
 fn mutually_exclusive(analysis: &mut Analysis) {
@@ -302,7 +319,8 @@ fn flags(analysis: &mut Analysis) {
                     Severity::Warning,
                     format!("{} flag `{}` is checked but no loaded file sets it, so the check is always false", flag.family, flag.name),
                 ),
-                FlagOp::Set if !checked.contains(&key) && !covered_by(&dynamic_checks, flag.family, &flag.name) => {
+                // The extender itself reads its flags.
+                FlagOp::Set if !crate::hse::is_flag(&flag.name) && !checked.contains(&key) && !covered_by(&dynamic_checks, flag.family, &flag.name) => {
                     ("LINT_FLAG_NEVER_CHECKED", Severity::Info, format!("{} flag `{}` is set but no loaded file checks it", flag.family, flag.name))
                 }
                 _ => continue,

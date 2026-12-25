@@ -80,7 +80,13 @@ export function parseServerSpec(label: string, text: string): ServerSpec {
   }
   const [command, ...args] = words;
   if (command === undefined || command === '') throw new Error(`--server ${label}: empty command`);
-  return { label, command, args, description: text, ...(Object.keys(env).length > 0 ? { env } : {}) };
+  return {
+    label,
+    command,
+    args,
+    description: text,
+    ...(Object.keys(env).length > 0 ? { env } : {}),
+  };
 }
 
 /** Why a spec cannot start, or undefined when its program exists (a bare name is looked up on PATH). */
@@ -125,14 +131,13 @@ async function listProcesses(): Promise<ProcessRow[]> {
       { maxBuffer: 32 * 1024 * 1024, windowsHide: true },
     );
     const parsed = JSON.parse(stdout) as
-      | Array<Record<string, number | null>>
-      | Record<string, number | null>;
+      Array<Record<string, number | null>> | Record<string, number | null>;
     return (Array.isArray(parsed) ? parsed : [parsed]).map((row) => ({
       pid: Number(row.ProcessId),
       ppid: Number(row.ParentProcessId),
-      rssBytes: Number(row.WorkingSetSize ?? 0),
+      rssBytes: row.WorkingSetSize ?? 0,
       // Win32_Process reports the peak in kilobytes.
-      peakBytes: Number(row.PeakWorkingSetSize ?? 0) * 1024,
+      peakBytes: (row.PeakWorkingSetSize ?? 0) * 1024,
     }));
   }
   const { stdout } = await execFileAsync('ps', ['-A', '-o', 'pid=,ppid=,rss='], {
@@ -248,8 +253,8 @@ export async function launchBenchServer(
     closed = true;
   };
   const started = performance.now();
-  let initializeMs = 0;
-  let toolsListMs = 0;
+  let initializeMs: number;
+  let toolsListMs: number;
   let listed: Awaited<ReturnType<Client['listTools']>>;
   try {
     await client.connect(transport, { timeout: STARTUP_TIMEOUT_MS });
