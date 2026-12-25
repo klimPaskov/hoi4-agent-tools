@@ -330,7 +330,8 @@ async function rustAnswer(on: Side, item: Case): Promise<Answer> {
   const milliseconds = performance.now() - started;
   const source = await sourceAfter(on, item);
   const value = outcome.ok
-    ? toolResult(outcome.response.result as Parameters<typeof toolResult>[0]).structuredContent
+    ? toolResult(outcome.response.result as unknown as Parameters<typeof toolResult>[0])
+        .structuredContent
     : errorResult(
         outcome.kind === 'error'
           ? new ServiceError(outcome.code, outcome.message, outcome.details)
