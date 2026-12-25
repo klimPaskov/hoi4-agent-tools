@@ -203,7 +203,7 @@ export const referenceTools = [
     name: 'hoi4.compat_check',
     title: 'Check a mod against another mod or a game patch',
     description:
-      'mod: compare this mod with another in both load orders: files at the same path and who wins, duplicate ids, definitions and hooks dropped, replace_path losses, and which order loses less. patch: store the vanilla files the mod overrides and list those a game update changed. Example: {"mode":"mod","other":"my_other_mod"} or {"mode":"patch"}',
+      'mod: this mod against another in both load orders: same paths, duplicate ids, dropped definitions, removed references, replace_path losses. playset: references an ordered mod list no longer defines. Unregistered Workshop mods go by number or folder. patch: overridden vanilla files a game update changed. Never proves compatibility. Example: {"mode":"mod","other":"my_other_mod"} or {"mode":"playset","playset":["1521695605"]}',
     inputSchema: compatCheckRequestSchema,
     outputSchema: strictOperationResultSchema(compatCheckDataSchema),
     annotations: readOnly,

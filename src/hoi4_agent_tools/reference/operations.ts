@@ -49,7 +49,7 @@ import { modIndex } from './mod-index.js';
 import { listSkills, loadSkill } from './skills.js';
 import { skillDataSchema, skillRequestSchema } from '../schemas/skill.js';
 import { inspectLocalisation } from '../localisation/inspect.js';
-import { checkModCompatibility } from './compat.js';
+import { checkModCompatibility, checkPlaysetCompatibility } from './compat.js';
 import { checkPatchCompatibility } from './compat-patch.js';
 import {
   compatCheckDataSchema,
@@ -612,18 +612,20 @@ export class ReferenceToolService {
     }
     if (name === 'hoi4.compat_check') {
       const checked = compatCheckDataSchema.parse(data);
-      result.code = checked.mode === 'mod' ? 'COMPAT_MOD_CHECKED' : 'COMPAT_PATCH_CHECKED';
-      if (checked.mode === 'mod')
+      result.code =
+        checked.mode === 'mod'
+          ? 'COMPAT_MOD_CHECKED'
+          : checked.mode === 'playset'
+            ? 'COMPAT_PLAYSET_CHECKED'
+            : 'COMPAT_PATCH_CHECKED';
+      if (checked.mode !== 'patch') {
+        const passed =
+          checked.verdict === 'no_conflicts' || checked.verdict === 'no_missing_references';
         result.validation = {
-          passed: checked.verdict === 'no_conflicts',
-          checks: [
-            {
-              id: 'mod-compatibility',
-              passed: checked.verdict === 'no_conflicts',
-              message: checked.summary,
-            },
-          ],
+          passed,
+          checks: [{ id: 'mod-compatibility', passed, message: checked.summary }],
         };
+      }
     }
     if (name === 'hoi4.localisation_inspect') {
       const inspected = localisationInspectDataSchema.parse(data);
@@ -1084,9 +1086,11 @@ export class ReferenceToolService {
     principal: string | undefined,
     signal?: AbortSignal,
   ): Promise<CompatCheckData> {
-    return input.mode === 'mod'
-      ? checkModCompatibility(this.engine, workspace, input, principal, signal)
-      : checkPatchCompatibility(workspace, input, signal);
+    if (input.mode === 'mod')
+      return checkModCompatibility(this.engine, workspace, input, principal, signal);
+    if (input.mode === 'playset')
+      return checkPlaysetCompatibility(this.engine, workspace, input, principal, signal);
+    return checkPatchCompatibility(workspace, input, signal);
   }
 
   private async validateScript(

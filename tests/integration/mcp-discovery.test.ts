@@ -23,7 +23,8 @@ const close: Array<() => Promise<void>> = [];
 // 112,384: raised by 512 bytes for the map_inspect look layer (issue 392).
 // 115,456: raised by 3,072 bytes for hoi4.oob_write (458-byte description, compact input schema; about 3,034 bytes listed).
 // 115,712: raised by 256 bytes for event window lists in event_render (maxWindows, afterEventId); the list is 115,540 bytes.
-const toolsListByteBudget = 115_712;
+// 116,736: raised by 1 KiB for compat_check playset mode (issues 348 to 350).
+const toolsListByteBudget = 116_736;
 const singleToolByteBudget = 8_192;
 const toolInputSchemaByteBudget = 6_144;
 const toolOutputSchemaByteBudget = 2_048;

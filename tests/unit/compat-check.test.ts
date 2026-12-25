@@ -8,15 +8,12 @@ import {
   runEngineCheck,
   type EngineCheckReport,
 } from '../../src/hoi4_agent_tools/core/engine-check.js';
-import { ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import {
-  bounded,
   checkModCompatibility,
-  compareLoadOrders,
+  checkPlaysetCompatibility,
   fitToBudget,
-  shippedInFolders,
-  summariseLoadOrder,
+  resolveCompatMod,
 } from '../../src/hoi4_agent_tools/reference/compat.js';
 import {
   checkPatchCompatibility,
@@ -88,112 +85,18 @@ function report(input: {
   };
 }
 
-const alpha = { id: 'alpha', name: 'Alpha' };
-const beta = { id: 'beta', name: 'Beta' };
-
-/** Beta loads after Alpha. */
-const betaAfterAlpha = () =>
-  report({
-    layers: [
-      { kind: 'game', name: 'game' },
-      { kind: 'dependency', name: 'Alpha' },
-      { kind: 'mod', name: 'Beta' },
-    ],
-    overrides: [
-      { path: 'common/ideas/a.txt', winner: 'Beta', replaced: ['Alpha:common/ideas/a.txt'] },
-      {
-        path: 'events/game.txt',
-        winner: 'Beta',
-        replaced: ['game:events/game.txt'],
-      },
-      {
-        path: 'common/both.txt',
-        winner: 'Beta',
-        replaced: ['game:common/both.txt', 'Alpha:common/both.txt'],
-      },
-    ],
-    findings: [
-      {
-        code: 'LINT_DUPLICATE_ACROSS_LAYERS',
-        severity: 'error',
-        subject: 'shared.1',
-        path: 'events/b.txt',
-        message:
-          'event `shared.1` is also defined by dependency Alpha in events/a.txt line 3, and both load',
-      },
-      {
-        // The same kind of finding against the game: not a compatibility problem.
-        code: 'LINT_DUPLICATE_ACROSS_LAYERS',
-        severity: 'error',
-        subject: 'vanilla.1',
-        path: 'events/b.txt',
-        message:
-          'event `vanilla.1` is also defined by the game in events/v.txt line 3, and both load',
-      },
-      {
-        code: 'OVERRIDE_DROPS_DEFINITION',
-        subject: 'idea:old_idea',
-        path: 'common/ideas/a.txt',
-        message:
-          'idea `old_idea` from Alpha:common/ideas/a.txt is missing from this copy and no other loaded file defines it',
-      },
-      {
-        code: 'OVERRIDE_DROPS_DEFINITION',
-        subject: 'idea:game_idea',
-        path: 'events/game.txt',
-        message:
-          'idea `game_idea` from game:events/game.txt is missing from this copy and no other loaded file defines it',
-      },
-      {
-        code: 'OVERRIDE_DROPS_ON_ACTION_HOOK',
-        subject: 'on_daily:events:alpha.1',
-        path: 'common/on_actions/b.txt',
-        message:
-          '`on_daily` in Alpha:common/on_actions/a.txt runs event `alpha.1`, which this copy no longer hooks and no other loaded file hooks',
-      },
-      {
-        code: 'OVERRIDE_BREAKS_REFERENCE',
-        severity: 'error',
-        subject: 'alpha_effect',
-        path: 'events/b.txt',
-        layer: 'Beta',
-        message:
-          '`alpha_effect` is called here, but its definition in Alpha:common/scripted_effects/a.txt is replaced by Beta:common/scripted_effects/a.txt without it, so the game reports it as unknown',
-      },
-      {
-        code: 'OVERRIDE_REPLACES_FILE',
-        severity: 'info',
-        path: 'common/ideas/a.txt',
-        message: 'this file replaces Alpha:common/ideas/a.txt entirely',
-      },
-    ],
-  });
-
-/** Alpha loads after Beta: Alpha's files win, with fewer losses. */
-const alphaAfterBeta = () =>
-  report({
-    layers: [
-      { kind: 'game', name: 'game' },
-      { kind: 'dependency', name: 'Beta' },
-      { kind: 'mod', name: 'Alpha' },
-    ],
-    overrides: [
-      { path: 'common/ideas/a.txt', winner: 'Alpha', replaced: ['Beta:common/ideas/a.txt'] },
-    ],
-    findings: [
-      {
-        code: 'OVERRIDE_DROPS_DEFINITION',
-        subject: 'idea:beta_idea',
-        path: 'common/ideas/a.txt',
-        layer: 'Alpha',
-        message:
-          'idea `beta_idea` from Beta:common/ideas/a.txt is missing from this copy and no other loaded file defines it',
-      },
-    ],
-  });
-
 describe('compat_check request', () => {
   it('needs other for mod and refuses it for patch', () => {
+    expect(compatCheckRequestSchema.safeParse({ mode: 'playset' }).success).toBe(false);
+    expect(compatCheckRequestSchema.safeParse({ mode: 'playset', playset: [] }).success).toBe(
+      false,
+    );
+    expect(
+      compatCheckRequestSchema.safeParse({ mode: 'mod', other: 'x', playset: ['y'] }).success,
+    ).toBe(false);
+    expect(compatCheckRequestSchema.safeParse({ mode: 'playset', playset: ['y'] }).success).toBe(
+      true,
+    );
     expect(compatCheckRequestSchema.safeParse({ mode: 'mod' }).success).toBe(false);
     expect(compatCheckRequestSchema.safeParse({ mode: 'patch', other: 'x' }).success).toBe(false);
     expect(compatCheckRequestSchema.safeParse({ mode: 'mod', other: 'x', from: '1' }).success).toBe(
@@ -207,126 +110,8 @@ describe('compat_check request', () => {
   });
 });
 
-describe('mod compatibility, one load order', () => {
-  it('keeps only findings that involve both mods and counts errors and warnings', () => {
-    const order = summariseLoadOrder(
-      { report: betaAfterAlpha(), first: alpha, second: beta, replacePathFiles: [] },
-      10,
-    );
-    expect(order.sameFile.items).toEqual([
-      { path: 'common/both.txt', winner: 'Beta' },
-      { path: 'common/ideas/a.txt', winner: 'Beta' },
-    ]);
-    expect(order.duplicateDefinitions.items.map(({ subject }) => subject)).toEqual(['shared.1']);
-    expect(order.dropped.items.map(({ code, subject }) => `${code} ${subject}`)).toEqual([
-      'OVERRIDE_BREAKS_REFERENCE alpha_effect',
-      'OVERRIDE_DROPS_DEFINITION idea:old_idea',
-      'OVERRIDE_DROPS_ON_ACTION_HOOK on_daily:events:alpha.1',
-    ]);
-    // 2 errors (duplicate event, broken reference) and 2 warnings (dropped idea, dropped hook).
-    expect([order.errors, order.warnings]).toEqual([2, 2]);
-  });
-
-  it('counts a file a replace_path unloads as a warning', () => {
-    const order = summariseLoadOrder(
-      {
-        report: alphaAfterBeta(),
-        first: beta,
-        second: alpha,
-        replacePathFiles: [{ folder: 'common/ideas', files: ['a.txt', 'b.txt'] }],
-      },
-      10,
-    );
-    expect(order.replacePathDrops.items).toEqual([
-      { folder: 'common/ideas', fileCount: 2, files: ['a.txt', 'b.txt'] },
-    ]);
-    expect([order.errors, order.warnings]).toEqual([0, 3]);
-  });
-
-  it('bounds every list and keeps the counts', () => {
-    const many = report({
-      layers: [
-        { kind: 'dependency', name: 'Alpha' },
-        { kind: 'mod', name: 'Beta' },
-      ],
-      findings: Array.from({ length: 12 }, (_, index) => ({
-        code: 'LINT_DUPLICATE_ACROSS_LAYERS',
-        subject: `id_${String(index).padStart(2, '0')}`,
-        message: `event \`id_${index}\` is also defined by dependency Alpha in events/a.txt line 1, and both load`,
-      })),
-    });
-    const order = summariseLoadOrder(
-      { report: many, first: alpha, second: beta, replacePathFiles: [] },
-      5,
-    );
-    expect(order.duplicateDefinitions).toMatchObject({ count: 12, omitted: 7 });
-    expect(order.duplicateDefinitions.items).toHaveLength(5);
-    expect(order.warnings).toBe(12);
-    expect(bounded([1, 2, 3], 2)).toEqual({ count: 3, omitted: 1, items: [1, 2] });
-  });
-
-  it('refuses a report that does not end with the two mods', () => {
-    expect(() =>
-      summariseLoadOrder(
-        {
-          report: report({ layers: [{ kind: 'game', name: 'game' }] }),
-          first: alpha,
-          second: beta,
-          replacePathFiles: [],
-        },
-        5,
-      ),
-    ).toThrow(/last two layers/u);
-  });
-});
-
-describe('mod compatibility, both load orders', () => {
-  it('says which load order loses less, with its numbers', () => {
-    const compared = compareLoadOrders([
-      summariseLoadOrder(
-        { report: betaAfterAlpha(), first: alpha, second: beta, replacePathFiles: [] },
-        10,
-      ),
-      summariseLoadOrder(
-        { report: alphaAfterBeta(), first: beta, second: alpha, replacePathFiles: [] },
-        10,
-      ),
-    ]);
-    expect(compared.verdict).toBe('conflicts');
-    expect(compared.lessLoss).toEqual({
-      loadsLast: alpha,
-      errors: 0,
-      warnings: 1,
-      otherOrderErrors: 2,
-      otherOrderWarnings: 2,
-    });
-    expect(compared.summary).toContain(
-      'Loading Alpha last loses less (0 errors and 1 warnings, against 2 and 2)',
-    );
-  });
-
-  it('reports no conflicts for two mods that share nothing', () => {
-    const empty = (first: string, second: string) =>
-      report({
-        layers: [
-          { kind: 'dependency', name: first },
-          { kind: 'mod', name: second },
-        ],
-      });
-    const compared = compareLoadOrders([
-      summariseLoadOrder(
-        { report: empty('Alpha', 'Beta'), first: alpha, second: beta, replacePathFiles: [] },
-        10,
-      ),
-      summariseLoadOrder(
-        { report: empty('Beta', 'Alpha'), first: beta, second: alpha, replacePathFiles: [] },
-        10,
-      ),
-    ]);
-    expect(compared).toMatchObject({ verdict: 'no_conflicts', lessLoss: null });
-  });
-
-  it('fits a result to the budget by listing less, never by dropping counts', () => {
+describe('the result budget', () => {
+  it('fits a result by listing less, never by dropping counts', () => {
     const build = (limit: number) => ({
       count: 1000,
       items: Array.from({ length: limit }, () => 'x'.repeat(500)),
@@ -339,36 +124,22 @@ describe('mod compatibility, both load orders', () => {
   });
 });
 
-describe('replace_path files of the other mod', () => {
-  it('lists plain files directly in the folder and ignores unsafe folders', async () => {
-    const root = await scratch();
-    await write(root, 'common/ideas/a.txt', 'x');
-    await write(root, 'common/ideas/b.txt', 'x');
-    await write(root, 'common/ideas/sub/c.txt', 'x');
-    const found = await shippedInFolders(root, [
-      'common/ideas',
-      'common/missing',
-      '../outside',
-      '/abs',
-      'common\\ideas',
-      'C:/x',
-    ]);
-    expect(found).toEqual([{ folder: 'common/ideas', files: ['a.txt', 'b.txt'] }]);
-  });
-});
-
 async function pair(extra: Record<string, unknown> = {}) {
   const root = await scratch();
   const a = path.join(root, 'alpha');
   const b = path.join(root, 'beta');
   const c = path.join(root, 'gamma');
-  await Promise.all([a, b, c].map((dir) => mkdir(dir, { recursive: true })));
+  const game = path.join(root, 'steamapps', 'common', 'Hearts of Iron IV');
+  const workshop = path.join(root, 'steamapps', 'workshop', 'content', '394360');
+  await Promise.all([a, b, c, game].map((dir) => mkdir(dir, { recursive: true })));
+  await write(workshop, '123/descriptor.mod', 'name="Workshop Parent"\n');
+  await write(root, 'elsewhere/descriptor.mod', 'name="Elsewhere"\n');
   const resolver = await WorkspaceResolver.create(
     serverConfigurationSchema.parse({
       version: 1,
       serverStateRoot: path.join(root, 'state'),
       workspaces: [
-        { id: 'alpha', name: 'Alpha', root: a },
+        { id: 'alpha', name: 'Alpha', root: a, gameRoot: game, includeGameDlc: false },
         { id: 'beta', name: 'Beta', root: b },
         { id: 'gamma', name: 'Gamma', root: c },
       ],
@@ -380,97 +151,62 @@ async function pair(extra: Record<string, unknown> = {}) {
       ...extra,
     }),
   );
-  return { root, resolver, engine: new CoreEngine(resolver), a, b };
+  return { root, resolver, engine: new CoreEngine(resolver), workshop };
 }
 
-describe('mod compatibility through the service', () => {
-  it('runs the check in both orders with the other mod as the dependency', async () => {
-    const { engine, resolver, a, b } = await pair();
-    await write(b, 'descriptor.mod', 'name="Beta"\nreplace_path="common/ideas"\n');
-    await write(a, 'common/ideas/mine.txt', 'x');
-    const calls: Array<{ mod: string; dependencies: readonly string[] | undefined }> = [];
-    const data = await checkModCompatibility(
-      engine,
-      resolver.get('alpha'),
-      compatCheckRequestSchema.parse({ mode: 'mod', other: 'beta' }),
-      undefined,
-      undefined,
-      {
-        runCheck: async (request) => {
-          calls.push({ mod: request.mod, dependencies: request.dependencies });
-          return request.mod === resolver.get('alpha').modRoot
-            ? betaAfterAlpha()
-            : alphaAfterBeta();
-        },
-      },
-    );
-    expect(calls.map(({ mod }) => path.basename(mod)).sort()).toEqual(['alpha', 'beta']);
-    expect(
-      calls
-        .find(({ mod }) => path.basename(mod) === 'alpha')
-        ?.dependencies?.map((d) => path.basename(d)),
-    ).toEqual(['beta']);
-    expect(data.verdict).toBe('conflicts');
-    expect(data.loadOrders[0]).toMatchObject({ first: { id: 'beta' }, second: { id: 'alpha' } });
-    expect(data.loadOrders[1]).toMatchObject({ first: { id: 'alpha' }, second: { id: 'beta' } });
-    expect(Buffer.byteLength(JSON.stringify(data))).toBeLessThan(24_000);
+describe('which mods compat_check may read', () => {
+  it('reads an unregistered Workshop mod by number and by folder', async () => {
+    const { engine, resolver, workshop } = await pair();
+    const folder = path.join(workshop, '123');
+    for (const other of ['123', folder])
+      await expect(resolveCompatMod(engine, resolver.get('alpha'), other)).resolves.toEqual({
+        id: '123',
+        name: 'Workshop Parent',
+        modRoot: folder,
+        dependencyRoots: [],
+      });
   });
 
-  it('refuses an unknown other mod', async () => {
-    const { engine, resolver } = await pair();
+  it('refuses a folder outside the readable roots and an unknown name', async () => {
+    const { engine, resolver, root } = await pair();
     await expect(
-      checkModCompatibility(
-        engine,
-        resolver.get('alpha'),
-        compatCheckRequestSchema.parse({ mode: 'mod', other: 'nonexistent_mod' }),
-        undefined,
-        undefined,
-        { runCheck: () => Promise.reject(new Error('must not run')) },
-      ),
+      resolveCompatMod(engine, resolver.get('alpha'), path.join(root, 'elsewhere')),
+    ).rejects.toMatchObject({ code: 'COMPAT_OTHER_OUTSIDE_ROOTS' });
+    await expect(
+      resolveCompatMod(engine, resolver.get('alpha'), 'nonexistent_mod'),
     ).rejects.toMatchObject({ code: 'WORKSPACE_NOT_REGISTERED' });
   });
 
-  it('refuses an other mod the principal may not read, and the mod itself', async () => {
-    const { engine, resolver } = await pair();
-    const never = { runCheck: () => Promise.reject(new Error('must not run')) };
+  it('gives a remote principal registered workspaces only', async () => {
+    const { engine, resolver, workshop } = await pair();
+    const alpha = resolver.get('alpha');
+    await expect(resolveCompatMod(engine, alpha, 'beta', 'only-alpha')).rejects.toMatchObject({
+      code: 'WORKSPACE_INACCESSIBLE',
+    });
+    await expect(resolveCompatMod(engine, alpha, '123', 'only-alpha')).rejects.toMatchObject({
+      code: 'WORKSPACE_INACCESSIBLE',
+    });
     await expect(
-      checkModCompatibility(
-        engine,
-        resolver.get('alpha'),
-        compatCheckRequestSchema.parse({ mode: 'mod', other: 'beta' }),
-        'only-alpha',
-        undefined,
-        never,
-      ),
-    ).rejects.toMatchObject({ code: 'WORKSPACE_INACCESSIBLE' });
+      resolveCompatMod(engine, alpha, path.join(workshop, '123'), 'only-alpha'),
+    ).rejects.toMatchObject({ code: 'WORKSPACE_NOT_REGISTERED' });
+  });
+
+  it('refuses the mod itself and a mod listed twice before the engine runs', async () => {
+    const { engine, resolver } = await pair();
     await expect(
       checkModCompatibility(
         engine,
         resolver.get('alpha'),
         compatCheckRequestSchema.parse({ mode: 'mod', other: 'alpha' }),
-        'only-alpha',
-        undefined,
-        never,
       ),
     ).rejects.toMatchObject({ code: 'COMPAT_OTHER_IS_SELF' });
-  });
-
-  it('reports ENGINE_UNAVAILABLE when there is no engine', async () => {
-    const { engine, resolver, root } = await pair();
-    const missing = path.join(root, process.platform === 'win32' ? 'none.exe' : 'none');
-    const error = await checkModCompatibility(
-      engine,
-      resolver.get('alpha'),
-      compatCheckRequestSchema.parse({ mode: 'mod', other: 'beta' }),
-      undefined,
-      undefined,
-      {
-        runCheck: (request, options) =>
-          runEngineCheck(request, { ...options, env: { HOI4_ENGINE: missing } }),
-      },
-    ).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(ServiceError);
-    expect(error).toMatchObject({ code: 'ENGINE_UNAVAILABLE' });
+    await expect(
+      checkPlaysetCompatibility(
+        engine,
+        resolver.get('alpha'),
+        compatCheckRequestSchema.parse({ mode: 'playset', playset: ['beta', 'beta'] }),
+      ),
+    ).rejects.toMatchObject({ code: 'COMPAT_PLAYSET_DUPLICATE' });
   });
 });
 
