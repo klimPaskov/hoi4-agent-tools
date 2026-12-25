@@ -27,16 +27,20 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod baseline;
+pub mod gameplay;
 pub mod landmass;
 pub mod model;
 pub mod ops;
 pub mod parse;
 pub mod positions;
 pub mod quality;
+pub mod references;
 pub mod relief;
 pub mod render;
 pub mod supply;
+pub mod tool;
 pub mod validate;
+pub mod world;
 pub mod write;
 
 use model::{MapError, MapIndex, SourceRoots};
@@ -248,4 +252,6 @@ pub fn register(registry: &mut Registry) {
         Ok((header, bytes)) => OpResponse::ok_with_payload(header, bytes),
         Err(error) => OpResponse { result: Err(error.to_json()), payload: Vec::new() },
     });
+    quality::register(registry);
+    tool::register(registry);
 }

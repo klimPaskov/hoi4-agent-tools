@@ -343,6 +343,38 @@ pub fn as_id(value: f64) -> Option<i64> {
     (value.fract() == 0.0 && value.abs() < 9e15).then_some(value as i64)
 }
 
+/// One victory point of an active state (`IndexedVictoryPoint`).
+#[derive(Clone, Debug)]
+pub struct IndexedVictoryPoint {
+    pub state_id: i64,
+    pub province_id: i64,
+    pub value: f64,
+}
+
+/// One entry of an active localisation file (`IndexedMapLocalisationEntry`).
+#[derive(Clone, Debug)]
+pub struct LocalisationRecord {
+    /// The scanned file, by index into [`MapIndex::files`].
+    pub file: usize,
+    pub language: String,
+    pub key: String,
+    pub value: String,
+    pub line: u32,
+}
+
+/// A province with a naval base (`PortRecord`).
+#[derive(Clone, Debug)]
+pub struct PortRecord {
+    pub state_id: i64,
+    pub province_id: i64,
+    pub level: f64,
+    pub coastal: bool,
+    /// The `naval_base_spawn` building positions in the province, by ordinal.
+    pub positions: Vec<usize>,
+    /// Distinct, ascending.
+    pub adjacent_sea_province_ids: Vec<f64>,
+}
+
 /// `MapWorkspaceIndex`.
 pub struct MapIndex {
     /// Every scanned file, shadowed ones included, in the order given.
@@ -368,7 +400,17 @@ pub struct MapIndex {
     states_by_province: HashMap<i64, Vec<usize>>,
     pub regions: Vec<StrategicRegionRecord>,
     regions_by_id: HashMap<i64, usize>,
+    regions_by_province: HashMap<i64, Vec<usize>>,
+    /// `victoryPointsByProvince`, in first-insertion order of the provinces.
+    pub victory_points_by_province: OrderedMap<i64, Vec<IndexedVictoryPoint>>,
+    /// `provinceBuildingsByProvince`: per province, the states (by index) that list buildings
+    /// for it, in state order.
+    pub province_buildings_by_province: OrderedMap<i64, Vec<usize>>,
     pub localisation_keys: HashSet<String>,
+    /// `localisationEntries`: every entry of the active localisation files, in file order.
+    pub localisation_entries: Vec<LocalisationRecord>,
+    /// `ports`: provinces with a naval base, in `provinceBuildingsByProvince` order.
+    pub ports: Vec<PortRecord>,
     pub province_bitmap_file: Option<usize>,
     pub province_bitmap: Option<BmpImage>,
     pub raster: Option<Raster>,
@@ -509,7 +551,12 @@ impl MapIndex {
             states_by_province: HashMap::new(),
             regions: Vec::new(),
             regions_by_id: HashMap::new(),
+            regions_by_province: HashMap::new(),
+            victory_points_by_province: OrderedMap::default(),
+            province_buildings_by_province: OrderedMap::default(),
             localisation_keys: HashSet::new(),
+            localisation_entries: Vec::new(),
+            ports: Vec::new(),
             province_bitmap_file: None,
             province_bitmap: None,
             raster: None,
@@ -729,6 +776,16 @@ impl MapIndex {
             for &province in &state.provinces {
                 self.states_by_province.entry(province).or_default().push(i);
             }
+            for point in &state.victory_points {
+                self.victory_points_by_province.entry(point.province_id, Vec::new).push(IndexedVictoryPoint {
+                    state_id: state.id,
+                    province_id: point.province_id,
+                    value: point.value,
+                });
+            }
+            for (&province, _) in state.province_buildings.iter() {
+                self.province_buildings_by_province.entry(province, Vec::new).push(i);
+            }
         }
 
         let region_files: Vec<usize> = self.active.iter().copied().filter(|&f| self.is_region_file(&self.files[f].relative_path)).collect();
@@ -749,6 +806,9 @@ impl MapIndex {
         }
         for (i, region) in self.regions.iter().enumerate() {
             self.regions_by_id.entry(region.id).or_insert(i);
+            for &province in &region.provinces {
+                self.regions_by_province.entry(province).or_default().push(i);
+            }
         }
 
         let continent_name = self.selector("continent", "continent.txt")?;
@@ -857,16 +917,70 @@ impl MapIndex {
             if !in_roots(&f.relative_path, &self.roots.localisation) || !normalized_path(&f.relative_path).ends_with(".yml") {
                 continue;
             }
-            let (keys, findings) = script::localisation(&f.bytes, &f.display_path);
+            let (entries, findings) = script::localisation_entries(&f.bytes, &f.display_path);
             if matches!(f.root_kind, RootKind::Mod | RootKind::Fixture) {
                 for d in findings {
                     add_map_diagnostic(&mut self.diagnostics, d, None);
                 }
             }
-            budget.localisation(keys.len())?;
-            self.localisation_keys.extend(keys);
+            budget.localisation(entries.len())?;
+            for entry in entries {
+                self.localisation_keys.insert(format!("{}:{}", entry.language, entry.key));
+                self.localisation_entries.push(LocalisationRecord { file, language: entry.language, key: entry.key, value: entry.value, line: entry.line });
+            }
         }
+        self.derive_ports();
         Ok(())
+    }
+
+    /// The ports of the index: every province whose naval base levels sum above zero, with the
+    /// `naval_base_spawn` positions of its first listing state (`MapWorkspaceIndex` constructor).
+    fn derive_ports(&mut self) {
+        let mut positions_by_state_province: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (ordinal, position) in self.building_positions.iter().enumerate() {
+            if position.building != "naval_base_spawn" {
+                continue;
+            }
+            let Some(province) = self.province_at(position.x, position.z) else { continue };
+            positions_by_state_province.entry((position.state_id, province)).or_default().push(ordinal);
+        }
+        let mut ports = Vec::new();
+        for (&province, states) in self.province_buildings_by_province.iter() {
+            let level: f64 = states
+                .iter()
+                .map(|&state| {
+                    self.states[state].province_buildings.get(&province).and_then(|buildings| buildings.get(&"naval_base".to_string()).copied()).unwrap_or(0.0)
+                })
+                .sum();
+            if level <= 0.0 {
+                continue;
+            }
+            let Some(&first) = states.first() else { continue };
+            let state_id = self.states[first].id;
+            let positions = positions_by_state_province.get(&(state_id, province)).cloned().unwrap_or_default();
+            let mut adjacent: Vec<f64> = positions.iter().map(|&p| self.building_positions[p].adjacent_sea_province).collect();
+            adjacent.sort_by(f64::total_cmp);
+            adjacent.dedup();
+            ports.push(PortRecord { state_id, province_id: province, level, coastal: self.coastal(province), positions, adjacent_sea_province_ids: adjacent });
+        }
+        self.ports = ports;
+    }
+
+    /// `regionForProvince`: the strategic regions listing a province, by index.
+    pub fn regions_of(&self, province: i64) -> &[usize] {
+        self.regions_by_province.get(&province).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn region(&self, id: i64) -> Option<&StrategicRegionRecord> {
+        self.regions_by_id.get(&id).map(|&i| &self.regions[i])
+    }
+
+    pub fn region_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.regions_by_id.keys().copied()
+    }
+
+    pub fn definition_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.definitions_by_id.keys().copied()
     }
 
     /// The index in the shape `map.index` answers: counts, records and the model's findings.
