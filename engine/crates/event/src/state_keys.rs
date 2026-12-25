@@ -2,7 +2,7 @@
 //!
 //! Adapted from `src/hoi4_agent_tools/event/state-keys.ts` at the port branch.
 
-use serde_json::Value;
+use crate::val::Value;
 
 const SCOPE_KINDS: [&str; 8] = ["country", "state", "province", "unit_leader", "operative", "character", "global", "unknown"];
 
@@ -102,7 +102,7 @@ pub fn has_unknown_saved_scope_storage(value: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use crate::val::json;
 
     use super::*;
 
