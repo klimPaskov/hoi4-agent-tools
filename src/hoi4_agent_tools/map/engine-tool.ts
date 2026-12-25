@@ -1,6 +1,8 @@
 import { z } from 'zod/v4';
 import type { CoreEngine } from '../core/engine.js';
 import { callEngineOperation } from '../core/engine-operation.js';
+import { inlinePicture } from '../core/inline-picture.js';
+import { setInlineImages } from '../core/operation-result.js';
 import type { ServiceResult } from '../core/result.js';
 import type { MapInspectToolRequest } from '../schemas/map-requests.js';
 import { MAP_VIEW_FIELDS } from '../schemas/map-requests.js';
@@ -13,10 +15,8 @@ import type { MapOperationContext } from './tool-operations.js';
  * publishes the artifacts itself, and answers the `OperationResult` before MCP shaping. A
  * missing engine or an answer out of shape is `ENGINE_UNAVAILABLE`; nothing falls back.
  *
- * The engine answers the lookup, the rendered views and the full inspection with validation,
- * catalog, matches, selected records, row runs, the overview and the baseline fingerprint. A
- * request with a part it does not answer yet (references, quality, lands, allocation previews or
- * the border-quality overlay) still runs in TypeScript until that part is ported.
+ * The engine answers every inspection whole. The one thing it leaves to this side is the inline
+ * picture of the answer, scaled here from the PNG artifact the engine stored.
  */
 export const MAP_INSPECT_TOOL_OP = 'tool.map_inspect';
 
@@ -34,14 +34,26 @@ const toolResultSchema = z.looseObject({
   data: z.record(z.string(), z.unknown()),
 });
 
-/** Whether the engine answers this inspection whole. */
-export function engineAnswersMapInspect(input: MapInspectToolRequest): boolean {
-  if (MAP_VIEW_FIELDS.some((field) => input[field] !== undefined))
-    return !(input.overlays ?? []).includes('border-quality');
-  if (input.lookupOnly) return true;
-  return (
-    !input.references && !input.quality && !input.lands && input.allocationRequests.length === 0
+/** The picture an inspection carries inline: the rendered view, or the overview. */
+async function inlineMapPicture(
+  engine: CoreEngine,
+  result: ServiceResult<Record<string, unknown>>,
+  context: MapOperationContext,
+): Promise<void> {
+  const prefix = result.code === 'MAP_RENDERED' ? 'map-' : 'map-overview.';
+  if (result.code !== 'MAP_RENDERED' && result.data?.overviewRendered !== true) return;
+  const picture = result.artifacts.find(
+    ({ name }) => name.startsWith(prefix) && name.endsWith('.png'),
   );
+  if (picture === undefined) return;
+  const config = engine.resolver.config();
+  const stored = await engine.artifacts.readLogical(
+    engine.resolver.get(context.workspaceId, context.principal),
+    picture.uri,
+    { mimeType: 'image/png', maxBytes: config.artifactMaxSingleBytes, maxChunks: 1_024 },
+    context.signal,
+  );
+  setInlineImages(result, [await inlinePicture(stored.bytes)]);
 }
 
 export async function engineInspectMap(
@@ -84,5 +96,7 @@ export async function engineInspectMap(
         ? 'Map lookup complete'
         : 'Map inspection complete',
   );
-  return answer.result as unknown as ServiceResult<Record<string, unknown>>;
+  const result = answer.result as unknown as ServiceResult<Record<string, unknown>>;
+  await inlineMapPicture(engine, result, context);
+  return result;
 }

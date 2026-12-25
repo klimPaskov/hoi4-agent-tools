@@ -4,22 +4,15 @@ import { idleCacheLifetime } from '../core/idle-cache-lifetime.js';
 import type { JobOperations } from '../core/job-executor.js';
 import { errorResult, toolResult } from '../core/operation-result.js';
 import { ServiceError, type ServiceResult } from '../core/result.js';
-import {
-  MAP_VIEW_FIELDS,
-  mapInspectRequestSchema,
-  mapRewriteRequestSchema,
-} from '../schemas/map-requests.js';
+import { mapInspectRequestSchema, mapRewriteRequestSchema } from '../schemas/map-requests.js';
 import { AgentNudger } from './service.js';
-import { engineAnswersMapInspect, engineInspectMap } from './engine-tool.js';
+import { engineInspectMap } from './engine-tool.js';
 import {
-  inspectMap,
   completeMapRewrite,
   normalizeMapInspectRequest,
-  normalizeMapRenderRequest,
   normalizeMapRewriteRequest,
   prepareMapRewrite,
   previewMapRewrite,
-  renderMapView,
   type MapOperationContext,
 } from './tool-operations.js';
 
@@ -77,23 +70,7 @@ export function registerMapJobs(operations: JobOperations, engine: CoreEngine): 
     'hoi4.map_inspect',
     mapInspectRequestSchema,
     normalizeMapInspectRequest,
-    (nudger, input, context) =>
-      engineAnswersMapInspect(input)
-        ? engineInspectMap(engine, input, context)
-        : MAP_VIEW_FIELDS.some((field) => input[field] !== undefined)
-          ? renderMapView(
-              nudger,
-              normalizeMapRenderRequest({
-                workspaceId: input.workspaceId,
-                ...Object.fromEntries(
-                  MAP_VIEW_FIELDS.flatMap((field) =>
-                    input[field] === undefined ? [] : [[field, input[field]]],
-                  ),
-                ),
-              }),
-              context,
-            )
-          : inspectMap(engine, nudger, input, context),
+    (_nudger, input, context) => engineInspectMap(engine, input, context),
   );
   operations.registerWrite(
     'hoi4.map_rewrite',
