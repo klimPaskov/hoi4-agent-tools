@@ -831,13 +831,13 @@ function anchorAxes(value: string): {
   horizontal: HorizontalAnchor;
   vertical: VerticalAnchor;
 } {
-  const normalized = value.toLowerCase().replaceAll('-', '_');
+  // The engine knows these nine names only. Any other, including `center_lower`, which the base
+  // game's own files write, is "Not a valid orientation" to it and falls back to upper left.
+  const normalized = value.toLowerCase();
   if (normalized === 'center_left') return { horizontal: 'left', vertical: 'center' };
   if (normalized === 'center_right') return { horizontal: 'right', vertical: 'center' };
-  if (normalized === 'center_up' || normalized === 'center_upper')
-    return { horizontal: 'center', vertical: 'top' };
-  if (normalized === 'center_down' || normalized === 'center_lower')
-    return { horizontal: 'center', vertical: 'bottom' };
+  if (normalized === 'center_up') return { horizontal: 'center', vertical: 'top' };
+  if (normalized === 'center_down') return { horizontal: 'center', vertical: 'bottom' };
   if (normalized === 'upper_right') return { horizontal: 'right', vertical: 'top' };
   if (normalized === 'lower_left') return { horizontal: 'left', vertical: 'bottom' };
   if (normalized === 'lower_right') return { horizontal: 'right', vertical: 'bottom' };
