@@ -2430,7 +2430,7 @@ fn edge_checks(
     let fy = edge_band.north_south_px / frame.height as f64;
     let in_band = |x: f64, y: f64| x < fx || x > 1.0 - fx || y < fy || y > 1.0 - fy;
     let (west_east, north_south) = (js_number(edge_band.west_east_px), js_number(edge_band.north_south_px));
-    let mut report = |kind: &str, id: &str, sink: &mut Sink| {
+    let report = |kind: &str, id: &str, sink: &mut Sink| {
         sink.add(
             "MAP_GEOGRAPHY_FEATURE_IN_EDGE_BAND",
             severity,

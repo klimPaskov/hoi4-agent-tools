@@ -1150,7 +1150,7 @@ pub fn render_ids(request: &LookRequest, prov: &[i32]) -> Result<(Vec<u8>, LookR
         margin,
         gw,
         gh,
-        prov,
+        prov: prov.to_vec(),
         kind,
         state,
         owner,

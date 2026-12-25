@@ -1356,9 +1356,9 @@ fn trace_chains(table: &BorderEdgeTable, selection: &SelectedEdges, visit: &mut 
             // up, down, left, right incident segments of the corner (nx, cy)
             let candidates = [
                 (cy >= 1, ((cy - 1) * width + west) * 2, ux, cy - 1),
-                (cy <= height - 1, (cy * width + west) * 2, ux, cy + 1),
-                (cy >= 1 && cy <= height - 1, ((cy - 1) * width + west) * 2 + 1, ux - 1, cy),
-                (cy >= 1 && cy <= height - 1, ((cy - 1) * width + nx) * 2 + 1, ux + 1, cy),
+                (cy < height, (cy * width + west) * 2, ux, cy + 1),
+                (cy >= 1 && cy < height, ((cy - 1) * width + west) * 2 + 1, ux - 1, cy),
+                (cy >= 1 && cy < height, ((cy - 1) * width + nx) * 2 + 1, ux + 1, cy),
             ];
             for (valid, key, candidate_x, candidate_y) in candidates {
                 if !valid || is_visited(visited, key) {
