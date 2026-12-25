@@ -334,8 +334,21 @@ fn read_suite_file(workspace: &ToolWorkspace, relative: &str) -> Outcome<(Value,
     let bytes = std::fs::read(&resolved.path).map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let parsed: Value = serde_json::from_str(text).map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
+    let parsed: Value = serde_json::from_str(text).map_err(|error| invalid_suite_file(path, "(file)", &error.to_string()))?;
     Ok((parsed, sha256_hex(&bytes)))
+}
+
+/// The refusal of a mistake in a suite file (`parseSuiteFile`): it names the field. The wording of
+/// `problem` is this crate's, not the one of `zod` or of `JSON.parse`.
+fn invalid_suite_file(suite_path: &str, field: &str, problem: &str) -> ServiceError {
+    let message = format!(
+        "The suite file {suite_path} is not valid: {field}: {problem}. Correct the file, then run it again; docs/mechanics.md describes the suite format."
+    );
+    let mut error = ServiceError::new("INVALID_ARGUMENTS", message.chars().take(1_500).collect::<String>());
+    error.details.insert("tool".into(), json!("hoi4.scenario_test"));
+    error.details.insert("suitePath".into(), json!(suite_path));
+    error.details.insert("issues".into(), json!([{ "field": field, "problem": problem }]));
+    error
 }
 
 /// A failure raised while a case ran: the TypeScript `ServiceError` code, or an `Error` message.
@@ -427,7 +440,13 @@ fn run(context: &OpContext, request: &Value) -> Outcome<ServiceResult> {
         (Some(inline), None) => (inline.clone(), None),
         _ => return Err(ServiceError::new("invalid_request", "Specify exactly one inline suite or suitePath")),
     };
-    validate_suite(&suite).map_err(|message| ServiceError::new("invalid_request", message))?;
+    validate_suite(&suite).map_err(|message| match &arguments.suite_path {
+        Some(path) => {
+            let (field, problem) = message.split_once(": ").unwrap_or(("(file)", message.as_str()));
+            invalid_suite_file(path, field, problem)
+        }
+        None => ServiceError::new("invalid_request", message),
+    })?;
     apply_defaults(&mut suite);
     let mut hashed = Map::new();
     hashed.insert("suite".into(), suite.clone());
