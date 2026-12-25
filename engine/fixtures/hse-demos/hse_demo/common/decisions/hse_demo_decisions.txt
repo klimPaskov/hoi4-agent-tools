@@ -1,0 +1,18 @@
+hse_demo_category = {
+	hse_demo_reset = {
+		icon = generic_operation
+		available = {
+			custom_trigger_tooltip = {
+				tooltip = hse_demo_needs_extender
+				hse_feature_province_captured = yes
+			}
+		}
+		visible = { always = yes }
+		cost = 0
+		ai_will_do = { factor = 0 }
+		complete_effect = {
+			set_variable = { global.hse_demo_captures = 0 }
+			clr_country_flag = hse_demo_told
+		}
+	}
+}

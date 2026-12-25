@@ -51,8 +51,12 @@ pub fn run(analysis: &mut Analysis) {
 
 fn engine_facts(analysis: &mut Analysis) {
     let mut out = Vec::new();
+    // A mod that replaces `common/modifiers` loads without the game's file, so nothing is hidden.
+    let game_modifiers = analysis.workspace.loaded_files().any(|(_, file)| {
+        analysis.workspace.layers[file.layer].kind == LayerKind::Game && file.relative.eq_ignore_ascii_case("common/modifiers/00_static_modifiers.txt")
+    });
     for p in analysis.target_parsed() {
-        for fact in &p.facts_broken {
+        for fact in p.facts_broken.iter().filter(|fact| game_modifiers || fact.code != "LINT_MODIFIERS_HIDE_GAME") {
             let mut f = analysis.finding(fact.code, fact.severity, fact.message.clone(), p.file, fact.start, fact.end);
             f.subject = Some(fact.subject.clone());
             out.push(f);

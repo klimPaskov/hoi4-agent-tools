@@ -209,22 +209,44 @@ const CASES: &[(&str, Files, Files)] = &[
         &[("common/scripted_effects/e.txt", "my_effect = { cancel_border_war = { attacker = var:a } }")],
         &[("common/scripted_effects/e.txt", "my_effect = { cancel_border_war = { attacker = var:a defender = var:d } }")],
     ),
-    ("LINT_MODIFIERS_HIDE_GAME", &[("common/modifiers/00_a.txt", "m = { }")], &[("common/modifiers/zz_a.txt", "m = { }")]),
+    (
+        "LINT_MODIFIERS_HIDE_GAME",
+        &[("game:common/modifiers/00_static_modifiers.txt", "m = { }"), ("common/modifiers/00_a.txt", "m = { }")],
+        &[
+            ("game:common/modifiers/00_static_modifiers.txt", "m = { }"),
+            ("descriptor.mod", "name=\"v\"\nreplace_path=\"common/modifiers\"\n"),
+            ("common/modifiers/00_a.txt", "m = { }"),
+        ],
+    ),
+    (
+        "LINT_MODIFIERS_HIDE_GAME",
+        &[("game:common/modifiers/00_static_modifiers.txt", "m = { }"), ("common/modifiers/00_a.txt", "m = { }")],
+        &[("game:common/modifiers/00_static_modifiers.txt", "m = { }"), ("common/modifiers/zz_a.txt", "m = { }")],
+    ),
 ];
 
+/// Files written as `game:<path>` make a game of their own, in place of the fixture game.
 fn analyze(name: &str, files: Files) -> Analysis {
-    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/game");
-    let root: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("hse").join(name);
-    let _ = fs::remove_dir_all(&root);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/game");
+    let base: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("hse").join(name);
+    let _ = fs::remove_dir_all(&base);
+    let (root, own_game) = (base.join("mod"), base.join("game"));
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("descriptor.mod"), format!("name=\"{name}\"\n")).unwrap();
+    let mut game = fixture.clone();
     for (path, text) in files {
-        let full = root.join(path);
+        let full = match path.strip_prefix("game:") {
+            Some(rest) => {
+                game = own_game.clone();
+                own_game.join(rest)
+            }
+            None => root.join(path),
+        };
         fs::create_dir_all(full.parent().unwrap()).unwrap();
         fs::write(full, text).unwrap();
     }
-    let options = WorkspaceOptions { game: Some(game.clone()), include_dlc: true, dependencies: Vec::new(), target: Some(root) };
-    Analysis::run(Workspace::load(&options), Vocabulary::from_game(&game))
+    let options = WorkspaceOptions { game: Some(game), include_dlc: true, dependencies: Vec::new(), target: Some(root) };
+    Analysis::run(Workspace::load(&options), Vocabulary::from_game(&fixture))
 }
 
 #[test]
@@ -254,4 +276,44 @@ fn a_flag_the_mod_reads_itself_is_not_warned_about() {
     );
     let found: Vec<_> = own.findings.iter().filter(|f| f.code == "HSE_UNKNOWN_NAME").map(|f| f.severity).collect();
     assert_eq!(found, [hoi4_engine::Severity::Info, hoi4_engine::Severity::Info]);
+}
+
+/// The five demo mods the extender publishes are correct mods: nothing in them may be an error
+/// or a warning. Their copies are in `fixtures/hse-demos`.
+#[test]
+fn the_public_demos_of_the_extender_pass() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let ours: Vec<&str> = hoi4_engine::hse::CODES.iter().chain(hoi4_engine::engine_facts::CODES).copied().collect();
+    let mut failures = Vec::new();
+    for name in ["hse_demo", "hse_map_demo", "hse_moments_demo", "hse_rules_demo", "hse_world_demo"] {
+        let options = WorkspaceOptions {
+            game: Some(fixtures.join("game")),
+            include_dlc: true,
+            dependencies: Vec::new(),
+            target: Some(fixtures.join("hse-demos").join(name)),
+        };
+        let analysis = Analysis::run(Workspace::load(&options), Vocabulary::from_game(&fixtures.join("game")));
+        assert!(analysis.coverage.game_layer, "{name}");
+        for f in &analysis.findings {
+            if ours.contains(&f.code.as_str()) && f.severity != hoi4_engine::Severity::Info {
+                failures.push(format!("{name} {}:{} {} {}", f.path, f.line, f.code, f.message));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_closure_for_good_at_setup_is_information() {
+    let analysis = analyze(
+        "setup_wall",
+        &[
+            ("common/on_actions/o.txt", "on_actions = { on_startup = { effect = { wall = yes } } }"),
+            ("common/scripted_effects/e.txt", "wall = { 52 = { set_state_flag = hse_closed } }"),
+        ],
+    );
+    for code in ["HSE_NO_FALLBACK", "HSE_NEVER_REOPENED"] {
+        let found: Vec<_> = analysis.findings.iter().filter(|f| f.code == code).map(|f| f.severity).collect();
+        assert_eq!(found, [hoi4_engine::Severity::Info], "{code}");
+    }
 }

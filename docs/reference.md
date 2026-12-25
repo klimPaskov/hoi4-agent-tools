@@ -132,17 +132,22 @@ The server ships the list of what HOI4 Script Extender can do (`hse-abilities.js
 
 The engine check reads the mod as a whole, so `hoi4.mod_health`, `hoi4.script_guard`, a file check of `hoi4.script_validate` and `hoi4-engine check` report:
 
-| Code                                     | What is reported                                                                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HSE_UNKNOWN_NAME`                       | An `hse_` flag, on_action or trigger the list does not have, with the nearest one                                                           |
-| `HSE_STUB_MISSING`, `HSE_STUB_CHANGED`   | A use without `common/scripted_triggers/<trigger>.txt`, or a stub that does not answer no                                                   |
-| `HSE_FLAG_SCOPE`                         | An extender flag used as the wrong kind of flag                                                                                             |
-| `HSE_NO_FALLBACK`                        | A flag that changes the game where not every caller asks `hse_feature_*`. A warning when its block does nothing else, otherwise information |
-| `HSE_FLAGS_CANCEL`, `HSE_NEVER_REOPENED` | Flags of one block that cancel each other, and closures nothing clears                                                                      |
+| Code                                   | What is reported                                                                                                                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HSE_UNKNOWN_NAME`                     | An `hse_` flag, on_action or trigger the list does not have, with the nearest one                                                                                           |
+| `HSE_STUB_MISSING`, `HSE_STUB_CHANGED` | A use without `common/scripted_triggers/<trigger>.txt`, or a stub that does not answer no                                                                                   |
+| `HSE_FLAG_SCOPE`                       | An extender flag used as the wrong kind of flag                                                                                                                             |
+| `HSE_NO_FALLBACK`                      | A flag that changes the game where not every caller asks `hse_feature_*`. A warning when its block does nothing else outside the setup at game start, otherwise information |
+| `HSE_FLAGS_CANCEL`                     | Flags of one block that cancel each other                                                                                                                                   |
+| `HSE_NEVER_REOPENED`                   | A closed state or border nothing clears, as information: a lasting wall is allowed                                                                                          |
+
+A file check of `hoi4.script_validate` loads the whole mod only for a file that names the extender or holds a line one of these rules can report.
+
+Of the 31 abilities in the list, 16 have been seen in the game and 15 are tested without it only; each says which.
 
 Script validation also knows the scopes of the extender's on_actions (ROOT, FROM, FROM.FROM).
 
-Measured in game 1.20.3 and reported the same way: `base = constant:` in `ai_will_do` and `common/mtth`, `OWNER.id` or `CONTROLLER.id` as a value, `constant:` in `has_opinion` and `has_railway_level`, an event target as `copy_tag` of `create_dynamic_country`, a file in `common/modifiers` sorted before `00_static_modifiers.txt`, a `var:` target in opinion, relation and `add_to_war` commands, `bonus = constant:` in `add_tech_bonus`, `cancel_border_war` without attacker or defender, and `create_unit` in a country scope.
+Measured in game 1.20.3 (Linux, no DLC) with small test mods on the bare game, in runs with several countries side by side, and reported the same way: `base = constant:` in `ai_will_do` and `common/mtth`, `OWNER.id` or `CONTROLLER.id` as a value, `constant:` in `has_opinion` and `has_railway_level`, an event target as `copy_tag` of `create_dynamic_country`, a file in `common/modifiers` sorted before `00_static_modifiers.txt`, a `var:` target in opinion, relation and `add_to_war` commands, `bonus = constant:` in `add_tech_bonus`, `cancel_border_war` without attacker or defender, and `create_unit` in a country scope.
 
 The checks read the script as written. They do not see what a `$PARAM$`, variable or meta effect builds beyond the fixed start of a name, whether something else in the mod serves players without the extender, or what an insertion file under `hse/` changes.
 

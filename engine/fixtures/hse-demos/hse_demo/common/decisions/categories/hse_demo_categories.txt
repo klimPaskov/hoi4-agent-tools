@@ -1,0 +1,5 @@
+hse_demo_category = {
+	icon = generic_operation
+	allowed = { always = yes }
+	visible = { always = yes }
+}

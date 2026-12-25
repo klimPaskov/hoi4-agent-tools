@@ -359,7 +359,9 @@ describe('script extender and measured rules in a snippet', () => {
   const codes = async (source: string, options: Record<string, unknown> = {}) => {
     const { check } = await fixture();
     const result = await check(source, options);
-    return result.findings.filter(({ status }) => status === 'error').map(({ code }) => code);
+    return result.findings
+      .filter(({ status }) => status === 'error' || status === 'warning')
+      .map(({ status, code }) => (status === 'error' ? code : `warning ${code}`));
   };
 
   it('names a missing stub, an unknown trigger and flag, and a flag of the wrong kind', async () => {
@@ -369,7 +371,10 @@ describe('script extender and measured rules in a snippet', () => {
     expect(await codes('hse_feature_mapp = yes', { kind: 'trigger' })).toEqual([
       'SCRIPT_HSE_UNKNOWN_NAME',
     ]);
-    expect(await codes('set_country_flag = hse_batle_win')).toEqual(['SCRIPT_HSE_UNKNOWN_NAME']);
+    // A flag may be the mod's own, so an unknown one is a warning at most.
+    expect(await codes('set_country_flag = hse_demo_told')).toEqual([
+      'warning SCRIPT_HSE_UNKNOWN_NAME',
+    ]);
     expect(await codes('set_country_flag = hse_closed')).toEqual(['SCRIPT_HSE_FLAG_SCOPE']);
     expect(await codes('set_country_flag = hse_battle_win')).toEqual([]);
   });

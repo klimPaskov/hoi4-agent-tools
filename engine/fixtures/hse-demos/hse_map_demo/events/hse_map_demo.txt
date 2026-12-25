@@ -1,0 +1,81 @@
+add_namespace = hse_map_demo
+
+country_event = {
+	id = hse_map_demo.1
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -5.25 }
+		country_event = { id = hse_map_demo.2 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.2
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -4.5 }
+		country_event = { id = hse_map_demo.3 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.3
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -3.75 }
+		country_event = { id = hse_map_demo.4 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.4
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -3 }
+		country_event = { id = hse_map_demo.5 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.5
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -2.25 }
+		country_event = { id = hse_map_demo.6 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.6
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -1.5 }
+		country_event = { id = hse_map_demo.7 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.7
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = -0.75 }
+		country_event = { id = hse_map_demo.8 hours = 1 }
+	}
+}
+
+country_event = {
+	id = hse_map_demo.8
+	hidden = yes
+	is_triggered_only = yes
+	immediate = {
+		set_entity_position = { id = 990100 state = 183 z = 0 }
+		log = "HSE map demo: the island has risen"
+	}
+}

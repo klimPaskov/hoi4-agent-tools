@@ -62,7 +62,6 @@ describe.skipIf(!process.env.HOI4_ENGINE)('the script extender through a client'
       code.startsWith('HSE_'),
     );
     expect(found.map(({ code, line }) => [code, line]).sort()).toEqual([
-      ['HSE_NEVER_REOPENED', 5],
       ['HSE_NO_FALLBACK', 5],
       ['HSE_STUB_MISSING', 5],
     ]);

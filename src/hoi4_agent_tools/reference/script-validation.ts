@@ -517,7 +517,8 @@ export async function validateScript(
       const suggestions = closest(flag, hseFlagNames);
       report(entry, kind, scope, {
         code: 'SCRIPT_HSE_UNKNOWN_NAME',
-        status: 'error',
+        // A mod's own flag in the extender's namespace works; it may also be a mistyped one.
+        status: 'warning',
         message: `The extender has no flag ${flag.slice(0, 128)}${suggestions.length === 0 ? '' : `. Did you mean ${suggestions.join(', ')}?`}`,
         suggestions,
       });

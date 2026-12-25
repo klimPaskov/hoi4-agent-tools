@@ -88,6 +88,11 @@ function example(ability: Ability, index: number): string {
   return `\`\`\`\nif = {\n\tlimit = { ${ability.trigger} = yes }\n\t${set}\n}\nelse = {\n\t# what happens without the extender\n}\n\`\`\``;
 }
 
+/** A link into the extender's own page leads nowhere here, so it names that page. */
+function linkless(text: string): string {
+  return text.replace(/\[([^\]]+)\]\(#[^)]*\)/gu, "$1 in the extender's docs/ABILITIES.md");
+}
+
 let document: string | undefined;
 
 /** The whole list as one Markdown page: an overview, then one section per ability. */
@@ -105,15 +110,16 @@ export function hseDocument(): string {
     '"Seen in the game" means an earlier run exercised it; "tested without the game" means offline tests only. Use an unpacked mod and single player. Most flags take effect after a game hour.',
     '',
     ...abilities.map(
-      (ability) => `- ${ability.what}: ${ability.script} (${ability.trigger}, ${ability.state})`,
+      (ability) =>
+        `- ${ability.what}: ${linkless(ability.script)} (${ability.trigger}, ${ability.state})`,
     ),
     '',
     ...abilities.flatMap((ability, index) => [
       `## ${ability.what}`,
       '',
-      `Script: ${ability.script}`,
+      `Script: ${linkless(ability.script)}`,
       `Stub trigger: \`${ability.trigger}\` in \`common/scripted_triggers/${ability.trigger}.txt\``,
-      `Limits: ${ability.notes}`,
+      `Limits: ${linkless(ability.notes)}`,
       `Proof: ${ability.state}`,
       '',
       example(ability, index),

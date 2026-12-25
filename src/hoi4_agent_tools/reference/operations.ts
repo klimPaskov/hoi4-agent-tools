@@ -49,6 +49,7 @@ import {
   inventedNames,
   type InventedName,
   isRuleCode,
+  needsRules,
   SCRIPT_RULE_CODES,
   type GuardProblem,
 } from './script-guard.js';
@@ -1182,7 +1183,7 @@ export class ReferenceToolService {
       : undefined;
     const derived = indexDerived(snapshot);
     const rules =
-      withRules && needsRules(file.bytes)
+      withRules && needsRules(file.relativePath, file.bytes.toString('latin1'))
         ? await ruleFindings(workspace, file.relativePath, signal)
         : undefined;
     return validateScript(
@@ -1393,13 +1394,6 @@ const HEALTH_SCRIPT_BUDGET_MS = 30_000;
 const SCRIPT_FILE =
   /^(?:events|common\/(?:decisions|national_focus|on_actions|scripted_effects|scripted_triggers))\//u;
 const HEALTH_SCRIPT_MAX_FILES = 400;
-
-/** A file that names the extender or holds a line the engine's measured rules judge. */
-function needsRules(bytes: Buffer): boolean {
-  return /\bhse_|\bbase\s*=\s*"?constant:|\b(?:OWNER|CONTROLLER)\.id\b|_tag\s*=\s*event_target:|\b(?:target|country|enemy|targeted_alliance)\s*=\s*var:|\bbonus\s*=\s*constant:|\bcancel_border_war\b/iu.test(
-    bytes.toString('latin1'),
-  );
-}
 
 /** The extender and measured-fact findings of one mod file, from the engine's whole-mod check. */
 async function ruleFindings(

@@ -11,9 +11,9 @@
 //! | `HSE_STUB_MISSING` | A use without the stub trigger file that answers "no" without the extender |
 //! | `HSE_STUB_CHANGED` | A stub that does not answer "no" |
 //! | `HSE_UNLISTED_FEATURE` | A feature stub for something the shipped list does not have |
-//! | `HSE_NO_FALLBACK` | A flag that changes the game, set where no caller asks whether the extender works |
+//! | `HSE_NO_FALLBACK` | A flag that changes the game, set where no caller asks whether the extender works. A warning only where the block does nothing else outside the setup at game start |
 //! | `HSE_FLAGS_CANCEL` | Two flags set in one block that cancel each other |
-//! | `HSE_NEVER_REOPENED` | A closed state or border that nothing opens again |
+//! | `HSE_NEVER_REOPENED` | A closed state or border that nothing opens again (information: a lasting wall is allowed) |
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -391,6 +391,19 @@ impl<'a> Graph<'a> {
         self.seen.insert(unit, handled);
         handled
     }
+
+    /// The definition only runs while a game is set up: `on_startup`, or effects that only it
+    /// calls. Nothing is promised to the player there, so a map left as the game draws it takes
+    /// nothing from them. An event is its own place: its window tells the player something.
+    fn setup(&self, unit: &str, seen: &mut HashSet<String>) -> bool {
+        if unit == "on_startup" {
+            return true;
+        }
+        if unit.starts_with("event:") || !seen.insert(unit.to_string()) {
+            return false;
+        }
+        self.callers.get(unit).is_some_and(|callers| !callers.is_empty() && callers.iter().all(|caller| self.setup(caller, seen)))
+    }
 }
 
 struct Report {
@@ -588,10 +601,11 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
             }
             if !ability.cosmetic && !graph.handled(&p.hse.units[flag.unit as usize]) {
                 let unit = &p.hse.units[flag.unit as usize];
+                let missed = flag.alone && !graph.setup(unit, &mut HashSet::new());
                 if seen.insert((unit.as_str(), name.pattern.as_str())) {
                     out.push(report(
                         "HSE_NO_FALLBACK",
-                        if flag.alone { Severity::Warning } else { Severity::Info },
+                        if missed { Severity::Warning } else { Severity::Info },
                         format!(
                             "`{unit}` sets `{}` and neither it nor all of its callers ask `{}`: {}. Put it in `if = {{ limit = {{ {} = yes }} ... }}` with an `else`",
                             flag.name,
@@ -606,7 +620,7 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
             if !flag.timed && (flag.name == "hse_closed" || flag.name.starts_with("hse_border_closed_")) && !reopened(flag) && unclosed.insert(&flag.name) {
                 out.push(report(
                     "HSE_NEVER_REOPENED",
-                    Severity::Warning,
+                    Severity::Info,
                     format!(
                         "nothing clears `{}`, so it stays closed for the rest of the campaign; clear it with clr_{}_flag or set it with days",
                         flag.name, flag.family

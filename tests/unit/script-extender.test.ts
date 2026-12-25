@@ -53,10 +53,11 @@ describe('the script extender list', () => {
     const text = hseDocument();
     for (const ability of abilities.abilities) {
       expect(text).toContain(`## ${ability.what}`);
-      expect(text).toContain(`Script: ${ability.script}`);
+      expect(text).toContain(`Script: ${ability.script.split(' [')[0]}`);
       expect(text).toContain(`Limits: ${ability.notes}`);
     }
     expect(text).toContain('set_state_flag = hse_closed');
+    expect(text).not.toContain('](#');
     expect(text).toContain('tested without the game');
   });
 

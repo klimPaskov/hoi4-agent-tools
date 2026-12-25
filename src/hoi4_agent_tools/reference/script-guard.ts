@@ -45,6 +45,32 @@ export function isRuleCode(code: string): boolean {
   );
 }
 
+/** The lines of a file that the engine's rules can judge only with the whole mod loaded. */
+const RULE_LINES: readonly RegExp[] = [
+  /\bhse_/iu,
+  /\bai_will_do\s*=\s*\{(?:[^{}]|\{[^{}]*\})*?\bbase\s*=\s*"?constant:/iu,
+  /\b(?:OWNER|CONTROLLER)\.id\b/iu,
+  /_tag\s*=\s*event_target:/iu,
+  /\b(?:add_opinion_modifier|reverse_add_opinion_modifier|remove_opinion_modifier|has_opinion|diplomatic_relation|add_to_war)\s*=\s*\{[^{}]*\b(?:target|country|enemy|targeted_alliance)\s*=\s*"?var:/iu,
+  /\b(?:has_opinion|has_railway_level)\s*=\s*\{(?:[^{}]|\{[^{}]*\})*?constant:/iu,
+  /\badd_tech_bonus\s*=\s*\{(?:[^{}]|\{[^{}]*\})*?\bbonus\s*=\s*"?constant:/iu,
+  // Only a border war that lacks a side.
+  /\bcancel_border_war\s*=\s*\{(?![^{}]*\battacker\b[^{}]*\bdefender\b|[^{}]*\bdefender\b[^{}]*\battacker\b)/iu,
+];
+
+/**
+ * Whether a file check needs the engine's whole-mod check, which takes seconds on a large mod:
+ * only for a file that names the extender or holds a line a measured rule can report.
+ */
+export function needsRules(relativePath: string, text: string): boolean {
+  const file = relativePath.replaceAll('\\', '/').toLowerCase();
+  if (file.startsWith('common/modifiers/'))
+    return file.slice('common/modifiers/'.length) < '00_static_modifiers.txt';
+  const code = text.replace(/#[^\n]*/gu, '');
+  if (file.startsWith('common/mtth/') && /\bbase\s*=\s*"?constant:/iu.test(code)) return true;
+  return RULE_LINES.some((line) => line.test(code));
+}
+
 export type GuardProblem = Output['problems'][number];
 const MAX_PROBLEMS = 40;
 
