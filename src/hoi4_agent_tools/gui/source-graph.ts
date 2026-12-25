@@ -77,6 +77,7 @@ const spriteTypes = new Set([
   'corneredtilespritetype',
   'progressbartype',
   'maskedshieldtype',
+  'piecharttype',
 ]);
 
 const modelledElementAttributes = new Set([
@@ -642,6 +643,15 @@ function indexSpritesAndFonts(
           const tilingCenter = boolScalar(child, 'tilingCenter');
           const horizontal = boolScalar(child, 'horizontal');
           const steps = numberScalar(child, 'steps');
+          const pie = spriteType === 'piecharttype';
+          const pieRadius = pie ? numberScalar(child, 'size') : undefined;
+          const pieColours = pie
+            ? childBlocks(child, 'colors')
+                .flatMap((colors) => assignments(colors))
+                .flatMap(({ value }) =>
+                  value.type === 'block' ? (colourChannels(value) ?? []) : [],
+                )
+            : [];
           const definition: GuiSpriteDefinition = {
             id,
             name,
@@ -666,6 +676,8 @@ function indexSpritesAndFonts(
             ...(tilingCenter === undefined ? {} : { tilingCenter }),
             ...(horizontal === undefined ? {} : { horizontal }),
             ...(steps === undefined ? {} : { steps: Math.trunc(steps) }),
+            ...(pieRadius === undefined ? {} : { pieRadius }),
+            ...(pieColours.length === 0 ? {} : { pieColours }),
             rawSource: raw(document, assignment),
           };
           addDomainEntry(sprites, definition, 'sprite');

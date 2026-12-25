@@ -79,6 +79,8 @@ export interface GuiSpriteDefinition {
   texturePath2?: string;
   primaryColour?: string;
   secondaryColour?: string;
+  pieRadius?: number;
+  pieColours?: string[];
   frameCount: number;
   frameAnimated: boolean;
   animationRateFps?: number;
@@ -458,7 +460,8 @@ export interface GuiTextureFrame {
   reason?: string;
 }
 
-export type GuiSpriteRenderMode = 'stretch' | 'cornered-tile' | 'progressbar' | 'masked-shield';
+export type GuiSpriteRenderMode =
+  'stretch' | 'cornered-tile' | 'progressbar' | 'masked-shield' | 'piechart';
 
 export interface GuiSpriteShader {
   sourcePath: string;
@@ -520,6 +523,7 @@ export interface GuiSceneElement {
   spriteShader?: GuiSpriteShader;
   progressShader?: GuiProgressShader;
   progressColours?: { first: string; second: string };
+  pieSlices?: { share: number; colour: string }[];
   spriteBorderSize?: GuiSize;
   spriteTilingCenter?: boolean;
   progressHorizontal?: boolean;

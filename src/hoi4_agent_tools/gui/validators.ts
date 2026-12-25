@@ -1494,6 +1494,8 @@ async function validateGuiAnimationsInto(
         'error',
         `${sprite.name} must declare a positive animation_rate_fps; fractional rates are supported.`,
       );
+    // The engine draws a pie chart from its colours; it has no texture.
+    if (sprite.spriteType.toLowerCase() === 'piecharttype') continue;
     if (sprite.texturePath === undefined) {
       add(
         sprite.frameAnimated ? 'GUI_ANIMATION_TEXTURE_MISSING' : 'GUI_TEXTURE_MISSING',

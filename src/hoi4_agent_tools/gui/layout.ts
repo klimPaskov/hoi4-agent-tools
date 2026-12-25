@@ -1229,6 +1229,32 @@ function bindCountrySlots(
   return values;
 }
 
+/** Colours for chart slices the sprite declares none for; the engine picks those at run time. */
+const PIE_PLACEHOLDER_COLOURS = ['#3a6ea5ff', '#a83232ff', '#7a5a2fff', '#8a8a8aff'];
+const MAX_PIE_SLICES = 64;
+
+/** The slices for a list of shares such as `"60,30,10"`, or an even split when asked for one. */
+function pieChartSlices(
+  declared: readonly string[] | undefined,
+  shares: string | number | boolean | undefined,
+  even = false,
+): { share: number; colour: string }[] | undefined {
+  const colours = declared ?? PIE_PLACEHOLDER_COLOURS;
+  const values = even
+    ? colours.map(() => 1)
+    : typeof shares === 'string'
+      ? shares.split(',').slice(0, MAX_PIE_SLICES).map(Number)
+      : typeof shares === 'number'
+        ? [shares]
+        : [];
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (!(total > 0) || values.some((value) => !(value >= 0))) return undefined;
+  return values.map((value, index) => ({
+    share: value / total,
+    colour: colours[index % colours.length]!,
+  }));
+}
+
 const MAX_ROW_REPEATS = 100;
 
 /** `repeat: N` on a scenario row stands for N equal entries of a run-time grid or list. */
@@ -2106,6 +2132,7 @@ async function layoutElement(
   let spriteShader: GuiSceneElement['spriteShader'];
   let progressShader: GuiSceneElement['progressShader'];
   let progressColours: GuiSceneElement['progressColours'];
+  let pieSlices: GuiSceneElement['pieSlices'];
   const countryFlag = dynamicCountryFlag(
     definition.name,
     context.countryFlagProperties.get(definition.name),
@@ -2172,6 +2199,19 @@ async function layoutElement(
         definition,
       ),
     );
+  } else if (spriteDefinition?.spriteType.toLowerCase() === 'piecharttype') {
+    spriteRenderMode = 'piechart';
+    const given =
+      rowValues?.[`${definition.name}.shares`] ?? scenario.values[`${definition.name}.shares`];
+    pieSlices = pieChartSlices(spriteDefinition.pieColours, given);
+    const placeholder = pieSlices === undefined;
+    pieSlices ??= pieChartSlices(spriteDefinition.pieColours, undefined, true)!;
+    const message = placeholder
+      ? `${definition.name} is a pie chart without scenario shares; an even placeholder split is drawn. Set values "${definition.name}.shares" to a list such as "60,30,10".`
+      : `${definition.name} draws the scenario shares; slice order, start angle and any engine colours are placeholders.`;
+    addFidelity(fidelity, 'approximated', 'pie_chart', message, definition);
+    if (placeholder && resolveVisibleAppearance)
+      diagnostics.push(diagnostic('GUI_PIE_CHART_PLACEHOLDER', 'info', message, definition));
   } else if (spriteDefinition !== undefined && resolveVisibleAppearance) {
     const partialAppearance: string[] = [];
     const spriteType = spriteDefinition.spriteType.toLowerCase();
@@ -2660,6 +2700,13 @@ async function layoutElement(
   } else if (origoAxes.horizontal === 'right') x -= width;
   if (origoAxes.vertical === 'center') y -= height / 2;
   else if (origoAxes.vertical === 'bottom') y -= height;
+  // The engine places a pie chart by the top centre of its circle; `size` is the radius. The
+  // base game's overlay rings sit on these circles.
+  if (pieSlices !== undefined) {
+    width = height = (spriteDefinition?.pieRadius ?? 0) * 2 * scale;
+    x = anchorX - width / 2;
+    y = anchorY;
+  }
   const unclippedRect = { x, y, width: Math.max(0, width), height: Math.max(0, height) };
   let scrollbars = attachedScrollbars(definition, context);
   const ownClipping =
@@ -2830,6 +2877,7 @@ async function layoutElement(
     ...(sprite === undefined ? {} : { sprite }),
     ...(secondarySprite === undefined ? {} : { secondarySprite }),
     ...(spriteRenderMode === undefined ? {} : { spriteRenderMode }),
+    ...(pieSlices === undefined ? {} : { pieSlices }),
     ...(spriteShader === undefined ? {} : { spriteShader }),
     ...(progressShader === undefined ? {} : { progressShader }),
     ...(progressColours === undefined ? {} : { progressColours }),

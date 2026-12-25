@@ -511,6 +511,27 @@ function renderMaskedShield(element: GuiSceneElement, textures: TextureDefinitio
   return `<defs><mask id="${id}" maskUnits="userSpaceOnUse" style="mask-type:alpha" ${rectAttributes(rect)}>${textures.use(mask.dataUri, rect)}</mask></defs>${textures.use(sprite.dataUri, rect, ` mask="url(#${id})"`)}`;
 }
 
+function renderPieChart(element: GuiSceneElement): string {
+  const rect = element.unclippedRect;
+  const radius = rect.width / 2;
+  const centreX = rect.x + radius;
+  const centreY = rect.y + radius;
+  const point = (turn: number): string =>
+    `${finite(centreX + radius * Math.sin(turn * 2 * Math.PI))} ${finite(centreY - radius * Math.cos(turn * 2 * Math.PI))}`;
+  let start = 0;
+  return (element.pieSlices ?? [])
+    .map(({ share, colour }) => {
+      const from = start;
+      start += share;
+      if (share <= 0) return '';
+      // An arc from a point to itself draws nothing, so a whole chart is a circle.
+      if (share >= 0.999999)
+        return `<circle cx="${finite(centreX)}" cy="${finite(centreY)}" r="${finite(radius)}" fill="${colour}"/>`;
+      return `<path d="M ${finite(centreX)} ${finite(centreY)} L ${point(from)} A ${finite(radius)} ${finite(radius)} 0 ${share > 0.5 ? 1 : 0} 1 ${point(start)} Z" fill="${colour}"/>`;
+    })
+    .join('');
+}
+
 function renderElementSprite(element: GuiSceneElement, textures: TextureDefinitions): string {
   if (element.sprite?.supported !== true || element.sprite.dataUri === undefined) return '';
   if (element.spriteRenderMode === 'cornered-tile') return renderCorneredTile(element, textures);
@@ -529,7 +550,9 @@ function renderBaseElement(
   const rect = element.unclippedRect;
   const clip = clipId === undefined ? '' : ` clip-path="url(#${clipId})"`;
   const content: string[] = [];
-  if (element.spriteRenderMode === 'progressbar' && element.progressColours !== undefined) {
+  if (element.spriteRenderMode === 'piechart') {
+    content.push(renderPieChart(element));
+  } else if (element.spriteRenderMode === 'progressbar' && element.progressColours !== undefined) {
     content.push(renderProgressbar(element, textures));
   } else if (element.sprite?.supported === true && element.sprite.dataUri !== undefined) {
     const sprite = renderElementSprite(element, textures);
