@@ -119,7 +119,9 @@ impl<'a> Front<'a> {
         }
         match classify(&message) {
             Some(MessageKind::Request) => self.request(scope, message),
-            Some(MessageKind::Notification) if message.get("method").and_then(Value::as_str) == Some("notifications/initialized") => self.node.initialized(&message),
+            Some(MessageKind::Notification) if message.get("method").and_then(Value::as_str) == Some("notifications/initialized") => {
+                self.node.initialized(&message)
+            }
             Some(MessageKind::Notification) => {
                 if let Some(id) = cancelled_request(&message)
                     && let Some(cancelled) = lock(&self.running).get(&id.to_string())
@@ -329,9 +331,12 @@ mod tests {
     #[test]
     fn a_modern_opening_belongs_to_the_typescript_part() {
         assert!(is_modern_opening(&json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover" })));
-        assert!(is_modern_opening(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": { "_meta": { "io.modelcontextprotocol/clientInfo": {} } } })));
+        assert!(is_modern_opening(
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": { "_meta": { "io.modelcontextprotocol/clientInfo": {} } } })
+        ));
         assert!(!is_modern_opening(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })));
-        let (_, written) = session(&[json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover" }), json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })]);
+        let (_, written) =
+            session(&[json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover" }), json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" })]);
         assert!(written.messages().iter().all(|answer| answer["error"].is_object()), "both are the part's");
     }
 
@@ -354,7 +359,11 @@ mod tests {
         let start = |id: u64, query: &str| {
             let cancelled = Arc::new(AtomicBool::new(false));
             lock(&front.running).insert(id.to_string(), Arc::clone(&cancelled));
-            (json!(id), json!({ "name": "hoi4.reference_search", "arguments": { "query": query, "workspaceId": "docs" }, "_meta": { "progressToken": id } }), cancelled)
+            (
+                json!(id),
+                json!({ "name": "hoi4.reference_search", "arguments": { "query": query, "workspaceId": "docs" }, "_meta": { "progressToken": id } }),
+                cancelled,
+            )
         };
         let (long, long_params, long_cancelled) = start(1, "slow");
         let (quick, quick_params, quick_cancelled) = start(2, "quick");

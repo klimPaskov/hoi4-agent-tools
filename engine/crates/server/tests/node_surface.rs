@@ -94,15 +94,13 @@ fn lists_the_node_tools_for_every_profile() {
 fn dispatches_registered_operations_and_refuses_the_rest() {
     let surface = Surface::embedded();
     let mut registry = Registry::new();
-    registry.add_fn("tool.reference_search", |_, request, _| {
-        OpResponse {
-            result: Ok(json!({
-                "status": "ok", "code": "OK", "workspaceId": "docs", "filesScanned": [], "proposedFiles": [], "changedFiles": [],
-                "diagnostics": [], "artifacts": [], "validation": { "passed": true, "checks": [] }, "blockers": [],
-                "data": { "query": request["arguments"]["query"] },
-            })),
-            payload: Vec::new(),
-        }
+    registry.add_fn("tool.reference_search", |_, request, _| OpResponse {
+        result: Ok(json!({
+            "status": "ok", "code": "OK", "workspaceId": "docs", "filesScanned": [], "proposedFiles": [], "changedFiles": [],
+            "diagnostics": [], "artifacts": [], "validation": { "passed": true, "checks": [] }, "blockers": [],
+            "data": { "query": request["arguments"]["query"] },
+        })),
+        payload: Vec::new(),
     });
     let scratch = std::env::temp_dir();
     let mut configuration = Configuration::empty();

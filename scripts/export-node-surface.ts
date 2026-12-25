@@ -22,7 +22,6 @@ import path from 'node:path';
 import process from 'node:process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { z } from 'zod/v4';
 import { serverConfigurationSchema } from '../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../src/hoi4_agent_tools/core/engine.js';
@@ -36,7 +35,10 @@ import {
   invalidArgumentsError,
 } from '../src/hoi4_agent_tools/mcp/server/argument-errors.js';
 import { normalizeToolArguments } from '../src/hoi4_agent_tools/schemas/lenient-arguments.js';
-import { DOMAIN_TOOL_NAMES, MUTATION_TOOL_NAMES } from '../src/hoi4_agent_tools/core/domain-tools.js';
+import {
+  DOMAIN_TOOL_NAMES,
+  MUTATION_TOOL_NAMES,
+} from '../src/hoi4_agent_tools/core/domain-tools.js';
 import {
   continuousFocusPaletteSchema,
   focusTreePlanSchema,
@@ -49,7 +51,10 @@ import {
   probabilitySweepRequestSchema,
 } from '../src/hoi4_agent_tools/schemas/probability-requests.js';
 
-const output = path.resolve(import.meta.dirname, '../engine/crates/server/fixtures/node-surface.json');
+const output = path.resolve(
+  import.meta.dirname,
+  '../engine/crates/server/fixtures/node-surface.json',
+);
 
 type Profile = 'core' | 'map' | 'advanced' | 'all';
 
@@ -66,8 +71,8 @@ async function connect(root: string, profiles: Profile[]) {
   const server = createMcpServer(engine, {});
   const client = new Client({ name: 'surface-export', version: '1.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport as unknown as Transport);
-  await client.connect(clientTransport as unknown as Transport);
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
   return { client, close: async () => (await client.close(), await server.close()) };
 }
 
@@ -93,7 +98,11 @@ function constantMessage(def: Record<string, unknown>): string | undefined {
   try {
     const value = (error as (issue: unknown) => unknown)({ code: 'custom', input: undefined });
     if (typeof value === 'string') return value;
-    if (value !== null && typeof value === 'object' && typeof (value as { message?: unknown }).message === 'string')
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      typeof (value as { message?: unknown }).message === 'string'
+    )
       return (value as { message: string }).message;
   } catch {
     return undefined;
@@ -123,7 +132,18 @@ function check(checkSchema: ZodLike, where: string): Node {
   const def = checkSchema._zod.def;
   const kind = String(def.check);
   const result: Node = { check: kind };
-  for (const key of ['minimum', 'maximum', 'length', 'size', 'inclusive', 'format', 'prefix', 'suffix', 'includes', 'abort'])
+  for (const key of [
+    'minimum',
+    'maximum',
+    'length',
+    'size',
+    'inclusive',
+    'format',
+    'prefix',
+    'suffix',
+    'includes',
+    'abort',
+  ])
     if (def[key] !== undefined) result[key] = def[key];
   if (def.value !== undefined) result.value = def.value;
   if (def.divisor !== undefined) result.divisor = def.divisor;
@@ -134,7 +154,9 @@ function check(checkSchema: ZodLike, where: string): Node {
   if (kind === 'custom') {
     // A refine keeps its function; a superRefine only a shared wrapper, so it is named by place.
     result.fn =
-      typeof def.fn === 'function' ? functionId('check', def.fn, where) : placeId('superRefine', where);
+      typeof def.fn === 'function'
+        ? functionId('check', def.fn, where)
+        : placeId('superRefine', where);
     if (Array.isArray(def.path)) result.path = def.path;
     if (def.when !== undefined) result.when = true;
   }
@@ -155,11 +177,13 @@ function walk(schema: ZodLike, where: string): number {
   const message = constantMessage(def);
   if (message !== undefined) node.message = message;
   const checks = (def.checks as ZodLike[] | undefined) ?? [];
-  if (checks.length > 0) node.checks = checks.map((entry, index) => check(entry, `${where}#check${index}`));
+  if (checks.length > 0)
+    node.checks = checks.map((entry, index) => check(entry, `${where}#check${index}`));
   switch (type) {
     case 'string':
       if (def.format !== undefined) node.format = def.format;
-      if (regexValue(def.pattern) !== undefined && def.format !== undefined) node.pattern = regexValue(def.pattern);
+      if (regexValue(def.pattern) !== undefined && def.format !== undefined)
+        node.pattern = regexValue(def.pattern);
       break;
     case 'number':
       if (def.format !== undefined) node.format = def.format;
@@ -178,10 +202,13 @@ function walk(schema: ZodLike, where: string): number {
       break;
     case 'tuple':
       node.items = (def.items as ZodLike[]).map((item, index) => walk(item, `${where}[${index}]`));
-      if (def.rest !== undefined && def.rest !== null) node.rest = walk(def.rest as ZodLike, `${where}[...]`);
+      if (def.rest !== undefined && def.rest !== null)
+        node.rest = walk(def.rest as ZodLike, `${where}[...]`);
       break;
     case 'union':
-      node.options = (def.options as ZodLike[]).map((option, index) => walk(option, `${where}|${index}`));
+      node.options = (def.options as ZodLike[]).map((option, index) =>
+        walk(option, `${where}|${index}`),
+      );
       if (def.discriminator !== undefined) node.discriminator = def.discriminator;
       if (def.unionFallback !== undefined) node.unionFallback = def.unionFallback;
       if (def.inclusive !== undefined) node.inclusive = def.inclusive;
@@ -199,7 +226,7 @@ function walk(schema: ZodLike, where: string): number {
       const entries = def.entries as Record<string, unknown>;
       const numeric = Object.values(entries).filter((value) => typeof value === 'number');
       node.values = Object.entries(entries)
-        .filter(([key]) => numeric.indexOf(+key) === -1)
+        .filter(([key]) => !numeric.includes(+key))
         .map(([, value]) => value);
       break;
     }
@@ -230,7 +257,7 @@ function walk(schema: ZodLike, where: string): number {
       node.fn = functionId('transform', def.transform, where);
       break;
     case 'lazy':
-      node.inner = walk(def.getter && (def.getter as () => ZodLike)(), where);
+      node.inner = walk((def.getter as () => ZodLike)(), where);
       break;
     case 'custom':
       node.fn = functionId('custom', def.fn, where);
@@ -251,7 +278,11 @@ function walk(schema: ZodLike, where: string): number {
 
 // ---- argument cases ------------------------------------------------------------------------
 
-type Case = { tool: string; arguments: unknown; answer: Record<string, unknown> };
+interface Case {
+  tool: string;
+  arguments: unknown;
+  answer: Record<string, unknown>;
+}
 
 function nodeAnswer(name: string, schema: z.ZodType, args: unknown): Record<string, unknown> {
   const normalized = normalizeToolArguments(name, args);
@@ -265,25 +296,30 @@ function nodeAnswer(name: string, schema: z.ZodType, args: unknown): Record<stri
 function wrongValues(value: unknown): unknown[] {
   const wrong: unknown[] = [null, true, 12345, 'not-valid', [], {}, -1, 1.5, 'x'.repeat(5000)];
   if (Array.isArray(value)) {
-    wrong.push([...value, ...value, ...value].slice(0, 200), value.map(() => 7));
-    wrong.push(Array.from({ length: 300 }, () => value[0] ?? 1));
+    const list = value as unknown[];
+    wrong.push(
+      [...list, ...list, ...list].slice(0, 200),
+      list.map(() => 7),
+    );
+    wrong.push(Array.from({ length: 300 }, () => list[0] ?? 1));
   }
   if (typeof value === 'string') wrong.push('', value.toUpperCase(), `${value}!`, '../x');
   if (typeof value === 'number') wrong.push(value + 0.5, 1e12, -value - 1, 0);
   return wrong;
 }
 
-function* mutations(value: unknown, depth = 0): Generator<unknown> {
+function* mutations(value: unknown, depth = 0): Generator {
   if (depth > 3 || value === null || typeof value !== 'object') return;
   if (Array.isArray(value)) {
-    for (const [index, item] of value.entries()) {
+    const list = value as unknown[];
+    for (const [index, item] of list.entries()) {
       for (const changed of mutations(item, depth + 1)) {
-        const copy = [...value];
+        const copy = [...list];
         copy[index] = changed;
         yield copy;
       }
       for (const wrong of wrongValues(item).slice(0, 4)) {
-        const copy = [...value];
+        const copy = [...list];
         copy[index] = wrong;
         yield copy;
       }
@@ -302,22 +338,24 @@ function* mutations(value: unknown, depth = 0): Generator<unknown> {
 
 function examplesOf(text: string | undefined): unknown[] {
   if (text === undefined) return [];
-  return text
-    .split(' or ')
-    .flatMap((part) => {
-      try {
-        return [JSON.parse(part) as unknown];
-      } catch {
-        return [];
-      }
-    });
+  return text.split(' or ').flatMap((part) => {
+    try {
+      return [JSON.parse(part) as unknown];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Field values from the schema itself: every enum member and literal, so each branch runs. */
 function shapeSamples(schema: ZodLike, depth = 0): Record<string, unknown>[] {
   if (depth > 2) return [];
   const def = schema._zod.def;
-  if (['optional', 'nullable', 'default', 'prefault', 'readonly', 'catch', 'nonoptional'].includes(String(def.type)))
+  if (
+    ['optional', 'nullable', 'default', 'prefault', 'readonly', 'catch', 'nonoptional'].includes(
+      String(def.type),
+    )
+  )
     return shapeSamples(def.innerType as ZodLike, depth + 1);
   if (def.type === 'pipe') return shapeSamples(def.out as ZodLike, depth + 1);
   if (def.type === 'union')
@@ -334,11 +372,14 @@ function shapeSamples(schema: ZodLike, depth = 0): Record<string, unknown>[] {
 function enumValues(schema: ZodLike, depth = 0): unknown[] {
   if (depth > 4) return [];
   const def = schema._zod.def;
-  if (['optional', 'nullable', 'default', 'prefault', 'readonly', 'catch'].includes(String(def.type)))
+  if (
+    ['optional', 'nullable', 'default', 'prefault', 'readonly', 'catch'].includes(String(def.type))
+  )
     return enumValues(def.innerType as ZodLike, depth + 1);
   if (def.type === 'enum') return Object.values(def.entries as Record<string, unknown>);
   if (def.type === 'literal') return def.values as unknown[];
-  if (def.type === 'union') return (def.options as ZodLike[]).flatMap((option) => enumValues(option, depth + 1));
+  if (def.type === 'union')
+    return (def.options as ZodLike[]).flatMap((option) => enumValues(option, depth + 1));
   return [];
 }
 
@@ -355,7 +396,14 @@ try {
   const serverInfo = all.client.getServerVersion();
   const instructions: Record<string, string | undefined> = { all: all.client.getInstructions() };
   await all.close();
-  for (const selection of [['core'], ['map'], ['advanced'], ['core', 'map'], ['core', 'advanced'], ['map', 'advanced']] as Profile[][]) {
+  for (const selection of [
+    ['core'],
+    ['map'],
+    ['advanced'],
+    ['core', 'map'],
+    ['core', 'advanced'],
+    ['map', 'advanced'],
+  ] as Profile[][]) {
     const session = await connect(root, selection);
     instructions[selection.join(',')] = session.client.getInstructions();
     await session.close();
@@ -397,12 +445,17 @@ try {
     // The configuration file of the server.
     'schema:configuration': serverConfigurationSchema,
   };
-  for (const [name, schema] of Object.entries(nested)) schemas[name] = walk(schema as ZodLike, name);
+  for (const [name, schema] of Object.entries(nested))
+    schemas[name] = walk(schema as ZodLike, name);
 
   const surface = {
     generatedBy: 'scripts/export-node-surface.ts',
     // The Rust server takes its version from package.json, so a release changes nothing here.
-    initialize: { serverInfo: { ...serverInfo, version: 'package.json' }, capabilities, instructions },
+    initialize: {
+      serverInfo: { ...serverInfo, version: 'package.json' },
+      capabilities,
+      instructions,
+    },
     tools: listed.tools,
     prompts: prompts.prompts,
     resources: resources.resources,
@@ -411,7 +464,9 @@ try {
     mutationTools: [...MUTATION_TOOL_NAMES].sort(),
     examples: ARGUMENT_EXAMPLES,
     schemas: { roots: schemas, nodes },
-    functions: Object.fromEntries([...functions].map(([id, { kind, firstSeen }]) => [id, { kind, firstSeen }])),
+    functions: Object.fromEntries(
+      [...functions].map(([id, { kind, firstSeen }]) => [id, { kind, firstSeen }]),
+    ),
   };
   const text = `${JSON.stringify(surface)}\n`;
   const functionSources = `${JSON.stringify(Object.fromEntries(functions), null, 2)}\n`;

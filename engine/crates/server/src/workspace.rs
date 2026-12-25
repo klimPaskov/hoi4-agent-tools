@@ -288,7 +288,12 @@ impl Registration {
             dependencies: value
                 .get("dependencies")
                 .and_then(Value::as_array)
-                .map(|items| items.iter().map(|item| Dependency { root: text(item, "root").unwrap_or_default(), replace_paths: strings(item.get("replacePaths")) }).collect())
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|item| Dependency { root: text(item, "root").unwrap_or_default(), replace_paths: strings(item.get("replacePaths")) })
+                        .collect()
+                })
                 .unwrap_or_default(),
             replace_paths: strings(value.get("replacePaths")),
             roots,
@@ -383,7 +388,8 @@ impl Configuration {
     /// `loadConfiguration`.
     pub fn load(file: &Path) -> Result<Self, ToolError> {
         let absolute = absolute(file);
-        let read_failed = |cause: String| error_with("CONFIG_READ_FAILED", format!("Unable to read configuration: {}", absolute.display()), json!({ "cause": cause }));
+        let read_failed =
+            |cause: String| error_with("CONFIG_READ_FAILED", format!("Unable to read configuration: {}", absolute.display()), json!({ "cause": cause }));
         let bytes = fs::read(&absolute).map_err(|failure| read_failed(failure.to_string()))?;
         let value: Value = serde_json::from_slice(&bytes).map_err(|failure| read_failed(failure.to_string()))?;
         let configuration = Self::from_value(&value)?;
@@ -450,7 +456,10 @@ fn data_root(environment: Environment<'_>) -> PathBuf {
 }
 
 fn automatic_storage_roots(environment: Environment<'_>) -> (PathBuf, PathBuf) {
-    let state = environment("XDG_STATE_HOME").or_else(|| environment("LOCALAPPDATA")).map(PathBuf::from).unwrap_or_else(|| home(environment).join(".local").join("state"));
+    let state = environment("XDG_STATE_HOME")
+        .or_else(|| environment("LOCALAPPDATA"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home(environment).join(".local").join("state"));
     (state.join("hoi4-agent-tools").join("state"), data_root(environment).join("hoi4-agent-tools").join("workspaces"))
 }
 
@@ -589,20 +598,31 @@ pub fn automatic_configuration(start: &Path, environment: Environment<'_>) -> Co
 
 /// `withWorkingFolderMod`: the working folder as one more workspace when it is a mod no
 /// configured workspace or mod root serves. Notes go to `report`, never to stdout.
-pub fn with_working_folder_mod(mut configuration: Configuration, start: &Path, environment: Environment<'_>, report: &mut dyn FnMut(&str, &str)) -> Configuration {
+pub fn with_working_folder_mod(
+    mut configuration: Configuration,
+    start: &Path,
+    environment: Environment<'_>,
+    report: &mut dyn FnMut(&str, &str),
+) -> Configuration {
     let folder = absolute(start);
     if !is_file(&folder.join("descriptor.mod")) || is_likely_game_root(&folder) || !is_likely_mod_root(&folder) {
         return configuration;
     }
     let Ok(canonical) = canonical_path(&folder) else {
-        report("working_folder_mod_not_added", "The working folder is a mod but could not be added as an extra workspace (registration limit reached, no server state root, or unreadable folder); only the configured workspaces are served.");
+        report(
+            "working_folder_mod_not_added",
+            "The working folder is a mod but could not be added as an extra workspace (registration limit reached, no server state root, or unreadable folder); only the configured workspaces are served.",
+        );
         return configuration;
     };
     let lexical_or_canonical = |value: &str| canonical_path(Path::new(value)).unwrap_or_else(|_| absolute(Path::new(value)));
     for workspace in &configuration.workspaces {
         let root = lexical_or_canonical(&workspace.root);
         if is_within(&canonical, &root) && !is_within(&root, &canonical) {
-            report("working_folder_mod_skipped", "The working folder is a mod that contains a configured workspace, so it is not served as an extra workspace.");
+            report(
+                "working_folder_mod_skipped",
+                "The working folder is a mod that contains a configured workspace, so it is not served as an extra workspace.",
+            );
         }
         if is_within(&root, &canonical) || is_within(&canonical, &root) {
             return configuration;
@@ -620,13 +640,21 @@ pub fn with_working_folder_mod(mut configuration: Configuration, start: &Path, e
         if !is_within(&root, &canonical) {
             continue;
         }
-        let child = canonical.strip_prefix(&root).ok().and_then(|rest| rest.components().next()).map(|component| component.as_os_str().to_string_lossy().into_owned()).unwrap_or_default();
+        let child = canonical
+            .strip_prefix(&root)
+            .ok()
+            .and_then(|rest| rest.components().next())
+            .map(|component| component.as_os_str().to_string_lossy().into_owned())
+            .unwrap_or_default();
         if !child.starts_with('.') && is_real_directory(&root.join(&child)) {
             return configuration;
         }
     }
     if configuration.workspaces.len() >= WORKSPACE_MAX_REGISTRATIONS {
-        report("working_folder_mod_not_added", "The working folder is a mod but could not be added as an extra workspace (registration limit reached, no server state root, or unreadable folder); only the configured workspaces are served.");
+        report(
+            "working_folder_mod_not_added",
+            "The working folder is a mod but could not be added as an extra workspace (registration limit reached, no server state root, or unreadable folder); only the configured workspaces are served.",
+        );
         return configuration;
     }
     let base = automatic_workspace_id(&canonical);
@@ -667,7 +695,8 @@ pub fn create_server_state(requested: &Path) -> Result<PathBuf, ToolError> {
         Ok(_) => return Err(error("SERVER_STATE_KEY_INVALID", "Server journal authentication key is invalid")),
         Err(_) => {
             let mut key = vec![0_u8; JOURNAL_KEY_BYTES];
-            getrandom::fill(&mut key).map_err(|_| error("SERVER_STATE_KEY_CREATE_FAILED", "Server journal authentication key could not be created atomically"))?;
+            getrandom::fill(&mut key)
+                .map_err(|_| error("SERVER_STATE_KEY_CREATE_FAILED", "Server journal authentication key could not be created atomically"))?;
             match create_private_file(&key_path, &key) {
                 Ok(()) => key,
                 // Another server created it first: use that one.
@@ -1061,9 +1090,16 @@ impl Resolver {
                 let registration = resolver.with_defaults(configured);
                 let mut candidates: Vec<&String> = vec![&registration.root];
                 candidates.extend(
-                    [&registration.game_root, &registration.artifact_root, &registration.cache_root, &registration.fixture_root, &registration.wiki_root, &registration.script_docs_root]
-                        .into_iter()
-                        .flatten(),
+                    [
+                        &registration.game_root,
+                        &registration.artifact_root,
+                        &registration.cache_root,
+                        &registration.fixture_root,
+                        &registration.wiki_root,
+                        &registration.script_docs_root,
+                    ]
+                    .into_iter()
+                    .flatten(),
                 );
                 candidates.extend(registration.dependency_roots.iter());
                 candidates.extend(registration.dependencies.iter().map(|dependency| &dependency.root));
@@ -1230,7 +1266,8 @@ impl Resolver {
 
     fn list_inner(&self, principal: Option<&str>) -> Vec<&ResolvedWorkspace> {
         let allowed = principal.map(|principal| self.allowed_workspace_ids(principal));
-        let mut workspaces: Vec<&ResolvedWorkspace> = self.by_id.values().filter(|workspace| allowed.as_ref().is_none_or(|allowed| allowed.contains(&workspace.id))).collect();
+        let mut workspaces: Vec<&ResolvedWorkspace> =
+            self.by_id.values().filter(|workspace| allowed.as_ref().is_none_or(|allowed| allowed.contains(&workspace.id))).collect();
         workspaces.sort_by(|left, right| compare_code_units(&left.id, &right.id));
         workspaces
     }
@@ -1264,17 +1301,26 @@ impl Resolver {
     fn resolve_current_inner(&self, principal: Option<&str>) -> Result<String, ToolError> {
         let workspaces: Vec<&ResolvedWorkspace> = self.list_inner(principal).into_iter().filter(|workspace| workspace.registration.kind == "mod").collect();
         if workspaces.is_empty() {
-            return Err(error_with("WORKSPACE_CONTEXT_NOT_FOUND", "No writable mod workspace is configured for the MCP server", workspace_candidates(&workspaces)));
+            return Err(error_with(
+                "WORKSPACE_CONTEXT_NOT_FOUND",
+                "No writable mod workspace is configured for the MCP server",
+                workspace_candidates(&workspaces),
+            ));
         }
         let directory = self.current_directory.clone();
         let canonical = fs::canonicalize(&directory).map(|path| display_path(&path)).unwrap_or_else(|_| directory.clone());
-        let containing: Vec<&&ResolvedWorkspace> = workspaces.iter().filter(|workspace| is_within(&workspace.mod_root, &directory) || is_within(&workspace.mod_root, &canonical)).collect();
+        let containing: Vec<&&ResolvedWorkspace> =
+            workspaces.iter().filter(|workspace| is_within(&workspace.mod_root, &directory) || is_within(&workspace.mod_root, &canonical)).collect();
         if containing.len() == 1 {
             return Ok(containing[0].id.clone());
         }
         let directory_text = path_text(&directory);
         if containing.len() > 1 {
-            return Err(error_with("WORKSPACE_CONTEXT_AMBIGUOUS", "The MCP working directory is inside more than one writable mod workspace", json!({ "currentDirectory": directory_text })));
+            return Err(error_with(
+                "WORKSPACE_CONTEXT_AMBIGUOUS",
+                "The MCP working directory is inside more than one writable mod workspace",
+                json!({ "currentDirectory": directory_text }),
+            ));
         }
         if let Some(fallback) = self.fallback(&workspaces) {
             return Ok(fallback);
@@ -1367,7 +1413,14 @@ impl Resolver {
     }
 
     /// `resolvePath`: a workspace-relative path in the workspace's roots.
-    pub fn resolve_path(&self, workspace_id: &str, relative: &str, access: &str, root_kinds: Option<&[&str]>, principal: Option<&str>) -> Result<(PathBuf, &Root), ToolError> {
+    pub fn resolve_path(
+        &self,
+        workspace_id: &str,
+        relative: &str,
+        access: &str,
+        root_kinds: Option<&[&str]>,
+        principal: Option<&str>,
+    ) -> Result<(PathBuf, &Root), ToolError> {
         let workspace = match self.get(workspace_id, principal) {
             Ok(workspace) => workspace,
             Err(failure) => {
@@ -1386,7 +1439,11 @@ impl Resolver {
         }
         match engine_resolve_path(request)? {
             PathAnswer::Refusal { code, message } => Err(path_refusal(&code, &message, relative)),
-            PathAnswer::Resolved { path, root } => workspace.roots.get(root).map(|found| (path, found)).ok_or_else(|| error("ENGINE_UNAVAILABLE", "hoi4-engine paths.resolve named an unknown root")),
+            PathAnswer::Resolved { path, root } => workspace
+                .roots
+                .get(root)
+                .map(|found| (path, found))
+                .ok_or_else(|| error("ENGINE_UNAVAILABLE", "hoi4-engine paths.resolve named an unknown root")),
             PathAnswer::Missing => {
                 let mut details = json!({ "workspaceId": workspace_id, "relativePath": relative });
                 if let Some(kinds) = root_kinds {
@@ -1430,7 +1487,9 @@ impl Resolver {
         let resolved = match self.resolve_workspace_id(workspace_id, principal) {
             Ok(resolved) => resolved,
             Err(failure) => {
-                let Some(relative) = relative.filter(|_| workspace_id == CURRENT_WORKSPACE_ID && matches!(failure.code.as_str(), "WORKSPACE_CONTEXT_NOT_FOUND" | "WORKSPACE_CONTEXT_REQUIRED")) else {
+                let Some(relative) = relative.filter(|_| {
+                    workspace_id == CURRENT_WORKSPACE_ID && matches!(failure.code.as_str(), "WORKSPACE_CONTEXT_NOT_FOUND" | "WORKSPACE_CONTEXT_REQUIRED")
+                }) else {
                     return Err(failure);
                 };
                 return self.resolve_unique_mod_source_workspace_id(relative, principal)?.ok_or(failure);
@@ -1454,7 +1513,11 @@ impl Resolver {
                 return Err(error_with("WORKSPACE_ROOT_OVERLAP", "Configured workspace root overlaps another registered workspace root", details));
             }
             if owned_roots.iter().any(|owned| existing.roots.iter().any(|root| overlap(&owned.path, &root.path))) {
-                return Err(error_with("WORKSPACE_GENERATED_ROOT_OVERLAP", "Workspace-owned source or generated storage overlaps another registered workspace", details));
+                return Err(error_with(
+                    "WORKSPACE_GENERATED_ROOT_OVERLAP",
+                    "Workspace-owned source or generated storage overlaps another registered workspace",
+                    details,
+                ));
             }
             let protected: Vec<&Root> = existing.roots.iter().filter(|root| matches!(root.kind.as_str(), "mod" | "artifact" | "cache")).collect();
             if read_roots.iter().any(|requested| protected.iter().any(|root| overlap(&requested.path, &root.path))) {
@@ -1487,21 +1550,32 @@ impl Resolver {
             paths
         };
         let mod_replace = if registration.kind == "game" { Vec::new() } else { replace_for(&mod_root, &registration.replace_paths) };
-        let dependency_replace: Vec<Vec<String>> = dependency_roots.iter().zip(&dependencies).map(|(root, dependency)| replace_for(root, &dependency.replace_paths)).collect();
+        let dependency_replace: Vec<Vec<String>> =
+            dependency_roots.iter().zip(&dependencies).map(|(root, dependency)| replace_for(root, &dependency.replace_paths)).collect();
         if registration.kind != "mod" && (registration.artifact_root.is_none() || registration.cache_root.is_none()) {
-            return Err(error_with("WORKSPACE_GENERATED_ROOT_REQUIRED", "Read-only game and dependency workspaces require explicit operator-owned storage roots", details));
+            return Err(error_with(
+                "WORKSPACE_GENERATED_ROOT_REQUIRED",
+                "Read-only game and dependency workspaces require explicit operator-owned storage roots",
+                details,
+            ));
         }
-        let artifact_root = canonical_path(&registration.artifact_root.as_deref().map(PathBuf::from).unwrap_or_else(|| mod_root.join(".hoi4-agent").join("artifacts")))?;
+        let artifact_root =
+            canonical_path(&registration.artifact_root.as_deref().map(PathBuf::from).unwrap_or_else(|| mod_root.join(".hoi4-agent").join("artifacts")))?;
         let cache_root = canonical_path(&registration.cache_root.as_deref().map(PathBuf::from).unwrap_or_else(|| mod_root.join(".hoi4-agent").join("cache")))?;
         let optional = |value: &Option<String>| value.as_deref().map(|root| canonical_path(Path::new(root))).transpose();
         let fixture_root = optional(&registration.fixture_root)?;
         let wiki_root = optional(&registration.wiki_root)?;
         let script_docs_root = optional(&registration.script_docs_root)?;
         let generated_allowed = |candidate: &Path, kind: &str| {
-            (registration.kind == "mod" && is_within(&mod_root.join(".hoi4-agent").join(kind), candidate)) || self.storage_roots.iter().any(|root| is_within(root, candidate))
+            (registration.kind == "mod" && is_within(&mod_root.join(".hoi4-agent").join(kind), candidate))
+                || self.storage_roots.iter().any(|root| is_within(root, candidate))
         };
         if !generated_allowed(&artifact_root, "artifacts") {
-            return Err(error_with("WORKSPACE_GENERATED_ROOT_ESCAPE", "Artifact storage must be inside the writable mod or a configured storage root", details));
+            return Err(error_with(
+                "WORKSPACE_GENERATED_ROOT_ESCAPE",
+                "Artifact storage must be inside the writable mod or a configured storage root",
+                details,
+            ));
         }
         if !generated_allowed(&cache_root, "cache") {
             return Err(error_with("WORKSPACE_GENERATED_ROOT_ESCAPE", "Cache storage must be inside the writable mod or a configured storage root", details));
@@ -1531,10 +1605,15 @@ impl Resolver {
             checked.extend(source_roots.iter());
             checked.extend(wiki_root.iter().chain(script_docs_root.iter()));
             if checked.iter().any(|root| overlap(state, root)) {
-                return Err(error_with("SERVER_STATE_ROOT_OVERLAP", "Server state root must not overlap a workspace source or generated-storage root", details));
+                return Err(error_with(
+                    "SERVER_STATE_ROOT_OVERLAP",
+                    "Server state root must not overlap a workspace source or generated-storage root",
+                    details,
+                ));
             }
         }
-        fs::create_dir_all(&artifact_root).map_err(|_| error_with("WORKSPACE_GENERATED_ROOT_ESCAPE", "Artifact storage could not be created", details.clone()))?;
+        fs::create_dir_all(&artifact_root)
+            .map_err(|_| error_with("WORKSPACE_GENERATED_ROOT_ESCAPE", "Artifact storage could not be created", details.clone()))?;
         fs::create_dir_all(&cache_root).map_err(|_| error_with("WORKSPACE_GENERATED_ROOT_ESCAPE", "Cache storage could not be created", details.clone()))?;
         let dlc_base = if registration.kind == "game" { Some(mod_root.clone()) } else { game_root.clone() };
         let dlc_layers = match dlc_base {

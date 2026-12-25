@@ -1014,7 +1014,7 @@ fn a_stream_resumes_after_its_priming_event_only_in_its_own_session() {
 fn isolated_server() -> (HttpServerHandle, String, std::path::PathBuf) {
     use hoi4_core::ops::{OpResponse, Registry};
     use hoi4_server::service::{Surface, ToolService};
-    use hoi4_server::workspace::{Configuration, Resolver};
+    use hoi4_server::workspace::{Configuration, Resolver, Workspaces};
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let root = std::env::temp_dir().join(format!("hoi4-iso-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst)));
     let (alpha, beta, mods) = (root.join("alpha"), root.join("beta"), root.join("mods"));
@@ -1040,8 +1040,8 @@ fn isolated_server() -> (HttpServerHandle, String, std::path::PathBuf) {
         "http": http,
     }))
     .unwrap();
-    let resolver: &'static Resolver = Box::leak(Box::new(Resolver::create(configuration, &root).unwrap()));
-    let discovered = resolver.list(None).unwrap().into_iter().find(|workspace| workspace.name == "discovered").expect("the mod root is discovered").id.clone();
+    let workspaces: &'static Workspaces = Box::leak(Box::new(Workspaces::from(Resolver::create(configuration, &root).unwrap())));
+    let discovered = workspaces.get().list(None).unwrap().into_iter().find(|workspace| workspace.name == "discovered").expect("the mod root is discovered").id.clone();
     let mut registry = Registry::new();
     registry.add_fn("tool.gui_inspect", |_, request, _| OpResponse {
         result: Ok(json!({
@@ -1050,8 +1050,7 @@ fn isolated_server() -> (HttpServerHandle, String, std::path::PathBuf) {
         })),
         payload: Vec::new(),
     });
-    let registry: &'static Registry = Box::leak(Box::new(registry));
-    let service = Arc::new(ToolService::new(Surface::embedded(), registry, resolver));
+    let service = Arc::new(ToolService::new(Surface::embedded(), Arc::new(registry), workspaces));
     let secrets = BTreeMap::from([("TOKEN_A", TOKEN_A.to_owned()), ("TOKEN_B", TOKEN_B.to_owned())]);
     let server = start_http_server(HttpConfig::from_json(&http).unwrap(), &|name| secrets.get(name).cloned(), None, service).unwrap();
     (server, discovered, root)

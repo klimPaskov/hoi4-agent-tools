@@ -73,7 +73,7 @@ function stable(value: unknown): unknown {
     .replaceAll(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/gu, '<time>')
     .replaceAll(/(?:job|task)_[0-9a-f]{64}/gu, '<job>')
     .replaceAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gu, '<uuid>')
-    .replaceAll(/"(\w*(?:Ms|Milliseconds|Bytes|pid|revision))":\d+/gu, '"$1":0');
+    .replaceAll(/"(\w*(?:Ms|Milliseconds|Bytes|pid|revision|ttl))":\d+/gu, '"$1":0');
   return JSON.parse(text) as unknown;
 }
 

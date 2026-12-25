@@ -341,6 +341,7 @@ dependencies = [
  "hoi4-impact",
  "hoi4-jobs",
  "hoi4-map",
+ "hoi4-os",
  "hoi4-preview",
  "hoi4-probability",
  "hoi4-reference",

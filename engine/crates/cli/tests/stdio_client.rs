@@ -24,7 +24,13 @@ impl Server {
         let config = scratch.join("config.json");
         std::fs::write(&config, json!({ "version": 1, "docsRoot": docs, "workspaces": [] }).to_string()).unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_hoi4-engine"));
-        command.arg("mcp").current_dir(&scratch).env("HOI4_AGENT_CONFIG", &config).env_remove("HOI4_AGENT_TOOLS_PROFILES").env_remove("HOI4_AGENT_TOOLS_NODE_PART").env_remove("HOI4_GAME_ROOT");
+        command
+            .arg("mcp")
+            .current_dir(&scratch)
+            .env("HOI4_AGENT_CONFIG", &config)
+            .env_remove("HOI4_AGENT_TOOLS_PROFILES")
+            .env_remove("HOI4_AGENT_TOOLS_NODE_PART")
+            .env_remove("HOI4_GAME_ROOT");
         for name in ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"] {
             command.env(name, &scratch);
         }
@@ -88,7 +94,9 @@ fn an_external_client_initializes_lists_and_calls_tools() {
     assert_eq!(unknown["result"]["isError"], true);
     assert_eq!(unknown["result"]["content"][0]["text"], "MCP error -32602: Tool hoi4.nothing not found");
 
-    let invalid = server.request(&json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "hoi4.reference_search", "arguments": { "query": "x", "nope": 1 } } }));
+    let invalid = server.request(
+        &json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "hoi4.reference_search", "arguments": { "query": "x", "nope": 1 } } }),
+    );
     assert_eq!(invalid["result"]["isError"], true, "{invalid}");
     assert_eq!(invalid["result"]["structuredContent"]["code"], "INVALID_ARGUMENTS", "{invalid}");
 

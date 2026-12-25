@@ -23,7 +23,9 @@ use hoi4_server::node_part::{NODE_PART_ENV, NodeCommand, NodePart};
 use hoi4_server::service::{PROFILES_ENV, Surface, ToolService, parse_profiles};
 use hoi4_server::shaping::ToolError;
 use hoi4_server::stdio::{Output, PARENT_POLL_MS, StdioExitReason, StdioLifetime, error_text};
-use hoi4_server::workspace::{Configuration, Resolver, Workspaces, automatic_configuration, configuration_path, default_configuration_path, default_docs_root, with_working_folder_mod};
+use hoi4_server::workspace::{
+    Configuration, Resolver, Workspaces, automatic_configuration, configuration_path, default_configuration_path, default_docs_root, with_working_folder_mod,
+};
 use serde_json::{Value, json};
 
 /// Set by the launcher: the process ids, comma separated, whose end means that no client is left.
@@ -65,7 +67,12 @@ fn load_configuration(path: &Path, current: &Path) -> Result<Configuration, Tool
 fn idle_exit_minutes(configuration: &Configuration) -> Result<u64, String> {
     match environment(IDLE_EXIT_ENV).filter(|text| !text.trim().is_empty()) {
         None => Ok(configuration.raw.get("stdioIdleExitMinutes").and_then(Value::as_u64).unwrap_or(0)),
-        Some(text) => text.trim().parse::<u64>().ok().filter(|minutes| *minutes <= 10_080).ok_or_else(|| format!("{IDLE_EXIT_ENV} must be a whole number from 0 to 10080")),
+        Some(text) => text
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|minutes| *minutes <= 10_080)
+            .ok_or_else(|| format!("{IDLE_EXIT_ENV} must be a whole number from 0 to 10080")),
     }
 }
 
@@ -152,7 +159,8 @@ pub fn run(arguments: &[String]) -> ExitCode {
             Workspaces::from(Resolver::failed(configuration, failure, &current))
         }
         None => {
-            let configuration = with_working_folder_mod(configuration, &current, &environment, &mut |event, message| report("warn", event, json!({ "message": message })));
+            let configuration =
+                with_working_folder_mod(configuration, &current, &environment, &mut |event, message| report("warn", event, json!({ "message": message })));
             let loaded = configuration.clone();
             let folder = current.clone();
             Workspaces::new(configuration, move || load_workspaces(&loaded, &folder))

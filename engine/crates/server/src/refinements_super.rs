@@ -152,7 +152,9 @@ fn country_write(value: &Value, issues: &mut Vec<Issue>) {
 
 fn localisation_line() -> &'static fancy_regex::Regex {
     static PATTERN: OnceLock<fancy_regex::Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| fancy_regex::Regex::new(r#"^\s*([A-Za-z0-9_.-]+):[0-9]*\s*"[^\n\r\u{2028}\u{2029}]*"\s*$"#).expect("the localisation line pattern compiles"))
+    PATTERN.get_or_init(|| {
+        fancy_regex::Regex::new(r#"^\s*([A-Za-z0-9_.-]+):[0-9]*\s*"[^\n\r\u{2028}\u{2029}]*"\s*$"#).expect("the localisation line pattern compiles")
+    })
 }
 
 /// `localisation-write.ts`, `localisationWriteRequestSchema`.
@@ -172,7 +174,10 @@ fn localisation_write(value: &Value, issues: &mut Vec<Issue>) {
                     seen.insert(key);
                     let line = text(entry, "text").and_then(|line| localisation_line().captures(line).ok().flatten());
                     if line.and_then(|captures| captures.get(1)).is_some_and(|found| found.as_str() == key) {
-                        issues.push(issue_at(format!("text is a whole localisation line; pass only what is between the quotes of {key}"), &["entries", &position, "text"]));
+                        issues.push(issue_at(
+                            format!("text is a whole localisation line; pass only what is between the quotes of {key}"),
+                            &["entries", &position, "text"],
+                        ));
                     }
                 }
             }
@@ -232,7 +237,11 @@ fn source_lookup(value: &Value, issues: &mut Vec<Issue>) {
         issues.push(issue_at("column applies only with path and line", &["column"]));
     }
     if locating
-        && (has(value, "keyPath") || text(value, "view") == Some("structure") || has(value, "fromLine") || has(value, "fromColumn") || has(value, "expectedRevision"))
+        && (has(value, "keyPath")
+            || text(value, "view") == Some("structure")
+            || has(value, "fromLine")
+            || has(value, "fromColumn")
+            || has(value, "expectedRevision"))
     {
         issues.push(issue_at("Navigation options apply to a symbol lookup; locate first, then pass its keyPath", &["path"]));
     }
@@ -638,7 +647,11 @@ fn map_inspect(value: &Value, issues: &mut Vec<Issue>) {
     }
     let lands = truthy(value.get("lands"));
     if lands && (view || lookup_only) {
-        let message = if view { "lands belongs to full inspection; request a rendered view in a separate call" } else { "lands needs full inspection; remove lookupOnly" };
+        let message = if view {
+            "lands belongs to full inspection; request a rendered view in a separate call"
+        } else {
+            "lands needs full inspection; remove lookupOnly"
+        };
         issues.push(issue_at(message, &["lands"]));
     }
     if has(value, "landOptions") && !lands {
@@ -659,7 +672,10 @@ fn map_inspect(value: &Value, issues: &mut Vec<Issue>) {
 /// `core/configuration.ts`, `relativeRootPathSchema`.
 fn configuration_relative_path(value: &Value, issues: &mut Vec<Issue>) {
     let normalized = value.as_str().unwrap_or_default().replace('\\', "/");
-    if normalized.starts_with('/') || normalized.contains([':', '*', '?', '[', ']', '{', '}', '!', '\0']) || normalized.split('/').any(|segment| segment == "..") {
+    if normalized.starts_with('/')
+        || normalized.contains([':', '*', '?', '[', ']', '{', '}', '!', '\0'])
+        || normalized.split('/').any(|segment| segment == "..")
+    {
         issues.push(issue_at("Workspace source roots must be safe relative paths", &[]));
     }
 }
@@ -929,14 +945,24 @@ fn gui_state_variant(value: &Value, issues: &mut Vec<Issue>) {
 
 /// `gui/scenario.ts`, `GuiPreviewResolutionSchema`.
 fn gui_preview_resolution(value: &Value, issues: &mut Vec<Issue>) {
-    if let Some(violation) = render_dimension_violation(number(value, "width").unwrap_or(f64::NAN), number(value, "height").unwrap_or(f64::NAN), "GUI preview resolution", RENDER_MAX_PIXELS) {
+    if let Some(violation) = render_dimension_violation(
+        number(value, "width").unwrap_or(f64::NAN),
+        number(value, "height").unwrap_or(f64::NAN),
+        "GUI preview resolution",
+        RENDER_MAX_PIXELS,
+    ) {
         issues.push(issue_at(violation, &[]));
     }
 }
 
 /// `gui-requests.ts`, `guiResolutionSchema`.
 fn gui_matrix_resolution(value: &Value, issues: &mut Vec<Issue>) {
-    if let Some(violation) = render_dimension_violation(number(value, "width").unwrap_or(f64::NAN), number(value, "height").unwrap_or(f64::NAN), "GUI matrix resolution", RENDER_MAX_PIXELS) {
+    if let Some(violation) = render_dimension_violation(
+        number(value, "width").unwrap_or(f64::NAN),
+        number(value, "height").unwrap_or(f64::NAN),
+        "GUI matrix resolution",
+        RENDER_MAX_PIXELS,
+    ) {
         issues.push(issue_at(violation, &[]));
     }
 }

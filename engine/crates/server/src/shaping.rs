@@ -171,9 +171,7 @@ fn diagnostic_code_counts(diagnostics: &[Value]) -> Value {
             None => counts.push((code.to_owned(), 1)),
         }
     }
-    counts.sort_by(|(left_code, left), (right_code, right)| {
-        right.cmp(left).then_with(|| left_code.encode_utf16().cmp(right_code.encode_utf16()))
-    });
+    counts.sort_by(|(left_code, left), (right_code, right)| right.cmp(left).then_with(|| left_code.encode_utf16().cmp(right_code.encode_utf16())));
     let mut out = Map::new();
     for (code, count) in counts.into_iter().take(12) {
         out.insert(js_slice(&code, 256), json!(count));
@@ -506,12 +504,8 @@ fn build_tool_result(selected: &Value, image_count: usize, compact: bool) -> Val
     if artifacts.len() > shown.len() {
         summary["artifactsListedInStructuredContent"] = json!(artifacts.len());
     }
-    let failed: Vec<Value> = checks(selected)
-        .iter()
-        .filter(|check| check.get("passed") != Some(&Value::Bool(true)))
-        .take(3)
-        .map(|check| sliced(check, "message", 300))
-        .collect();
+    let failed: Vec<Value> =
+        checks(selected).iter().filter(|check| check.get("passed") != Some(&Value::Bool(true))).take(3).map(|check| sliced(check, "message", 300)).collect();
     if !failed.is_empty() {
         summary["failedChecks"] = Value::Array(failed);
     }
@@ -669,7 +663,8 @@ pub fn public_error_details(error: &ToolError) -> Map<String, Value> {
                 ("remedy" | "blockingCodes", Value::String(text)) => text.encode_utf16().count() <= 400,
                 ("baselineStated" | "baselineMatched", Value::Bool(_)) => true,
                 (key, Value::Number(number)) => {
-                    TRANSACTION_NUMBER_KEYS.contains(&key) && number.as_f64().is_some_and(|number| number >= 0.0 && number.fract() == 0.0 && number <= 9_007_199_254_740_991.0)
+                    TRANSACTION_NUMBER_KEYS.contains(&key)
+                        && number.as_f64().is_some_and(|number| number >= 0.0 && number.fract() == 0.0 && number <= 9_007_199_254_740_991.0)
                 }
                 _ => false,
             })
