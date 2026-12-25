@@ -107,6 +107,40 @@ function shardLayout(
   });
 }
 
+/** Keeps each layer as a column and closes the gaps, so a selected chain reads left to right. */
+function packLayers(
+  nodes: readonly EventLayoutNode[],
+  edges: readonly EventGraphEdge[],
+  rowHeight: number,
+  padding: number,
+): EventLayoutNode[] {
+  const callers = new Map<string, string[]>();
+  for (const { from, to } of edges) (callers.get(to) ?? callers.set(to, []).get(to)!).push(from);
+  const placed = new Map<string, EventLayoutNode>();
+  const rows = new Map<number, number>();
+  const callerRow = (id: string): number => {
+    const above = (callers.get(id) ?? []).flatMap((from) => {
+      const node = placed.get(from);
+      return node === undefined ? [] : [node.y];
+    });
+    return above.length === 0
+      ? Number.MAX_SAFE_INTEGER
+      : above.reduce((sum, y) => sum + y, 0) / above.length;
+  };
+  for (const layer of [...new Set(nodes.map((node) => node.layer))].sort((a, b) => a - b)) {
+    const column = nodes
+      .filter((node) => node.layer === layer)
+      .map((node) => ({ node, order: callerRow(node.id) }))
+      .sort((a, b) => a.order - b.order || compareCodeUnits(a.node.id, b.node.id));
+    for (const { node } of column) {
+      const row = rows.get(layer) ?? 0;
+      rows.set(layer, row + 1);
+      placed.set(node.id, { ...node, y: padding + row * rowHeight });
+    }
+  }
+  return [...placed.values()];
+}
+
 function retainedGraph(
   graph: EventGraphSnapshot,
   selectedNodeIds?: ReadonlySet<string>,
@@ -222,9 +256,12 @@ export function layoutEventGraph(
       });
     }
   }
+  const flow = layoutNodes.some(({ layer }) => layer > 0);
+  if (options.compact === true && flow)
+    layoutNodes = packLayers(layoutNodes, retained.edges, nodeHeight + verticalGap, padding);
   let dimensions = dimensionsFor(layoutNodes, padding);
   if (
-    options.compact === true ||
+    (options.compact === true && !flow) ||
     layoutNodes.some(
       (node, index, values) =>
         values.findIndex(({ x, y }) => x === node.x && y === node.y) !== index,
@@ -251,7 +288,7 @@ export function layoutEventGraph(
     const to = placed.get(edge.to);
     if (from === undefined || to === undefined) return [];
     if (from.id === to.id) {
-      const loopRight = from.x + from.width + horizontalGap / 2;
+      const loopRight = from.x + from.width + horizontalGap / 4;
       const loopTop = Math.max(4, from.y - verticalGap / 2);
       return [
         {
@@ -268,37 +305,54 @@ export function layoutEventGraph(
         },
       ];
     }
-    if (to.x <= from.x) {
-      const sameColumn = to.x === from.x;
-      const outerX = sameColumn
-        ? Math.max(from.x + from.width, to.x + to.width) + horizontalGap / 2
-        : Math.max(4, Math.min(from.x, to.x) - horizontalGap / 2);
-      const fromPoint = sameColumn
-        ? { x: from.x + from.width, y: from.y + from.height / 2 }
-        : { x: from.x, y: from.y + from.height / 2 };
-      const toPoint = sameColumn
-        ? { x: to.x + to.width, y: to.y + to.height / 2 }
-        : { x: to.x + to.width, y: to.y + to.height / 2 };
-      return [
-        {
-          id: edge.id,
-          from: edge.from,
-          to: edge.to,
-          points: [fromPoint, { x: outerX, y: fromPoint.y }, { x: outerX, y: toPoint.y }, toPoint],
-        },
+    const source = { x: from.x + from.width, y: from.y + from.height / 2 };
+    const target = { x: to.x, y: to.y + to.height / 2 };
+    // Each source row of a column turns at its own distance, so parallel lines stay apart.
+    const lane = Math.round((from.y - padding) / (nodeHeight + verticalGap)) % 5;
+    const turn = horizontalGap / 4 + (lane * horizontalGap) / 8;
+    let points: EventLayoutEdge['points'];
+    if (to.x === from.x) {
+      // Same column: leave and enter on the right side.
+      const outerX = source.x + horizontalGap / 4;
+      points = [
+        source,
+        { x: outerX, y: source.y },
+        { x: outerX, y: target.y },
+        { x: to.x + to.width, y: target.y },
+      ];
+    } else if (to.x < from.x) {
+      // A call back to an earlier column runs under the target and enters it from below.
+      const channelX = from.x - horizontalGap / 2;
+      const channelY = to.y + to.height + verticalGap / 2;
+      const centre = to.x + to.width / 2;
+      points = [
+        { x: from.x, y: source.y },
+        { x: channelX, y: source.y },
+        { x: channelX, y: channelY },
+        { x: centre, y: channelY },
+        { x: centre, y: to.y + to.height },
+      ];
+    } else if (to.x - source.x > horizontalGap) {
+      // A call that skips columns runs through the gap under its source row.
+      const channelY = from.y + from.height + verticalGap / 2;
+      const nearTarget = to.x - horizontalGap / 2;
+      points = [
+        source,
+        { x: source.x + turn, y: source.y },
+        { x: source.x + turn, y: channelY },
+        { x: nearTarget, y: channelY },
+        { x: nearTarget, y: target.y },
+        target,
+      ];
+    } else {
+      points = [
+        source,
+        { x: source.x + turn, y: source.y },
+        { x: source.x + turn, y: target.y },
+        target,
       ];
     }
-    const fromPoint = { x: from.x + from.width, y: from.y + from.height / 2 };
-    const toPoint = { x: to.x, y: to.y + to.height / 2 };
-    const middle = (fromPoint.x + toPoint.x) / 2;
-    return [
-      {
-        id: edge.id,
-        from: edge.from,
-        to: edge.to,
-        points: [fromPoint, { x: middle, y: fromPoint.y }, { x: middle, y: toPoint.y }, toPoint],
-      },
-    ];
+    return [{ id: edge.id, from: edge.from, to: edge.to, points }];
   });
   layoutEdges.sort((left, right) => compareCodeUnits(left.id, right.id));
   const { width, height } = dimensions;

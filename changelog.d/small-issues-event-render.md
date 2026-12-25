@@ -1,0 +1,1 @@
+- `hoi4.event_render` with a selector draws the chain as columns from caller to call, runs every connector through the gaps between cards so its arrow shows and no line leaves the picture, and counts only the left out part of the selected chain instead of every event of the game (#369).
