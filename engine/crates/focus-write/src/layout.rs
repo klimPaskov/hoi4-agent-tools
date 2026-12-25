@@ -580,7 +580,7 @@ impl<'a> Ctx<'a> {
             }
         }
         let mut crossing_count = 0;
-        for left_index in 0..flattened.len() {
+        for (left_index, left_points) in flattened.iter().enumerate() {
             let (minimum, maximum) = intervals[left_index];
             let span = maximum - minimum;
             if span <= 0 {
@@ -607,7 +607,7 @@ impl<'a> Ctx<'a> {
                 if !vertical_interiors_overlap(&edges[left_index], &edges[right_index]) {
                     continue;
                 }
-                if focus_connector_polylines_intersect(&flattened[left_index], &flattened[right_index]) {
+                if focus_connector_polylines_intersect(left_points, &flattened[right_index]) {
                     crossing_count += 1;
                     if crossings.len() < FOCUS_DIAGNOSTIC_MAX - 1 {
                         crossings.push((edges[left_index], edges[right_index]));
@@ -950,8 +950,7 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
-        for left_index in 0..candidates.len() {
-            let (left_id, left_x) = candidates[left_index];
+        for (left_index, &(left_id, left_x)) in candidates.iter().enumerate() {
             let Some(left) = self.node(left_id) else { continue };
             for &(right_id, right_x) in &candidates[left_index + 1..] {
                 let Some(right) = self.node(right_id) else { continue };

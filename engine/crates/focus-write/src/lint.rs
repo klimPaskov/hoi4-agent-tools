@@ -826,8 +826,7 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
             json!({ "comparisons": connector_pair_count, "maximumComparisons": FOCUS_PAIR_COMPARISON_MAX }),
         ));
     } else {
-        for first_index in 0..connectors.len() {
-            let first = &connectors[first_index];
+        for (first_index, first) in connectors.iter().enumerate() {
             for second in &connectors[first_index + 1..] {
                 if first.parent_id == second.parent_id
                     || first.parent_id == second.child_id

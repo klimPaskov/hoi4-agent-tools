@@ -53,6 +53,8 @@ pub struct DriftResult<P> {
 pub type FocusDriftResult = DriftResult<FocusTreePlan>;
 pub type ContinuousFocusDriftResult = DriftResult<ContinuousFocusPalettePlan>;
 
+// The two sides of a drift, as `classifyDrift` of drift.ts takes them.
+#[allow(clippy::too_many_arguments)]
 fn classify<P>(
     saved_plan_hash: String,
     imported_plan_hash: &str,
@@ -126,7 +128,7 @@ pub fn detect_focus_drift(saved: &FocusTreePlan, current: &Source, options: &Foc
         source_changed,
         plan_changed,
         found,
-        |plan| focus_plan_hash(plan),
+        focus_plan_hash,
     )
 }
 
@@ -151,7 +153,7 @@ pub fn detect_continuous_focus_drift(saved: &ContinuousFocusPalettePlan, current
         source_changed,
         plan_changed,
         found,
-        |plan| focus_plan_hash(plan),
+        focus_plan_hash,
     )
 }
 
