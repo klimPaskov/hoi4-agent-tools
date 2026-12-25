@@ -6,7 +6,7 @@
 //! of growing radius, which is deterministic.
 
 use super::facts::LAND;
-use super::geo::{ResolvedSite, SiteKind};
+use super::geo::ResolvedSite;
 use super::prepare::GameplayBase;
 
 /// `LocatedSite`.
@@ -72,21 +72,21 @@ pub fn locate_sites(base: &GameplayBase) -> Vec<LocatedSite<'_>> {
 }
 
 /// `VICTORY_SITE_KINDS`: sites that become victory points.
-pub fn is_victory_site_kind(kind: SiteKind) -> bool {
-    matches!(kind, SiteKind::Capital | SiteKind::City | SiteKind::Fortress | SiteKind::Port)
+pub fn is_victory_site_kind(kind: &str) -> bool {
+    matches!(kind, "capital" | "city" | "fortress" | "port")
 }
 
 /// `SITE_WEIGHT`: the weight each kind gives to development.
-pub fn site_weight(kind: SiteKind) -> f64 {
+pub fn site_weight(kind: &str) -> f64 {
     match kind {
-        SiteKind::Capital => 1.0,
-        SiteKind::City => 0.9,
-        SiteKind::Port => 0.7,
-        SiteKind::Fortress => 0.6,
-        SiteKind::Mine => 0.5,
-        SiteKind::Temple => 0.4,
-        SiteKind::Ruin => 0.2,
-        SiteKind::Landmark => 0.1,
+        "capital" => 1.0,
+        "city" => 0.9,
+        "port" => 0.7,
+        "fortress" => 0.6,
+        "mine" => 0.5,
+        "temple" => 0.4,
+        "ruin" => 0.2,
+        _ => 0.1,
     }
 }
 

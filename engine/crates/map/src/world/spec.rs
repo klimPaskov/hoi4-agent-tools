@@ -15,13 +15,10 @@ use crate::relief::painted::PaintedReliefSettings;
 use crate::relief::terrain::{PartialReliefSettings, SynthesizedTerrain};
 use crate::supply::RailCostModel;
 
-// `external`: types that belong to packet at5-map-refs and to the partition agent and may not exist
-// yet. While `world::external_stub` stands, they come from it. To adapt, replace this block with:
-//   use crate::gameplay::crossings::CrossingPlan;
-//   use crate::gameplay::economy::EconomyPlan;
-//   use crate::references::reference_world::ReferenceWorldRaster;
-//   use crate::world::partition_spec::WorldPartitionSpec;
-pub use super::external_stub::{CrossingPlan, EconomyPlan, ReferenceWorldRaster, WorldPartitionSpec};
+pub use crate::gameplay::crossings::CrossingPlan;
+pub use crate::gameplay::economy::EconomyPlan;
+pub use crate::references::world::ReferenceWorldRaster;
+pub use crate::world::partition_spec::WorldPartitionSpec;
 
 pub use crate::relief::classify::EdgeSpec;
 pub use crate::relief::classify::{PermanentSnowInput, WorldNote};

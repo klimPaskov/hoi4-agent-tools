@@ -123,7 +123,7 @@ pub fn pair_of(key: usize, count: usize) -> (usize, usize) {
 }
 
 /// The border table in insertion order, as a TypeScript `Map<number, BorderStat>` iterates.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BorderTable {
     index: HashMap<usize, usize>,
     entries: Vec<(usize, BorderStat)>,
@@ -202,13 +202,13 @@ pub trait CenterSource {
 
 impl CenterSource for WorldProvinces {
     fn size(&self, id: usize) -> f64 {
-        self.size[id]
+        self.size[id] as f64
     }
     fn sum_x(&self, id: usize) -> f64 {
-        self.sum_x[id]
+        self.sum_x[id] as f64
     }
     fn sum_y(&self, id: usize) -> f64 {
-        self.sum_y[id]
+        self.sum_y[id] as f64
     }
 }
 
@@ -314,7 +314,7 @@ pub fn nearest_province(source: &dyn CenterSource, width: f64, candidates: &[usi
 
 /// `provinceViewOf`.
 pub fn province_view_of(provinces: &WorldProvinces, width: usize, height: usize) -> ProvinceRasterView {
-    ProvinceRasterView { width, height, pixel: Arc::clone(&provinces.pixel), count: provinces.kind.len() }
+    ProvinceRasterView { width, height, pixel: Arc::from(provinces.pixel.as_slice()), count: provinces.kind.len() }
 }
 
 /// `collectContacts`: pixels of province `a` that touch province `b` (4-connected), for each

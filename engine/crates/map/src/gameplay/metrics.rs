@@ -8,7 +8,7 @@ use super::prepare::PrepareInput;
 use crate::relief::geography::{RowStrip, scan_area_strip};
 
 /// `ProvinceMetrics`. The `f32` fields are `Float32Array`s in TypeScript.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ProvinceMetrics {
     /// Mean heightmap value of the province's pixels.
     pub mean_height: Vec<f32>,
