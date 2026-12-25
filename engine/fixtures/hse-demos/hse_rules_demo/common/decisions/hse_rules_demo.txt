@@ -1,0 +1,82 @@
+# One decision for each ability, so that each can be tried by hand. Each needs its hse_feature_ trigger.
+hse_rules_demo = {
+	hse_rules_demo_fast_and_locked = {
+		visible = { hse_feature_time = yes }
+		fire_only_once = no
+		complete_effect = {
+			set_global_flag = { flag = hse_speed value = 5 }
+		}
+	}
+	hse_rules_demo_free_speed = {
+		visible = { hse_feature_time = yes }
+		fire_only_once = no
+		complete_effect = { clr_global_flag = hse_speed }
+	}
+	hse_rules_demo_pause = {
+		visible = { hse_feature_time = yes }
+		fire_only_once = no
+		complete_effect = { set_global_flag = hse_pause }
+	}
+	hse_rules_demo_hide_date = {
+		visible = { hse_feature_time = yes }
+		fire_only_once = no
+		complete_effect = { set_global_flag = hse_date_hidden }
+	}
+	hse_rules_demo_own_date = {
+		visible = { hse_feature_time = yes }
+		fire_only_once = no
+		complete_effect = {
+			clr_global_flag = hse_date_hidden
+			set_global_flag = hse_date_text_hse_rules_demo_date
+		}
+	}
+	hse_rules_demo_true_date = {
+		visible = { hse_feature_time = yes }
+		fire_only_once = no
+		complete_effect = {
+			clr_global_flag = hse_date_hidden
+			clr_global_flag = hse_date_text_hse_rules_demo_date
+		}
+	}
+	hse_rules_demo_battle_help = {
+		visible = { hse_feature_battle_orders = yes }
+		fire_only_once = no
+		complete_effect = {
+			set_country_flag = { flag = hse_battle_strength value = 20 }
+			set_country_flag = { flag = hse_battle_organisation value = 30 }
+		}
+	}
+	hse_rules_demo_battle_retreat = {
+		visible = { hse_feature_battle_orders = yes }
+		fire_only_once = no
+		complete_effect = { set_country_flag = hse_battle_retreat }
+	}
+	hse_rules_demo_battle_win = {
+		visible = { hse_feature_battle_orders = yes }
+		fire_only_once = no
+		complete_effect = { set_country_flag = hse_battle_win }
+	}
+	hse_rules_demo_quiet = {
+		visible = { hse_feature_messages = yes }
+		fire_only_once = no
+		complete_effect = { set_global_flag = hse_messages_hidden }
+	}
+	hse_rules_demo_no_diplomacy_news = {
+		visible = { hse_feature_messages = yes }
+		fire_only_once = no
+		complete_effect = { set_global_flag = hse_diplomatic_messages_hidden }
+	}
+	hse_rules_demo_loud = {
+		visible = { hse_feature_messages = yes }
+		fire_only_once = no
+		complete_effect = {
+			clr_global_flag = hse_messages_hidden
+			clr_global_flag = hse_diplomatic_messages_hidden
+		}
+	}
+	hse_rules_demo_lines_can_stop = {
+		visible = { hse_feature_lines = yes }
+		fire_only_once = no
+		complete_effect = { set_global_flag = hse_lines_can_stop }
+	}
+}

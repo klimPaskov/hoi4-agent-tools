@@ -18,7 +18,10 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::paths::{canonical, is_within, normalise};
-use crate::util::{ToolError, ToolOutcome, arg_str, arg_u64, arguments, compare_code_units, envelope, js_trim, registration_kind, set_check, truncate_utf16, utf16_len, workspace_of};
+use crate::util::{
+    ToolError, ToolOutcome, arg_str, arg_u64, arguments, compare_code_units, envelope, js_trim, registration_kind, set_check, truncate_utf16, utf16_len,
+    workspace_of,
+};
 
 /// The data of a result stays well under the 32 KiB tool result limit.
 pub const COMPAT_DATA_BUDGET_BYTES: usize = 24_000;
@@ -146,7 +149,9 @@ pub fn pair_layer_names(report: &Value) -> Result<(String, String), ToolError> {
     let second = all.last();
     let first = if all.len() >= 2 { all.get(all.len() - 2) } else { None };
     match (first, second) {
-        (Some(first), Some(second)) if text(second, "kind") == "mod" && text(first, "kind") == "dependency" => Ok((text(first, "name").to_owned(), text(second, "name").to_owned())),
+        (Some(first), Some(second)) if text(second, "kind") == "mod" && text(first, "kind") == "dependency" => {
+            Ok((text(first, "name").to_owned(), text(second, "name").to_owned()))
+        }
         _ => Err(ToolError::new("COMPAT_ENGINE_LAYERS", "The engine report does not list the two mods as the last two layers")),
     }
 }
@@ -179,16 +184,23 @@ fn summarise_load_order(input: &LoadOrderInput<'_>, limit: usize) -> Result<Load
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|entry| entry["replaced"].as_array().is_some_and(|list| list.iter().any(|replaced| replaced.as_str().is_some_and(|name| name.starts_with(&prefix)))))
+        .filter(|entry| {
+            entry["replaced"].as_array().is_some_and(|list| list.iter().any(|replaced| replaced.as_str().is_some_and(|name| name.starts_with(&prefix))))
+        })
         .map(|entry| (text(entry, "path").to_owned(), json!({ "path": entry["path"], "winner": input.second["name"] })))
         .collect();
     same_file.sort_by(|left, right| compare_code_units(&left.0, &right.0));
     let same_file: Vec<Value> = same_file.into_iter().map(|(_, value)| value).collect();
 
     let duplicate_marker = format!("dependency {first_name} in ");
-    let mut duplicates: Vec<Value> = findings.iter().filter(|finding| text(finding, "code") == "LINT_DUPLICATE_ACROSS_LAYERS" && text(finding, "message").contains(&duplicate_marker)).map(to_finding).collect();
+    let mut duplicates: Vec<Value> = findings
+        .iter()
+        .filter(|finding| text(finding, "code") == "LINT_DUPLICATE_ACROSS_LAYERS" && text(finding, "message").contains(&duplicate_marker))
+        .map(to_finding)
+        .collect();
     sort_findings(&mut duplicates);
-    let dropped_codes: HashSet<&str> = ["OVERRIDE_DROPS_DEFINITION", "OVERRIDE_DROPS_ON_ACTION_HOOK", "OVERRIDE_BREAKS_REFERENCE", "OVERRIDE_CASE_ONLY_SHADOW"].into();
+    let dropped_codes: HashSet<&str> =
+        ["OVERRIDE_DROPS_DEFINITION", "OVERRIDE_DROPS_ON_ACTION_HOOK", "OVERRIDE_BREAKS_REFERENCE", "OVERRIDE_CASE_ONLY_SHADOW"].into();
     let mut dropped: Vec<Value> = findings
         .iter()
         .filter(|finding| {
@@ -199,8 +211,12 @@ fn summarise_load_order(input: &LoadOrderInput<'_>, limit: usize) -> Result<Load
         .map(to_finding)
         .collect();
     sort_findings(&mut dropped);
-    let mut replace_drops: Vec<(String, usize, Vec<String>)> =
-        input.replace_path_files.iter().filter(|(_, files)| !files.is_empty()).map(|(folder, files)| (folder.clone(), files.len(), files.iter().take(REPLACE_FILES_SHOWN).cloned().collect())).collect();
+    let mut replace_drops: Vec<(String, usize, Vec<String>)> = input
+        .replace_path_files
+        .iter()
+        .filter(|(_, files)| !files.is_empty())
+        .map(|(folder, files)| (folder.clone(), files.len(), files.iter().take(REPLACE_FILES_SHOWN).cloned().collect()))
+        .collect();
     replace_drops.sort_by(|left, right| compare_code_units(&left.0, &right.0));
     let dropped_files: usize = replace_drops.iter().map(|drop| drop.1).sum();
     let count = |items: &[Value], severity: &str| items.iter().filter(|item| text(item, "severity") == severity).count();
@@ -208,7 +224,8 @@ fn summarise_load_order(input: &LoadOrderInput<'_>, limit: usize) -> Result<Load
     let warnings = (count(&duplicates, "warning") + count(&dropped, "warning") + dropped_files) as u64;
     let same_file_count = same_file.len();
     let replace_drop_count = replace_drops.len();
-    let replace_values: Vec<Value> = replace_drops.into_iter().map(|(folder, file_count, files)| json!({ "folder": folder, "fileCount": file_count, "files": files })).collect();
+    let replace_values: Vec<Value> =
+        replace_drops.into_iter().map(|(folder, file_count, files)| json!({ "folder": folder, "fileCount": file_count, "files": files })).collect();
     let json = json!({
         "first": input.first,
         "second": input.second,
@@ -226,12 +243,29 @@ fn compare_load_orders(a: &LoadOrder, b: &LoadOrder) -> (&'static str, Value, St
     let clashes = [a, b].iter().any(|order| order.same_file_count as u64 + order.errors + order.warnings + order.replace_drop_count as u64 > 0);
     let verdict = if clashes { "conflicts" } else { "no_conflicts" };
     let difference = if a.errors as i64 - b.errors as i64 != 0 { a.errors as i64 - b.errors as i64 } else { a.warnings as i64 - b.warnings as i64 };
-    let (winner, loser) = if difference == 0 { (None, a) } else if difference < 0 { (Some(a), b) } else { (Some(b), a) };
+    let (winner, loser) = if difference == 0 {
+        (None, a)
+    } else if difference < 0 {
+        (Some(a), b)
+    } else {
+        (Some(b), a)
+    };
     let less_loss = match winner {
-        Some(winner) if clashes => json!({ "loadsLast": winner.second, "errors": winner.errors, "warnings": winner.warnings, "otherOrderErrors": loser.errors, "otherOrderWarnings": loser.warnings }),
+        Some(winner) if clashes => {
+            json!({ "loadsLast": winner.second, "errors": winner.errors, "warnings": winner.warnings, "otherOrderErrors": loser.errors, "otherOrderWarnings": loser.warnings })
+        }
         _ => Value::Null,
     };
-    let describe = |order: &LoadOrder| format!("{} after {}: {} errors, {} warnings, {} files at the same path", text(&order.second, "name"), text(&order.first, "name"), order.errors, order.warnings, order.same_file_count);
+    let describe = |order: &LoadOrder| {
+        format!(
+            "{} after {}: {} errors, {} warnings, {} files at the same path",
+            text(&order.second, "name"),
+            text(&order.first, "name"),
+            order.errors,
+            order.warnings,
+            order.same_file_count
+        )
+    };
     let summary = if verdict == "no_conflicts" {
         format!("No conflicts between {} and {} in either load order.", text(&a.first, "name"), text(&a.second, "name"))
     } else {
@@ -279,7 +313,11 @@ pub fn shipped_in_folders(root: &Path, folders: &[String]) -> Vec<(String, Vec<S
             continue;
         }
         let Ok(entries) = std::fs::read_dir(&real) else { continue };
-        let mut files: Vec<String> = entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file())).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+        let mut files: Vec<String> = entries
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
         files.sort_by(|a, b| compare_code_units(a, b));
         if !files.is_empty() {
             found.push((folder, files));
@@ -289,12 +327,17 @@ pub fn shipped_in_folders(root: &Path, folders: &[String]) -> Vec<(String, Vec<S
 }
 
 fn replace_paths_of_last(report: &Value) -> Vec<String> {
-    layers(report).last().and_then(|layer| layer["replace_paths"].as_array()).map(|list| list.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()
+    layers(report)
+        .last()
+        .and_then(|layer| layer["replace_paths"].as_array())
+        .map(|list| list.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default()
 }
 
 /// Both mods may name a shared dependency; each is loaded once, before the pair.
 fn dependencies_for(checked: &ToolWorkspace, loaded_before: &ToolWorkspace) -> Vec<String> {
-    let mut list: Vec<String> = checked.dependency_roots.iter().filter(|root| **root != loaded_before.mod_root && **root != checked.mod_root).cloned().collect();
+    let mut list: Vec<String> =
+        checked.dependency_roots.iter().filter(|root| **root != loaded_before.mod_root && **root != checked.mod_root).cloned().collect();
     list.push(loaded_before.mod_root.clone());
     let mut seen = HashSet::new();
     list.retain(|root| seen.insert(root.clone()));
@@ -305,7 +348,8 @@ fn other_workspace(args: &Map<String, Value>, workspace: &ToolWorkspace) -> Resu
     let Some(raw) = args.get("otherWorkspace") else {
         return Err(ToolError::new("COMPAT_OTHER_NOT_RESOLVED", "The server did not resolve the other mod"));
     };
-    let other: ToolWorkspace = serde_json::from_value(raw.clone()).map_err(|error| ToolError::new("COMPAT_OTHER_NOT_RESOLVED", format!("The other workspace is malformed: {error}")))?;
+    let other: ToolWorkspace = serde_json::from_value(raw.clone())
+        .map_err(|error| ToolError::new("COMPAT_OTHER_NOT_RESOLVED", format!("The other workspace is malformed: {error}")))?;
     if registration_kind(&other) != "mod" {
         return Err(ToolError::new("COMPAT_OTHER_NOT_A_MOD", "The other workspace is not a mod"));
     }
@@ -332,10 +376,21 @@ fn check_mod(workspace: &ToolWorkspace, args: &Map<String, Value>) -> Result<Val
     let replace_by_workspace = shipped_in_folders(Path::new(&other.mod_root), &replace_paths_of_last(&other_first));
     let replace_by_other = shipped_in_folders(Path::new(&workspace.mod_root), &replace_paths_of_last(&workspace_first));
     // A failure inside the budget loop would be repeated for every limit, so check it once first.
-    summarise_load_order(&LoadOrderInput { report: &other_first, first: mod_ref(&other), second: mod_ref(workspace), replace_path_files: &replace_by_workspace }, limit)?;
+    summarise_load_order(
+        &LoadOrderInput { report: &other_first, first: mod_ref(&other), second: mod_ref(workspace), replace_path_files: &replace_by_workspace },
+        limit,
+    )?;
     let build = |limit: usize| -> Value {
-        let first = summarise_load_order(&LoadOrderInput { report: &other_first, first: mod_ref(&other), second: mod_ref(workspace), replace_path_files: &replace_by_workspace }, limit).expect("checked");
-        let second = summarise_load_order(&LoadOrderInput { report: &workspace_first, first: mod_ref(workspace), second: mod_ref(&other), replace_path_files: &replace_by_other }, limit).expect("checked");
+        let first = summarise_load_order(
+            &LoadOrderInput { report: &other_first, first: mod_ref(&other), second: mod_ref(workspace), replace_path_files: &replace_by_workspace },
+            limit,
+        )
+        .expect("checked");
+        let second = summarise_load_order(
+            &LoadOrderInput { report: &workspace_first, first: mod_ref(workspace), second: mod_ref(&other), replace_path_files: &replace_by_other },
+            limit,
+        )
+        .expect("checked");
         let (verdict, less_loss, summary) = compare_load_orders(&first, &second);
         json!({
             "mode": "mod",
@@ -498,7 +553,12 @@ fn snapshots_root(cache_root: &Path) -> Result<PathBuf, ToolError> {
 
 fn directory_size(directory: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(directory.join("files")) else { return 0 };
-    entries.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file())).filter_map(|entry| entry.metadata().ok()).map(|metadata| metadata.len()).sum()
+    entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| entry.metadata().ok())
+        .map(|metadata| metadata.len())
+        .sum()
 }
 
 /// Every valid snapshot in the cache folder, newest first. A damaged one is ignored.
@@ -538,7 +598,12 @@ fn hash_file(file: &Path, max_copied: u64) -> Option<Hashed> {
     }
     if info.len() <= max_copied {
         let content = std::fs::read(file).ok()?;
-        return Some(Hashed { sha256: Sha256::digest(&content).iter().map(|byte| format!("{byte:02x}")).collect(), size: content.len() as u64, text: !content[..content.len().min(TEXT_SNIFF_BYTES)].contains(&0), content: Some(content) });
+        return Some(Hashed {
+            sha256: Sha256::digest(&content).iter().map(|byte| format!("{byte:02x}")).collect(),
+            size: content.len() as u64,
+            text: !content[..content.len().min(TEXT_SNIFF_BYTES)].contains(&0),
+            content: Some(content),
+        });
     }
     let mut reader = std::fs::File::open(file).ok()?;
     let mut hash = Sha256::new();
@@ -600,9 +665,22 @@ fn record_snapshot(cache_root: &Path, build: &str, files: &[VanillaFile], max_co
                     copied = true;
                 }
             }
-            recorded.push(SnapshotFile { layer: file.layer.clone(), path: file.path.clone(), sha256: hashed.sha256, size: hashed.size, text: hashed.text, copied });
+            recorded.push(SnapshotFile {
+                layer: file.layer.clone(),
+                path: file.path.clone(),
+                sha256: hashed.sha256,
+                size: hashed.size,
+                text: hashed.text,
+                copied,
+            });
         }
-        let manifest = Manifest { schema: SNAPSHOT_SCHEMA.to_owned(), build: build.to_owned(), sequence, unrecorded: files.len().saturating_sub(MAX_SNAPSHOT_FILES) as u64, files: recorded };
+        let manifest = Manifest {
+            schema: SNAPSHOT_SCHEMA.to_owned(),
+            build: build.to_owned(),
+            sequence,
+            unrecorded: files.len().saturating_sub(MAX_SNAPSHOT_FILES) as u64,
+            files: recorded,
+        };
         std::fs::write(staging.join("manifest.json"), format!("{}\n", serde_json::to_string(&manifest).expect("a manifest serialises"))).map_err(io)?;
         let final_directory = root.join(&key);
         remove_below(&root, &final_directory);
@@ -794,7 +872,16 @@ fn compare_snapshots(older: &StoredSnapshot, newer: &StoredSnapshot, mod_ships: 
     let key = |file: &SnapshotFile| format!("{}\0{}", file.layer, file.path);
     let before: std::collections::HashMap<String, &SnapshotFile> = older.manifest.files.iter().map(|file| (key(file), file)).collect();
     let after: std::collections::HashMap<String, &SnapshotFile> = newer.manifest.files.iter().map(|file| (key(file), file)).collect();
-    let mut result = Comparison { from: older.manifest.build.clone(), to: newer.manifest.build.clone(), changed: 0, added: 0, removed: 0, unchanged: 0, no_longer_overridden: 0, files: Vec::new() };
+    let mut result = Comparison {
+        from: older.manifest.build.clone(),
+        to: newer.manifest.build.clone(),
+        changed: 0,
+        added: 0,
+        removed: 0,
+        unchanged: 0,
+        no_longer_overridden: 0,
+        files: Vec::new(),
+    };
     let mut names: Vec<&String> = before.keys().chain(after.keys()).collect::<BTreeSet<_>>().into_iter().collect();
     names.sort_by(|a, b| compare_code_units(a, b));
     let limit = 400;
@@ -813,7 +900,13 @@ fn compare_snapshots(older: &StoredSnapshot, newer: &StoredSnapshot, mod_ships: 
                 let mut extra: Vec<(&str, Value)> = vec![("binary", json!(!(old_file.text && new_file.text)))];
                 if let (Some(old_text), Some(new_text)) = (old_text, new_text) {
                     let change = describe_text_change(&old_text, &new_text);
-                    extra.extend([("oldLines", json!(change.old_lines)), ("newLines", json!(change.new_lines)), ("linesAdded", json!(change.lines_added)), ("linesRemoved", json!(change.lines_removed)), ("firstHunk", json!(change.first_hunk))]);
+                    extra.extend([
+                        ("oldLines", json!(change.old_lines)),
+                        ("newLines", json!(change.new_lines)),
+                        ("linesAdded", json!(change.lines_added)),
+                        ("linesRemoved", json!(change.lines_removed)),
+                        ("firstHunk", json!(change.first_hunk)),
+                    ]);
                 }
                 result.files.push(row(new_file, "changed", extra));
             }
@@ -860,9 +953,12 @@ fn snapshot_info(manifest: &Manifest, bytes: u64) -> Value {
 fn missing_snapshot(build: &str, stored: &[StoredSnapshot]) -> ToolError {
     let builds: Vec<&String> = stored.iter().map(|snapshot| &snapshot.manifest.build).collect();
     let joined = builds.iter().map(|build| build.as_str()).collect::<Vec<_>>().join(", ");
-    ToolError::new("COMPAT_SNAPSHOT_NOT_FOUND", format!("No snapshot is stored for game build {build}{}", if builds.is_empty() { String::new() } else { format!("; stored builds: {joined}") }))
-        .with("build", build)
-        .with("stored", json!(builds))
+    ToolError::new(
+        "COMPAT_SNAPSHOT_NOT_FOUND",
+        format!("No snapshot is stored for game build {build}{}", if builds.is_empty() { String::new() } else { format!("; stored builds: {joined}") }),
+    )
+    .with("build", build)
+    .with("stored", json!(builds))
 }
 
 fn check_patch(workspace: &ToolWorkspace, args: &Map<String, Value>) -> Result<Value, ToolError> {
@@ -1015,7 +1111,9 @@ mod tests {
         let game = tempfile::tempdir().unwrap();
         std::fs::write(game.path().join("a.txt"), "one\ntwo\n").unwrap();
         std::fs::write(game.path().join("bin.dat"), [0u8, 1, 2]).unwrap();
-        let files = |names: &[&str]| -> Vec<VanillaFile> { names.iter().map(|name| VanillaFile { layer: "game".into(), path: (*name).to_owned(), absolute: game.path().join(name) }).collect() };
+        let files = |names: &[&str]| -> Vec<VanillaFile> {
+            names.iter().map(|name| VanillaFile { layer: "game".into(), path: (*name).to_owned(), absolute: game.path().join(name) }).collect()
+        };
         let first = record_snapshot(cache.path(), "1.0", &files(&["a.txt", "bin.dat"]), MAX_COPIED_FILE_BYTES, MAX_SNAPSHOT_BYTES).unwrap();
         assert_eq!(first.manifest.files.len(), 2);
         assert!(first.manifest.files[0].copied && !first.manifest.files[1].copied);

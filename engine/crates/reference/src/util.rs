@@ -214,7 +214,13 @@ pub fn locale_compare_en(left: &str, right: &str) -> std::cmp::Ordering {
     for (a, b) in left.chars().zip(right.chars()) {
         if a != b {
             // Lower case sorts before upper case at the same primary weight.
-            return if a.is_lowercase() && b.is_uppercase() { std::cmp::Ordering::Less } else if a.is_uppercase() && b.is_lowercase() { std::cmp::Ordering::Greater } else { a.cmp(&b) };
+            return if a.is_lowercase() && b.is_uppercase() {
+                std::cmp::Ordering::Less
+            } else if a.is_uppercase() && b.is_lowercase() {
+                std::cmp::Ordering::Greater
+            } else {
+                a.cmp(&b)
+            };
         }
     }
     std::cmp::Ordering::Equal

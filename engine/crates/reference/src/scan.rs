@@ -137,7 +137,11 @@ pub fn roots(workspace: &ToolWorkspace, kinds: &[&str]) -> Vec<Root> {
                 path: std::path::PathBuf::from(root.get("path")?.as_str()?),
                 load_order: root.get("loadOrder")?.as_i64()?,
                 label: root.get("label").and_then(Value::as_str).map(str::to_owned),
-                replace_paths: root.get("replacePaths").and_then(Value::as_array).map(|paths| paths.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default(),
+                replace_paths: root
+                    .get("replacePaths")
+                    .and_then(Value::as_array)
+                    .map(|paths| paths.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                    .unwrap_or_default(),
             })
         })
         .collect()

@@ -21,8 +21,8 @@ use crate::lines::read_bounded_json_lines;
 use crate::paths::{canonical, is_within, relative};
 use crate::ranking::{RankingIndex, SectionTerms, WHITESPACE, section_terms, text_terms};
 use crate::util::{
-    ToolError, ToolOutcome, arg_str, arg_u64, arguments, compare_code_units, diagnostic, envelope, extra_str, js_number, js_trim, js_trim_end, registration_kind, sha256_hex, truncate_utf16,
-    utf16_len, workspace_of,
+    ToolError, ToolOutcome, arg_str, arg_u64, arguments, compare_code_units, diagnostic, envelope, extra_str, js_number, js_trim, js_trim_end,
+    registration_kind, sha256_hex, truncate_utf16, utf16_len, workspace_of,
 };
 
 const MAX_FILES: usize = 512;
@@ -337,7 +337,11 @@ fn sectionize(root: &SourceRoot, canonical_root: &Path, file_path: &Path, conten
     let base = file_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let title = {
         let lower = base.to_lowercase();
-        let without_extension = if lower.ends_with(".md") || lower.ends_with(".log") { base[..base.len() - if lower.ends_with(".md") { 3 } else { 4 }].to_owned() } else { base.clone() };
+        let without_extension = if lower.ends_with(".md") || lower.ends_with(".log") {
+            base[..base.len() - if lower.ends_with(".md") { 3 } else { 4 }].to_owned()
+        } else {
+            base.clone()
+        };
         let spaced = without_extension.replace('_', " ");
         spaced.strip_suffix(" - Hearts of Iron 4 Wiki").map_or(spaced.clone(), str::to_owned)
     };
@@ -366,7 +370,12 @@ fn sectionize(root: &SourceRoot, canonical_root: &Path, file_path: &Path, conten
         if let Some(captures) = HEADING.captures(line) {
             let heading = ANCHOR.replace_all(&captures[2], "");
             headings.push((js_trim(&heading).to_owned(), index));
-        } else if root.kind == Source::ScriptDoc && is_log && LOG_HEADING.is_match(js_trim(line)) && !line.chars().next().is_some_and(crate::util::is_js_space) && INDENTED.is_match(lines.get(index + 1).map_or("", String::as_str)) {
+        } else if root.kind == Source::ScriptDoc
+            && is_log
+            && LOG_HEADING.is_match(js_trim(line))
+            && !line.chars().next().is_some_and(crate::util::is_js_space)
+            && INDENTED.is_match(lines.get(index + 1).map_or("", String::as_str))
+        {
             headings.push((js_trim(line).to_owned(), index));
         }
     }
@@ -449,10 +458,17 @@ fn source_roots(target: &Target, docs_pack_wiki: Option<&Path>) -> Vec<SourceRoo
     }
     let own = target.wiki_root.clone().or_else(|| mod_wiki_root(&target.mod_root));
     match (own, docs_pack_wiki) {
-        (None, Some(wiki)) => roots.push(SourceRoot { kind: Source::Wiki, root: wiki.to_path_buf(), authority: "HOI4 wiki (docs pack)", authority_root: wiki.to_path_buf() }),
+        (None, Some(wiki)) => {
+            roots.push(SourceRoot { kind: Source::Wiki, root: wiki.to_path_buf(), authority: "HOI4 wiki (docs pack)", authority_root: wiki.to_path_buf() })
+        }
         (own, _) => {
             let root = own.unwrap_or_else(|| target.mod_root.join(LEGACY_WIKI_FOLDER));
-            roots.push(SourceRoot { kind: Source::Wiki, root, authority: "HOI4 wiki (kit)", authority_root: target.wiki_root.clone().unwrap_or_else(|| target.mod_root.clone()) });
+            roots.push(SourceRoot {
+                kind: Source::Wiki,
+                root,
+                authority: "HOI4 wiki (kit)",
+                authority_root: target.wiki_root.clone().unwrap_or_else(|| target.mod_root.clone()),
+            });
         }
     }
     roots.push(SourceRoot {
@@ -518,7 +534,10 @@ fn reference_text(bytes: &[u8]) -> Result<String, ToolError> {
         if payload.len() % 2 != 0 {
             return Err(ToolError::new("REFERENCE_ENCODING_INVALID", "UTF-16 reference text has an incomplete code unit"));
         }
-        let units: Vec<u16> = payload.chunks_exact(2).map(|pair| if bytes[0] == 0xfe { u16::from_be_bytes([pair[0], pair[1]]) } else { u16::from_le_bytes([pair[0], pair[1]]) }).collect();
+        let units: Vec<u16> = payload
+            .chunks_exact(2)
+            .map(|pair| if bytes[0] == 0xfe { u16::from_be_bytes([pair[0], pair[1]]) } else { u16::from_le_bytes([pair[0], pair[1]]) })
+            .collect();
         return Ok(String::from_utf16_lossy(&units));
     }
     Ok(hoi4_engine::symbol_index::reader::decode(bytes).0.into_owned())
@@ -581,7 +600,10 @@ impl Inventory {
         let mut map = Map::new();
         for source in ALL_SOURCES {
             let item = self.coverage[&source];
-            map.insert(source.as_str().into(), json!({ "files": item.files, "sections": item.sections, "unavailable": item.unavailable, "included": item.included }));
+            map.insert(
+                source.as_str().into(),
+                json!({ "files": item.files, "sections": item.sections, "unavailable": item.unavailable, "included": item.included }),
+            );
         }
         Value::Object(map)
     }
@@ -634,17 +656,23 @@ fn inventory(target: &Target, sources: Option<&[Source]>) -> Result<Inventory, T
             let mut opened: Vec<Opened> = Vec::new();
             for name in batch {
                 let absolute = canonical_root.join(name);
-                let canonical_path = canonical(&absolute).map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference path changed while opening it; retry the request"))?;
+                let canonical_path = canonical(&absolute)
+                    .map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference path changed while opening it; retry the request"))?;
                 if !is_within(&canonical_root, &canonical_path) {
                     skipped += 1;
                     continue;
                 }
-                let metadata = std::fs::metadata(&canonical_path).map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference path changed while opening it; retry the request"))?;
+                let metadata = std::fs::metadata(&canonical_path)
+                    .map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference path changed while opening it; retry the request"))?;
                 opened.push(Opened { canonical_path, metadata });
             }
             let mut admitted: Vec<Opened> = Vec::new();
             for source in opened {
-                if !source.metadata.is_file() || source.metadata.len() > MAX_FILE_BYTES || bytes + source.metadata.len() > MAX_TOTAL_BYTES || coverage[&root.kind].files >= MAX_FILES {
+                if !source.metadata.is_file()
+                    || source.metadata.len() > MAX_FILE_BYTES
+                    || bytes + source.metadata.len() > MAX_TOTAL_BYTES
+                    || coverage[&root.kind].files >= MAX_FILES
+                {
                     skipped += 1;
                     continue;
                 }
@@ -675,7 +703,10 @@ fn inventory(target: &Target, sources: Option<&[Source]>) -> Result<Inventory, T
                             Some(existing) => existing,
                             None => Arc::new(sectionize(&root, &canonical_root, &source.canonical_path, &reference_text(&content)?, &revision)),
                         };
-                        FILES.lock().expect("reference cache").retain(key, CachedFile { revision, bytes: content.len() as u64, stamp, sections: built.clone() });
+                        FILES
+                            .lock()
+                            .expect("reference cache")
+                            .retain(key, CachedFile { revision, bytes: content.len() as u64, stamp, sections: built.clone() });
                         built
                     }
                 };
@@ -697,7 +728,11 @@ fn inventory(target: &Target, sources: Option<&[Source]>) -> Result<Inventory, T
 
 fn command_cards(sections: &[Arc<IndexedSection>], game_text: &GameText) -> HashMap<usize, HashMap<String, u32>> {
     static COMMAND_HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]*$").expect("command heading"));
-    let commands: HashSet<String> = sections.iter().filter(|section| section.source == Source::GameDoc && COMMAND_HEADING.is_match(js_trim(&section.heading))).map(|section| js_trim(&section.heading).to_owned()).collect();
+    let commands: HashSet<String> = sections
+        .iter()
+        .filter(|section| section.source == Source::GameDoc && COMMAND_HEADING.is_match(js_trim(&section.heading)))
+        .map(|section| js_trim(&section.heading).to_owned())
+        .collect();
     let mut spoken: HashMap<String, HashMap<String, u32>> = HashMap::new();
     for (name, texts) in command_texts(&commands, game_text) {
         let mut card: HashMap<String, u32> = HashMap::new();
@@ -895,10 +930,16 @@ fn finish(workspace: &ToolWorkspace, target: &Target, data: Value) -> Map<String
     let mut result = envelope(&workspace.id, data.clone());
     let mut diagnostics: Vec<Value> = Vec::new();
     if workspace.id == DOCS_WORKSPACE_ID {
-        diagnostics.push(diagnostic("REFERENCE_DOCUMENTATION_ONLY", "info", "configuration", "No mod is selected, so this answer comes from the game documentation and the docs pack only"));
+        diagnostics.push(diagnostic(
+            "REFERENCE_DOCUMENTATION_ONLY",
+            "info",
+            "configuration",
+            "No mod is selected, so this answer comes from the game documentation and the docs pack only",
+        ));
     }
     let wiki = &data["coverage"]["wiki"];
-    if wiki["unavailable"] == true && wiki["included"] == true && target.docs_root.is_some() && docs_pack::installed_wiki(target.docs_root.as_deref()).is_none() {
+    if wiki["unavailable"] == true && wiki["included"] == true && target.docs_root.is_some() && docs_pack::installed_wiki(target.docs_root.as_deref()).is_none()
+    {
         diagnostics.push(diagnostic("REFERENCE_WIKI_UNAVAILABLE", "info", "configuration", &format!("No HOI4 wiki pages were found. {FETCH_DOCS_FIX}")));
     }
     result.insert("diagnostics".into(), Value::Array(diagnostics));
@@ -973,7 +1014,8 @@ pub fn reference_read(request: &ToolRequest) -> ToolOutcome {
     }
     let start_line = args.get("startLine").and_then(Value::as_i64).unwrap_or(section.start_line as i64);
     let start_column = args.get("startColumn").and_then(Value::as_i64).unwrap_or(1);
-    let selected = read_bounded_json_lines(&section.lines, section.start_line as i64, start_line, start_column, arg_u64(args, "maxLines", 40) as usize, 8_000, 8_192)?;
+    let selected =
+        read_bounded_json_lines(&section.lines, section.start_line as i64, start_line, start_column, arg_u64(args, "maxLines", 40) as usize, 8_000, 8_192)?;
     let mut data = section.public();
     data.insert("sectionStartLine".into(), json!(section.start_line));
     data.insert("sectionEndLine".into(), json!(section.end_line));
@@ -1049,7 +1091,8 @@ pub fn reference_context(request: &ToolRequest) -> ToolOutcome {
     }
     for name in game_doc_names(surface) {
         let suffix = format!("{name}.md").to_lowercase();
-        let section = inventory.sections.iter().find(|entry| entry.source == Source::GameDoc && entry.path.replace('\\', "/").to_lowercase().ends_with(&suffix));
+        let section =
+            inventory.sections.iter().find(|entry| entry.source == Source::GameDoc && entry.path.replace('\\', "/").to_lowercase().ends_with(&suffix));
         include(name, section, &mut required, &mut missing);
     }
     let question_order: HashMap<&str, usize> = ranked.iter().enumerate().map(|(position, entry)| (entry.section.id.as_str(), position)).collect();
@@ -1062,7 +1105,14 @@ pub fn reference_context(request: &ToolRequest) -> ToolOutcome {
     wiki.sort_by(by_question);
     let mut seen: HashSet<&str> = HashSet::new();
     let mut prioritized: Vec<Arc<IndexedSection>> = Vec::new();
-    let ordered = game.iter().take(1).chain(wiki.iter().take(1)).chain(game.iter().skip(1)).chain(wiki.iter().skip(1)).map(|entry| &entry.1).chain(ranked.iter().take(5).map(|entry| &entry.section));
+    let ordered = game
+        .iter()
+        .take(1)
+        .chain(wiki.iter().take(1))
+        .chain(game.iter().skip(1))
+        .chain(wiki.iter().skip(1))
+        .map(|entry| &entry.1)
+        .chain(ranked.iter().take(5).map(|entry| &entry.section));
     for section in ordered {
         if seen.insert(section.id.as_str()) {
             prioritized.push(section.clone());
@@ -1090,7 +1140,11 @@ pub fn reference_context(request: &ToolRequest) -> ToolOutcome {
             Value::Object(hit)
         })
         .collect();
-    let omitted_sources: Vec<&String> = required.iter().filter(|(_, section)| !selected.iter().any(|entry| entry.path == section.path && entry.source == section.source)).map(|(name, _)| name).collect();
+    let omitted_sources: Vec<&String> = required
+        .iter()
+        .filter(|(_, section)| !selected.iter().any(|entry| entry.path == section.path && entry.source == section.source))
+        .map(|(name, _)| name)
+        .collect();
     let data = json!({
         "surface": surface,
         "sections": sections,

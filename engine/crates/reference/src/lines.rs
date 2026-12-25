@@ -18,7 +18,14 @@ fn outside() -> ToolError {
 }
 
 /// Preserves source text while bounding one reply by lines and UTF-8 bytes.
-pub fn read_bounded_lines(lines: &[String], first_line: i64, start_line: i64, start_column: i64, max_lines: usize, max_bytes: usize) -> Result<BoundedLineRead, ToolError> {
+pub fn read_bounded_lines(
+    lines: &[String],
+    first_line: i64,
+    start_line: i64,
+    start_column: i64,
+    max_lines: usize,
+    max_bytes: usize,
+) -> Result<BoundedLineRead, ToolError> {
     let mut line_index = start_line - first_line;
     let mut column_index = start_column - 1;
     if line_index < 0 || line_index as usize >= lines.len() {

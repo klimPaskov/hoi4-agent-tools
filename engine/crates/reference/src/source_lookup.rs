@@ -16,7 +16,8 @@ use crate::clausewitz::{Assignment, Block, Document, Node, Scalar, ValueRef};
 use crate::lines::{BoundedLineRead, read_bounded_json_lines};
 use crate::scan::{SOURCE_ROOT_KINDS, engine_request, limits, roots};
 use crate::util::{
-    ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, envelope, json_bytes, locale_compare_en, slice_utf16, truncate_utf16, utf16_len, workspace_of,
+    ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, envelope, json_bytes, locale_compare_en, slice_utf16, truncate_utf16, utf16_len,
+    workspace_of,
 };
 
 const SOURCE_LOOKUP_REQUEST_SCHEMA: &str = "hoi4-source-lookup-request/1";
@@ -42,7 +43,8 @@ pub fn locate_patterns(workspace: &ToolWorkspace, requested: &str) -> Option<Vec
     }
     if Path::new(requested).is_absolute() {
         let absolute = normalise(Path::new(requested));
-        let root = roots(workspace, &["mod", "game", "dlc", "dependency", "artifact", "cache", "fixture"]).into_iter().find(|root| within(&root.path, &absolute));
+        let root =
+            roots(workspace, &["mod", "game", "dlc", "dependency", "artifact", "cache", "fixture"]).into_iter().find(|root| within(&root.path, &absolute));
         // `ResolvedWorkspace.roots` holds every kind, so look at the raw list as TypeScript does.
         let raw_root = workspace
             .extra
@@ -123,7 +125,9 @@ fn select_file(index: &SymbolIndex, requested: &str) -> Result<usize, ToolError>
         .iter()
         .enumerate()
         .filter(|(_, file)| {
-            file.display == normalized || file.relative.replace('\\', "/") == normalized || absolute.as_ref().is_some_and(|absolute| same_path(&normalise(&file.absolute), absolute))
+            file.display == normalized
+                || file.relative.replace('\\', "/") == normalized
+                || absolute.as_ref().is_some_and(|absolute| same_path(&normalise(&file.absolute), absolute))
         })
         .map(|(position, _)| position)
         .collect();
@@ -172,7 +176,8 @@ fn key_fits(key: &str) -> bool {
 fn locate_source(index: &SymbolIndex, requested: &str, line: usize, requested_column: Option<usize>) -> Result<Value, ToolError> {
     let file_position = select_file(index, requested)?;
     let file = &index.files[file_position];
-    let bytes = std::fs::read(&file.absolute).map_err(|error| ToolError::new("SOURCE_FILE_NOT_INDEXED", format!("The indexed file cannot be read: {error}")))?;
+    let bytes =
+        std::fs::read(&file.absolute).map_err(|error| ToolError::new("SOURCE_FILE_NOT_INDEXED", format!("The indexed file cannot be read: {error}")))?;
     let document = Document::parse(&bytes);
     let starts = &document.line_starts;
     if line > starts.len() {
@@ -393,11 +398,15 @@ fn navigate(document: &Document, range: (usize, usize), key_path: &[Value], opti
         let matches: Vec<(usize, &Node)> = value.entries.iter().enumerate().filter(|(_, entry)| entry.key() == Some(key)).collect();
         let occurrence_asked = step.get("occurrence").and_then(Value::as_u64);
         if occurrence_asked.is_none() && matches.len() > 1 {
-            return Err(ToolError::new("SOURCE_PATH_AMBIGUOUS", "Repeated key requires an explicit zero-based occurrence").with("key", key).with("occurrences", matches.len()));
+            return Err(ToolError::new("SOURCE_PATH_AMBIGUOUS", "Repeated key requires an explicit zero-based occurrence")
+                .with("key", key)
+                .with("occurrences", matches.len()));
         }
         let occurrence = occurrence_asked.unwrap_or(0) as usize;
         let Some((child_index, child)) = matches.get(occurrence).copied() else {
-            return Err(ToolError::new("SOURCE_PATH_UNKNOWN", "No source child matches the requested key and occurrence").with("key", key).with("occurrence", occurrence));
+            return Err(ToolError::new("SOURCE_PATH_UNKNOWN", "No source child matches the requested key and occurrence")
+                .with("key", key)
+                .with("occurrence", occurrence));
         };
         selected = Selected::Node(child);
         resolved.push(if key.len() > 128 { json!({ "index": child_index }) } else { json!({ "key": key, "occurrence": occurrence }) });
@@ -619,7 +628,10 @@ fn bound_result(result: &mut Map<String, Value>) -> Result<(), ToolError> {
         result.insert("definitionsTruncated".into(), json!(true));
     }
     if size(result) > REPLY_BYTES {
-        return Err(ToolError::new("REFERENCE_RESPONSE_TOO_LARGE", "Selected source metadata exceeds the bounded reply; use entry-index selectors for long nested keys"));
+        return Err(ToolError::new(
+            "REFERENCE_RESPONSE_TOO_LARGE",
+            "Selected source metadata exceeds the bounded reply; use entry-index selectors for long nested keys",
+        ));
     }
     Ok(())
 }
@@ -664,7 +676,9 @@ fn read_scanned_file(workspace: &ToolWorkspace, absolute: &str, sha256: &str) ->
         .extra
         .get("roots")
         .and_then(Value::as_array)
-        .map(|list| list.iter().filter_map(|root| root["path"].as_str()).filter_map(|root| std::fs::canonicalize(root).ok()).any(|root| real.starts_with(&root)))
+        .map(|list| {
+            list.iter().filter_map(|root| root["path"].as_str()).filter_map(|root| std::fs::canonicalize(root).ok()).any(|root| real.starts_with(&root))
+        })
         .unwrap_or(false);
     if !inside {
         return Err(ToolError::new("SOURCE_FILE_NOT_INDEXED", "The source file is outside the workspace"));
@@ -694,7 +708,8 @@ fn lookup_from_engine(workspace: &ToolWorkspace, input: &Input<'_>, symbol: &str
         request.insert("maxReferences".into(), json!(arg_u64(args, "maxReferences", 10)));
     }
     let (text, code) = hoi4_engine::source_lookup::respond_json(&Value::Object(request).to_string());
-    let response: Value = serde_json::from_str(&text).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {error}")))?;
+    let response: Value =
+        serde_json::from_str(&text).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {error}")))?;
     if code != 0 {
         let error = &response["error"];
         return Err(ToolError::new(error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"), error["message"].as_str().unwrap_or("invalid request")));
@@ -763,9 +778,18 @@ fn lookup_from_engine(workspace: &ToolWorkspace, input: &Input<'_>, symbol: &str
     result.insert("referencesTruncated".into(), json!(reference_count > listed));
     result.insert(
         "referencesComplete".into(),
-        json!(input.include_references && complete && response["semanticComplete"].as_bool().unwrap_or(false) && response["unresolvedReferenceCount"].as_u64().unwrap_or(0) == 0 && reference_count <= listed),
+        json!(
+            input.include_references
+                && complete
+                && response["semanticComplete"].as_bool().unwrap_or(false)
+                && response["unresolvedReferenceCount"].as_u64().unwrap_or(0) == 0
+                && reference_count <= listed
+        ),
     );
-    result.insert("unresolvedReferenceCount".into(), json!(if input.include_references { response["unresolvedReferenceCount"].as_u64().unwrap_or(0) } else { 0 }));
+    result.insert(
+        "unresolvedReferenceCount".into(),
+        json!(if input.include_references { response["unresolvedReferenceCount"].as_u64().unwrap_or(0) } else { 0 }),
+    );
     bound_result(&mut result)?;
     Ok(result)
 }
@@ -805,7 +829,12 @@ fn patterns_for(workspace: &ToolWorkspace, input: &Input<'_>, path: Option<&str>
 pub fn source_lookup(request: &ToolRequest) -> ToolOutcome {
     let workspace = workspace_of(request)?;
     let args = arguments(request)?;
-    let input = Input { args, kind: arg_str(args, "kind"), include_references: arg_bool(args, "includeReferences", true), max_lines: arg_u64(args, "maxLines", 30) as usize };
+    let input = Input {
+        args,
+        kind: arg_str(args, "kind"),
+        include_references: arg_bool(args, "includeReferences", true),
+        max_lines: arg_u64(args, "maxLines", 30) as usize,
+    };
     let path = arg_str(args, "path");
     let line = args.get("line").and_then(Value::as_u64);
     let patterns = patterns_for(workspace, &input, path);
@@ -816,7 +845,8 @@ pub fn source_lookup(request: &ToolRequest) -> ToolOutcome {
                 None => crate::scan::default_patterns(workspace),
             };
             let compiled = Patterns::compile(&compiled).map_err(|e| ToolError::new(e.code, e.message))?;
-            let index = SymbolIndex::build(roots(workspace, &SOURCE_ROOT_KINDS), &compiled, limits(workspace)).map_err(|e| ToolError::new(e.code, e.message))?;
+            let index =
+                SymbolIndex::build(roots(workspace, &SOURCE_ROOT_KINDS), &compiled, limits(workspace)).map_err(|e| ToolError::new(e.code, e.message))?;
             let (revision, _) = hoi4_engine::source_lookup::revision(&index).map_err(|e| ToolError::new(e.code, e.message))?;
             let column = args.get("column").and_then(Value::as_u64).map(|column| column as usize);
             let location = locate_source(&index, path, line as usize, column)?;
@@ -846,7 +876,6 @@ pub fn source_lookup(request: &ToolRequest) -> ToolOutcome {
     };
     Ok(envelope(&workspace.id, data))
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -10,9 +10,7 @@ use std::time::Instant;
 use hoi4_core::tool::{ToolRequest, ToolWorkspace};
 use serde_json::{Map, Value, json};
 
-use crate::util::{
-    ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, elapsed_ms, envelope, registration_kind, set_check, workspace_of,
-};
+use crate::util::{ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, elapsed_ms, envelope, registration_kind, set_check, workspace_of};
 
 /// Asset findings players would not notice (`ASSET_INFORMATION` of `operations.ts`).
 const ASSET_INFORMATION: [&str; 4] = ["ASSET_FRAMES_MISMATCH", "ASSET_TEXTURE_NONE", "ASSET_TEXTURE_EMPTY", "ASSET_FLAG_SIZE_CLOSE"];
@@ -34,13 +32,11 @@ fn layers(workspace: &ToolWorkspace) -> Map<String, Value> {
 /// Runs one engine command on its JSON request and reads its answer, or the refusal it names.
 fn ask(respond: fn(&str) -> (String, u8), request: Map<String, Value>) -> Result<Value, ToolError> {
     let (text, code) = respond(&Value::Object(request).to_string());
-    let answer: Value = serde_json::from_str(&text).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {error}")))?;
+    let answer: Value =
+        serde_json::from_str(&text).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {error}")))?;
     if code != 0 {
         let error = &answer["error"];
-        return Err(ToolError::new(
-            error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"),
-            error["message"].as_str().unwrap_or("invalid request"),
-        ));
+        return Err(ToolError::new(error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"), error["message"].as_str().unwrap_or("invalid request")));
     }
     Ok(answer)
 }
@@ -57,8 +53,12 @@ fn suggestions_of(answer: &Value) -> Vec<String> {
 /// definition, in its `problems`.
 fn warnings(data: &Value, audit_key: &str, inspection_key: &str, is_information: impl Fn(&str) -> bool) -> u64 {
     match data.get(audit_key).filter(|audit| audit.is_object()) {
-        Some(audit) => audit["counts"].as_object().map_or(0, |counts| counts.iter().filter(|(code, _)| !is_information(code)).map(|(_, count)| count.as_u64().unwrap_or(0)).sum()),
-        None => data[inspection_key]["problems"].as_array().map_or(0, |problems| problems.iter().filter(|problem| problem["severity"] == "warning").count() as u64),
+        Some(audit) => audit["counts"]
+            .as_object()
+            .map_or(0, |counts| counts.iter().filter(|(code, _)| !is_information(code)).map(|(_, count)| count.as_u64().unwrap_or(0)).sum()),
+        None => {
+            data[inspection_key]["problems"].as_array().map_or(0, |problems| problems.iter().filter(|problem| problem["severity"] == "warning").count() as u64)
+        }
     }
 }
 
@@ -94,10 +94,15 @@ pub fn localisation_inspect(request: &ToolRequest) -> ToolOutcome {
     result.insert("code".into(), json!("LOCALISATION_INSPECTED"));
     if let Some(audit) = answer.get("audit").filter(|audit| audit.is_object()) {
         // Information (text shown as written on purpose) is not a problem players see.
-        let count: u64 = audit["counts"]
-            .as_object()
-            .map_or(0, |counts| counts.iter().filter(|(code, _)| *code != "LOC_SCRIPTED_TEXT_LITERAL" && *code != "LOC_PLACEHOLDER_MISSING").map(|(_, count)| count.as_u64().unwrap_or(0)).sum());
-        let message = if count == 0 { "No localisation problems players would see".to_owned() } else { format!("{count} localisation problems players would see") };
+        let count: u64 = audit["counts"].as_object().map_or(0, |counts| {
+            counts
+                .iter()
+                .filter(|(code, _)| *code != "LOC_SCRIPTED_TEXT_LITERAL" && *code != "LOC_PLACEHOLDER_MISSING")
+                .map(|(_, count)| count.as_u64().unwrap_or(0))
+                .sum()
+        });
+        let message =
+            if count == 0 { "No localisation problems players would see".to_owned() } else { format!("{count} localisation problems players would see") };
         set_check(&mut result, "localisation-audit", count == 0, &message);
     }
     Ok(result)
@@ -231,7 +236,6 @@ pub fn asset_inspect(request: &ToolRequest) -> ToolOutcome {
         },
     )
 }
-
 
 #[cfg(test)]
 mod tests {

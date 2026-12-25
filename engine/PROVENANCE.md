@@ -69,6 +69,13 @@ table, so two branches never edit this file: `crates/core`, `crates/txn`, `crate
 `crates/health`, `crates/script-write`, `crates/focus-write`, `crates/gui`, `crates/map`,
 `crates/reference` and `crates/server`, each in its `PROVENANCE.md`.
 
+## HOI4 Script Extender demos
+
+`fixtures/hse-demos/` holds the script of the five demo mods of
+[HOI4 Script Extender](https://github.com/hoopsmc/hoi4-script-extender) 0.1.0 (`demo-mod/`,
+MIT License, Copyright (c) 2026 Hoops McCann; the licence text is beside them). Only the files
+the checks read are copied.
+
 ## Not copied
 
 No game file and no third-party mod file is in this workspace. The fixtures under `fixtures/` are

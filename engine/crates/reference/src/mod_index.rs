@@ -31,7 +31,8 @@ fn run(workspace: &ToolWorkspace, mode: &str, root_kinds: &[&str], kind: Option<
         request.insert("prefix".into(), json!(prefix));
     }
     let (text, code) = hoi4_engine::mod_index::respond_json(&Value::Object(request).to_string());
-    let answer: Value = serde_json::from_str(&text).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {error}")))?;
+    let answer: Value =
+        serde_json::from_str(&text).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {error}")))?;
     if code != 0 {
         let error = &answer["error"];
         return Err(ToolError::new(error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"), error["message"].as_str().unwrap_or("invalid request")));
@@ -140,7 +141,10 @@ pub fn mod_index(request: &ToolRequest) -> ToolOutcome {
     let matching: Vec<&Value> = answer["namespaces"].as_array().map(|list| list.iter().collect()).unwrap_or_default();
     let matching: Vec<&Value> = matching.into_iter().filter(|entry| filter.is_none_or(|f| entry["namespace"].as_str().unwrap_or("").starts_with(f))).collect();
     let by_events = sorted_by(matching.clone(), |left, right| {
-        right["events"].as_u64().cmp(&left["events"].as_u64()).then_with(|| locale_compare_en(left["namespace"].as_str().unwrap_or(""), right["namespace"].as_str().unwrap_or("")))
+        right["events"]
+            .as_u64()
+            .cmp(&left["events"].as_u64())
+            .then_with(|| locale_compare_en(left["namespace"].as_str().unwrap_or(""), right["namespace"].as_str().unwrap_or("")))
     });
     let cap = if filter.is_none() { MAX_NAMESPACES } else { MAX_FILTERED_NAMESPACES };
     let shown = sorted_by(by_events.into_iter().take(cap).collect::<Vec<_>>(), |left, right| {
@@ -155,10 +159,16 @@ pub fn mod_index(request: &ToolRequest) -> ToolOutcome {
         .map(std::path::PathBuf::from);
     let descriptor = mod_root.as_deref().and_then(read_mod_descriptor);
     let kinds_sorted = sorted_by(answer["kinds"].as_array().cloned().unwrap_or_default(), |left, right| {
-        right["count"].as_u64().cmp(&left["count"].as_u64()).then_with(|| locale_compare_en(left["kind"].as_str().unwrap_or(""), right["kind"].as_str().unwrap_or("")))
+        right["count"]
+            .as_u64()
+            .cmp(&left["count"].as_u64())
+            .then_with(|| locale_compare_en(left["kind"].as_str().unwrap_or(""), right["kind"].as_str().unwrap_or("")))
     });
     let folders_sorted = sorted_by(answer["folders"].as_array().cloned().unwrap_or_default(), |left, right| {
-        right["files"].as_u64().cmp(&left["files"].as_u64()).then_with(|| locale_compare_en(left["folder"].as_str().unwrap_or(""), right["folder"].as_str().unwrap_or("")))
+        right["files"]
+            .as_u64()
+            .cmp(&left["files"].as_u64())
+            .then_with(|| locale_compare_en(left["folder"].as_str().unwrap_or(""), right["folder"].as_str().unwrap_or("")))
     });
     let complete = answer["complete"].as_bool().unwrap_or(false);
     let mut data = Map::new();

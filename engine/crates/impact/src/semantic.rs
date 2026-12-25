@@ -148,7 +148,14 @@ impl Walker<'_> {
             });
             return;
         }
-        self.found.references.push(Ref { kind: reference_kind.to_string(), from: owner.id.clone(), to_kind, to: target.to_string(), file: self.file, loc: Some(loc) });
+        self.found.references.push(Ref {
+            kind: reference_kind.to_string(),
+            from: owner.id.clone(),
+            to_kind,
+            to: target.to_string(),
+            file: self.file,
+            loc: Some(loc),
+        });
     }
 
     fn owner_for(&self, key: &str, value: &Value<'_>, ancestors: &[&str]) -> Option<Owner> {

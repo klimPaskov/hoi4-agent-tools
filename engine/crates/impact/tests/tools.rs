@@ -89,10 +89,22 @@ fn the_four_operations_are_registered_in_order() {
 fn impact_inspect_reports_callers_of_a_symbol_and_refuses_an_unknown_one() {
     let fixture = fixture();
     let registry = registry();
-    let found = call(&registry, &fixture, "tool.impact_inspect", json!({ "symbols": [selector("scripted_effect", "fx_gain")], "changedFiles": [], "scenarioSuites": [], "refresh": false })).unwrap();
+    let found = call(
+        &registry,
+        &fixture,
+        "tool.impact_inspect",
+        json!({ "symbols": [selector("scripted_effect", "fx_gain")], "changedFiles": [], "scenarioSuites": [], "refresh": false }),
+    )
+    .unwrap();
     assert_eq!(found["code"], "IMPACT_ANALYZED");
     assert_eq!(found["artifacts"].as_array().unwrap().len(), 1);
-    let missing = call(&registry, &fixture, "tool.impact_inspect", json!({ "symbols": [selector("scripted_effect", "fx_gian")], "changedFiles": [], "scenarioSuites": [], "refresh": false })).unwrap_err();
+    let missing = call(
+        &registry,
+        &fixture,
+        "tool.impact_inspect",
+        json!({ "symbols": [selector("scripted_effect", "fx_gian")], "changedFiles": [], "scenarioSuites": [], "refresh": false }),
+    )
+    .unwrap_err();
     assert_eq!(missing["code"], "IMPACT_SYMBOL_NOT_FOUND");
     assert!(missing["nearestNames"].to_string().contains("fx_gain"));
 }
@@ -100,7 +112,13 @@ fn impact_inspect_reports_callers_of_a_symbol_and_refuses_an_unknown_one() {
 #[test]
 fn impact_inspect_refuses_a_stale_revision() {
     let fixture = fixture();
-    let stale = call(&registry(), &fixture, "tool.impact_inspect", json!({ "symbols": [selector("scripted_effect", "fx_gain")], "changedFiles": [], "scenarioSuites": [], "expectedRevision": "f".repeat(64) })).unwrap_err();
+    let stale = call(
+        &registry(),
+        &fixture,
+        "tool.impact_inspect",
+        json!({ "symbols": [selector("scripted_effect", "fx_gain")], "changedFiles": [], "scenarioSuites": [], "expectedRevision": "f".repeat(64) }),
+    )
+    .unwrap_err();
     assert_eq!(stale["code"], "IMPACT_SOURCE_STALE");
 }
 
@@ -119,7 +137,9 @@ fn package_check_passes_a_present_manifest_and_flags_an_absent_definition() {
     let passed = call(&registry, &fixture, "tool.package_check", json!({ "manifest": manifest(json!([])), "refresh": false })).unwrap();
     assert_eq!(passed["code"], "PACKAGE_CHECK_PASSED");
     assert_eq!(passed["validation"]["passed"], true);
-    let incomplete = call(&registry, &fixture, "tool.package_check", json!({ "manifest": manifest(json!([selector("scripted_effect", "fx_absent")])), "refresh": false })).unwrap();
+    let incomplete =
+        call(&registry, &fixture, "tool.package_check", json!({ "manifest": manifest(json!([selector("scripted_effect", "fx_absent")])), "refresh": false }))
+            .unwrap();
     assert_eq!(incomplete["code"], "PACKAGE_CHECK_INCOMPLETE");
     assert_eq!(incomplete["data"]["absent"], 1);
 }
@@ -151,7 +171,8 @@ fn scenario_test_pages_a_suite_through_a_signed_continuation() {
     let mut tampered = token.clone();
     tampered.pop();
     tampered.push('0');
-    let refused = call(&registry, &fixture, "tool.scenario_test", json!({ "suite": suite, "maxCases": 2, "continuation": tampered, "refresh": false })).unwrap_err();
+    let refused =
+        call(&registry, &fixture, "tool.scenario_test", json!({ "suite": suite, "maxCases": 2, "continuation": tampered, "refresh": false })).unwrap_err();
     assert!(refused["code"] == "SCENARIO_CONTINUATION_INVALID" || refused["code"] == "SCENARIO_CONTINUATION_STALE");
     let other = json!({ "schemaVersion": "1.0", "id": "other", "cases": [case("a", "fx_gain", 105), case("b", "fx_pay", 90), case("c", "fx_chain", 105)] });
     let stale = call(&registry, &fixture, "tool.scenario_test", json!({ "suite": other, "maxCases": 2, "continuation": token, "refresh": false })).unwrap_err();

@@ -75,11 +75,11 @@ pub struct Call<A> {
 
 /// Reads the request of a tool operation.
 pub fn read_call<A: DeserializeOwned>(request: &Value) -> Outcome<Call<A>> {
-    let parsed: ToolRequest = serde_json::from_value(request.clone())
-        .map_err(|error| ServiceError::new("invalid_request", format!("invalid tool request: {error}")))?;
+    let parsed: ToolRequest =
+        serde_json::from_value(request.clone()).map_err(|error| ServiceError::new("invalid_request", format!("invalid tool request: {error}")))?;
     let workspace = parsed.workspace.ok_or_else(|| ServiceError::new("invalid_request", "the tool request names no workspace"))?;
-    let arguments = serde_json::from_value(parsed.arguments)
-        .map_err(|error| ServiceError::new("invalid_request", format!("invalid tool arguments: {error}")))?;
+    let arguments =
+        serde_json::from_value(parsed.arguments).map_err(|error| ServiceError::new("invalid_request", format!("invalid tool arguments: {error}")))?;
     Ok(Call { arguments, workspace })
 }
 

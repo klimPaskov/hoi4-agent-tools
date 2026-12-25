@@ -12,9 +12,9 @@ use regex::Regex;
 use crate::util::js_trim;
 
 const STOP_WORDS: &[&str] = &[
-    "a", "about", "after", "an", "and", "are", "as", "at", "be", "by", "can", "come", "do", "does", "for", "from", "get", "has", "have", "how", "i", "if", "in", "into", "is", "it", "its", "me", "my", "of",
-    "on", "one", "or", "should", "so", "that", "the", "their", "them", "then", "there", "this", "to", "use", "used", "using", "want", "way", "what", "when", "where", "which", "while", "who", "why", "will",
-    "with", "work", "you",
+    "a", "about", "after", "an", "and", "are", "as", "at", "be", "by", "can", "come", "do", "does", "for", "from", "get", "has", "have", "how", "i", "if",
+    "in", "into", "is", "it", "its", "me", "my", "of", "on", "one", "or", "should", "so", "that", "the", "their", "them", "then", "there", "this", "to", "use",
+    "used", "using", "want", "way", "what", "when", "where", "which", "while", "who", "why", "will", "with", "work", "you",
 ];
 
 fn is_stop_word(word: &str) -> bool {
@@ -487,7 +487,14 @@ fn question_intent(normalized: &str) -> Wants {
             None
         }
     };
-    Wants { console: false, define: false, role, on_action, variable: raw.iter().any(|word| word.starts_with("variable")), direction: first.and_then(question_direction) }
+    Wants {
+        console: false,
+        define: false,
+        role,
+        on_action,
+        variable: raw.iter().any(|word| word.starts_with("variable")),
+        direction: first.and_then(question_direction),
+    }
 }
 
 /// `/on[ _]actions?/u`.
@@ -612,7 +619,9 @@ impl RankingIndex {
         if matched == 0 || (matched < required && plan.identifiers.is_empty()) {
             return None;
         }
-        if !plan.identifiers.is_empty() && !plan.identifiers.iter().any(|term| entry.heading.contains_key(term) || entry.title.contains_key(term) || entry.body.contains_key(term)) {
+        if !plan.identifiers.is_empty()
+            && !plan.identifiers.iter().any(|term| entry.heading.contains_key(term) || entry.title.contains_key(term) || entry.body.contains_key(term))
+        {
             return None;
         }
         let heading_text = js_trim(heading).to_lowercase();
@@ -745,7 +754,17 @@ mod tests {
 
     #[test]
     fn folds_suffixes_as_the_typescript_ranking_does() {
-        let cases = [("controls", "control"), ("controlled", "control"), ("controlling", "control"), ("capitulating", "capitul"), ("government", "govern"), ("stopped", "stop"), ("armies", "army"), ("hidden", "hide"), ("boxes", "box")];
+        let cases = [
+            ("controls", "control"),
+            ("controlled", "control"),
+            ("controlling", "control"),
+            ("capitulating", "capitul"),
+            ("government", "govern"),
+            ("stopped", "stop"),
+            ("armies", "army"),
+            ("hidden", "hide"),
+            ("boxes", "box"),
+        ];
         for (word, stem) in cases {
             assert_eq!(stem_term(word), stem, "{word}");
         }

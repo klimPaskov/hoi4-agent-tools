@@ -107,7 +107,8 @@ fn inspect(request: &Value) -> Outcome<ServiceResult> {
     }
     for file in &arguments.changed_files {
         if !available.contains(file.as_str()) {
-            return Err(ServiceError::new("IMPACT_SOURCE_UNKNOWN", "Changed file is not in the authorized source inventory or proposed overlay").with("file", file.as_str()));
+            return Err(ServiceError::new("IMPACT_SOURCE_UNKNOWN", "Changed file is not in the authorized source inventory or proposed overlay")
+                .with("file", file.as_str()));
         }
     }
     // A symbol that nothing defines or names would answer an empty graph; say so instead (#59).
@@ -119,7 +120,8 @@ fn inspect(request: &Value) -> Outcome<ServiceResult> {
         .iter()
         .filter(|selector| {
             !indexes.iter().any(|index| {
-                index.find(selector.kind, &selector.id).is_some() || index.references.iter().any(|reference| reference.to_kind == selector.kind && reference.to == selector.id)
+                index.find(selector.kind, &selector.id).is_some()
+                    || index.references.iter().any(|reference| reference.to_kind == selector.kind && reference.to == selector.id)
             })
         })
         .collect();
@@ -141,8 +143,10 @@ fn inspect(request: &Value) -> Outcome<ServiceResult> {
             .collect::<Vec<_>>()
             .join("; ");
         let incomplete = if before.complete { "" } else { " in the scanned files (the scan is incomplete)" };
-        let listed: Vec<Value> =
-            described.iter().map(|(selector, suggestions)| json!({ "kind": selector.kind.as_str(), "id": slice_units(&selector.id, 256), "suggestions": suggestions })).collect();
+        let listed: Vec<Value> = described
+            .iter()
+            .map(|(selector, suggestions)| json!({ "kind": selector.kind.as_str(), "id": slice_units(&selector.id, 256), "suggestions": suggestions }))
+            .collect();
         return Err(ServiceError::new("IMPACT_SYMBOL_NOT_FOUND", format!("Nothing defines or uses {message}{incomplete}"))
             .with("symbols", Value::Array(listed))
             .with("scanComplete", before.complete));

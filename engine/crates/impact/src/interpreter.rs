@@ -462,7 +462,16 @@ impl<'h, 't> Interpreter<'h, 't> {
             return;
         };
         if before < amount {
-            self.note("decision_cost", path, "ROOT", "skipped", Some(json!(before)), Some(json!(before)), Some("Political power is below the declared engine cost"), None);
+            self.note(
+                "decision_cost",
+                path,
+                "ROOT",
+                "skipped",
+                Some(json!(before)),
+                Some(json!(before)),
+                Some("Political power is below the declared engine cost"),
+                None,
+            );
             return;
         }
         let after = before - amount;
@@ -490,7 +499,17 @@ impl<'h, 't> Interpreter<'h, 't> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn note(&mut self, effect: &str, path: &str, scope: &str, status: &'static str, before: Option<Value>, after: Option<Value>, reason: Option<&str>, target: Option<&str>) {
+    fn note(
+        &mut self,
+        effect: &str,
+        path: &str,
+        scope: &str,
+        status: &'static str,
+        before: Option<Value>,
+        after: Option<Value>,
+        reason: Option<&str>,
+        target: Option<&str>,
+    ) {
         self.trace.push(Trace {
             effect: effect.to_string(),
             path: path.to_string(),
@@ -634,8 +653,16 @@ impl<'h, 't> Interpreter<'h, 't> {
 
     fn condition(&self, block: &Block<'_>, path: &str, scope: &str, stack: &[String]) -> TriState {
         let scenario = &self.state.scenario;
-        let provenance =
-            vec![Provenance { path: path.to_string(), root_kind: "mod".into(), load_order: 0, source_hash: String::new(), location: None, ast_path: None, symbol: None, helper_chain: None }];
+        let provenance = vec![Provenance {
+            path: path.to_string(),
+            root_kind: "mod".into(),
+            load_order: 0,
+            source_hash: String::new(),
+            location: None,
+            ast_path: None,
+            symbol: None,
+            helper_chain: None,
+        }];
         let subject = ConditionSubject::owned("mechanic", None, provenance);
         let mut context = root_scope_context(scenario);
         for previous in stack.iter().filter_map(|item| item.strip_prefix("scope:")) {
@@ -744,7 +771,8 @@ impl<'h, 't> Interpreter<'h, 't> {
             } else {
                 Some(key.to_string())
             };
-            let found = target.as_deref() == Some("ROOT") || target.as_deref().is_some_and(|name| scenario.scopes.as_ref().is_some_and(|scopes| scopes.contains_key(name)));
+            let found = target.as_deref() == Some("ROOT")
+                || target.as_deref().is_some_and(|name| scenario.scopes.as_ref().is_some_and(|scopes| scopes.contains_key(name)));
             match (child, target) {
                 (Some(child), Some(target)) if found => {
                     let next = Self::scope_stack(stack, scope);
@@ -759,14 +787,16 @@ impl<'h, 't> Interpreter<'h, 't> {
                 self.unknown(key, path, scope, "Iterator requires a block");
                 return;
             };
-            let catalog_id = if key == "every_country" { Some("countries".to_string()) } else { child.first_scalar("array").map(|scalar| scalar.value.to_string()) };
+            let catalog_id =
+                if key == "every_country" { Some("countries".to_string()) } else { child.first_scalar("array").map(|scalar| scalar.value.to_string()) };
             let catalog = catalog_id.and_then(|id| self.state.scope_catalogs.as_ref().and_then(|catalogs| catalogs.get(&id)).cloned());
             let Some(catalog) = catalog.filter(|catalog| catalog.complete && catalog.members.len() <= MAX_ITERATION) else {
                 self.unknown(key, path, scope, "Finite complete scope catalog is required");
                 return;
             };
             for member in &catalog.members {
-                let binding = self.state.scenario.scopes.as_ref().and_then(|scopes| scopes.iter().find(|(_, value)| &value.id == member)).map(|(name, _)| name.clone());
+                let binding =
+                    self.state.scenario.scopes.as_ref().and_then(|scopes| scopes.iter().find(|(_, value)| &value.id == member)).map(|(name, _)| name.clone());
                 let Some(binding) = binding else {
                     self.unknown(key, path, scope, &format!("Scope catalog member {member} has no binding"));
                     break;
@@ -781,7 +811,8 @@ impl<'h, 't> Interpreter<'h, 't> {
             return;
         }
         if matches!(key, "set_country_flag" | "clr_country_flag" | "set_state_flag" | "clr_state_flag" | "set_global_flag" | "clr_global_flag") {
-            let flag = as_text(&entry.value).map(str::to_string).or_else(|| child.and_then(|child| child.first_scalar("flag")).map(|scalar| scalar.value.to_string()));
+            let flag =
+                as_text(&entry.value).map(str::to_string).or_else(|| child.and_then(|child| child.first_scalar("flag")).map(|scalar| scalar.value.to_string()));
             let flag_scope = if key.contains("global_flag") { "GLOBAL" } else { scope };
             let exists = self.flags(flag_scope).is_some();
             let Some(flag) = flag.filter(|_| exists) else {
@@ -909,7 +940,8 @@ impl<'h, 't> Interpreter<'h, 't> {
     fn meta_effect(&mut self, entry: &Assignment<'_>, path: &str, scope: &str, stack: &[String], depth: usize) {
         let key: &str = &entry.key.value;
         let child = child_of(&entry.value);
-        let template = child.and_then(|child| child.assignments().find(|assignment| assignment.key.value == "text")).and_then(|assignment| child_of(&assignment.value));
+        let template =
+            child.and_then(|child| child.assignments().find(|assignment| assignment.key.value == "text")).and_then(|assignment| child_of(&assignment.value));
         let (Some(child), Some(template)) = (child, template) else {
             self.unknown(key, path, scope, "Meta effect has no text block");
             return;
@@ -932,7 +964,9 @@ impl<'h, 't> Interpreter<'h, 't> {
                 None => Some(raw.to_string()),
                 Some(name) => self.num(name, path, scope).map(js_number_string),
             };
-            let safe = resolved.as_ref().is_some_and(|text| !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '+' | '-')));
+            let safe = resolved
+                .as_ref()
+                .is_some_and(|text| !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '+' | '-')));
             if !safe {
                 self.unknown(key, path, scope, "Meta parameter is unknown or not a safe token");
                 return;
@@ -950,7 +984,8 @@ impl<'h, 't> Interpreter<'h, 't> {
         let child = child_of(&entry.value);
         let variable_scope = if key.contains("temp_variable") { "ROOT" } else { scope };
         if mode == VariableMode::Round {
-            let variable = as_text(&entry.value).map(str::to_string).or_else(|| child.and_then(|child| child.first_scalar("var")).map(|scalar| scalar.value.to_string()));
+            let variable =
+                as_text(&entry.value).map(str::to_string).or_else(|| child.and_then(|child| child.first_scalar("var")).map(|scalar| scalar.value.to_string()));
             let before = variable.as_ref().and_then(|variable| numeric(self.state.value(variable, variable_scope)));
             let after = before.map(js_round);
             let Some(variable) = variable else {
@@ -980,7 +1015,8 @@ impl<'h, 't> Interpreter<'h, 't> {
             self.unknown(key, path, scope, "Variable must resolve");
             return;
         };
-        let expression = child.first_scalar("value").map(|scalar| scalar.value.to_string()).or_else(|| short.and_then(|item| as_text(&item.value)).map(str::to_string));
+        let expression =
+            child.first_scalar("value").map(|scalar| scalar.value.to_string()).or_else(|| short.and_then(|item| as_text(&item.value)).map(str::to_string));
         let operand: Option<ScenarioValue> = match &expression {
             None => {
                 if mode == VariableMode::Set {
@@ -1038,10 +1074,12 @@ impl<'h, 't> Interpreter<'h, 't> {
         let key: &str = &entry.key.value;
         let child = child_of(&entry.value);
         let short = child.and_then(|child| child.assignments().find(|item| !["array", "value", "index"].contains(&&*item.key.value)));
-        let array = as_text(&entry.value)
-            .map(str::to_string)
-            .or_else(|| child.and_then(|child| child.first_scalar("array").map(|scalar| scalar.value.to_string()).or_else(|| short.map(|item| item.key.value.to_string()))));
-        let expression = child.and_then(|child| child.first_scalar("value").map(|scalar| scalar.value.to_string()).or_else(|| short.and_then(|item| as_text(&item.value)).map(str::to_string)));
+        let array = as_text(&entry.value).map(str::to_string).or_else(|| {
+            child.and_then(|child| child.first_scalar("array").map(|scalar| scalar.value.to_string()).or_else(|| short.map(|item| item.key.value.to_string())))
+        });
+        let expression = child.and_then(|child| {
+            child.first_scalar("value").map(|scalar| scalar.value.to_string()).or_else(|| short.and_then(|item| as_text(&item.value)).map(str::to_string))
+        });
         let current = array.as_ref().and_then(|array| self.state.value(array, scope)).cloned();
         let list_ok = !matches!(current, Some(ScenarioValue::Scalar(_)));
         let Some(array) = array.filter(|_| list_ok) else {

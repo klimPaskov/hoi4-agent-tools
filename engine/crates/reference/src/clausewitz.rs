@@ -404,9 +404,12 @@ impl Parser<'_> {
         };
         let value = match value_token.kind {
             Kind::LeftBrace => Value::Block(self.parse_block(Some(value_token), depth + 1)),
-            Kind::Atom | Kind::String | Kind::Invalid => {
-                Value::Scalar(Scalar { start: value_token.start, end: value_token.end, value: self.scalar_value(value_token), quoted: value_token.kind == Kind::String })
-            }
+            Kind::Atom | Kind::String | Kind::Invalid => Value::Scalar(Scalar {
+                start: value_token.start,
+                end: value_token.end,
+                value: self.scalar_value(value_token),
+                quoted: value_token.kind == Kind::String,
+            }),
             _ => {
                 self.errors = true;
                 Value::Scalar(Scalar { start: value_token.start, end: value_token.end, value: self.text(value_token), quoted: false })
@@ -429,7 +432,13 @@ impl Document {
         let (line_starts, line_limit) = line_index(&units);
         if bytes.len() > MAX_BYTES || line_limit {
             let length = units.len();
-            return Document { text, units, line_starts: if bytes.len() > MAX_BYTES { vec![0] } else { line_starts }, root: Block { start: 0, end: length, entries: Vec::new() }, has_errors: true };
+            return Document {
+                text,
+                units,
+                line_starts: if bytes.len() > MAX_BYTES { vec![0] } else { line_starts },
+                root: Block { start: 0, end: length, entries: Vec::new() },
+                has_errors: true,
+            };
         }
         let (tokens, lex_errors) = lex(&units);
         let mut parser = Parser { tokens: &tokens, units: &units, index: 0, errors: false };

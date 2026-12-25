@@ -18,7 +18,10 @@ const FILES: [&str; 3] = ["effects_l_english.yml", "triggers_l_english.yml", "mo
 const MAX_FILE_BYTES: u64 = 2_000_000;
 
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r#"^{WHITESPACE}*([A-Za-z0-9_.]+):[0-9]*{WHITESPACE}*"([^\n\r\x{{2028}}\x{{2029}}]*)"{WHITESPACE}*(?:#[^\n\r\x{{2028}}\x{{2029}}]*)?$"#)).expect("localisation entry pattern")
+    Regex::new(&format!(
+        r#"^{WHITESPACE}*([A-Za-z0-9_.]+):[0-9]*{WHITESPACE}*"([^\n\r\x{{2028}}\x{{2029}}]*)"{WHITESPACE}*(?:#[^\n\r\x{{2028}}\x{{2029}}]*)?$"#
+    ))
+    .expect("localisation entry pattern")
 });
 
 #[derive(Debug, Clone, Default)]

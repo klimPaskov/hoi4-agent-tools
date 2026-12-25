@@ -547,9 +547,7 @@
         "analysis": "sweep",
         "adapter": "decision_ai_will_do",
         "source": "common/decisions/synthetic_probability_decisions.txt",
-        "candidatePool": [
-          "synthetic_decision_00_choice"
-        ],
+        "candidatePool": ["synthetic_decision_00_choice"],
         "scenarioSet": [
           {
             "actor": "S01",
@@ -560,9 +558,7 @@
           }
         ],
         "sweep": {
-          "paths": [
-            "variable.pressure"
-          ],
+          "paths": ["variable.pressure"],
           "steps": 5
         }
       },
@@ -720,10 +716,7 @@
       "evidence": "tests/helpers/smoke-fixture.ts writes an error.log whose first line is a parser error in the mod's events/synthetic_alpha_01.txt; the game reporting that it cannot read a file outranks every other finding.",
       "tool": "hoi4.mod_health",
       "arguments": {
-        "checks": [
-          "error_log",
-          "script"
-        ]
+        "checks": ["error_log", "script"]
       },
       "expect": [
         {
@@ -1764,9 +1757,7 @@
       "evidence": "fixtures/event/workspace/events/synthetic_alpha_01.txt uses set_variable and save_event_target_as; the stand-in documentation lists only six effects and no such command.",
       "tool": "hoi4.script_guard",
       "arguments": {
-        "paths": [
-          "events/synthetic_alpha_01.txt"
-        ]
+        "paths": ["events/synthetic_alpha_01.txt"]
       },
       "timing": "warm",
       "repeat": 3,
@@ -2037,9 +2028,7 @@
             "height": 1080
           }
         ],
-        "states": [
-          "normal"
-        ]
+        "states": ["normal"]
       },
       "repeatCap": 2,
       "expect": [
@@ -2135,10 +2124,7 @@
       "evidence": "fixtures/map/roots: dependency/map/definition.csv defines provinces 0 to 4, and the states 1-GAME, 2-DEPENDENCY and 5-MOD and two strategic regions are spread over the three roots; province 999 does not exist; the map is 256 by 256.",
       "tool": "hoi4.map_inspect",
       "arguments": {
-        "provinceIds": [
-          4,
-          999
-        ]
+        "provinceIds": [4, 999]
       },
       "timing": "warm",
       "repeat": 3,
@@ -2217,10 +2203,7 @@
                 "share": 2
               }
             ],
-            "continentNames": [
-              "Aster",
-              "Brum"
-            ]
+            "continentNames": ["Aster", "Brum"]
           }
         ]
       },
@@ -2422,9 +2405,7 @@
         "source": {
           "path": "common/decisions/synthetic_probability_decisions.txt"
         },
-        "candidatePool": [
-          "synthetic_decision_00_choice"
-        ],
+        "candidatePool": ["synthetic_decision_00_choice"],
         "scenarioSet": [
           {
             "id": "peace",

@@ -168,7 +168,8 @@ pub fn scan_files(workspace: &ToolWorkspace) -> Outcome<Vec<ScannedFile>> {
     let read: Vec<Result<ScannedFile, ServiceError>> = listed
         .par_iter()
         .map(|file| {
-            let bytes = std::fs::read(&file.absolute).map_err(|error| ServiceError::new("SCAN_READ_FAILED", format!("cannot read {}: {error}", file.display)))?;
+            let bytes =
+                std::fs::read(&file.absolute).map_err(|error| ServiceError::new("SCAN_READ_FAILED", format!("cannot read {}: {error}", file.display)))?;
             Ok(ScannedFile {
                 absolute_path: join_path(&roots[file.root].path, &file.relative),
                 display_path: file.display.clone(),
@@ -258,7 +259,8 @@ fn selected_definition_files(files: &[ScannedFile]) -> DefinitionSelection {
         result
     };
     let mut by_priority = defaults.clone();
-    by_priority.sort_by(|&a, &b| files[b].load_order.cmp(&files[a].load_order).then_with(|| compare_code_units(&files[a].display_path, &files[b].display_path)));
+    by_priority
+        .sort_by(|&a, &b| files[b].load_order.cmp(&files[a].load_order).then_with(|| compare_code_units(&files[a].display_path, &files[b].display_path)));
     let mut active_selector: HashMap<String, String> = HashMap::new();
     let mut decided: HashSet<String> = HashSet::new();
     let mut blocked: HashSet<String> = HashSet::new();
@@ -543,9 +545,12 @@ pub fn build_index(files: &[ScannedFile], keep_metadata: &dyn Fn(SymbolKind, &st
             }
             requests.push(request);
         }
-        let bytes = index_files(&Request { schema: REQUEST_SCHEMA.into(), files: requests }, &payload)
-            .map_err(|refusal| ServiceError::new("ENGINE_UNAVAILABLE", format!("hoi4-engine index-files refused the request: {}", refusal.message)).with("reason", "invalid_output"))?;
-        let parsed: Answers = serde_json::from_slice(&bytes).map_err(|error| engine_unavailable(format!("hoi4-engine index-files answered out of shape: {error}")))?;
+        let bytes = index_files(&Request { schema: REQUEST_SCHEMA.into(), files: requests }, &payload).map_err(|refusal| {
+            ServiceError::new("ENGINE_UNAVAILABLE", format!("hoi4-engine index-files refused the request: {}", refusal.message))
+                .with("reason", "invalid_output")
+        })?;
+        let parsed: Answers =
+            serde_json::from_slice(&bytes).map_err(|error| engine_unavailable(format!("hoi4-engine index-files answered out of shape: {error}")))?;
         if parsed.files.len() != pending.len() {
             return Err(engine_unavailable("hoi4-engine index-files answered out of shape".into()));
         }

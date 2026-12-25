@@ -48,7 +48,10 @@ impl SuiteReferences {
             ),
         );
         value.insert("sourceHashes".into(), serde_json::to_value(&self.source_hashes).unwrap_or(Value::Null));
-        value.insert("unresolved".into(), Value::Array(self.unresolved.iter().map(|(path, reason)| serde_json::json!({ "path": path, "reason": reason })).collect()));
+        value.insert(
+            "unresolved".into(),
+            Value::Array(self.unresolved.iter().map(|(path, reason)| serde_json::json!({ "path": path, "reason": reason })).collect()),
+        );
         value.insert("scannedSuites".into(), self.scanned_suites.into());
         value.insert("scannedCases".into(), self.scanned_cases.into());
         value.insert("omittedMatches".into(), self.omitted_matches.into());
@@ -67,19 +70,31 @@ fn read_suite(value: &Value) -> Result<(String, Vec<(String, Vec<(SymbolKind, St
     if object.get("schemaVersion").and_then(Value::as_str) != Some("1.0") {
         return Err("schemaVersion must be 1.0".into());
     }
-    let id = object.get("id").and_then(Value::as_str).filter(|id| !id.is_empty() && id.encode_utf16().count() <= 512).ok_or("id must be a string of 1 to 512 characters")?;
+    let id = object
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty() && id.encode_utf16().count() <= 512)
+        .ok_or("id must be a string of 1 to 512 characters")?;
     let cases = object.get("cases").and_then(Value::as_array).filter(|cases| cases.len() <= 1_000).ok_or("cases must be an array of at most 1000 cases")?;
     let mut parsed = Vec::new();
     for case in cases {
         let case = case.as_object().ok_or("A case must be an object")?;
-        let case_id = case.get("id").and_then(Value::as_str).filter(|id| !id.is_empty() && id.encode_utf16().count() <= 512).ok_or("A case id must be a string of 1 to 512 characters")?;
+        let case_id = case
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty() && id.encode_utf16().count() <= 512)
+            .ok_or("A case id must be a string of 1 to 512 characters")?;
         let mut selectors = Vec::new();
         match case.get("sourceSelectors") {
             None => {}
             Some(Value::Array(list)) if list.len() <= 64 => {
                 for entry in list {
                     let kind = entry.get("kind").and_then(Value::as_str).and_then(SymbolKind::parse).ok_or("A source selector names an unknown kind")?;
-                    let id = entry.get("id").and_then(Value::as_str).filter(|id| !id.is_empty() && id.encode_utf16().count() <= 512).ok_or("A source selector id must be 1 to 512 characters")?;
+                    let id = entry
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| !id.is_empty() && id.encode_utf16().count() <= 512)
+                        .ok_or("A source selector id must be 1 to 512 characters")?;
                     selectors.push((kind, id.to_string()));
                 }
             }
@@ -144,7 +159,8 @@ pub fn inspect_impact_scenario_suites(
             hoi4_engine::workspace_paths::PathError::Io(error) => ServiceError::new("INTERNAL_ERROR", format!("Unexpected Error: {error}")),
         })?;
         if !is_within(mod_root, &candidate) {
-            return Err(ServiceError::new("IMPACT_SUITE_OUTSIDE_WORKSPACE", "Scenario suite resolves outside the authorized mod root").with("relativePath", relative_path.as_str()));
+            return Err(ServiceError::new("IMPACT_SUITE_OUTSIDE_WORKSPACE", "Scenario suite resolves outside the authorized mod root")
+                .with("relativePath", relative_path.as_str()));
         }
         let outcome: Result<(), String> = (|| {
             let details = std::fs::metadata(&candidate).map_err(|error| error.to_string())?;

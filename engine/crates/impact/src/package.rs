@@ -132,14 +132,22 @@ fn registration_present(bytes: &[u8], path: &str, token: &str) -> Option<bool> {
 
 fn indexed_checks(snapshot: &Snapshot, manifest: &Manifest) -> Vec<ItemResult> {
     let mut results = Vec::new();
-    let semantic: Option<Semantic> = if manifest.calls.is_empty() { None } else { Some(scan_semantic_references(snapshot, crate::semantic::IMPACT_SEMANTIC_MAX_REFERENCES, false)) };
+    let semantic: Option<Semantic> =
+        if manifest.calls.is_empty() { None } else { Some(scan_semantic_references(snapshot, crate::semantic::IMPACT_SEMANTIC_MAX_REFERENCES, false)) };
     let references: Vec<&Ref> = snapshot.index.references.iter().chain(semantic.iter().flat_map(|semantic| semantic.references.iter())).collect();
     let index = &snapshot.index;
     let kind_of = |text: &str| SymbolKind::parse(text);
     for definition in &manifest.definitions {
         let id = format!("{}:{}", definition.kind, definition.id);
         let Some(kind) = kind_of(&definition.kind) else {
-            results.push(ItemResult { category: "definition", id, status: if snapshot.complete { "absent" } else { "unresolved" }, path: None, sha256: None, reason: None });
+            results.push(ItemResult {
+                category: "definition",
+                id,
+                status: if snapshot.complete { "absent" } else { "unresolved" },
+                path: None,
+                sha256: None,
+                reason: None,
+            });
             continue;
         };
         let active = index.find(kind, &definition.id);
@@ -161,7 +169,10 @@ fn indexed_checks(snapshot: &Snapshot, manifest: &Manifest) -> Vec<ItemResult> {
         let from_path = from.map(|symbol| snapshot.path(symbol.file));
         let to_kind = kind_of(&call.to.kind);
         let reference = references.iter().find(|candidate| {
-            candidate.from == call.from.id && Some(candidate.to_kind) == to_kind && candidate.to == call.to.id && Some(snapshot.path(candidate.file)) == from_path
+            candidate.from == call.from.id
+                && Some(candidate.to_kind) == to_kind
+                && candidate.to == call.to.id
+                && Some(snapshot.path(candidate.file)) == from_path
         });
         let status = if from.is_none() || to.is_none() {
             if snapshot.complete { "absent" } else { "unresolved" }
@@ -170,14 +181,27 @@ fn indexed_checks(snapshot: &Snapshot, manifest: &Manifest) -> Vec<ItemResult> {
         } else {
             "present"
         };
-        results.push(ItemResult { category: "call", id, status, path: reference.map(|reference| snapshot.path(reference.file).to_string()), sha256: None, reason: None });
+        results.push(ItemResult {
+            category: "call",
+            id,
+            status,
+            path: reference.map(|reference| snapshot.path(reference.file).to_string()),
+            sha256: None,
+            reason: None,
+        });
     }
     for id in &manifest.localisation {
         let symbol = index.find(SymbolKind::Localisation, id).or_else(|| index.find(SymbolKind::Localisation, &format!("l_english:{id}")));
         results.push(ItemResult {
             category: "localisation",
             id: id.clone(),
-            status: if symbol.is_some() { "present" } else if snapshot.complete { "absent" } else { "unresolved" },
+            status: if symbol.is_some() {
+                "present"
+            } else if snapshot.complete {
+                "absent"
+            } else {
+                "unresolved"
+            },
             path: symbol.map(|symbol| snapshot.path(symbol.file).to_string()),
             sha256: None,
             reason: None,
@@ -285,7 +309,14 @@ pub(crate) fn check_in(workspace: &ToolWorkspace, snapshot: &Snapshot, manifest_
     }
     for asset in &manifest.assets {
         match read_file(workspace, &roots, asset) {
-            Ok(bytes) => results.push(ItemResult { category: "asset", id: asset.clone(), status: "present", path: Some(asset.clone()), sha256: Some(sha256_hex(&bytes)), reason: None }),
+            Ok(bytes) => results.push(ItemResult {
+                category: "asset",
+                id: asset.clone(),
+                status: "present",
+                path: Some(asset.clone()),
+                sha256: Some(sha256_hex(&bytes)),
+                reason: None,
+            }),
             Err(failure) => results.push(ItemResult {
                 category: "asset",
                 id: asset.clone(),

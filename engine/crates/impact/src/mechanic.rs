@@ -39,15 +39,56 @@ pub struct Path {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
 pub enum Assertion {
-    Equals { id: String, path: Path, expected: Value },
-    EndState { id: String, path: Path, expected: Value },
-    Conservation { id: String, paths: Vec<Path>, #[serde(default)] tolerance: f64 },
-    ArrayAlignment { id: String, paths: Vec<Path> },
-    Affordability { id: String, balance: Path, cost: f64 },
-    SinglePayment { id: String, balance: Path, cost: f64 },
-    RepeatedSetup { id: String, first_step: usize, second_step: usize },
-    ExclusiveFlags { id: String, #[serde(default = "root")] scope: String, flags: Vec<String> },
-    Cleanup { id: String, #[serde(default = "root")] scope: String, #[serde(default)] flags: Vec<String>, #[serde(default)] targets: Vec<String> },
+    Equals {
+        id: String,
+        path: Path,
+        expected: Value,
+    },
+    EndState {
+        id: String,
+        path: Path,
+        expected: Value,
+    },
+    Conservation {
+        id: String,
+        paths: Vec<Path>,
+        #[serde(default)]
+        tolerance: f64,
+    },
+    ArrayAlignment {
+        id: String,
+        paths: Vec<Path>,
+    },
+    Affordability {
+        id: String,
+        balance: Path,
+        cost: f64,
+    },
+    SinglePayment {
+        id: String,
+        balance: Path,
+        cost: f64,
+    },
+    RepeatedSetup {
+        id: String,
+        first_step: usize,
+        second_step: usize,
+    },
+    ExclusiveFlags {
+        id: String,
+        #[serde(default = "root")]
+        scope: String,
+        flags: Vec<String>,
+    },
+    Cleanup {
+        id: String,
+        #[serde(default = "root")]
+        scope: String,
+        #[serde(default)]
+        flags: Vec<String>,
+        #[serde(default)]
+        targets: Vec<String>,
+    },
 }
 
 impl Assertion {
@@ -135,7 +176,13 @@ fn flags_of<'s>(state: &'s State, scope: &str) -> Option<&'s Vec<String>> {
 }
 
 /// `evaluateMechanicAssertions`.
-pub fn evaluate_assertions(assertions: &[Assertion], before: &State, after: &State, checkpoints: &[State], trace: &[crate::interpreter::Trace]) -> Vec<AssertionResult> {
+pub fn evaluate_assertions(
+    assertions: &[Assertion],
+    before: &State,
+    after: &State,
+    checkpoints: &[State],
+    trace: &[crate::interpreter::Trace],
+) -> Vec<AssertionResult> {
     assertions
         .iter()
         .map(|assertion| {
@@ -178,7 +225,9 @@ pub fn evaluate_assertions(assertions: &[Assertion], before: &State, after: &Sta
                 }
                 Assertion::Affordability { balance, cost, .. } => match number_at(before, balance) {
                     None => result(assertion, "unresolved", None, Some("Starting balance is unknown")),
-                    Some(available) => result(assertion, if available >= *cost { "passed" } else { "failed" }, Some(json!({ "available": available, "cost": cost })), None),
+                    Some(available) => {
+                        result(assertion, if available >= *cost { "passed" } else { "failed" }, Some(json!({ "available": available, "cost": cost })), None)
+                    }
                 },
                 Assertion::SinglePayment { balance, cost, .. } => {
                     let starting = number_at(before, balance);
@@ -276,7 +325,12 @@ fn missing_block(id: &str, path: &str) -> ServiceError {
 }
 
 /// `selectMechanicSource`.
-fn select_source<'a>(snapshot: &Snapshot, corpus: &'a Corpus<'_>, decisions: &'a [hoi4_decision::DecisionSource<'a>], selector: &Selector) -> Outcome<Source<'a>> {
+fn select_source<'a>(
+    snapshot: &Snapshot,
+    corpus: &'a Corpus<'_>,
+    decisions: &'a [hoi4_decision::DecisionSource<'a>],
+    selector: &Selector,
+) -> Outcome<Source<'a>> {
     if selector.kind == "decision" {
         let decision = decisions.iter().find(|decision| decision.id == selector.id);
         let path = decision.map(|decision| decision.path.clone()).unwrap_or_default();
@@ -316,13 +370,13 @@ fn select_source<'a>(snapshot: &Snapshot, corpus: &'a Corpus<'_>, decisions: &'a
             return Err(ServiceError::new("MECHANIC_OPTION_REQUIRED", "Event option selector requires option"));
         };
         let event = root.assignments().find(|candidate| {
-            EVENT_KINDS.contains(&&*candidate.key.value) && matches!(&candidate.value, Node::Block(block) if block.first_scalar("id").is_some_and(|id| id.value == selector.id))
+            EVENT_KINDS.contains(&&*candidate.key.value)
+                && matches!(&candidate.value, Node::Block(block) if block.first_scalar("id").is_some_and(|id| id.value == selector.id))
         });
         let option = event.and_then(|event| match &event.value {
-            Node::Block(block) => block
-                .assignments()
-                .filter(|candidate| candidate.key.value == "option")
-                .find(|candidate| matches!(&candidate.value, Node::Block(option) if option.first_scalar("name").is_some_and(|name| &name.value == option_name))),
+            Node::Block(block) => block.assignments().filter(|candidate| candidate.key.value == "option").find(
+                |candidate| matches!(&candidate.value, Node::Block(option) if option.first_scalar("name").is_some_and(|name| &name.value == option_name)),
+            ),
             Node::Scalar(_) => None,
         });
         let Some(Assignment { value: Node::Block(option), .. }) = option else {
@@ -340,10 +394,12 @@ fn select_source<'a>(snapshot: &Snapshot, corpus: &'a Corpus<'_>, decisions: &'a
         })
         .find(|candidate| matches!(&candidate.value, Node::Block(block) if block.first_scalar("id").is_some_and(|id| id.value == selector.id)));
     let reward = focus.and_then(|focus| match &focus.value {
-        Node::Block(block) => block.assignments().find(|assignment| assignment.key.value == "completion_reward").and_then(|assignment| match &assignment.value {
-            Node::Block(reward) => Some(reward),
-            Node::Scalar(_) => None,
-        }),
+        Node::Block(block) => {
+            block.assignments().find(|assignment| assignment.key.value == "completion_reward").and_then(|assignment| match &assignment.value {
+                Node::Block(reward) => Some(reward),
+                Node::Scalar(_) => None,
+            })
+        }
         Node::Scalar(_) => None,
     });
     match reward {
@@ -411,7 +467,8 @@ pub fn run_mechanic_case(snapshot: &Snapshot, test: &Value) -> Outcome<serde_jso
     let decision_snapshot = hoi4_decision::Snapshot::build(&facts, &corpus).map_err(|refusal| ServiceError::new(&refusal.code, refusal.message))?;
     let helpers = scripted_effect_sources(snapshot, &corpus);
     let scenario = test.get("scenario").ok_or_else(|| ServiceError::new("invalid_request", "mechanic test has no scenario"))?;
-    let mut interpreter = Interpreter::new(scenario, &decision_snapshot.definitions, &helpers).map_err(|message| ServiceError::new("invalid_request", message))?;
+    let mut interpreter =
+        Interpreter::new(scenario, &decision_snapshot.definitions, &helpers).map_err(|message| ServiceError::new("invalid_request", message))?;
     let before = interpreter.state().clone();
     let mut checkpoints: Vec<State> = vec![before.clone()];
     let decisions = &decision_snapshot.inventory.decisions;
@@ -421,7 +478,8 @@ pub fn run_mechanic_case(snapshot: &Snapshot, test: &Value) -> Outcome<serde_jso
             let days = step.get("days").and_then(Value::as_i64).ok_or_else(|| range_error("Explicit time advance must be between zero and 36500 days"))?;
             interpreter.advance_days(days).map_err(|message| range_error(&message))?;
         } else {
-            let selector: Selector = serde_json::from_value(step.get("source").cloned().unwrap_or(Value::Null)).map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
+            let selector: Selector = serde_json::from_value(step.get("source").cloned().unwrap_or(Value::Null))
+                .map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
             let source = select_source(snapshot, &corpus, decisions, &selector)?;
             let repeat = step.get("repeat").and_then(Value::as_u64).unwrap_or(1);
             for _ in 0..repeat {
@@ -453,7 +511,8 @@ pub fn run_mechanic_case(snapshot: &Snapshot, test: &Value) -> Outcome<serde_jso
         }
         checkpoints.push(interpreter.state().clone());
     }
-    let assertions: Vec<Assertion> = serde_json::from_value(test.get("assertions").cloned().unwrap_or(Value::Null)).map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
+    let assertions: Vec<Assertion> = serde_json::from_value(test.get("assertions").cloned().unwrap_or(Value::Null))
+        .map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
     let execution = interpreter.result();
     let results = evaluate_assertions(&assertions, &before, execution.state, &checkpoints, execution.trace);
     let status = if results.iter().any(|item| item.status == "failed") {
@@ -500,7 +559,10 @@ fn run(request: &Value) -> Outcome<ServiceResult> {
     }
     let mut report = serde_json::Map::new();
     report.insert("schemaVersion".into(), json!("mechanic-test.v1"));
-    report.extend(run_mechanic_case(&snapshot, &arguments.test).map_err(|error| if error.code == "RangeError" { crate::wire::internal_error("RangeError", &error.message) } else { error })?);
+    report.extend(
+        run_mechanic_case(&snapshot, &arguments.test)
+            .map_err(|error| if error.code == "RangeError" { crate::wire::internal_error("RangeError", &error.message) } else { error })?,
+    );
     let report = Value::Object(report);
     let report_hash = hash_canonical(&report);
     let evidence = analysis_source_evidence(&snapshot, None, &BTreeMap::new());

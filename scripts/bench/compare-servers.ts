@@ -77,9 +77,13 @@ export function speedVerdict(
 }
 
 function figures(runs: RunResult[], tool: string): ToolFigures {
-  const cases: CaseResult[] = runs.flatMap((run) => run.cases.filter((result) => result.tool === tool));
+  const cases: CaseResult[] = runs.flatMap((run) =>
+    run.cases.filter((result) => result.tool === tool),
+  );
   const served = cases.some((result) => result.notServed !== true);
-  const ran = cases.filter((result) => result.notServed !== true && result.outcome !== 'unavailable');
+  const ran = cases.filter(
+    (result) => result.notServed !== true && result.outcome !== 'unavailable',
+  );
   const colds: number[] = [];
   for (const run of runs) {
     const first = run.cases
@@ -90,7 +94,8 @@ function figures(runs: RunResult[], tool: string): ToolFigures {
           result.firstCallMs !== undefined,
       )
       .sort((left, right) => (left.seq ?? 0) - (right.seq ?? 0))[0];
-    if (first?.firstCallMs !== undefined && first.outcome !== 'error') colds.push(first.firstCallMs);
+    if (first?.firstCallMs !== undefined && first.outcome !== 'error')
+      colds.push(first.firstCallMs);
   }
   const warm: number[] = [];
   for (const result of ran) {
@@ -112,7 +117,9 @@ function figures(runs: RunResult[], tool: string): ToolFigures {
     ...(warm.length === 0 ? {} : { warmMs: percentile(warm, 0.95)! }),
     warmSamples: warm.length,
     ...(rss.length === 0 ? {} : { rssBytes: Math.max(...rss) }),
-    ...(failing === undefined ? {} : { firstFailure: `${failing.id}: ${failing.failures[0] ?? failing.outcome}` }),
+    ...(failing === undefined
+      ? {}
+      : { firstFailure: `${failing.id}: ${failing.failures[0] ?? failing.outcome}` }),
   };
 }
 
@@ -176,7 +183,9 @@ function serverSection(server: ServerRuns): string[] {
     `  - Restarts after a crash: ${figuresList.reduce((sum, { restarts }) => sum + restarts, 0)}.`,
     ...(notServed.length === 0
       ? []
-      : [`  - Not served (${notServed.length}): ${notServed.map((tool) => tool.replace('hoi4.', '')).join(', ')}.`]),
+      : [
+          `  - Not served (${notServed.length}): ${notServed.map((tool) => tool.replace('hoi4.', '')).join(', ')}.`,
+        ]),
   ];
 }
 
@@ -213,7 +222,9 @@ export function compareMarkdown(reference: ServerRuns, candidate: ServerRuns): s
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...rows.map((row) => {
       const correct = (figure: ToolFigures, unavailable: string | undefined): string =>
-        unavailable !== undefined || !figure.served ? 'not served' : `${figure.passed}/${figure.executions}`;
+        unavailable !== undefined || !figure.served
+          ? 'not served'
+          : `${figure.passed}/${figure.executions}`;
       const failures = (figure: ToolFigures, unavailable: string | undefined): string =>
         unavailable !== undefined || !figure.served
           ? 'not served'
@@ -226,8 +237,16 @@ export function compareMarkdown(reference: ServerRuns, candidate: ServerRuns): s
     '',
     ...rows.flatMap((row) =>
       [
-        row.a.firstFailure === undefined ? [] : [`- ${reference.label} ${summary(row.tool.replace('hoi4.', ''), row.a, reference.unavailable)}; first: ${cell(row.a.firstFailure.slice(0, 220))}`],
-        row.b.firstFailure === undefined ? [] : [`- ${candidate.label} ${summary(row.tool.replace('hoi4.', ''), row.b, candidate.unavailable)}; first: ${cell(row.b.firstFailure.slice(0, 220))}`],
+        row.a.firstFailure === undefined
+          ? []
+          : [
+              `- ${reference.label} ${summary(row.tool.replace('hoi4.', ''), row.a, reference.unavailable)}; first: ${cell(row.a.firstFailure.slice(0, 220))}`,
+            ],
+        row.b.firstFailure === undefined
+          ? []
+          : [
+              `- ${candidate.label} ${summary(row.tool.replace('hoi4.', ''), row.b, candidate.unavailable)}; first: ${cell(row.b.firstFailure.slice(0, 220))}`,
+            ],
       ].flat(),
     ),
   ];

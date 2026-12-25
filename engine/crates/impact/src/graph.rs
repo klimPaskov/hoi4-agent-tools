@@ -161,7 +161,8 @@ fn reached_cycle_edges(snapshot: &Snapshot, reached: &[Key<'_>], edges: &[&Edge]
     let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); sorted.len()];
     for edge in edges {
         let source = &snapshot.index.symbols[edge.source];
-        let (Some(&from), Some(&to)) = (order_index.get(&(edge.target_kind, edge.target_id.as_str())), order_index.get(&(source.kind, source.id.as_str()))) else {
+        let (Some(&from), Some(&to)) = (order_index.get(&(edge.target_kind, edge.target_id.as_str())), order_index.get(&(source.kind, source.id.as_str())))
+        else {
             continue;
         };
         outgoing[from].push(to);
@@ -220,7 +221,8 @@ fn reached_cycle_edges(snapshot: &Snapshot, reached: &[Key<'_>], edges: &[&Edge]
     sorted_edges.sort_by(|left, right| edge_order(snapshot, left, right));
     for edge in sorted_edges {
         let source = &snapshot.index.symbols[edge.source];
-        let (Some(&from), Some(&to)) = (order_index.get(&(edge.target_kind, edge.target_id.as_str())), order_index.get(&(source.kind, source.id.as_str()))) else {
+        let (Some(&from), Some(&to)) = (order_index.get(&(edge.target_kind, edge.target_id.as_str())), order_index.get(&(source.kind, source.id.as_str())))
+        else {
             continue;
         };
         let (Some(left), Some(right)) = (component[from], component[to]) else { continue };
@@ -263,7 +265,14 @@ pub fn inspect_impact_graph(snapshot: &Snapshot, query: &Query) -> Outcome<Graph
         .filter(|symbol| symbol.kind == K::Sprite && !symbol.overridden)
         .filter_map(|symbol| {
             let texture = symbol.metadata.get("texture")?.as_str()?;
-            Some(Ref { kind: "sprite_texture".into(), from: symbol.id.clone(), to_kind: K::Texture, to: texture.to_string(), file: symbol.file, loc: symbol.loc })
+            Some(Ref {
+                kind: "sprite_texture".into(),
+                from: symbol.id.clone(),
+                to_kind: K::Texture,
+                to: texture.to_string(),
+                file: symbol.file,
+                loc: symbol.loc,
+            })
         })
         .collect();
     let mut reverse: HashMap<Key<'_>, Vec<Edge>> = HashMap::new();
@@ -338,7 +347,8 @@ pub fn inspect_impact_graph(snapshot: &Snapshot, query: &Query) -> Outcome<Graph
             }
         }
     }
-    let mut definitions: Vec<usize> = (0..index.symbols.len()).filter(|&position| selector_keys.contains(&(index.symbols[position].kind, index.symbols[position].id.as_str()))).collect();
+    let mut definitions: Vec<usize> =
+        (0..index.symbols.len()).filter(|&position| selector_keys.contains(&(index.symbols[position].kind, index.symbols[position].id.as_str()))).collect();
     definitions.sort_by(|&a, &b| {
         let (left, right) = (&index.symbols[a], &index.symbols[b]);
         let (left_file, right_file) = (&snapshot.files[left.file as usize], &snapshot.files[right.file as usize]);
@@ -636,8 +646,10 @@ pub fn compare_impact_graphs(before_snapshot: &Snapshot, after_snapshot: &Snapsh
     let after_keys: HashSet<String> = after_edges.iter().map(|edge| edge_identity(after_snapshot, edge)).collect();
     let before_files: HashSet<&String> = before.affected_files.iter().collect();
     let after_files: HashSet<&String> = after.affected_files.iter().collect();
-    let added: Vec<Value> = after_edges.iter().filter(|edge| !before_keys.contains(&edge_identity(after_snapshot, edge))).map(|edge| edge.to_value(after_snapshot)).collect();
-    let removed: Vec<Value> = before_edges.iter().filter(|edge| !after_keys.contains(&edge_identity(before_snapshot, edge))).map(|edge| edge.to_value(before_snapshot)).collect();
+    let added: Vec<Value> =
+        after_edges.iter().filter(|edge| !before_keys.contains(&edge_identity(after_snapshot, edge))).map(|edge| edge.to_value(after_snapshot)).collect();
+    let removed: Vec<Value> =
+        before_edges.iter().filter(|edge| !after_keys.contains(&edge_identity(before_snapshot, edge))).map(|edge| edge.to_value(before_snapshot)).collect();
     let mut newly: Vec<String> = after.affected_files.iter().filter(|file| !before_files.contains(file)).cloned().collect();
     newly.sort_by(|left, right| compare_code_units(left, right));
     let mut gone: Vec<String> = before.affected_files.iter().filter(|file| !after_files.contains(file)).cloned().collect();

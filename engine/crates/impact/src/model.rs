@@ -116,7 +116,21 @@ pub fn validate_scenario(value: &Value) -> Checked<()> {
     let map = object(value, "scenario")?;
     strict(
         map,
-        &["id", "actor", "date", "controls", "state", "flags", "eventTargets", "scopes", "candidateOverrides", "closedFlags", "schemaVersion", "globalFlags", "scopeCatalogs"],
+        &[
+            "id",
+            "actor",
+            "date",
+            "controls",
+            "state",
+            "flags",
+            "eventTargets",
+            "scopes",
+            "candidateOverrides",
+            "closedFlags",
+            "schemaVersion",
+            "globalFlags",
+            "scopeCatalogs",
+        ],
         "scenario",
     )?;
     if map.get("schemaVersion").and_then(Value::as_str) != Some("1.0") {
@@ -309,7 +323,11 @@ pub fn validate_mechanic_case(value: &Value) -> Checked<()> {
                 strict(step, &["kind", "source", "repeat"], "step")?;
                 let source = object(step.get("source").ok_or("step: source is required")?, "source")?;
                 strict(source, &["kind", "id", "option"], "source")?;
-                if !source.get("kind").and_then(Value::as_str).is_some_and(|kind| ["scripted_effect", "event_option", "decision", "focus_reward"].contains(&kind)) {
+                if !source
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .is_some_and(|kind| ["scripted_effect", "event_option", "decision", "focus_reward"].contains(&kind))
+                {
                     return Err("source: Invalid option for kind".into());
                 }
                 identifier(source.get("id").ok_or("source: id is required")?, "source id")?;
@@ -341,7 +359,9 @@ pub fn validate_mechanic_case(value: &Value) -> Checked<()> {
 }
 
 fn manifest_token(value: &Value, what: &str) -> Checked<()> {
-    let ok = value.as_str().is_some_and(|text| !text.is_empty() && text.len() <= 512 && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-')));
+    let ok = value.as_str().is_some_and(|text| {
+        !text.is_empty() && text.len() <= 512 && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'))
+    });
     if ok { Ok(()) } else { Err(format!("{what}: Invalid string")) }
 }
 

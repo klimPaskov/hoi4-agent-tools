@@ -399,7 +399,8 @@ fn execute_case(context: &OpContext, workspace: &ToolWorkspace, snapshot: &Snaps
                 None => unresolved(&ServiceError::new("ENGINE_UNAVAILABLE", "The operation is not available in this engine")),
                 Some(OpResponse { result: Err(error), .. }) => Executed { output: json!({}), status: "unresolved", reason: Some(error_code_of(&error)) },
                 Some(OpResponse { result: Ok(output), .. }) => {
-                    let failed = matches!(output.get("status").and_then(Value::as_str), Some("error" | "blocked")) || output.pointer("/validation/passed") == Some(&json!(false));
+                    let failed = matches!(output.get("status").and_then(Value::as_str), Some("error" | "blocked"))
+                        || output.pointer("/validation/passed") == Some(&json!(false));
                     Executed { output, status: if failed { "failed" } else { "completed" }, reason: None }
                 }
             }
@@ -537,7 +538,9 @@ fn run(context: &OpContext, request: &Value) -> Outcome<ServiceResult> {
     let failed = resumed.as_ref().map(|resumed| number(resumed, "failed")).unwrap_or(0) + count("failed");
     let unresolved = resumed.as_ref().map(|resumed| number(resumed, "unresolved")).unwrap_or(0) + count("unresolved");
     let continuation = if end < cases.len() {
-        let journal = journal.as_ref().ok_or_else(|| ServiceError::new("SCENARIO_CONTINUATION_UNAVAILABLE", "Persistent server state is required for suite continuation"))?;
+        let journal = journal
+            .as_ref()
+            .ok_or_else(|| ServiceError::new("SCENARIO_CONTINUATION_UNAVAILABLE", "Persistent server state is required for suite continuation"))?;
         Some(issue_token(
             journal,
             &json!({

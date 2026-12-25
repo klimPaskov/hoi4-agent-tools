@@ -13,7 +13,9 @@ use hoi4_core::tool::{ToolRequest, ToolWorkspace};
 use serde_json::{Map, Value, json};
 
 use crate::paths::{canonical, relative};
-use crate::util::{ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, envelope, locale_compare_en, set_check, sha256_hex, truncate_utf16, utf16_len, workspace_of};
+use crate::util::{
+    ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, envelope, locale_compare_en, set_check, sha256_hex, truncate_utf16, utf16_len, workspace_of,
+};
 
 pub const SETUP_LOCK_PATH: &str = ".hoi4-mod-setup/install.lock.json";
 const LOCK_BYTES: u64 = 8 * 1024 * 1024;
@@ -58,12 +60,16 @@ struct Inventory {
 /// `/^[a-z0-9][a-z0-9._-]{0,63}$/`.
 pub fn skill_name_ok(name: &str) -> bool {
     let bytes = name.as_bytes();
-    (1..=64).contains(&bytes.len()) && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit()) && bytes[1..].iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(b))
+    (1..=64).contains(&bytes.len())
+        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+        && bytes[1..].iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(b))
 }
 
 /// `/^(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,200}$/`.
 pub fn skill_file_ok(file: &str) -> bool {
-    (1..=200).contains(&file.len()) && file.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b)) && !file.split('/').any(|segment| segment == "." || segment == "..")
+    (1..=200).contains(&file.len())
+        && file.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b))
+        && !file.split('/').any(|segment| segment == "." || segment == "..")
 }
 
 fn is_hex64(text: &str) -> bool {
@@ -321,7 +327,9 @@ fn list_skills(mod_root: &Path) -> Result<Value, ToolError> {
 fn load_skill(mod_root: &Path, name: &str, file: &str, offset: usize, accept_local_edits: bool) -> Result<Value, ToolError> {
     let inventory = read_inventory(mod_root)?;
     let Some(files) = inventory.skills.get(name) else {
-        return Err(ToolError::new("SKILL_NOT_FOUND", format!("The mod has no skill named {name}; call hoi4.skill without a name to list them")).with("name", name));
+        return Err(
+            ToolError::new("SKILL_NOT_FOUND", format!("The mod has no skill named {name}; call hoi4.skill without a name to list them")).with("name", name)
+        );
     };
     let Some(entry) = files.iter().find(|candidate| candidate.file == file) else {
         let listed: Vec<&String> = files.iter().map(|candidate| &candidate.file).take(32).collect();
@@ -329,7 +337,11 @@ fn load_skill(mod_root: &Path, name: &str, file: &str, offset: usize, accept_loc
     };
     let read = read_skill_file(mod_root, entry)?;
     let Some(bytes) = read.bytes else {
-        return Err(ToolError::new("SKILL_FILE_MISSING", format!("The Setup lock names {}, but the file is not in the mod; rerun HOI4 Agentic Setup to restore it", entry.path)).with("path", entry.path.clone()));
+        return Err(ToolError::new(
+            "SKILL_FILE_MISSING",
+            format!("The Setup lock names {}, but the file is not in the mod; rerun HOI4 Agentic Setup to restore it", entry.path),
+        )
+        .with("path", entry.path.clone()));
     };
     let sha256 = read.sha256.clone().unwrap_or_default();
     let revision = inventory.kit.as_ref().and_then(|kit| kit["revision"].as_str()).unwrap_or("");
@@ -381,7 +393,10 @@ pub fn read_skill_text(mod_root: &Path, name: &str, file: &str) -> Result<(Strin
         return Err(ToolError::new("SKILL_FILE_MISSING", format!("{} is not in the mod", entry.path)));
     };
     if read.state == SkillState::Edited {
-        return Err(ToolError::new("SKILL_TEXT_DRIFTED", format!("{} differs from the kit revision the mod pins; read it with hoi4.skill and acceptLocalEdits", entry.path)));
+        return Err(ToolError::new(
+            "SKILL_TEXT_DRIFTED",
+            format!("{} differs from the kit revision the mod pins; read it with hoi4.skill and acceptLocalEdits", entry.path),
+        ));
     }
     Ok((String::from_utf8_lossy(&bytes).into_owned(), read.sha256.unwrap_or_default(), read.state, inventory.kit))
 }
@@ -401,7 +416,13 @@ pub fn skill_tool(request: &ToolRequest) -> ToolOutcome {
     let mod_root = mod_root_of(workspace);
     let data = match arg_str(args, "name") {
         None => list_skills(&mod_root)?,
-        Some(name) => load_skill(&mod_root, name, arg_str(args, "file").unwrap_or("SKILL.md"), arg_u64(args, "offset", 0) as usize, arg_bool(args, "acceptLocalEdits", false))?,
+        Some(name) => load_skill(
+            &mod_root,
+            name,
+            arg_str(args, "file").unwrap_or("SKILL.md"),
+            arg_u64(args, "offset", 0) as usize,
+            arg_bool(args, "acceptLocalEdits", false),
+        )?,
     };
     let listed = data.get("skill").is_none();
     let drifted = data["drifted"].as_u64().unwrap_or(0);
