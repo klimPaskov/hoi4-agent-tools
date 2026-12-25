@@ -6,6 +6,7 @@
 pub mod animation_manifest;
 pub mod budget;
 pub mod error;
+pub mod font_catalog;
 pub mod inspection_artifact;
 pub mod jsfmt;
 pub mod limits;
@@ -13,6 +14,7 @@ pub mod raster;
 pub mod renderer;
 pub mod scenario;
 pub mod shader;
+pub mod source_graph;
 pub mod svg;
 pub mod tooltext;
 pub mod types;

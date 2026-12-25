@@ -716,6 +716,46 @@ pub struct GuiFontDefinition {
     pub text_colours: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_source: Option<String>,
+    /// `truetypefont`: the name of the `fontfiles` set of `gfx/fonts/*.font` it draws with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_files: Option<String>,
+    /// `truetypefont`: the groups of that set, each with its languages and files in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_file_groups: Option<Vec<GuiFontFileGroup>>,
+    /// `truetypefont`: declared line height and baseline (from the line's top), in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<f64>,
+    /// `antialias = no` draws hard-edged glyphs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antialias: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language_overrides: Option<Vec<GuiFontLanguageOverride>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GuiFontFileGroup {
+    pub languages: Vec<String>,
+    pub files: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuiFontLanguageOverride {
+    pub languages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antialias: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_colour: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
