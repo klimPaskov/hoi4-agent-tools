@@ -65,6 +65,13 @@ jobs:
           git diff --name-only --diff-filter=d FETCH_HEAD -- '*.ts' '*.md' '*.yml' '*.json' | xargs -r npx prettier --write --ignore-unknown > /dev/null || true
           git diff -- . ':!engine' > "$RUNNER_TEMP/out/format.patch"
           cat "$RUNNER_TEMP/out/types.txt" "$RUNNER_TEMP/out/lint.txt"
+      - name: Workspace snapshot beside the TypeScript scan
+        if: always()
+        run: |
+          cd engine && cargo test -p hoi4-engine snapshot
+          binary="$(cargo test -p hoi4-engine --lib --no-run --message-format=json | node -e 'let t="";process.stdin.on("data",(c)=>(t+=c)).on("end",()=>{for(const l of t.split("\n")){if(!l.startsWith("{"))continue;const m=JSON.parse(l);if(m.executable&&m.profile?.test)console.log(m.executable)}})' | tail -1)"
+          cargo build -p hoi4-engine-cli
+          cd .. && HOI4_ENGINE="$PWD/engine/target/debug/hoi4-engine" npx tsx scripts/snapshot-parity.ts --dump "$binary" --corpus synthetic
       - name: Sessions against both servers
         if: always()
         run: |

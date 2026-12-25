@@ -235,7 +235,8 @@ mod tests {
         assert!(workspace_relative_path("events/a.txt"));
         assert!(!workspace_relative_path("C:/x"));
         assert!(!workspace_relative_path("a/../b"));
-        assert!(!valid_date("1936.2.29"));
+        assert!(valid_date("1936.2.29"));
+        assert!(!valid_date("1937.2.29"));
         assert!(valid_date("1936-01-01"));
         assert_eq!(date_text(Value::String("1936-01-01".into())).unwrap(), Value::String("1936.1.1".into()));
         assert!(changed_file(Some(&Value::String("dependency-2:common/x.txt".into()))));

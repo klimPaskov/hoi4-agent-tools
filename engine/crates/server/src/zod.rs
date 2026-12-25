@@ -574,6 +574,26 @@ impl Validator {
         }
     }
 
+    /// `capSize`: an array above a size check fails it before any item is parsed, and no later
+    /// check reads the value.
+    fn refuse_oversized(&self, id: usize, node: &Node, payload: &mut Payload) -> bool {
+        let Some(length) = payload.value.as_ref().and_then(Value::as_array).map(Vec::len) else { return false };
+        let oversized = node.checks.iter().enumerate().find(|(_, check)| {
+            let cap = match check.check.as_str() {
+                "max_length" => check.maximum,
+                "length_equals" => check.length,
+                _ => None,
+            };
+            cap.is_some_and(|cap| length as f64 > cap)
+        });
+        let Some((slot, check)) = oversized else { return false };
+        self.apply_check(id, node, slot, check, payload);
+        if let Some(issue) = payload.issues.last_mut() {
+            issue.proceed = Some(false);
+        }
+        true
+    }
+
     fn run(&self, id: usize, payload: &mut Payload, depth: usize) {
         if depth > 256 {
             payload.issues.push(Issue::new("custom", "Invalid input".to_owned(), None));
@@ -860,7 +880,11 @@ impl Validator {
                 }
             }
             "object" => self.parse_object(node, payload, own, depth),
-            "array" => self.parse_array(node, payload, own, depth),
+            "array" => {
+                if !self.refuse_oversized(id, node, payload) {
+                    self.parse_array(node, payload, own, depth);
+                }
+            }
             "tuple" => self.parse_tuple(node, payload, own, depth),
             "record" => self.parse_record(node, payload, own, depth),
             "union" => self.parse_union(node, payload, own, depth),

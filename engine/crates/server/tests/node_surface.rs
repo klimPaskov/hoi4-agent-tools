@@ -52,10 +52,6 @@ fn every_schema_function_has_a_rust_port() {
     assert_eq!(surface.validator.missing_refinements(), &[] as &[String]);
 }
 
-fn empty_workspaces(directory: &Path) -> Workspaces {
-    Workspaces::from(Resolver::create(Configuration::empty(), directory).unwrap())
-}
-
 fn caller() -> CallerContext {
     CallerContext::default()
 }
@@ -82,7 +78,9 @@ fn lists_the_node_tools_for_every_profile() {
     assert_eq!(initialized["result"]["capabilities"], node["initialize"]["capabilities"]);
     assert_eq!(initialized["result"]["instructions"], node["initialize"]["instructions"]["all"]);
 
-    let unconfigured = empty_workspaces(&scratch);
+    let mut configuration = Configuration::empty();
+    configuration.profiles = Some(vec!["core".to_owned()]);
+    let unconfigured = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
     let core = ToolService::new(surface, Arc::new(Registry::new()), &unconfigured);
     let names: Vec<String> = core.listed_tools().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect();
     assert_eq!(names.len(), 13, "{names:?}");
@@ -113,7 +111,7 @@ fn dispatches_registered_operations_and_refuses_the_rest() {
     assert_eq!(answer["structuredContent"]["data"]["query"], "focus", "{answer}");
     assert!(answer["structuredContent"].get("filesScanned").is_none(), "compact answers drop empty lists");
 
-    let unregistered = call("hoi4.tech_inspect", json!({ "workspaceId": "docs" }));
+    let unregistered = call("hoi4.tech_inspect", json!({ "mode": "scan" }));
     assert_eq!(unregistered["isError"], true);
     assert_eq!(unregistered["structuredContent"]["code"], "WORKSPACE_CONTEXT_NOT_FOUND", "{unregistered}");
 
@@ -133,7 +131,7 @@ fn an_unregistered_operation_answers_engine_unavailable() {
     configuration.docs_root = Some(scratch.to_string_lossy().into_owned());
     let workspaces = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
     let service = ToolService::new(surface, Arc::new(registry), &workspaces);
-    let answer = service.call_tool("hoi4.reference_search", Some(&json!({ "query": "x", "workspaceId": "docs" })), &Call { caller: &caller(), context: &service.context(None), roots: None }).unwrap();
+    let answer = service.call_tool("hoi4.reference_search", Some(&json!({ "query": "focus", "workspaceId": "docs" })), &Call { caller: &caller(), context: &service.context(None), roots: None }).unwrap();
     assert_eq!(answer["structuredContent"]["code"], "ENGINE_UNAVAILABLE", "{answer}");
     assert_eq!(answer["isError"], true);
 }

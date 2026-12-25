@@ -1041,7 +1041,8 @@ fn isolated_server() -> (HttpServerHandle, String, std::path::PathBuf) {
     }))
     .unwrap();
     let workspaces: &'static Workspaces = Box::leak(Box::new(Workspaces::from(Resolver::create(configuration, &root).unwrap())));
-    let discovered = workspaces.get().list(None).unwrap().into_iter().find(|workspace| workspace.name == "discovered").expect("the mod root is discovered").id.clone();
+    let discovered =
+        workspaces.get().list(None).unwrap().into_iter().find(|workspace| workspace.name == "discovered").expect("the mod root is discovered").id.clone();
     let mut registry = Registry::new();
     registry.add_fn("tool.gui_inspect", |_, request, _| OpResponse {
         result: Ok(json!({
