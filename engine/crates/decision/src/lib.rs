@@ -33,7 +33,7 @@ pub use inventory::{
 };
 pub use lifecycle::{Duration, LifecycleInspection, inspect_decision_lifecycle};
 pub use refusal::Refusal;
-pub use service::{InspectOutput, InspectRequest, Mode, SnapshotInput, UnresolvedSample, condition_scenario, inspect};
+pub use service::{InspectOutput, InspectRequest, Mode, SnapshotInput, UnresolvedSample, condition_scenario, inspect, inspect_with};
 pub use snapshot::Snapshot;
 
 use hoi4_core::ops::Registry;

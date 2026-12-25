@@ -82,13 +82,21 @@ impl<'a> Definitions<'a> {
     pub fn build<'t: 'a>(corpus: &'a Corpus<'t>) -> Definitions<'a> {
         let files: &'a [ScannedFile] = corpus.files();
         let mut result = Definitions::empty();
-        for (index, file) in files.iter().enumerate() {
-            if file.shadowed_by.is_some() || !file.relative_path.to_lowercase().ends_with(".txt") {
-                continue;
-            }
-            if !corpus.store().text(index).is_ok_and(|entry| entry.text.contains('@')) {
-                continue;
-            }
+        let with_locals: Vec<usize> = files
+            .iter()
+            .enumerate()
+            .filter(|(index, file)| {
+                file.shadowed_by.is_none() && file.relative_path.to_lowercase().ends_with(".txt") && corpus.text(*index).is_ok_and(|entry| entry.has_at)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let mut needed = with_locals.clone();
+        for prefix in ["common/script_constants/", "common/mtth/", "common/scripted_triggers/"] {
+            needed.extend(active_text_files(files, prefix));
+        }
+        corpus.prefetch(&needed);
+        for index in with_locals {
+            let file = &files[index];
             let Some(document) = corpus.document(index) else { continue };
             let document: &'a SourceDocument<'a> = document;
             let mut locals: DefinitionMap<'a, String> = IndexMap::new();

@@ -631,8 +631,8 @@ fn candidates_for<'a>(ctx: &SourceContext<'a>, adapter_id: AdapterId) -> Vec<Wei
 // ----------------------------------------------------------------------------------------------
 
 fn unreadable(corpus: &Corpus<'_>, index: usize) -> ServiceError {
-    let reason = match corpus.store().text(index) {
-        Err(message) => message.to_string(),
+    let reason = match corpus.text(index) {
+        Err(message) => message,
         Ok(_) => "the file could not be parsed".to_string(),
     };
     ServiceError::new(
@@ -717,6 +717,7 @@ fn source_contexts<'a, 't: 'a>(
             ]),
         ));
     }
+    corpus.prefetch(&selected);
     selected.into_iter().map(|index| corpus_context(corpus, index, files[index].relative_path.clone())).collect()
 }
 

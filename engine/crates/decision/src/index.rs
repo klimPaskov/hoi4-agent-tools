@@ -115,6 +115,16 @@ pub(crate) fn build(corpus: &Corpus<'_>) -> Result<DecisionIndex, String> {
     order.sort_by(|&a, &b| files[a].load_order.cmp(&files[b].load_order).then_with(|| compare_code_units(&files[a].display_path, &files[b].display_path)));
     let mut symbols: Vec<Symbol> = Vec::new();
     let mut scripted_effects: HashSet<String> = HashSet::new();
+    let wanted: Vec<usize> = order
+        .iter()
+        .copied()
+        .filter(|&i| {
+            let file = &files[i];
+            let path = lower_path(&file.relative_path);
+            eligible_script(&file.relative_path) && (path.starts_with("common/decisions/") || path.starts_with("common/scripted_effects/"))
+        })
+        .collect();
+    corpus.prefetch(&wanted);
     for &i in &order {
         let file = &files[i];
         if !eligible_script(&file.relative_path) {
@@ -126,8 +136,8 @@ pub(crate) fn build(corpus: &Corpus<'_>) -> Result<DecisionIndex, String> {
         if !decisions && !effects {
             continue;
         }
-        if let Err(message) = corpus.store().text(i) {
-            return Err(message.to_string());
+        if let Err(message) = corpus.text(i) {
+            return Err(message);
         }
         let Some(document) = corpus.document(i) else {
             return Err(format!("{} cannot be read", file.display_path));
