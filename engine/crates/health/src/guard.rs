@@ -62,7 +62,7 @@ pub fn guarded_files(mod_root: &str, paths: Option<&[String]>, since_minutes: u6
                 return Err(ToolError::new("SCRIPT_GUARD_PATH_OUTSIDE_MOD", format!("Pass paths inside the mod, such as events/my_events.txt, not {requested}")));
             }
             if !fs::metadata(Path::new(&absolute)).map(|m| m.is_file()).unwrap_or(false) {
-                return Err(ToolError::new("SCRIPT_GUARD_FILE_NOT_FOUND", format!("The mod has no file {relative}")));
+                return Err(ToolError::new("SCRIPT_GUARD_FILE_NOT_FOUND", format!("The mod has no file {relative}. The guard checks only the mod's own files, not those of the game or a dependency")));
             }
             files.push(relative);
         }

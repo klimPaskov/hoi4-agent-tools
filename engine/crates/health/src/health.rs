@@ -351,10 +351,34 @@ fn health_localisation(view: &View) -> ToolResult<CheckRun> {
     Ok(CheckRun { counts, ..ran(findings) })
 }
 
+/// A mod `interface/credits.txt` shorter than about 90 lines aborted the game at the main menu
+/// with `std::bad_alloc` and left nothing in error.log (issue 191, Linux, game 1.19.4.2). The
+/// limit is that observed length, not the length of the game's own file.
+const CREDITS_PATH: &str = "interface/credits.txt";
+const CREDITS_MINIMUM_LINES: usize = 90;
+
+fn credits_finding(mod_root: &str) -> Option<HealthFinding> {
+    let bytes = std::fs::read(Path::new(mod_root).join(CREDITS_PATH)).ok()?;
+    let breaks = bytes.iter().enumerate().filter(|&(i, &b)| b == b'\n' || (b == b'\r' && bytes.get(i + 1) != Some(&b'\n'))).count();
+    let open_line = bytes.last().is_some_and(|&b| b != b'\r' && b != b'\n');
+    let lines = breaks + usize::from(open_line);
+    (lines < CREDITS_MINIMUM_LINES).then(|| HealthFinding {
+        code: "ASSET_CREDITS_TOO_SHORT".to_string(),
+        severity: "error",
+        message: format!("{CREDITS_PATH} has {lines} lines. A file shorter than about {CREDITS_MINIMUM_LINES} lines crashed the game at the main menu (std::bad_alloc, nothing in error.log)."),
+        path: Some(CREDITS_PATH.to_string()),
+        line: None,
+    })
+}
+
 /// The engine's sprite and flag audits, without what players would not notice.
 fn health_assets(view: &View) -> ToolResult<CheckRun> {
     let mut findings: Vec<HealthFinding> = Vec::new();
     let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    if let Some(credits) = credits_finding(&view.mod_root) {
+        counts.insert(credits.code.clone(), 1);
+        findings.push(credits);
+    }
     for kind in ["sprite", "flag"] {
         let request = engine_request(view, json!({ "kind": kind, "audit": true, "limit": 2 }));
         let answer = engine_answer(&request.to_string(), hoi4_engine::assets::respond_json)?;
@@ -425,6 +449,21 @@ fn health_script(view: &View, config: &Config, named: mpsc::Receiver<HashSet<Str
     Ok(CheckRun { status: if all { "ran" } else { "partial" }, note, ..ran(findings) })
 }
 
+/// A pass that covered only part of the mod (an audit partial or unavailable) as a failed
+/// validation check of its own, so its findings are never read as the whole mod's.
+fn coverage_check(checks: &Value) -> Option<Value> {
+    let parts: Vec<String> = checks
+        .as_array()?
+        .iter()
+        .filter_map(|entry| {
+            let status = entry["status"].as_str().filter(|s| *s == "partial" || *s == "unavailable")?;
+            let note = entry["note"].as_str().map(|n| format!(" ({n})")).unwrap_or_default();
+            Some(format!("{} {status}{note}", entry["check"].as_str().unwrap_or("")))
+        })
+        .collect();
+    (!parts.is_empty()).then(|| json!({ "id": "mod-health-coverage", "passed": false, "message": slice_units(&format!("Not the whole mod: {}", parts.join("; ")), 1000) }))
+}
+
 /// The whole `hoi4.mod_health` answer.
 pub fn mod_health_tool(view: &View, config: &Config, arguments: &Value) -> ToolResult<Value> {
     let wanted: Vec<String> = match arguments.get("checks").and_then(Value::as_array) {
@@ -470,6 +509,12 @@ pub fn mod_health_tool(view: &View, config: &Config, arguments: &Value) -> ToolR
             },
         }],
     });
+    if let Some(coverage) = coverage_check(&data["checks"]) {
+        result["validation"]["passed"] = json!(false);
+        if let Some(checks) = result["validation"]["checks"].as_array_mut() {
+            checks.push(coverage);
+        }
+    }
     Ok(result)
 }
 
@@ -483,6 +528,19 @@ mod tests {
 
     fn run(check: &'static str, findings: Vec<HealthFinding>) -> CheckRun {
         CheckRun { check, ..ran(findings) }
+    }
+
+    #[test]
+    fn a_partial_pass_fails_coverage_and_names_what_it_skipped() {
+        let check = coverage_check(&json!([
+            { "check": "error_log", "status": "ran" },
+            { "check": "script", "status": "partial", "note": "Checked 397 of 1499 script files" },
+            { "check": "assets", "status": "skipped" },
+        ]))
+        .expect("one audit was partial");
+        assert_eq!(check["passed"], false);
+        assert_eq!(check["message"], "Not the whole mod: script partial (Checked 397 of 1499 script files)");
+        assert!(coverage_check(&json!([{ "check": "script", "status": "ran" }])).is_none());
     }
 
     #[test]

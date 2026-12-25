@@ -274,6 +274,7 @@ fn detect<'b, 'a>(id: &str, root: &'b Block<'a>, text: &str, family: &str, conte
             .collect(),
         "temp_variable_scope_prefix" => temp_variable_scope_prefix(root),
         "scripted_arguments" => scripted_arguments(root, family, context),
+        "timed_flag_without_value" => timed_flag_without_value(root),
         _ => Vec::new(),
     }
 }
@@ -361,19 +362,49 @@ fn scripted_arguments<'b, 'a>(root: &'b Block<'a>, family: &str, context: &Known
     if context.mod_scripted_helpers.is_empty() {
         return found;
     }
+    // In a decisions file each decision is defined by its name inside its category, so a decision
+    // named like a scripted effect is a definition, not a call of it with a block.
+    let decisions: Vec<&Assignment<'a>> = if family == "decisions" {
+        assignments(root)
+            .filter_map(|category| match &category.value {
+                Value::Block(body) => Some(assignments(body)),
+                Value::Scalar(_) => None,
+            })
+            .flatten()
+            .collect()
+    } else {
+        Vec::new()
+    };
     for call in descendants(root) {
-        if !top.iter().any(|t| std::ptr::eq(*t, call)) && matches!(call.value, Value::Block(_)) && context.mod_scripted_helpers.contains(call.key.value.as_ref()) {
+        if !top.iter().chain(&decisions).any(|t| std::ptr::eq(*t, call)) && matches!(call.value, Value::Block(_)) && context.mod_scripted_helpers.contains(call.key.value.as_ref()) {
             found.push(Hit { node: call, message: Some(format!("{} is called with a block, but a scripted effect or trigger takes no arguments", call.key.value)) });
         }
     }
     found
 }
 
+/// Only the three commands that were tried in the game. Character and other flags are not known.
+fn timed_flag_without_value<'b, 'a>(root: &'b Block<'a>) -> Vec<Hit<'b, 'a>> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let flag_setter = RE.get_or_init(|| jsre::must(r"^set_(country|state|global)_flag$", true));
+    descendants(root)
+        .into_iter()
+        .filter_map(|node| {
+            let Value::Block(body) = &node.value else { return None };
+            if !flag_setter.is_match(&node.key.value) || field(body, "days").is_none() || field(body, "value").is_some() {
+                return None;
+            }
+            let flag = scalar_field(body, "flag").unwrap_or("the flag");
+            Some(Hit { node, message: Some(format!("{} sets {flag} with days but without a value", node.key.value)) })
+        })
+        .collect()
+}
+
 /// The families each rule's detector runs in; `None` is any family.
 fn rule_families(id: &str) -> Option<Option<&'static [&'static str]>> {
     Some(match id {
         "event_triggered_only_with_mtth" | "event_fires_every_day" | "news_event_not_major" | "event_date_window_too_tight" | "event_namespace_missing" | "event_numeric_id_invalid" => Some(&["events"]),
-        "temp_variable_scope_prefix" => None,
+        "temp_variable_scope_prefix" | "timed_flag_without_value" => None,
         "scripted_arguments" => Some(&["events", "decisions", "national_focus", "on_actions", "scripted_effects", "scripted_triggers"]),
         _ => return None,
     })
@@ -427,7 +458,7 @@ mod tests {
 
     #[test]
     fn the_rule_file_loads_with_a_detector_for_every_active_rule() {
-        assert_eq!(rules().len(), 8);
+        assert_eq!(rules().len(), 9);
         for rule in active_known_mistakes() {
             assert!(rule_families(&rule.id).is_some(), "{}", rule.id);
         }
@@ -439,6 +470,14 @@ mod tests {
         let document = source.parse();
         let found = known_mistake_findings("events", &document.root, &source.text, &KnownMistakeContext::default());
         assert!(found.iter().any(|f| f.finding.code == "KNOWN_MISTAKE_EVENT_TRIGGERED_ONLY_WITH_MTTH"));
+    }
+
+    #[test]
+    fn a_timed_flag_without_a_value_is_flagged() {
+        let source = parse_text("x = { set_country_flag = { flag = a days = 3 } set_state_flag = { flag = b days = 3 value = 1 } }");
+        let document = source.parse();
+        let found = known_mistake_findings("events", &document.root, &source.text, &KnownMistakeContext::default());
+        assert_eq!(found.iter().filter(|f| f.finding.code == "KNOWN_MISTAKE_TIMED_FLAG_WITHOUT_VALUE").count(), 1);
     }
 
     #[test]

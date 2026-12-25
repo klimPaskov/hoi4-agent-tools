@@ -35,6 +35,7 @@ pub const DESCRIPTIONS: &[(&str, &str, &str, u32)] = &[
     ("ASSET_TEXTURE_MISSING", "Sprites whose texture file is missing", "Add the texture file, or correct the texturefile path (letter case matters on Linux and macOS).", 70),
     ("ASSET_TEXTURE_UNREADABLE", "Texture files the game cannot read", "Save the texture again as DDS (BC3 or uncompressed RGBA) or PNG.", 70),
     ("ASSET_TEXTURE_FORMAT_RISKY", "Textures in BC7, which crashed the game in an in-game check", "Save these textures as BC3 or uncompressed DDS.", 75),
+    ("ASSET_CREDITS_TOO_SHORT", "A short interface/credits.txt, which crashed the game at the main menu", "Remove the file so the game's own credits load, or make it at least 90 lines long.", 100),
     ("ASSET_FILE_MISSING", "Sounds whose audio file is missing", "Add the audio file, or correct its path.", 55),
     ("ASSET_FLAG_MISSING", "Country flags missing in one of the three sizes", "Add the flag at 82x52, medium 41x26 and small 10x7.", 50),
     ("ASSET_FLAG_SIZE", "Flags of the wrong size", "Resize to 82x52, medium 41x26 and small 10x7.", 40),
