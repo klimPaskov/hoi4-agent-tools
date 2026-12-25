@@ -15,6 +15,8 @@ serde_json.workspace = true
 sha2.workspace = true
 rayon.workspace = true
 memchr.workspace = true
+hoi4-core.workspace = true
+hoi4-os.workspace = true
 
 [lints]
 workspace = true

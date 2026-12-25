@@ -1,0 +1,1 @@
+- The stdio server is now the Rust program of the package (`hoi4-engine mcp`). It answers the handshake, the tool list, prompts and wrong arguments itself and starts the TypeScript server only when a call needs it, so a session that calls no tool holds far less memory. Client configurations stay as they are.

@@ -1,0 +1,168 @@
+name: Server branch
+
+# Temporary, only for rust/server while its first build is made on GitHub: compiler answers of the
+# server crates alone, and the files a machine must write (lock file, format, the recorded surface
+# of the Node server) as artifacts to commit. Removed before the branch is handed over.
+
+on:
+  push:
+    branches: [rust/server]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-branch
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: server-branch-${{ github.sha }}
+          restore-keys: server-branch-
+      - run: bash .github/rust-port/freshen.sh restore
+      - run: cd engine && rustup toolchain install
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/export-node-surface.ts
+      - name: Clippy
+        run: cd engine && cargo clippy --all-targets --keep-going -p hoi4-server -p hoi4-engine-cli -- -D warnings
+      - name: Tests
+        if: always()
+        run: cd engine && cargo test --no-fail-fast -p hoi4-server -p hoi4-engine-cli
+      - name: Files to commit
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cd engine
+          cargo clippy --fix --allow-dirty --all-targets --keep-going -p hoi4-server -p hoi4-engine-cli || true
+          cargo fmt --all || true
+          git diff -- . > "$RUNNER_TEMP/out/engine.patch"
+      - name: Record the surface and format
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          npm run typecheck > "$RUNNER_TEMP/out/types.txt" 2>&1 || true
+          git fetch -q --depth=1 origin main
+          changed="$(git diff --name-only --diff-filter=d FETCH_HEAD -- '*.ts')"
+          echo "$changed" | xargs -r node node_modules/eslint/bin/eslint.js --no-warn-ignored > "$RUNNER_TEMP/out/lint.txt" 2>&1 || true
+          cp engine/crates/server/fixtures/node-*.json "$RUNNER_TEMP/out/"
+          git diff --name-only --diff-filter=d FETCH_HEAD -- '*.ts' '*.md' '*.yml' '*.json' | xargs -r npx prettier --write --ignore-unknown > /dev/null || true
+          git diff -- . ':!engine' > "$RUNNER_TEMP/out/format.patch"
+          cat "$RUNNER_TEMP/out/types.txt" "$RUNNER_TEMP/out/lint.txt"
+      - name: Workspace snapshot beside the TypeScript scan
+        if: always()
+        run: |
+          cd engine && cargo test -p hoi4-engine snapshot
+          binary="$(cargo test -p hoi4-engine --lib --no-run --message-format=json | node -e 'let t="";process.stdin.on("data",(c)=>(t+=c)).on("end",()=>{for(const l of t.split("\n")){if(!l.startsWith("{"))continue;const m=JSON.parse(l);if(m.executable&&m.profile?.test)console.log(m.executable)}})' | tail -1)"
+          cargo build -p hoi4-engine-cli
+          cd .. && HOI4_ENGINE="$PWD/engine/target/debug/hoi4-engine" npx tsx scripts/snapshot-parity.ts --dump "$binary" --corpus synthetic
+      - name: Sessions against both servers
+        if: always()
+        run: |
+          (cd engine && cargo build -p hoi4-engine-cli)
+          npx vitest run tests/integration/rust-server-sessions.test.ts tests/integration/stdio-transport.test.ts tests/integration/stdio-initialize-latency.test.ts
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: out
+          path: ${{ runner.temp }}/out
+          retention-days: 1
+      - run: bash .github/rust-port/freshen.sh save
+        if: always()
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: server-branch-${{ github.sha }}-${{ github.run_attempt }}
+
+  # On demand, for a commit whose message holds [package].
+  package:
+    if: contains(github.event.head_commit.message, '[package]')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: cd engine && rustup toolchain install && cargo build -p hoi4-engine-cli
+      - name: Pack with this platform's binary, install it and start the npm command
+        run: |
+          npm run build
+          platform="$(node -p 'process.platform + "-" + process.arch')"
+          exe=hoi4-engine; if test "$RUNNER_OS" = Windows; then exe=hoi4-engine.exe; fi
+          mkdir -p "engine/bin/$platform"
+          cp "engine/target/debug/$exe" "engine/bin/$platform/"
+          PLATFORM="$platform" EXE="$exe" node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            import { createHash } from "node:crypto";
+            const { PLATFORM, EXE } = process.env;
+            const bytes = readFileSync(`engine/bin/${PLATFORM}/${EXE}`);
+            const sha256 = createHash("sha256").update(bytes).digest("hex");
+            writeFileSync("engine/bin/manifest.json", JSON.stringify({ schema: "hoi4-engine-bundle/1", engineVersion: "0.1.0", binaries: { [PLATFORM]: { file: `${PLATFORM}/${EXE}`, sha256, size: bytes.length } } }));'
+          npm pack --ignore-scripts
+          mkdir installed && mv hoi4-agent-tools-*.tgz installed/ && cd installed
+          npm init -y > /dev/null && npm install ./hoi4-agent-tools-*.tgz
+          mkdir -p mod/common/national_focus
+          echo 'focus_tree = { id = installed focus = { id = first x = 0 y = 0 cost = 1 } }' > mod/common/national_focus/installed.txt
+          echo 'name="Installed"' > mod/descriptor.mod
+          cat > client.mjs <<'JS'
+          import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+          import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+          import { writeFileSync } from 'node:fs';
+          import { execSync } from 'node:child_process';
+          import path from 'node:path';
+          const root = process.cwd();
+          writeFileSync('config.json', JSON.stringify({ version: 1, serverStateRoot: path.join(root, 'state'), workspaceStorageRoot: path.join(root, 'storage'), workspaces: [{ id: 'installed', name: 'Installed', root: path.join(root, 'mod') }] }));
+          const windows = process.platform === 'win32';
+          for (const [command, args] of [
+            [windows ? 'cmd' : 'npx', windows ? ['/c', 'npx', 'hoi4-agent-tools'] : ['hoi4-agent-tools']],
+            [process.execPath, [path.join(root, 'node_modules', 'hoi4-agent-tools', 'dist', 'bin', 'stdio.js')]],
+          ]) {
+            const client = new Client({ name: 'installed', version: '1' });
+            const started = performance.now();
+            await client.connect(new StdioClientTransport({ command, args, env: { ...process.env, HOI4_AGENT_CONFIG: path.join(root, 'config.json'), HOI4_AGENT_TOOLS_PROFILES: 'all' } }));
+            const { tools } = await client.listTools();
+            const ready = Math.round(performance.now() - started);
+            const programs = execSync(windows ? 'tasklist' : 'ps -A').toString().split('\n').filter((line) => line.includes('hoi4-engine')).length;
+            const answer = await client.callTool({ name: 'hoi4.focus_inspect', arguments: { workspaceId: 'installed', treeId: 'installed' } });
+            console.log(command, client.getServerVersion(), tools.length, 'tools after', ready, 'ms, engine processes', programs, answer.structuredContent.code);
+            if (programs !== 1 || answer.structuredContent.code !== 'FOCUS_INSPECTED') process.exitCode = 1;
+            await client.close();
+          }
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          const left = execSync(windows ? 'tasklist' : 'ps -A').toString().split('\n').filter((line) => line.includes('hoi4-engine'));
+          console.log('left behind:', left.length);
+          if (left.length > 0) process.exitCode = 1;
+          JS
+          node client.mjs
+      - name: Sessions against both servers
+        if: always()
+        run: npx vitest run tests/integration/rust-server-sessions.test.ts tests/integration/stdio-transport.test.ts

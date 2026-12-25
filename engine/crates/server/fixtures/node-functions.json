@@ -1,0 +1,447 @@
+{
+  "superRefine@hoi4.focus_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.focus_inspect#check0"
+  },
+  "check:4ca0392b16f5746e": {
+    "kind": "check",
+    "source": "value=>!value.includes(\"\\0\")",
+    "firstSeen": "hoi4.focus_inspect.relativePath#check2"
+  },
+  "check:5f44c25db2fb6617": {
+    "kind": "check",
+    "source": "value=>!/^(?:[A-Za-z]:|[\\\\/])/u.test(value)",
+    "firstSeen": "hoi4.focus_inspect.relativePath#check3"
+  },
+  "check:3e66bf7a6405cea9": {
+    "kind": "check",
+    "source": "value=>!value.replaceAll(\"\\\\\",\"/\").split(\"/\").includes(\"..\")",
+    "firstSeen": "hoi4.focus_inspect.relativePath#check4"
+  },
+  "superRefine@hoi4.focus_render#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.focus_render#check0"
+  },
+  "superRefine@hoi4.focus_rewrite#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.focus_rewrite#check0"
+  },
+  "superRefine@hoi4.focus_rewrite.plan>out|0.laneGroups[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.focus_rewrite.plan>out|0.laneGroups[]#check0"
+  },
+  "superRefine@hoi4.gui_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_inspect#check0"
+  },
+  "transform:c7ce854503649472": {
+    "kind": "transform",
+    "source": "value=>value",
+    "firstSeen": "hoi4.gui_inspect.scenario>in>out"
+  },
+  "transform:dec195fce1124e88": {
+    "kind": "transform",
+    "source": "input=>{assertGuiScenarioInputBudget(input);return input}",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>in"
+  },
+  "superRefine@hoi4.gui_inspect.scenario>out>out#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>out#check0"
+  },
+  "check:6eb813f1cc88daca": {
+    "kind": "check",
+    "source": "({padding,width})=>padding*2<width",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>out.tooltip#check0"
+  },
+  "check:5d1cfbcbf0cc76aa": {
+    "kind": "check",
+    "source": "value=>{const match=/^(\\d{1,4})[.-](\\d{1,2})[.-](\\d{1,2})$/u.exec(value);if(match===null)return false;const year=Number(match[1]);const month=Number(match[2]);const day=Number(match[3]);const leap=year%4===0&&(year%100!==0||year%400===0);const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];return year>=1&&month>=1&&month<=12&&day>=1&&day<=days[month-1]}",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>out.date>in#check1"
+  },
+  "transform:c426cc18f0b41943": {
+    "kind": "transform",
+    "source": "value=>value.split(/[.-]/u).map(Number).join(\".\")",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>out.date>out"
+  },
+  "check:3bbd568a110ca69b": {
+    "kind": "check",
+    "source": "value=>Object.keys(value).length<=2048",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>out.controls#check0"
+  },
+  "superRefine@hoi4.gui_inspect.scenario>out>out.resolution#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_inspect.scenario>out>out.resolution#check0"
+  },
+  "superRefine@hoi4.gui_inspect.generatedScenarios>out#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_inspect.generatedScenarios>out#check0"
+  },
+  "superRefine@hoi4.gui_render#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_render#check0"
+  },
+  "superRefine@hoi4.gui_render.resolutions[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_render.resolutions[]#check0"
+  },
+  "superRefine@hoi4.gui_rewrite#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_rewrite#check0"
+  },
+  "transform:25e102b09b0e579f": {
+    "kind": "transform",
+    "source": "input=>{assertGuiHelperInputBudget(input);return input}",
+    "firstSeen": "hoi4.gui_rewrite.helper>out>in"
+  },
+  "superRefine@hoi4.gui_rewrite.helper>out>out.templates[].root.stateVariants[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.gui_rewrite.helper>out>out.templates[].root.stateVariants[]#check0"
+  },
+  "superRefine@hoi4.map_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_inspect#check0"
+  },
+  "superRefine@hoi4.map_inspect.landOptions#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_inspect.landOptions#check0"
+  },
+  "check:816ac901bba30447": {
+    "kind": "check",
+    "source": "({provinceIds,stateIds,regionIds})=>(provinceIds?.length??0)+(stateIds?.length??0)+(regionIds?.length??0)>0",
+    "firstSeen": "hoi4.map_inspect.area#check0"
+  },
+  "check:7eadbca4c066881e": {
+    "kind": "check",
+    "source": "value=>Object.keys(value).length<=65e3",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|5.groups#check0"
+  },
+  "check:2f27da0afd0a552d": {
+    "kind": "check",
+    "source": "value=>value.name!==void 0||value.displayName!==void 0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|8#check0"
+  },
+  "superRefine@hoi4.map_rewrite.operations[]>out|10.geometry|1#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|10.geometry|1#check0"
+  },
+  "superRefine@hoi4.map_rewrite.operations[]>out|10.geometry|2#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|10.geometry|2#check0"
+  },
+  "check:401af0d71b2d261a": {
+    "kind": "check",
+    "source": "operation=>operation.geography===void 0||operation.geographyPath===void 0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16#check0"
+  },
+  "check:4d223da0081d3082": {
+    "kind": "check",
+    "source": "operation=>operation.reference?.fit!==\"frame\"&&operation.reference?.sheets===void 0&&operation.reference?.sheetsPath===void 0||operation.width!==void 0&&operation.height!==void 0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16#check1"
+  },
+  "check:a047d6dbe779ce5b": {
+    "kind": "check",
+    "source": "value=>value.paletteMatch!==\"exact\"||(value.palette?.length??0)>0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference#check0"
+  },
+  "check:5f072956c1764566": {
+    "kind": "check",
+    "source": "value=>value.sheets===void 0||value.sheetsPath===void 0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference#check1"
+  },
+  "check:0edb479c2aeb5504": {
+    "kind": "check",
+    "source": "value=>value.sheets===void 0&&value.sheetsPath===void 0||value.fit!==\"contain\"",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference#check2"
+  },
+  "check:1cce1ee670707c69": {
+    "kind": "check",
+    "source": "value=>!value.includes(\":\")&&/\\.(?:png|jpe?g|webp)$/iu.test(value)",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.imagePath#check5"
+  },
+  "superRefine@hoi4.map_rewrite.operations[]>out|16.reference.sheets#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.sheets#check0"
+  },
+  "check:8a4577dd79cd08ce": {
+    "kind": "check",
+    "source": "sheet=>sheet.affine===void 0===(sheet.anchor!==void 0&&sheet.target!==void 0&&sheet.scale!==void 0)&&(sheet.affine!==void 0||sheet.anchor!==void 0)",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.sheets.sheets[]#check0"
+  },
+  "check:8e479425a8368e1f": {
+    "kind": "check",
+    "source": "([left,top,right,bottom])=>right>left&&bottom>top",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.sheets.sheets[].box#check0"
+  },
+  "check:018ffd18b673b9fc": {
+    "kind": "check",
+    "source": "function isFinite() { [native code] }",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.sheets.sheets[].target[0]#check0"
+  },
+  "check:c9538f53d1616571": {
+    "kind": "check",
+    "source": "([x,y])=>x!==0&&y!==0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.sheets.sheets[].scale#check0"
+  },
+  "check:e4032ebb622be473": {
+    "kind": "check",
+    "source": "value=>!value.includes(\":\")&&/\\.json$/iu.test(value)",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.reference.sheetsPath#check5"
+  },
+  "superRefine@hoi4.map_rewrite.operations[]>out|16.countries|1#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.countries|1#check0"
+  },
+  "check:92e5cd6815866c7c": {
+    "kind": "check",
+    "source": "points=>new Set(points.map(({y})=>y)).size===points.length",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.climate.temperatureRamp#check2"
+  },
+  "check:df99774fd8f366d4": {
+    "kind": "check",
+    "source": "segment=>segment.y1>=segment.y0",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|16.edge.wallTerrain|1[]#check0"
+  },
+  "superRefine@hoi4.map_rewrite.operations[]>out|21#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|21#check0"
+  },
+  "check:145d278709475d1a": {
+    "kind": "check",
+    "source": "value=>value.geography===void 0!==(value.geographyPath===void 0)",
+    "firstSeen": "hoi4.map_rewrite.operations[]>out|35#check0"
+  },
+  "superRefine@hoi4.localisation_write#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.localisation_write#check0"
+  },
+  "check:b01c44ce8823aca6": {
+    "kind": "check",
+    "source": "value=>!FORBIDDEN_TEXT.test(value)",
+    "firstSeen": "hoi4.localisation_write.entries[].text#check1"
+  },
+  "superRefine@hoi4.country_write#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.country_write#check0"
+  },
+  "superRefine@hoi4.event_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.event_inspect#check0"
+  },
+  "check:49abf2e2849dbffa": {
+    "kind": "check",
+    "source": "({revision,artifactUri})=>Number(revision!==void 0)+Number(artifactUri!==void 0)===1",
+    "firstSeen": "hoi4.event_inspect.before>out#check0"
+  },
+  "superRefine@hoi4.impact_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.impact_inspect#check0"
+  },
+  "check:3f24b079d59fff7d": {
+    "kind": "check",
+    "source": "value=>{const separator=value.indexOf(\":\");if(separator<1)return false;const root=value.slice(0,separator);if(!/^(?:mod|game|fixture|dependency-[0-9]+)$/u.test(root))return false;return workspaceRelativePathSchema.safeParse(value.slice(separator+1)).success}",
+    "firstSeen": "hoi4.impact_inspect.changedFiles[]#check2"
+  },
+  "check:9f13d6743980786f": {
+    "kind": "check",
+    "source": "value=>value.toLowerCase().endsWith(\".json\")",
+    "firstSeen": "hoi4.impact_inspect.scenarioSuites[]#check5"
+  },
+  "superRefine@hoi4.decision_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.decision_inspect#check0"
+  },
+  "check:459a25d6744b7ee8": {
+    "kind": "check",
+    "source": "state=>Object.keys(state).length<=1e4",
+    "firstSeen": "hoi4.decision_inspect.scenarios[].state#check0"
+  },
+  "check:87b72eec2abff2e2": {
+    "kind": "check",
+    "source": "scopes=>Object.keys(scopes).length<=64",
+    "firstSeen": "hoi4.decision_inspect.scenarios[].scopes#check0"
+  },
+  "superRefine@hoi4.scenario_test#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.scenario_test#check0"
+  },
+  "superRefine@hoi4.scenario_test.suite>out#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.scenario_test.suite>out#check0"
+  },
+  "superRefine@hoi4.tech_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.tech_inspect#check0"
+  },
+  "superRefine@hoi4.tech_inspect.impact>out#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.tech_inspect.impact>out#check0"
+  },
+  "superRefine@hoi4.tech_render#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.tech_render#check0"
+  },
+  "superRefine@hoi4.probability_inspect#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect#check0"
+  },
+  "superRefine@hoi4.probability_inspect.source>out#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.source>out#check0"
+  },
+  "check:6ff2c03cf29db99e": {
+    "kind": "check",
+    "source": "value=>value.identifier!==void 0||value.path!==void 0||value.inlineClausewitz!==void 0||value.virtualPatch!==void 0",
+    "firstSeen": "hoi4.probability_inspect.source>out#check1"
+  },
+  "check:4e4a69ad11bbcf35": {
+    "kind": "check",
+    "source": "value=>!/[:*?[\\]{}!]/u.test(value)",
+    "firstSeen": "hoi4.probability_inspect.source>out.path#check5"
+  },
+  "superRefine@hoi4.probability_inspect.customPoolManifest>out#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.customPoolManifest>out#check0"
+  },
+  "superRefine@hoi4.probability_inspect.scenarioSet>out.scenarios[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.scenarioSet>out.scenarios[]#check0"
+  },
+  "superRefine@hoi4.probability_inspect.scenarioSet>out.scenarios[].scopePools[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.scenarioSet>out.scenarios[].scopePools[]#check0"
+  },
+  "superRefine@hoi4.probability_inspect.scenarioSet>out.scenarios[].scopePools[].filter#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.scenarioSet>out.scenarios[].scopePools[].filter#check0"
+  },
+  "superRefine@hoi4.probability_inspect.scenarioSet>out.scenarios[].uncertainInputs[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.scenarioSet>out.scenarios[].uncertainInputs[]#check0"
+  },
+  "superRefine@hoi4.probability_inspect.scenarioSet>out.scenarios[].uncertainInputs[].distribution#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.scenarioSet>out.scenarios[].uncertainInputs[].distribution#check0"
+  },
+  "superRefine@hoi4.probability_inspect.acceptanceBands>out[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_inspect.acceptanceBands>out[]#check0"
+  },
+  "superRefine@hoi4.probability_analyze#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.probability_analyze#check0"
+  },
+  "overwrite:da06e05e67eb3823": {
+    "kind": "overwrite",
+    "source": "(input) => input.trim()",
+    "firstSeen": "hoi4.reference_search.query#check0"
+  },
+  "superRefine@hoi4.source_lookup#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.source_lookup#check0"
+  },
+  "superRefine@hoi4.script_validate#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.script_validate#check0"
+  },
+  "superRefine@hoi4.explain_error#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.explain_error#check0"
+  },
+  "check:691fb28a093d9bfa": {
+    "kind": "check",
+    "source": "input=>input.mode!==\"key\"||input.key!==void 0",
+    "firstSeen": "hoi4.localisation_inspect#check0"
+  },
+  "check:82614a0d665146e2": {
+    "kind": "check",
+    "source": "input=>input.audit||input.id!==void 0",
+    "firstSeen": "hoi4.idea_inspect#check0"
+  },
+  "superRefine@hoi4.compat_check#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "hoi4.compat_check#check0"
+  },
+  "superRefine@schema:probability_analyze.compare#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "schema:probability_analyze.compare#check0"
+  },
+  "superRefine@schema:configuration#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "schema:configuration#check0"
+  },
+  "check:749479205f87e586": {
+    "kind": "check",
+    "source": "value=>path.isAbsolute(value)",
+    "firstSeen": "schema:configuration.serverStateRoot#check1"
+  },
+  "superRefine@schema:configuration.workspaces[]#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "schema:configuration.workspaces[]#check0"
+  },
+  "superRefine@schema:configuration.workspaces[].dependencies[].replacePaths[]#check2": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "schema:configuration.workspaces[].dependencies[].replacePaths[]#check2"
+  },
+  "check:25e1f81e8107ae2c": {
+    "kind": "check",
+    "source": "value=>value!==\"current\"",
+    "firstSeen": "schema:configuration.defaultWorkspace#check1"
+  },
+  "superRefine@schema:configuration.http#check0": {
+    "kind": "superRefine",
+    "source": "",
+    "firstSeen": "schema:configuration.http#check0"
+  },
+  "check:9abb7d2d42f12b87": {
+    "kind": "check",
+    "source": "value=>{const parsed=new URL(value);return(parsed.protocol===\"http:\"||parsed.protocol===\"https:\")&&parsed.origin!==\"null\"&&parsed.username===\"\"&&parsed.password===\"\"&&parsed.pathname===\"/\"&&parsed.search===\"\"&&parsed.hash===\"\"}",
+    "firstSeen": "schema:configuration.http.allowedOrigins[]#check0"
+  }
+}

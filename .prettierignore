@@ -25,3 +25,4 @@ bench/fixtures/
 engine/crates/focus/schemas/
 engine/crates/focus/tests/fixtures/
 engine/crates/map/tests/fixtures/
+engine/crates/server/fixtures/

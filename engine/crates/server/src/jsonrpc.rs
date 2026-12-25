@@ -14,6 +14,7 @@ pub const PARSE_ERROR: i64 = -32_700;
 pub const INVALID_REQUEST: i64 = -32_600;
 pub const METHOD_NOT_FOUND: i64 = -32_601;
 pub const INVALID_PARAMS: i64 = -32_602;
+pub const INTERNAL_ERROR: i64 = -32_603;
 
 /// What one message is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +34,12 @@ pub fn classify(message: &Value) -> Option<MessageKind> {
     if object.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
         return None;
     }
+    // The SDK's message schemas are strict: a member they do not name refuses the message.
+    let only = |names: &[&str]| object.keys().all(|key| key == "jsonrpc" || names.contains(&key.as_str()));
     if let Some(method) = object.get("method") {
+        if !only(&["id", "method", "params"]) {
+            return None;
+        }
         if !method.is_string() || object.get("params").is_some_and(|params| !params.is_object()) {
             return None;
         }
@@ -42,6 +48,9 @@ pub fn classify(message: &Value) -> Option<MessageKind> {
             Some(id) if valid_id(id) => Some(MessageKind::Request),
             Some(_) => None,
         };
+    }
+    if !only(&["id", "result", "error"]) {
+        return None;
     }
     let id_ok = object.get("id").is_some_and(valid_id);
     let result = object.contains_key("result");
@@ -162,6 +171,7 @@ mod tests {
             json!({ "jsonrpc": "2.0", "id": 1, "method": "ping", "params": [1] }),
             json!({ "jsonrpc": "2.0", "id": 1, "result": {}, "error": { "code": 1, "message": "x" } }),
             json!({ "jsonrpc": "2.0", "id": 1 }),
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "ping", "extra": true }),
             json!("text"),
         ] {
             assert_eq!(classify(&invalid), None, "{invalid}");

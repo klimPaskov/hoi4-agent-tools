@@ -1,6 +1,6 @@
 [package]
 name = "hoi4-os"
-description = "Operating-system queries that need unsafe code: process liveness, file identity, host name, effective user (packet P3 review)"
+description = "Operating-system queries that need unsafe code: process liveness and memory, file identity, host name, effective user (packet P3 review)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,6 +15,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
+    "Win32_System_ProcessStatus",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
 ] }

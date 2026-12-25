@@ -38,7 +38,7 @@ describe('the stdio entry answers initialize without loading the heavy modules',
   it('does not import the renderers, sharp or fontkit statically', async () => {
     const seen = new Set<string>();
     const packages = new Set<string>();
-    const queue = [path.join(sourceRoot, 'bin', 'stdio.ts')];
+    const queue = ['stdio.ts', 'node-part.ts'].map((name) => path.join(sourceRoot, 'bin', name));
     while (queue.length > 0) {
       const file = queue.pop();
       if (file === undefined || seen.has(file)) continue;

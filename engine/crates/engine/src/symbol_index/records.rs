@@ -424,6 +424,35 @@ fn index_one(file: &FileRequest, bytes: &[u8], byte_len: usize) -> FileAnswer {
     answer
 }
 
+/// `[kind, id, location or null, metadata]` of one symbol.
+pub type IndexedSymbolRecord = (&'static str, String, Option<Loc>, Map<String, Value>);
+
+/// What indexing one file gives an in-process caller (the workspace snapshot, ADR 0091): the
+/// same records `index-files` answers for the file.
+pub struct IndexedFileAnswer {
+    pub symbols: Vec<IndexedSymbolRecord>,
+    /// `[kind, from, toKind, to, location]`.
+    pub references: Vec<(std::borrow::Cow<'static, str>, String, &'static str, String, Loc)>,
+    pub diagnostics: Vec<Value>,
+    /// The ceiling diagnostics that make the index skip the file.
+    pub skip: Option<Vec<Value>>,
+    /// A table or nesting ceiling made the index incomplete.
+    pub incomplete: bool,
+}
+
+/// `indexFile` of one file in memory; `byte_len` is the file's size, which is `bytes.len()` except
+/// for an oversized file whose bytes are not passed.
+pub fn index_file_answer(file: &FileRequest, bytes: &[u8], byte_len: usize) -> IndexedFileAnswer {
+    let answer = index_one(file, bytes, byte_len);
+    IndexedFileAnswer {
+        symbols: answer.symbols,
+        references: answer.references,
+        diagnostics: answer.diagnostics,
+        skip: answer.skip,
+        incomplete: answer.incomplete,
+    }
+}
+
 /// Why a request could not be answered.
 #[derive(Debug)]
 pub struct Refusal {
