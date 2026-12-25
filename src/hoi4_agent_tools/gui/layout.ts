@@ -4,7 +4,8 @@ import { assertRenderDimensions } from '../core/render-budget.js';
 import { sortDiagnostics } from '../core/diagnostics.js';
 import { ServiceError } from '../core/result.js';
 import type { ScannedFile } from '../core/scanner.js';
-import { nativeWindowState } from './native-state.js';
+import { nativeWindowState, resolveNativeCountryState, scenarioDate } from './native-state.js';
+import { countryLeaderPortrait, countrySlots, ideologyIconSpriteName } from './country-slots.js';
 import { GuiAssetCatalog } from './assets.js';
 import {
   GUI_GRAPH_MAX_EDGES,
@@ -31,6 +32,7 @@ import type {
   GuiScene,
   GuiSceneElement,
   GuiSourceGraph,
+  GuiSpriteDefinition,
   GuiTextColourRun,
   GuiTextGlyphLine,
   GuiTextInlineIcon,
@@ -1142,6 +1144,89 @@ function dynamicCountryFlag(
       typeof candidate === 'string' && /^[A-Za-z0-9_]{2,64}$/u.test(candidate),
   );
   return { tag: rawTag, ...(ideology === undefined ? {} : { ideology }) };
+}
+
+/**
+ * Fill the slots the engine binds to the selected country, when the scenario names one. Returns
+ * the image values to lay out; explicit scenario values are spread over them.
+ */
+function bindCountrySlots(
+  root: GuiElementDefinition,
+  scenario: GuiPreviewScenario,
+  files: readonly ScannedFile[],
+  sprites: Map<string, GuiSpriteDefinition>,
+  countryFlagProperties: Map<string, GuiPropertyValue>,
+  fidelity: FidelityReport,
+  diagnostics: Diagnostic[],
+): Record<string, string> {
+  const slots = countrySlots(root.name);
+  if (slots === undefined) return {};
+  const state = resolveNativeCountryState(scenario, files);
+  const tag = state.tag;
+  if (tag === undefined) return {};
+  const values: Record<string, string> = {};
+  const bound = (element: string, what: string): void => {
+    addFidelity(
+      fidelity,
+      'modelled',
+      'native_country_slot',
+      `${element} shows the ${what} of ${tag}, which the game binds to this slot.`,
+    );
+  };
+  const missing = (element: string, what: string): void => {
+    const message = `${tag} has no ${what} for ${element}; the slot keeps its placeholder sprite.`;
+    addFidelity(fidelity, 'missing', 'native_country_slot', message);
+    diagnostics.push({
+      code: 'GUI_COUNTRY_ASSET_MISSING',
+      severity: 'warning',
+      category: 'reference',
+      message,
+    });
+  };
+  for (const element of slots.flags) {
+    countryFlagProperties.set(element, '[GetFlag]');
+    bound(element, 'flag');
+  }
+  for (const element of slots.portraits) {
+    const explicit = scenario.country?.leaderPortrait;
+    const portrait =
+      typeof explicit === 'string'
+        ? explicit
+        : countryLeaderPortrait(tag, state.ideology, files, scenarioDate(scenario));
+    if (portrait === undefined) {
+      missing(element, 'leader portrait');
+      continue;
+    }
+    let name = portrait;
+    if (!portrait.startsWith('GFX_')) {
+      name = `country_leader_portrait_${tag}`;
+      sprites.set(name.toLowerCase(), {
+        id: name,
+        name,
+        sourcePath: root.sourcePath,
+        spriteType: 'spriteType',
+        texturePath: portrait,
+        frameCount: 1,
+        frameAnimated: false,
+      });
+    }
+    if (!sprites.has(name.toLowerCase())) {
+      missing(element, `leader portrait sprite ${name}`);
+      continue;
+    }
+    values[`${element}.image`] = name;
+    bound(element, 'leader portrait');
+  }
+  for (const element of slots.ideologyIcons) {
+    const name = state.ideology === undefined ? undefined : ideologyIconSpriteName(state.ideology);
+    if (name === undefined || !sprites.has(name.toLowerCase())) {
+      missing(element, 'ideology icon');
+      continue;
+    }
+    values[`${element}.image`] = name;
+    bound(element, 'ideology icon');
+  }
+  return values;
 }
 
 class GuiSceneWorkBudget {
@@ -3484,11 +3569,22 @@ export async function buildGuiScene(
           : `No history for ${native.state.tag} was available, so its faction and balance of power default to none; set country.faction, country.balanceOfPower and country.ideology to override.`,
       );
   }
+  const spritesByName = new Map(graph.sprites.map((sprite) => [sprite.name.toLowerCase(), sprite]));
+  const countryValues = bindCountrySlots(
+    root,
+    scenario,
+    scannedFiles,
+    spritesByName,
+    countryFlagProperties,
+    fidelity,
+    diagnostics,
+  );
   const layoutScenario = {
     ...scenario,
     values: {
       ...resolvedScriptedProperties,
       ...(native?.values ?? {}),
+      ...countryValues,
       ...scenario.values,
     },
     visibility: {
@@ -3550,7 +3646,7 @@ export async function buildGuiScene(
     constantElementEnabled,
     unresolvedElementEnabled,
     unresolvedElementVisibility,
-    spritesByName: new Map(graph.sprites.map((sprite) => [sprite.name.toLowerCase(), sprite])),
+    spritesByName,
     localisation,
     output,
     instancesById: new Map(),

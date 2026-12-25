@@ -84,7 +84,7 @@ const IDEOLOGY_FRAME_ICONS: Readonly<Record<string, readonly string[]>> = {
 
 const DEFAULT_SCENARIO_DATE = '1936.1.1';
 
-function scenarioDate(scenario: GuiPreviewScenario): number {
+export function scenarioDate(scenario: GuiPreviewScenario): number {
   const parts = (scenario.date ?? DEFAULT_SCENARIO_DATE).split('.').map(Number);
   return dateKey(parts[0] ?? 1936, parts[1] ?? 1, parts[2] ?? 1);
 }
@@ -93,7 +93,7 @@ function dateKey(year: number, month: number, day: number): number {
   return year * 10_000 + month * 100 + day;
 }
 
-function scenarioCountryTag(scenario: GuiPreviewScenario): string | undefined {
+export function scenarioCountryTag(scenario: GuiPreviewScenario): string | undefined {
   const candidate = [
     scenario.country?.tag,
     scenario.country?.countryTag,
