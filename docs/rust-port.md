@@ -74,6 +74,10 @@ A tool that is not done stays on TypeScript. Never merge half a tool, and never 
 
 Every push to `rust/<group>` runs `.github/workflows/rust-port.yml` on Linux: format, clippy with warnings denied, the Rust tests of the changed crates, types and lint, and the test files in `.github/rust-port/tests/<group>.txt` (one path per line, yours to edit) plus every test file you changed. The full matrix runs only for `rust/port`.
 
+A commit whose message contains `[night]` starts the long run instead: every step in one job, none stops another, with the comparison, the benchmark on both sizes, the machine's own repairs as a patch, and the result as a comment on the pull request.
+
+Each run of the quick check keeps the resolved `Cargo.lock` as its artifact `cargo-lock`. Without Cargo on your machine, take it from there: `gh run download <run> -n cargo-lock -D engine`.
+
 The account runs at most 20 jobs at a time and shares them with other projects, so a check can wait in the queue for an hour. On a machine that can build, run the same things there, push every finished step, and do not wait for the check:
 
 ```sh
