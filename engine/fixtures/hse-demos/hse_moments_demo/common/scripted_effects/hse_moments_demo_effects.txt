@@ -1,0 +1,8 @@
+# Try it with this line in the console of the game: effect hse_moments_demo_drop = yes
+# The country's first eligible army plans a parachute landing in province 11516.
+hse_moments_demo_drop = {
+	if = {
+		limit = { hse_feature_drop = yes }
+		set_country_flag = hse_drop_11516
+	}
+}

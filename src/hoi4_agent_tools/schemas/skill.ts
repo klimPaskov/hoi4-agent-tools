@@ -26,8 +26,9 @@ const sha256 = z.string().regex(/^[a-f0-9]{64}$/u);
  * pinned: the installed bytes match the kit version in the mod's Setup lock.
  * edited: the installed bytes differ from it. missing: the lock names a file that is gone.
  * unpinned: the mod has no Setup lock, so no kit version can be checked.
+ * shipped: text that comes with the server, not from the mod.
  */
-const skillStateSchema = z.enum(['pinned', 'edited', 'missing', 'unpinned']);
+const skillStateSchema = z.enum(['pinned', 'edited', 'missing', 'unpinned', 'shipped']);
 
 export const skillDataSchema = z
   .object({
