@@ -2,7 +2,7 @@ import type { ScannedFile } from '../core/scanner.js';
 import {
   assignments,
   parseClausewitz,
-  type SourceBlockNode,
+  type BlockNode,
   type SourceEntry,
 } from '../core/source/index.js';
 
@@ -33,12 +33,12 @@ export function ideologyIconSpriteName(ideology: string): string {
   return `GFX_ideology_${ideology}_group`;
 }
 
-function blockValue(block: SourceBlockNode, key: string): SourceBlockNode | undefined {
+function blockValue(block: BlockNode, key: string): BlockNode | undefined {
   const value = assignments(block, key)[0]?.value;
   return value?.type === 'block' ? value : undefined;
 }
 
-function scalarValue(block: SourceBlockNode, key: string): string | undefined {
+function scalarValue(block: BlockNode, key: string): string | undefined {
   const value = assignments(block, key)[0]?.value;
   return value?.type === 'scalar' ? value.value : undefined;
 }
@@ -73,7 +73,7 @@ function collectRecruits(entries: readonly SourceEntry[], cutoff: number, found:
   }
 }
 
-function documents(files: readonly ScannedFile[], prefix: string): SourceBlockNode['entries'][] {
+function documents(files: readonly ScannedFile[], prefix: string): BlockNode['entries'][] {
   return files
     .filter(
       (file) =>
@@ -112,7 +112,7 @@ export function countryLeaderPortrait(
   for (const file of files)
     if (file.shadowedBy === undefined && history.test(file.relativePath.replaceAll('\\', '/')))
       collectRecruits(parseClausewitz(file.bytes, file.displayPath).root.entries, cutoff, recruits);
-  const characters = new Map<string, SourceBlockNode>();
+  const characters = new Map<string, BlockNode>();
   for (const entries of documents(files, 'common/characters/'))
     for (const entry of entries) {
       if (entry.type !== 'assignment' || entry.value.type !== 'block') continue;

@@ -1,5 +1,5 @@
 import type { ScannedFile } from '../core/scanner.js';
-import { assignments, parseClausewitz, type SourceBlockNode } from '../core/source/index.js';
+import { assignments, parseClausewitz, type BlockNode } from '../core/source/index.js';
 
 /**
  * Focus names that call scripted localisation (`[my_focus_name]`). A static view has no game
@@ -16,7 +16,7 @@ export interface ScriptedTitle {
 const CALL = /\[([A-Za-z0-9_.?@:^-]+)\]/gu;
 const MAX_CALL_DEPTH = 4;
 
-function scalarValue(block: SourceBlockNode, key: string): string | undefined {
+function scalarValue(block: BlockNode, key: string): string | undefined {
   const value = assignments(block, key)[0]?.value;
   return value?.type === 'scalar' ? value.value : undefined;
 }
