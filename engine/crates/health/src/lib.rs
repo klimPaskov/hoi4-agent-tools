@@ -19,8 +19,8 @@ mod hse;
 mod idea_keys;
 mod jsre;
 mod known_mistakes;
-mod patterns;
 mod paths;
+mod patterns;
 mod player_text;
 mod popups;
 mod rules;
@@ -51,11 +51,15 @@ fn run(request: &Value, tool: impl FnOnce(&View, &Config, &Value) -> ToolResult<
 
 /// `hoi4.script_guard`: the files an agent wrote, checked against the documentation.
 fn script_guard(view: &View, config: &Config, arguments: &Value) -> ToolResult<Value> {
-    let paths: Option<Vec<String>> = arguments.get("paths").and_then(Value::as_array).map(|list| list.iter().filter_map(|p| p.as_str().map(str::to_string)).collect());
+    let paths: Option<Vec<String>> =
+        arguments.get("paths").and_then(Value::as_array).map(|list| list.iter().filter_map(|p| p.as_str().map(str::to_string)).collect());
     let since = arguments.get("sinceMinutes").and_then(Value::as_u64).unwrap_or(120);
     let (files, candidates) = guard::guarded_files(&view.mod_root, paths.as_deref(), since, guard::now_ms())?;
     if files.is_empty() {
-        return Err(view::ToolError::new("SCRIPT_GUARD_NO_FILES", format!("No script file of the mod changed in the last {since} minutes; pass paths to name the files to check")));
+        return Err(view::ToolError::new(
+            "SCRIPT_GUARD_NO_FILES",
+            format!("No script file of the mod changed in the last {since} minutes; pass paths to name the files to check"),
+        ));
     }
     let check = check::run(view);
     // Script validation catches names the engine's index cannot see, such as commands inside
@@ -108,6 +112,8 @@ pub fn register(registry: &mut Registry) {
     registry.add_fn("tool.script_validate", |_: &OpContext, request, _| run(request, validate::script_validate_tool));
     registry.add_fn("tool.script_guard", |_: &OpContext, request, _| run(request, script_guard));
     registry.add_fn("tool.mod_health", |_: &OpContext, request, _| run(request, health::mod_health_tool));
-    registry.add_fn("tool.error_log", |_: &OpContext, request, _| run(request, |view, config, arguments| errorlog::error_log_tool(view, arguments, config.game_user_root.as_deref())));
+    registry.add_fn("tool.error_log", |_: &OpContext, request, _| {
+        run(request, |view, config, arguments| errorlog::error_log_tool(view, arguments, config.game_user_root.as_deref()))
+    });
     registry.add_fn("tool.explain_error", |_: &OpContext, request, _| run(request, explain::explain_error_tool));
 }

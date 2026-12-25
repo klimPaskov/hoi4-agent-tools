@@ -98,8 +98,12 @@ pub fn category_hint(category: &str) -> &'static str {
         "syntax" => "Check braces, quotes and assignments near the named line; hoi4.script_validate with the file path pinpoints it.",
         "duplicate" => "Two active definitions share a name: rename one, or remove the copy that overrides the other.",
         "localisation" => "Add the key to a UTF-8 with BOM .yml under localisation/<language>/ (key: \"Text\", no :0), or correct the key name.",
-        "effect" => "Check that the effect exists and takes these arguments in this scope: hoi4.script_validate on the file, hoi4.reference_search for its documentation.",
-        "trigger" => "Check that the trigger exists and takes these arguments in this scope: hoi4.script_validate on the file, hoi4.reference_search for its documentation.",
+        "effect" => {
+            "Check that the effect exists and takes these arguments in this scope: hoi4.script_validate on the file, hoi4.reference_search for its documentation."
+        }
+        "trigger" => {
+            "Check that the trigger exists and takes these arguments in this scope: hoi4.script_validate on the file, hoi4.reference_search for its documentation."
+        }
         "scope" => "A command runs in the wrong scope: check the enclosing scope changes with hoi4.script_validate.",
         "graphics" => "Register the sprite in a .gfx file, and check the texture path, file name case and DDS format.",
         "interface" => "Check the .gui element and sprite names; hoi4.gui_inspect shows the window and its missing assets.",
@@ -341,7 +345,8 @@ fn compare_with_previous_launch(view: &View, modified_at: &str, entries: &[LogEn
     let mut current = LaunchRecord { modified_at: modified_at.to_string(), entries: Ordered::default() };
     for entry in entries.iter().take(MAX_HISTORY_ENTRIES) {
         let key = key_of(&entry.module, &entry.message);
-        let value = HistoryEntry { category: entry.category.to_string(), message: slice_units(&entry.message, 300), relative_path: entry.relative_path.clone() };
+        let value =
+            HistoryEntry { category: entry.category.to_string(), message: slice_units(&entry.message, 300), relative_path: entry.relative_path.clone() };
         if let Some(slot) = current.entries.0.iter_mut().find(|(k, _)| *k == key) {
             slot.1 = value;
         } else {
@@ -634,7 +639,18 @@ pub fn read_error_log(view: &View, input: &ErrorLogArgs, configured_user_root: O
             entry["source"] = source.clone();
         }
         index_of.insert(key, groups.len());
-        groups.push(Group { entry, order, category, module: item.module.clone(), message, count: 1, layer, relative_path: relative, changed_since_log: changed, located: source.is_some() });
+        groups.push(Group {
+            entry,
+            order,
+            category,
+            module: item.module.clone(),
+            message,
+            count: 1,
+            layer,
+            relative_path: relative,
+            changed_since_log: changed,
+            located: source.is_some(),
+        });
     }
     let rank = |layer: Option<&str>| match layer.unwrap_or("unknown") {
         "mod" => 0,
@@ -651,11 +667,16 @@ pub fn read_error_log(view: &View, input: &ErrorLogArgs, configured_user_root: O
         .filter(|entry| {
             (input.scope == "all" || (input.scope == "mod" && entry.layer == Some("mod")) || (input.scope == "unlocated" && !entry.located))
                 && input.category.as_deref().is_none_or(|c| c == entry.category)
-                && query.as_ref().is_none_or(|q| entry.message.to_lowercase().contains(q) || entry.relative_path.as_ref().is_some_and(|p| p.to_lowercase().contains(q)))
+                && query
+                    .as_ref()
+                    .is_none_or(|q| entry.message.to_lowercase().contains(q) || entry.relative_path.as_ref().is_some_and(|p| p.to_lowercase().contains(q)))
         })
         .collect();
     let modified_at = iso(modified);
-    let history_entries: Vec<LogEntry> = all.iter().map(|g| LogEntry { module: g.module.clone(), message: g.message.clone(), category: g.category, relative_path: g.relative_path.clone() }).collect();
+    let history_entries: Vec<LogEntry> = all
+        .iter()
+        .map(|g| LogEntry { module: g.module.clone(), message: g.message.clone(), category: g.category, relative_path: g.relative_path.clone() })
+        .collect();
     let (previous, current) = compare_with_previous_launch(view, &modified_at, &history_entries);
     let previous_keys: Option<Vec<&str>> = previous.as_ref().map(|p| p.entries.0.iter().map(|(k, _)| k.as_str()).collect());
     let previous_set: Option<HashSet<&str>> = previous_keys.as_ref().map(|k| k.iter().copied().collect());

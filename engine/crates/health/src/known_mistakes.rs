@@ -54,7 +54,12 @@ pub fn active_known_mistakes() -> impl Iterator<Item = &'static Rule> {
 pub fn known_mistake_for_log_message(message: &str) -> Option<&'static Rule> {
     static PATTERNS: OnceLock<Vec<(usize, Regex)>> = OnceLock::new();
     let patterns = PATTERNS.get_or_init(|| {
-        rules().iter().enumerate().filter(|(_, rule)| rule.status == "active").filter_map(|(i, rule)| rule.log_pattern.as_deref().and_then(|p| jsre::compile(p, true).ok()).map(|re| (i, re))).collect()
+        rules()
+            .iter()
+            .enumerate()
+            .filter(|(_, rule)| rule.status == "active")
+            .filter_map(|(i, rule)| rule.log_pattern.as_deref().and_then(|p| jsre::compile(p, true).ok()).map(|re| (i, re)))
+            .collect()
     });
     patterns.iter().find(|(_, re)| re.is_match(message)).map(|(i, _)| &rules()[*i])
 }
@@ -251,7 +256,10 @@ fn detect<'b, 'a>(id: &str, root: &'b Block<'a>, text: &str, family: &str, conte
                         return None;
                     }
                     let namespace = &id[..dot];
-                    (!declared.contains(&namespace.to_lowercase())).then(|| Hit { node: id_node, message: Some(format!("{id} uses namespace {namespace}, which no events file declares with add_namespace")) })
+                    (!declared.contains(&namespace.to_lowercase())).then(|| Hit {
+                        node: id_node,
+                        message: Some(format!("{id} uses namespace {namespace}, which no events file declares with add_namespace")),
+                    })
                 })
                 .collect()
         }
@@ -300,7 +308,11 @@ fn temp_variable_scope_prefix<'b, 'a>(root: &'b Block<'a>) -> Vec<Hit<'b, 'a>> {
                     let setter = setters().captures(&entry.key.value);
                     let temp = setter.as_ref().is_some_and(|caps| caps.get(1).is_some());
                     let mut record = |name: &str| {
-                        if temp { state.temporary.insert(name.to_string()) } else { state.regular.insert(name.to_string()) };
+                        if temp {
+                            state.temporary.insert(name.to_string())
+                        } else {
+                            state.regular.insert(name.to_string())
+                        };
                     };
                     match (&setter, &entry.value) {
                         (Some(_), Value::Block(body)) => {
@@ -344,7 +356,10 @@ fn temp_variable_scope_prefix<'b, 'a>(root: &'b Block<'a>) -> Vec<Hit<'b, 'a>> {
         if !scoped.is_match(token) {
             continue;
         }
-        found.push(Hit { node, message: Some(format!("{token} reads the temporary variable {name} through a scope; temporary variables are unscoped, so read {name} directly")) });
+        found.push(Hit {
+            node,
+            message: Some(format!("{token} reads the temporary variable {name} through a scope; temporary variables are unscoped, so read {name} directly")),
+        });
     }
     found
 }
@@ -356,7 +371,10 @@ fn scripted_arguments<'b, 'a>(root: &'b Block<'a>, family: &str, context: &Known
     for helper in &top {
         let names = placeholders_of(helper);
         if !names.is_empty() {
-            found.push(Hit { node: helper, message: Some(format!("{} uses {}, but scripted effects and triggers take no arguments", helper.key.value, names.join(", "))) });
+            found.push(Hit {
+                node: helper,
+                message: Some(format!("{} uses {}, but scripted effects and triggers take no arguments", helper.key.value, names.join(", "))),
+            });
         }
     }
     if context.mod_scripted_helpers.is_empty() {
@@ -376,8 +394,14 @@ fn scripted_arguments<'b, 'a>(root: &'b Block<'a>, family: &str, context: &Known
         Vec::new()
     };
     for call in descendants(root) {
-        if !top.iter().chain(&decisions).any(|t| std::ptr::eq(*t, call)) && matches!(call.value, Value::Block(_)) && context.mod_scripted_helpers.contains(call.key.value.as_ref()) {
-            found.push(Hit { node: call, message: Some(format!("{} is called with a block, but a scripted effect or trigger takes no arguments", call.key.value)) });
+        if !top.iter().chain(&decisions).any(|t| std::ptr::eq(*t, call))
+            && matches!(call.value, Value::Block(_))
+            && context.mod_scripted_helpers.contains(call.key.value.as_ref())
+        {
+            found.push(Hit {
+                node: call,
+                message: Some(format!("{} is called with a block, but a scripted effect or trigger takes no arguments", call.key.value)),
+            });
         }
     }
     found
@@ -403,7 +427,12 @@ fn timed_flag_without_value<'b, 'a>(root: &'b Block<'a>) -> Vec<Hit<'b, 'a>> {
 /// The families each rule's detector runs in; `None` is any family.
 fn rule_families(id: &str) -> Option<Option<&'static [&'static str]>> {
     Some(match id {
-        "event_triggered_only_with_mtth" | "event_fires_every_day" | "news_event_not_major" | "event_date_window_too_tight" | "event_namespace_missing" | "event_numeric_id_invalid" => Some(&["events"]),
+        "event_triggered_only_with_mtth"
+        | "event_fires_every_day"
+        | "news_event_not_major"
+        | "event_date_window_too_tight"
+        | "event_namespace_missing"
+        | "event_numeric_id_invalid" => Some(&["events"]),
         "temp_variable_scope_prefix" | "timed_flag_without_value" => None,
         "scripted_arguments" => Some(&["events", "decisions", "national_focus", "on_actions", "scripted_effects", "scripted_triggers"]),
         _ => return None,
@@ -450,11 +479,24 @@ pub fn detector_ids() -> Vec<&'static str> {
     rules().iter().map(|rule| rule.id.as_str()).filter(|id| rule_families(id).is_some()).collect()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ast::parse_text;
+
+    fn found(family: &str, source: &str, namespaces: &[&str], helpers: &[&str]) -> Vec<KnownMistakeFinding> {
+        let text = parse_text(source);
+        let document = text.parse();
+        let context = KnownMistakeContext {
+            event_namespaces: namespaces.iter().map(|n| (*n).to_string()).collect(),
+            mod_scripted_helpers: helpers.iter().map(|n| (*n).to_string()).collect(),
+        };
+        known_mistake_findings(family, &document.root, &text.text, &context)
+    }
+
+    fn codes(family: &str, source: &str, namespaces: &[&str]) -> Vec<String> {
+        found(family, source, namespaces, &[]).into_iter().map(|f| f.finding.code.replace("KNOWN_MISTAKE_", "")).collect()
+    }
 
     #[test]
     fn the_rule_file_loads_with_a_detector_for_every_active_rule() {
@@ -465,24 +507,89 @@ mod tests {
     }
 
     #[test]
-    fn a_triggered_only_event_with_a_timer_is_flagged() {
-        let source = parse_text("country_event = { id = a.1 is_triggered_only = yes mean_time_to_happen = { days = 3 } }");
-        let document = source.parse();
-        let found = known_mistake_findings("events", &document.root, &source.text, &KnownMistakeContext::default());
-        assert!(found.iter().any(|f| f.finding.code == "KNOWN_MISTAKE_EVENT_TRIGGERED_ONLY_WITH_MTTH"));
-    }
-
-    #[test]
-    fn a_timed_flag_without_a_value_is_flagged() {
-        let source = parse_text("x = { set_country_flag = { flag = a days = 3 } set_state_flag = { flag = b days = 3 value = 1 } }");
-        let document = source.parse();
-        let found = known_mistake_findings("events", &document.root, &source.text, &KnownMistakeContext::default());
-        assert_eq!(found.iter().filter(|f| f.finding.code == "KNOWN_MISTAKE_TIMED_FLAG_WITHOUT_VALUE").count(), 1);
-    }
-
-    #[test]
     fn log_messages_name_their_rule() {
-        let rule = known_mistake_for_log_message("Event is set to trigger every day").unwrap();
-        assert_eq!(rule.id, "event_fires_every_day");
+        assert_eq!(known_mistake_for_log_message("Event is triggered only, but does not have a 1 base-factor.").unwrap().id, "event_triggered_only_with_mtth");
+        assert_eq!(known_mistake_for_log_message("Malformed token: my_event.12, near line 4").unwrap().id, "event_namespace_missing");
+        assert!(known_mistake_for_log_message("Unrelated engine message").is_none());
+    }
+
+    #[test]
+    fn a_timer_on_a_triggered_only_event_and_daily_events() {
+        let broken = "add_namespace = a\ncountry_event = { id = a.1 is_triggered_only = yes mean_time_to_happen = { days = 5 } }\n";
+        assert_eq!(codes("events", broken, &[]), ["EVENT_TRIGGERED_ONLY_WITH_MTTH"]);
+        let fixed =
+            "add_namespace = a\ncountry_event = { id = a.1 mean_time_to_happen = { days = 5 } }\ncountry_event = { id = a.2 is_triggered_only = yes }\n";
+        assert!(codes("events", fixed, &[]).is_empty());
+        let daily = "add_namespace = a\ncountry_event = { id = a.1 trigger = { always = yes } }\ncountry_event = { id = a.2 mean_time_to_happen = { days = 1 } }\ncountry_event = { id = a.3 mean_time_to_happen = { days = 90 } }\ncountry_event = { id = a.4 fire_only_once = yes }\ncountry_event = { id = a.5 is_triggered_only = yes }\ncountry_event = { id = a.6 mean_time_to_happen = { months = 2 } }\n";
+        assert_eq!(codes("events", daily, &[]), ["EVENT_FIRES_EVERY_DAY", "EVENT_FIRES_EVERY_DAY"]);
+    }
+
+    #[test]
+    fn news_events_and_tight_date_windows() {
+        let news = "add_namespace = a\nnews_event = { id = a.1 is_triggered_only = yes }\nnews_event = { id = a.2 is_triggered_only = yes major = yes fire_only_once = yes }\nnews_event = { id = a.3 is_triggered_only = yes major = yes }\ncountry_event = { id = a.4 is_triggered_only = yes }\n";
+        assert_eq!(codes("events", news, &[]), ["NEWS_EVENT_NOT_MAJOR", "NEWS_EVENT_NOT_MAJOR"]);
+        let tight = "add_namespace = a\ncountry_event = { id = a.1 trigger = { date > 1936.1.1 date < 1936.1.3 } mean_time_to_happen = { days = 3 } }\n";
+        assert_eq!(codes("events", tight, &[]), ["EVENT_DATE_WINDOW_TOO_TIGHT"]);
+        assert!(codes("events", &tight.replace("1936.1.3", "1936.3.1"), &[]).is_empty());
+    }
+
+    #[test]
+    fn namespaces_and_event_numbers() {
+        let source = "country_event = { id = other.1 is_triggered_only = yes }\n";
+        assert_eq!(codes("events", source, &[]), ["EVENT_NAMESPACE_MISSING"]);
+        assert!(codes("events", source, &["OTHER"]).is_empty());
+        assert!(codes("events", "add_namespace = a.b\ncountry_event = { id = a.b.7 is_triggered_only = yes }\n", &[]).is_empty());
+        let numbers = "add_namespace = a\ncountry_event = { id = a.abc is_triggered_only = yes }\ncountry_event = { id = a.02_north is_triggered_only = yes }\ncountry_event = { id = a.100000 is_triggered_only = yes }\ncountry_event = { id = a.99999 is_triggered_only = yes }\n";
+        assert_eq!(codes("events", numbers, &[]), ["EVENT_NUMERIC_ID_INVALID"]);
+    }
+
+    #[test]
+    fn a_scope_prefix_on_a_variable_that_is_only_temporary() {
+        let source = "a_effect = {\n set_temp_variable = { amount = 5 }\n set_variable = { stored = 1 }\n ROOT = {\n add_to_variable = { stored = ROOT.amount }\n add_to_variable = { stored = ROOT.stored }\n add_to_variable = { stored = amount }\n add_to_variable = { stored = 0.5 }\n }\n}\n";
+        let findings = found("scripted_effects", source, &[], &[]);
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].finding.message.contains("ROOT.amount"));
+        for quiet in [
+            "a = { set_temp_variable = { event_id = 1 } b = { c = constant:random_identity.event_id } }\n",
+            "a = { set_temp_variable = { n = 1 } set_variable = { n = 1 } b = { c = ROOT.n } }\n",
+        ] {
+            assert!(codes("scripted_effects", quiet, &[]).is_empty(), "{quiet}");
+        }
+    }
+
+    #[test]
+    fn helper_arguments_and_block_calls_of_mod_helpers_only() {
+        let run = |family: &str, source: &str, helpers: &[&str]| {
+            found(family, source, &[], helpers).into_iter().filter(|f| f.rule.id == "scripted_arguments").count()
+        };
+        let helpers: &[&str] = &["kb_add"];
+        assert_eq!(run("scripted_effects", "kb_add = {\n add_to_variable = { kb_var = $AMOUNT$ }\n}\n", helpers), 1);
+        assert_eq!(run("scripted_triggers", "kb_t = { check_variable = { v > $LIMIT$ } }\n", helpers), 1);
+        assert_eq!(run("scripted_effects", "kb_add = { add_to_variable = { kb_var = amount } }\n", helpers), 0);
+        assert_eq!(run("scripted_effects", "kb_x = { custom_effect_tooltip = \"$X$\" }\n", helpers), 0);
+        assert_eq!(run("events", "country_event = { id = a.1 title = $X$ }\n", helpers), 0);
+        let call = "country_event = { id = a.1 immediate = { kb_add = { AMOUNT = 12 } } }\n";
+        assert_eq!(run("events", call, helpers), 1);
+        assert_eq!(run("events", &call.replace("{ AMOUNT = 12 }", "yes"), helpers), 0);
+        assert_eq!(run("events", call, &[]), 0);
+        assert_eq!(run("decisions", "kb_category = {\n kb_add = { icon = generic cost = 10 complete_effect = { kb_add = yes } }\n}\n", helpers), 0);
+        assert_eq!(run("decisions", "kb_category = { kb_other = { complete_effect = { kb_add = { A = 1 } } } }\n", helpers), 1);
+    }
+
+    #[test]
+    fn a_timed_flag_without_a_value() {
+        let run = |line: &str| {
+            let source = format!("country_event = {{ id = a.1 immediate = {{ {line} }} }}\n");
+            found("events", &source, &["a"], &[]).into_iter().filter(|f| f.rule.id == "timed_flag_without_value").collect::<Vec<_>>()
+        };
+        for kind in ["country", "state", "global"] {
+            let findings = run(&format!("set_{kind}_flag = {{ flag = kb_ready days = 30 }}"));
+            assert!(findings[0].finding.message.contains("kb_ready") && findings[0].finding.message.contains("value = 1"));
+            assert_eq!(findings[0].rule.severity, "error");
+            assert!(run(&format!("set_{kind}_flag = {{ flag = kb_ready days = 30 value = 1 }}")).is_empty());
+        }
+        for quiet in ["set_country_flag = kb_ready", "set_country_flag = { flag = kb_ready value = 2 }", "set_character_flag = { flag = kb_ready days = 30 }"] {
+            assert!(run(quiet).is_empty(), "{quiet}");
+        }
     }
 }

@@ -75,3 +75,26 @@ pub fn idea_key_findings(root: &Block<'_>) -> Vec<TextFinding> {
     }
     findings
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::parse_text;
+
+    fn found(source: &str) -> Vec<TextFinding> {
+        let text = parse_text(source);
+        let document = text.parse();
+        idea_key_findings(&document.root)
+    }
+
+    #[test]
+    fn hidden_is_an_error_and_another_unknown_key_a_warning() {
+        let hidden = found("ideas = { country = { ATL_x = { picture = a hidden = yes allowed = { original_tag = ATL } removal_cost = -1 } } }");
+        assert_eq!(hidden.len(), 1);
+        assert_eq!((hidden[0].code.as_str(), hidden[0].status, hidden[0].command.as_str()), ("SCRIPT_IDEA_KEY_UNKNOWN", Some("error"), "hidden"));
+        assert!(hidden[0].message.contains("hidden_ideas") && hidden[0].message.contains("ledger = hidden"));
+        assert!(found("ideas = { hidden_ideas = { ATL_h = { modifier = { political_power_gain = 0.1 } } } country = { ATL_l = { picture = x ledger = hidden removal_cost = -1 } } }").is_empty());
+        let other = found("ideas = { country = { law = yes ATL_x = { colour = red } } }");
+        assert_eq!(other.iter().map(|f| (f.status, f.command.as_str())).collect::<Vec<_>>(), [(Some("warning"), "colour")]);
+    }
+}

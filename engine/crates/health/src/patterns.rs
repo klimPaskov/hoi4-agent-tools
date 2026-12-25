@@ -93,7 +93,13 @@ pub fn file_check_patterns() -> Vec<String> {
     .map(|p| (*p).to_string())
     .collect();
     patterns.extend(IMPLICIT_TRIGGER_SOURCES.iter().map(|(folder, _)| format!("common/{folder}/*.txt")));
-    for tail in ["localisation/**/*_l_english.yml", "common/scripted_localisation/**/*.txt", "common/ideas/**/*.txt", "common/technologies/**/*.txt", "common/characters/**/*.txt"] {
+    for tail in [
+        "localisation/**/*_l_english.yml",
+        "common/scripted_localisation/**/*.txt",
+        "common/ideas/**/*.txt",
+        "common/technologies/**/*.txt",
+        "common/characters/**/*.txt",
+    ] {
         patterns.push(tail.to_string());
     }
     patterns
@@ -114,7 +120,11 @@ pub fn locate_patterns(view: &View, requested: &str) -> Option<Vec<String>> {
     } else if let Some(split) = relative.find(':') {
         let label = &relative[..split];
         let rest = &relative[split + 1..];
-        if !label.is_empty() && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-') && !rest.is_empty() && !rest.starts_with('/') {
+        if !label.is_empty()
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+            && !rest.is_empty()
+            && !rest.starts_with('/')
+        {
             relative = rest.to_string();
         }
     }

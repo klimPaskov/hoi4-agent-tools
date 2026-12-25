@@ -189,7 +189,8 @@ impl Derived {
                 }
             }
         }
-        let mut sources: Vec<usize> = (0..index.files.len()).filter(|&i| index.files[i].shadowed_by.is_none() && index.files[i].relative.starts_with("events/")).collect();
+        let mut sources: Vec<usize> =
+            (0..index.files.len()).filter(|&i| index.files[i].shadowed_by.is_none() && index.files[i].relative.starts_with("events/")).collect();
         sources.sort_by_key(|&i| index.files[i].load_order);
         for &i in &sources {
             let bytes = read(&index.files[i].absolute.to_string_lossy());
@@ -224,7 +225,10 @@ impl Derived {
         };
         let candidates: Vec<&hoi4_engine::symbol_index::ScannedFile> = self.index.files.iter().filter(|f| matches(f)).collect();
         let Some(chosen) = candidates.iter().find(|f| f.shadowed_by.is_none()).or(candidates.first()) else {
-            return Err(ToolError::new("SOURCE_FILE_NOT_INDEXED", "No indexed source file matches the path; use a mod-relative path such as events/example.txt"));
+            return Err(ToolError::new(
+                "SOURCE_FILE_NOT_INDEXED",
+                "No indexed source file matches the path; use a mod-relative path such as events/example.txt",
+            ));
         };
         let path = chosen.absolute.to_string_lossy().to_string();
         Ok(FileRef { display: chosen.display.clone(), relative: chosen.relative.clone(), bytes: read(&path), absolute: path })

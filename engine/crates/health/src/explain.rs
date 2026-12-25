@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::docs;
-use crate::errorlog::{classify_log_message, category_hint, locate_log_source, source_layer_of};
+use crate::errorlog::{category_hint, classify_log_message, locate_log_source, source_layer_of};
 use crate::jsre;
 use crate::known_mistakes::known_mistake_for_log_message;
 use crate::paths::{below, resolve};
@@ -54,7 +54,10 @@ pub fn catalogue() -> &'static [Explanation] {
     static ALL: OnceLock<Vec<Explanation>> = OnceLock::new();
     ALL.get_or_init(|| {
         let file: Catalogue = serde_json::from_str(CATALOGUE_JSON).unwrap_or(Catalogue { explanations: Vec::new() });
-        file.explanations.into_iter().filter_map(|e| jsre::compile(&e.pattern, false).ok().map(|regex| Explanation { id: e.id, category: e.category, regex, rule: e.rule, fix: e.fix })).collect()
+        file.explanations
+            .into_iter()
+            .filter_map(|e| jsre::compile(&e.pattern, false).ok().map(|regex| Explanation { id: e.id, category: e.category, regex, rule: e.rule, fix: e.fix }))
+            .collect()
     })
 }
 
@@ -120,7 +123,8 @@ pub struct Helpers {
 
 /// The scripted effect and trigger names of every layer (`explainError` of `operations.ts`).
 pub fn scripted_helpers(view: &View, config: &Config) -> ToolResult<Helpers> {
-    let patterns = Patterns::compile(&["common/scripted_effects/**/*.txt".to_string(), "common/scripted_triggers/**/*.txt".to_string()]).map_err(|e| ToolError::new(&e.code, e.message))?;
+    let patterns = Patterns::compile(&["common/scripted_effects/**/*.txt".to_string(), "common/scripted_triggers/**/*.txt".to_string()])
+        .map_err(|e| ToolError::new(&e.code, e.message))?;
     let index = SymbolIndex::build(view.roots.clone(), &patterns, config.limits).map_err(|e| ToolError::new(&e.code, e.message))?;
     let mut helpers = Helpers::default();
     for symbol in &index.symbols {
@@ -247,7 +251,8 @@ fn command_facts(name: &str, expected: Option<&str>, documented: Option<&Documen
     let pool: Vec<&str> = match expected {
         None => documented.effect.list.iter().chain(documented.trigger.list.iter()).map(String::as_str).collect(),
         Some(kind) => {
-            let (doc, help) = if kind == "effect" { (&documented.effect, helpers.map(|h| &h.effect)) } else { (&documented.trigger, helpers.map(|h| &h.trigger)) };
+            let (doc, help) =
+                if kind == "effect" { (&documented.effect, helpers.map(|h| &h.effect)) } else { (&documented.trigger, helpers.map(|h| &h.trigger)) };
             doc.list.iter().chain(help.into_iter().flat_map(|h| h.list.iter())).map(String::as_str).collect()
         }
     };
@@ -266,13 +271,22 @@ fn command_facts(name: &str, expected: Option<&str>, documented: Option<&Documen
 }
 
 /// What the documentation and the loaded files say about the subject, in one sentence.
-fn note_for(subject: Option<&str>, expected: Option<&str>, facts: Option<&Facts>, layer: Option<&str>, documented_known: bool, helpers_known: bool) -> Option<String> {
+fn note_for(
+    subject: Option<&str>,
+    expected: Option<&str>,
+    facts: Option<&Facts>,
+    layer: Option<&str>,
+    documented_known: bool,
+    helpers_known: bool,
+) -> Option<String> {
     if layer == Some("game") {
         return Some("The game files cause this line, not the mod: it appears without the mod too, unless the mod replaces that file.".to_string());
     }
     let (subject, expected) = (subject?, expected?);
     if is_country_tag(subject) {
-        return Some(format!("`{subject}` looks like a country tag: a tag scope works only where the block accepts a scope change, and only for a tag that common/country_tags/ defines."));
+        return Some(format!(
+            "`{subject}` looks like a country tag: a tag scope works only where the block accepts a scope change, and only for a tag that common/country_tags/ defines."
+        ));
     }
     if !documented_known {
         return None;
@@ -281,10 +295,15 @@ fn note_for(subject: Option<&str>, expected: Option<&str>, facts: Option<&Facts>
     let empty = Facts { documented_as: Vec::new(), defined_by: Vec::new(), suggestions: Vec::new() };
     let facts = facts.unwrap_or(&empty);
     if !facts.defined_by.is_empty() {
-        return Some(format!("`{subject}` is a scripted helper that a loaded file defines: check that the file defining it loads without errors and that it is used as {}.", with_article(expected)));
+        return Some(format!(
+            "`{subject}` is a scripted helper that a loaded file defines: check that the file defining it loads without errors and that it is used as {}.",
+            with_article(expected)
+        ));
     }
     if facts.documented_as.contains(&expected) {
-        return Some(format!("`{subject}` is a documented {expected}, so the problem is where it is used: a scope it does not support, or a block that does not accept it."));
+        return Some(format!(
+            "`{subject}` is a documented {expected}, so the problem is where it is used: a scope it does not support, or a block that does not accept it."
+        ));
     }
     if facts.documented_as.contains(&other) {
         return Some(format!("`{subject}` is a documented {other}, not {}: move it to {} block.", with_article(expected), with_article(other)));
@@ -321,7 +340,11 @@ fn explain_part(part: &LogPart, view: &View, documented: Option<&DocumentedNames
     } else {
         locate_log_source(&part.message, &roots)
     };
-    let line = group("line").and_then(|l| l.parse::<f64>().ok()).or(part.line.map(|l| l as f64)).or(located.as_ref().and_then(|l| l.line).map(|l| l as f64)).unwrap_or(f64::NAN);
+    let line = group("line")
+        .and_then(|l| l.parse::<f64>().ok())
+        .or(part.line.map(|l| l as f64))
+        .or(located.as_ref().and_then(|l| l.line).map(|l| l as f64))
+        .unwrap_or(f64::NAN);
     let layer = located.as_ref().map(|l| source_layer_of(view, &l.relative_path));
     let mut source: Option<Value> = None;
     let mut source_line: Option<u64> = None;
@@ -348,19 +371,22 @@ fn explain_part(part: &LogPart, view: &View, documented: Option<&DocumentedNames
         Some(subject) if subject_re.is_match(subject) && !is_country_tag(subject) => command_facts(subject, expected, documented, helpers),
         _ => None,
     };
-    let category = matched.map_or_else(|| classify_log_message("", &part.message), |m| match m.category.as_str() {
-        "syntax" => "syntax",
-        "duplicate" => "duplicate",
-        "localisation" => "localisation",
-        "effect" => "effect",
-        "trigger" => "trigger",
-        "scope" => "scope",
-        "graphics" => "graphics",
-        "interface" => "interface",
-        "map" => "map",
-        "missing_reference" => "missing_reference",
-        _ => "other",
-    });
+    let category = matched.map_or_else(
+        || classify_log_message("", &part.message),
+        |m| match m.category.as_str() {
+            "syntax" => "syntax",
+            "duplicate" => "duplicate",
+            "localisation" => "localisation",
+            "effect" => "effect",
+            "trigger" => "trigger",
+            "scope" => "scope",
+            "graphics" => "graphics",
+            "interface" => "interface",
+            "map" => "map",
+            "missing_reference" => "missing_reference",
+            _ => "other",
+        },
+    );
     let source_layer = source.as_ref().and_then(|s| s["layer"].as_str());
     let source_path = source.as_ref().and_then(|s| s["relativePath"].as_str());
     let next = match (source_layer, source_path) {
@@ -447,7 +473,9 @@ mod tests {
 
     #[test]
     fn wrapped_parser_errors_split_into_their_messages() {
-        let parts = split_log_line(r#"[10:00:00][persistent.cpp:1]: Error: "Unknown effect-type: foo, near line: 4 Unexpected token: }, near line: 6" in file: "events/a.txt" near line: 6"#);
+        let parts = split_log_line(
+            r#"[10:00:00][persistent.cpp:1]: Error: "Unknown effect-type: foo, near line: 4 Unexpected token: }, near line: 6" in file: "events/a.txt" near line: 6"#,
+        );
         assert_eq!(parts.len(), 2);
         assert_eq!(parts[0].line, Some(4));
         assert_eq!(parts[1].line, Some(6));
@@ -457,7 +485,19 @@ mod tests {
     #[test]
     fn a_catalogue_message_fills_its_name() {
         let part = LogPart { message: "Invalid effect 'add_stabilty' in events/a.txt line : 4".to_string(), file: None, line: None };
-        let view = View { id: "w".into(), mod_root: "/nonexistent-mod".into(), dependency_roots: vec![], game_root: None, cache_root: "/nonexistent-cache".into(), dlc_layers: 0, roots: vec![], raw_roots: vec![], registration_roots: Default::default(), script_docs_root: None, registration_kind: "mod".into() };
+        let view = View {
+            id: "w".into(),
+            mod_root: "/nonexistent-mod".into(),
+            dependency_roots: vec![],
+            game_root: None,
+            cache_root: "/nonexistent-cache".into(),
+            dlc_layers: 0,
+            roots: vec![],
+            raw_roots: vec![],
+            registration_roots: Default::default(),
+            script_docs_root: None,
+            registration_kind: "mod".into(),
+        };
         let out = explain_part(&part, &view, None, None);
         assert_eq!(out["matched"], "catalogue");
         assert_eq!(out["id"], "invalid_effect");

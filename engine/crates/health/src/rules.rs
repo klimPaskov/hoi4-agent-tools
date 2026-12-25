@@ -91,7 +91,11 @@ pub fn rule_findings(view: &View, relative: &str) -> Vec<EngineFinding> {
     let report = check::run(view);
     let wanted = relative.replace('\\', "/").to_lowercase();
     let layer = report.layer;
-    report.findings.into_iter().filter(|f| is_rule_code(&f.code) && f.severity != "info" && Some(&f.layer) == layer.as_ref() && f.path.to_lowercase() == wanted).collect()
+    report
+        .findings
+        .into_iter()
+        .filter(|f| is_rule_code(&f.code) && f.severity != "info" && Some(&f.layer) == layer.as_ref() && f.path.to_lowercase() == wanted)
+        .collect()
 }
 
 #[cfg(test)]
@@ -99,11 +103,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_file_a_rule_can_report_needs_the_whole_mod_check() {
-        assert!(needs_rules("events/a.txt", b"set_country_flag = hse_x"));
-        assert!(!needs_rules("events/a.txt", b"# hse_x\nadd_stability = 1"));
-        assert!(needs_rules("events/a.txt", b"cancel_border_war = { attacker = 1 }"));
-        assert!(!needs_rules("events/a.txt", b"cancel_border_war = { defender = 2 attacker = 1 }"));
-        assert!(needs_rules("common/modifiers/00_a.txt", b""));
+    fn a_file_check_loads_the_whole_mod_for_every_line_a_measured_rule_reports() {
+        for (file, text) in [
+            ("events/a.txt", "set_state_flag = hse_closed"),
+            ("common/decisions/a.txt", "ai_will_do = { modifier = { factor = 2 } base = constant:a.b }"),
+            ("common/mtth/a.txt", "w = { base = constant:a.b }"),
+            ("events/a.txt", "has_opinion = { target = ROOT value > constant:a.b }"),
+            ("events/a.txt", "has_railway_level = { level = constant:a.b state = 1 }"),
+            ("events/a.txt", "add_tech_bonus = { bonus = constant:a.b category = x }"),
+            ("events/a.txt", "add_opinion_modifier = { target = var:x modifier = m }"),
+            ("events/a.txt", "cancel_border_war = { attacker = var:a }"),
+            ("events/a.txt", "set_variable = { x = OWNER.id }"),
+            ("common/modifiers/00_a.txt", "m = { }"),
+        ] {
+            assert!(needs_rules(file, text.as_bytes()), "{text}");
+        }
+    }
+
+    #[test]
+    fn and_not_for_the_same_words_where_nothing_can_be_wrong() {
+        for (file, text) in [
+            ("events/a.txt", "ai_chance = { base = constant:a.b }"),
+            ("events/a.txt", "declare_war_on = { target = var:x } add_claim_by = var:x"),
+            ("events/a.txt", "cancel_border_war = { defender = var:d attacker = var:a }"),
+            ("events/a.txt", "# hse_closed was here"),
+            ("common/modifiers/zz_a.txt", "m = { }"),
+        ] {
+            assert!(!needs_rules(file, text.as_bytes()), "{text}");
+        }
     }
 }

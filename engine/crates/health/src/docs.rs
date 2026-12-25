@@ -74,7 +74,8 @@ fn reference_text(bytes: &[u8]) -> Result<String, ToolError> {
             return Err(ToolError::new("REFERENCE_ENCODING_INVALID", "UTF-16 reference text has an incomplete code unit"));
         }
         let little = bytes[0] == 0xff;
-        let units: Vec<u16> = payload.chunks_exact(2).map(|pair| if little { u16::from_le_bytes([pair[0], pair[1]]) } else { u16::from_be_bytes([pair[0], pair[1]]) }).collect();
+        let units: Vec<u16> =
+            payload.chunks_exact(2).map(|pair| if little { u16::from_le_bytes([pair[0], pair[1]]) } else { u16::from_be_bytes([pair[0], pair[1]]) }).collect();
         return Ok(String::from_utf16_lossy(&units));
     }
     Ok(reader::decode(bytes).0.into_owned())
@@ -371,7 +372,9 @@ pub fn inventory(view: &View, kind: &'static str) -> ToolResult<Inventory> {
         "game_doc" => root.clone(),
         _ => view.script_docs_root.clone().unwrap_or_else(|| view.mod_root.clone()),
     };
-    if !crate::paths::below(&authority_root, &crate::paths::resolve(&canonical_text, ".")) && crate::paths::resolve(&authority_root, ".") != crate::paths::resolve(&canonical_text, ".") {
+    if !crate::paths::below(&authority_root, &crate::paths::resolve(&canonical_text, "."))
+        && crate::paths::resolve(&authority_root, ".") != crate::paths::resolve(&canonical_text, ".")
+    {
         return Err(ToolError::new("REFERENCE_ROOT_ESCAPE", "Reference root resolves outside its configured workspace"));
     }
     inventory.unavailable = false;
@@ -395,7 +398,8 @@ pub fn inventory(view: &View, kind: &'static str) -> ToolResult<Inventory> {
         }
         bytes += metadata.len();
         inventory.files += 1;
-        let content = fs::read(&real).map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference changed while it was being read; retry the request"))?;
+        let content =
+            fs::read(&real).map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference changed while it was being read; retry the request"))?;
         if content.len() as u64 != metadata.len() {
             return Err(ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference changed while it was being read; retry the request"));
         }

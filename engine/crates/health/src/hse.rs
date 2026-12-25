@@ -114,9 +114,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_the_extenders_triggers_and_on_actions() {
+    fn reads_every_name_with_its_placeholders_and_nothing_else() {
+        for name in [
+            "hse_on_battle_lost",
+            "hse_on_war_goal_state_annex_state",
+            "hse_on_war_goals_read",
+            "hse_border_closed_375_6521",
+            "hse_terrain_375_marsh",
+            "hse_messages_hidden_mymod",
+        ] {
+            assert!(find(name).is_some(), "{name}");
+        }
+        for name in ["hse_on_battle_drawn", "hse_border_closed_a_b", "hse_nothing"] {
+            assert!(find(name).is_none(), "{name}");
+        }
+        assert_eq!(find("hse_terrain_375_marsh").and_then(|n| n.scope.as_deref()), Some("global"));
+        assert_eq!(find("hse_terrain_marsh").and_then(|n| n.scope.as_deref()), Some("state"));
+    }
+
+    #[test]
+    fn knows_the_triggers_and_the_scopes_of_every_on_action() {
         assert!(triggers().contains(&"hse_present"));
-        assert!(on_action_scopes("hse_on_province_captured").is_some());
-        assert!(find("hse_no_such_name").is_none());
+        for name in catalogue().file.names.iter().filter(|n| n.kind == "on_action") {
+            let mut written = name.pattern.clone();
+            if let (Some(open), Some(close)) = (written.find('<'), written.find('>')) {
+                written.replace_range(open..=close, "x");
+            }
+            assert!(on_action_scopes(&written).is_some(), "{}", name.pattern);
+        }
     }
 }

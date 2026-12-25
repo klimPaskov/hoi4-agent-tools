@@ -76,7 +76,17 @@ pub struct ValidateRequest {
 
 impl ValidateRequest {
     pub fn file(path: String, limit: usize) -> ValidateRequest {
-        ValidateRequest { source: None, path: Some(path), kind: None, scope: None, documentation: "game_doc", bindings: Vec::new(), limit, closure: false, rules: false }
+        ValidateRequest {
+            source: None,
+            path: Some(path),
+            kind: None,
+            scope: None,
+            documentation: "game_doc",
+            bindings: Vec::new(),
+            limit,
+            closure: false,
+            rules: false,
+        }
     }
 
     pub fn from_value(arguments: &Value) -> ToolResult<ValidateRequest> {
@@ -194,7 +204,14 @@ fn listed_in(body: &str) -> Option<String> {
 
 fn read_docs(view: &View, source: &'static str) -> ToolResult<DocCatalogs> {
     let found: Inventory = inventory(view, source)?;
-    let mut catalogs = DocCatalogs { effect: Catalog::default(), trigger: Catalog::default(), dynamic_variables: HashSet::new(), sources: HashMap::new(), skipped: found.skipped, implicit: Vec::new() };
+    let mut catalogs = DocCatalogs {
+        effect: Catalog::default(),
+        trigger: Catalog::default(),
+        dynamic_variables: HashSet::new(),
+        sources: HashMap::new(),
+        skipped: found.skipped,
+        implicit: Vec::new(),
+    };
     let mut implicit_seen: HashSet<String> = HashSet::new();
     let mut conflicts: HashMap<(Kind, String), bool> = HashMap::new();
     for section in &found.sections {
@@ -508,7 +525,13 @@ fn script_roots<'e, 'a>(relative: &str, root: &'e Block<'a>) -> (&'static str, V
                     if entry.key.value == "effect" {
                         match (hse::on_action_scopes(&action.key.value), block_of(entry)) {
                             (None, block) => add(&mut roots, block, Kind::Effect, UNKNOWN_SCOPE),
-                            (Some(from), Some(block)) => roots.push(ScriptRoot { entries: block_entries(block), start: block.start, kind: Kind::Effect, scope: "country", from: Some(from) }),
+                            (Some(from), Some(block)) => roots.push(ScriptRoot {
+                                entries: block_entries(block),
+                                start: block.start,
+                                kind: Kind::Effect,
+                                scope: "country",
+                                from: Some(from),
+                            }),
                             (Some(_), None) => {}
                         }
                     }
@@ -623,7 +646,17 @@ impl<'c, 'd> Walker<'c, 'd> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn report(&mut self, node: &Assignment<'_>, kind: Kind, scope: &str, code: &str, status: &'static str, message: String, suggestions: Vec<String>, reference: Option<Value>) {
+    fn report(
+        &mut self,
+        node: &Assignment<'_>,
+        kind: Kind,
+        scope: &str,
+        code: &str,
+        status: &'static str,
+        message: String,
+        suggestions: Vec<String>,
+        reference: Option<Value>,
+    ) {
         // A file check lists only problems; matching commands are counted, not itemized.
         if self.file.is_some() && (status == "supported" || code == "SCRIPT_ARGUMENT_BLOCK_UNCHECKED") {
             return;
@@ -693,7 +726,11 @@ impl<'c, 'd> Walker<'c, 'd> {
                 entry.key.value,
                 target.name(),
                 slice_units(&value, 256),
-                if complete { format!("no loaded file defines{UNKNOWN_ID_IN_GAME}") } else { "the indexed files do not define (the index is incomplete)".to_string() }
+                if complete {
+                    format!("no loaded file defines{UNKNOWN_ID_IN_GAME}")
+                } else {
+                    "the indexed files do not define (the index is incomplete)".to_string()
+                }
             );
             self.report(node, kind, scope, "SCRIPT_ARGUMENT_UNKNOWN_ID", if complete { "warning" } else { "unresolved" }, message, suggestions, None);
         }
@@ -702,7 +739,9 @@ impl<'c, 'd> Walker<'c, 'd> {
     /// An `hse_` flag of a snippet: a name the extender has, set as the kind of flag it reads.
     fn check_hse_flag(&mut self, entry: &Assignment<'_>, kind: Kind, scope: &str) {
         let key: &str = &entry.key.value;
-        let Some(family) = ["set_", "modify_", "clr_", "has_"].iter().find_map(|p| key.strip_prefix(p)).and_then(|rest| rest.strip_suffix("_flag")) else { return };
+        let Some(family) = ["set_", "modify_", "clr_", "has_"].iter().find_map(|p| key.strip_prefix(p)).and_then(|rest| rest.strip_suffix("_flag")) else {
+            return;
+        };
         if !["country", "state", "global"].contains(&family) {
             return;
         }
@@ -815,7 +854,16 @@ impl<'c, 'd> Walker<'c, 'd> {
                         "{raw} is a scope link, not a trigger; the game drops it and the condition always passes{}",
                         replacement.map_or(String::new(), |r| format!(". Use {r} = {}", slice_units(&value.value, 64)))
                     );
-                    self.report(entry, kind, scope, "SCRIPT_SCOPE_LINK_AS_TRIGGER", "error", message, replacement.map(|r| vec![r.to_string()]).unwrap_or_default(), None);
+                    self.report(
+                        entry,
+                        kind,
+                        scope,
+                        "SCRIPT_SCOPE_LINK_AS_TRIGGER",
+                        "error",
+                        message,
+                        replacement.map(|r| vec![r.to_string()]).unwrap_or_default(),
+                        None,
+                    );
                     continue;
                 }
             }
@@ -869,7 +917,12 @@ impl<'c, 'd> Walker<'c, 'd> {
                 if known || !(name.starts_with("hse_missing_") || name.starts_with("hse_native_")) {
                     let suggestions = if known { Vec::new() } else { closest(&name, &triggers) };
                     let (code, message) = if known {
-                        ("SCRIPT_HSE_STUB_MISSING", format!("{name} is asked without its stub: ship common/scripted_triggers/{name}.txt, or the game drops the line and the condition passes"))
+                        (
+                            "SCRIPT_HSE_STUB_MISSING",
+                            format!(
+                                "{name} is asked without its stub: ship common/scripted_triggers/{name}.txt, or the game drops the line and the condition passes"
+                            ),
+                        )
                     } else {
                         ("SCRIPT_HSE_UNKNOWN_NAME", format!("The extender has no trigger {name}, and the mod defines none{}", did_you_mean(&suggestions)))
                     };
@@ -892,7 +945,12 @@ impl<'c, 'd> Walker<'c, 'd> {
                         ),
                         None,
                     ),
-                    Some(other) => ("SCRIPT_COMMAND_WRONG_KIND", "error", format!("Documented as a {}, not a {}", kind.other().name(), kind.name()), Some(other.reference.clone())),
+                    Some(other) => (
+                        "SCRIPT_COMMAND_WRONG_KIND",
+                        "error",
+                        format!("Documented as a {}, not a {}", kind.other().name(), kind.name()),
+                        Some(other.reference.clone()),
+                    ),
                 };
                 self.report(entry, kind, scope, code, status, message, suggestions, reference);
                 continue;
@@ -921,7 +979,16 @@ impl<'c, 'd> Walker<'c, 'd> {
             let iterator = iterator_name().captures(&name).map(|c| c[1].to_string());
             let Some(block) = block_value else {
                 if CONTAINERS.contains(&name.as_str()) || CONDITIONALS.contains(&name.as_str()) || iterator.is_some() {
-                    self.report(entry, kind, scope, "SCRIPT_EXPECTED_BLOCK", "error", "This control command requires a block".into(), Vec::new(), signature.as_ref().map(|s| s.reference.clone()));
+                    self.report(
+                        entry,
+                        kind,
+                        scope,
+                        "SCRIPT_EXPECTED_BLOCK",
+                        "error",
+                        "This control command requires a block".into(),
+                        Vec::new(),
+                        signature.as_ref().map(|s| s.reference.clone()),
+                    );
                 }
                 continue;
             };
@@ -941,7 +1008,16 @@ impl<'c, 'd> Walker<'c, 'd> {
                                 self.walk(&inner, Kind::Trigger, &child_scope, child_previous.as_deref());
                             }
                             Node::Scalar(_) => {
-                                self.report(assignment, Kind::Trigger, &child_scope, "SCRIPT_EXPECTED_BLOCK", "error", "limit requires a trigger block".into(), Vec::new(), None);
+                                self.report(
+                                    assignment,
+                                    Kind::Trigger,
+                                    &child_scope,
+                                    "SCRIPT_EXPECTED_BLOCK",
+                                    "error",
+                                    "limit requires a trigger block".into(),
+                                    Vec::new(),
+                                    None,
+                                );
                             }
                         },
                         Entry::Assignment(assignment) if iterator.is_some() && ITERATOR_PARAMETERS.contains(&assignment.key.value.as_ref()) => {
@@ -971,7 +1047,8 @@ impl<'c, 'd> Walker<'c, 'd> {
 
 fn closest(name: &str, candidates: &[&str]) -> Vec<String> {
     let units: Vec<u16> = name.encode_utf16().collect();
-    let mut scored: Vec<(usize, &str)> = candidates.iter().map(|c| (edit_distance(&units, &c.encode_utf16().collect::<Vec<_>>()), *c)).filter(|(distance, _)| *distance <= 3).collect();
+    let mut scored: Vec<(usize, &str)> =
+        candidates.iter().map(|c| (edit_distance(&units, &c.encode_utf16().collect::<Vec<_>>()), *c)).filter(|(distance, _)| *distance <= 3).collect();
     scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| locale_compare(a.1, b.1)));
     scored.into_iter().take(3).map(|(_, candidate)| candidate.to_string()).collect()
 }
@@ -1063,7 +1140,16 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         });
     }
     let (family, roots): (&'static str, Vec<ScriptRoot<'_, '_>>) = match check.file {
-        None => ("snippet", vec![ScriptRoot { entries: block_entries(&document.root), start: document.root.start, kind: check.kind.unwrap_or(Kind::Effect), scope: "", from: None }]),
+        None => (
+            "snippet",
+            vec![ScriptRoot {
+                entries: block_entries(&document.root),
+                start: document.root.start,
+                kind: check.kind.unwrap_or(Kind::Effect),
+                scope: "",
+                from: None,
+            }],
+        ),
         Some(file) => script_roots(&file.relative, &document.root),
     };
     let snippet_scope = input_scope.clone();
@@ -1126,7 +1212,8 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
     let known_mistakes_checked = file_mode && family != "snippet" && family != "unsupported";
     if known_mistakes_checked {
         if let Some(file) = check.file {
-            let context = KnownMistakeContext { event_namespaces: file.derived.event_namespaces.clone(), mod_scripted_helpers: file.derived.mod_helpers.clone() };
+            let context =
+                KnownMistakeContext { event_namespaces: file.derived.event_namespaces.clone(), mod_scripted_helpers: file.derived.mod_helpers.clone() };
             for found in known_mistake_findings(family, &document.root, &text.text, &context) {
                 let (line, column) = walker.line_column(found.finding.offset);
                 walker.findings.push(Finding {
@@ -1183,13 +1270,19 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
     let unknown_lines: Vec<u32> = roots.iter().filter(|r| r.scope == UNKNOWN_SCOPE).take(8).map(|r| walker.positions.position(r.start)[0]).collect();
     let mut reasons: Vec<String> = Vec::new();
     if unresolved_count > 0 {
-        reasons.push(format!("{} could not be resolved (see findings with status unresolved)", if unresolved_count == 1 { "1 command".to_string() } else { format!("{unresolved_count} commands") }));
+        reasons.push(format!(
+            "{} could not be resolved (see findings with status unresolved)",
+            if unresolved_count == 1 { "1 command".to_string() } else { format!("{unresolved_count} commands") }
+        ));
     }
     if truncated {
         reasons.push(format!("only the first {command_limit} commands were checked"));
     }
     if skipped > 0 {
-        reasons.push(format!("{} could not be read", if skipped == 1 { "1 documentation source".to_string() } else { format!("{skipped} documentation sources") }));
+        reasons.push(format!(
+            "{} could not be read",
+            if skipped == 1 { "1 documentation source".to_string() } else { format!("{skipped} documentation sources") }
+        ));
     }
     if empty {
         reasons.push(match check.file {
@@ -1207,7 +1300,11 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         ));
     }
     findings.sort_by(|a, b| {
-        status_order(a.status).cmp(&status_order(b.status)).then(a.line.cmp(&b.line)).then(a.column.cmp(&b.column)).then_with(|| locale_compare(&a.code, &b.code))
+        status_order(a.status)
+            .cmp(&status_order(b.status))
+            .then(a.line.cmp(&b.line))
+            .then(a.column.cmp(&b.column))
+            .then_with(|| locale_compare(&a.code, &b.code))
     });
     let mut checks = vec!["syntax", "command_kind", "declared_scope"];
     if player_text_checked {
@@ -1230,7 +1327,16 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
     let revision = hash_canonical(&Value::Array(sources.iter().map(|(p, r)| json!([p, r])).collect()));
     let total = findings.len();
     let mut result = Map::new();
-    result.insert("valid".into(), if invalid { json!(false) } else if incomplete { Value::Null } else { json!(true) });
+    result.insert(
+        "valid".into(),
+        if invalid {
+            json!(false)
+        } else if incomplete {
+            Value::Null
+        } else {
+            json!(true)
+        },
+    );
     result.insert("checksPerformed".into(), json!(checks));
     result.insert("parametersChecked".into(), json!(check.identifiers.is_some()));
     result.insert(
@@ -1307,7 +1413,10 @@ fn check_closure(view: &View, config: &Config) -> ToolResult<Value> {
     let (answer, _) = hoi4_engine::closure::respond_json(&request.to_string());
     let response: Value = serde_json::from_str(&answer).map_err(|e| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {e}")))?;
     if let Some(error) = response.get("error") {
-        return Err(ToolError::new(error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"), error["message"].as_str().unwrap_or("the engine refused the request")));
+        return Err(ToolError::new(
+            error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"),
+            error["message"].as_str().unwrap_or("the engine refused the request"),
+        ));
     }
     let unknown = response["totals"]["unknown"].as_u64().unwrap_or(0);
     let complete = response["complete"].as_bool().unwrap_or(false);
@@ -1334,11 +1443,14 @@ fn check_closure(view: &View, config: &Config) -> ToolResult<Value> {
         "kinds": response["kinds"],
     });
     let mut data = Map::new();
-    data.insert("valid".into(), match verdict {
-        "closed" => json!(true),
-        "unresolved" => json!(false),
-        _ => Value::Null,
-    });
+    data.insert(
+        "valid".into(),
+        match verdict {
+            "closed" => json!(true),
+            "unresolved" => json!(false),
+            _ => Value::Null,
+        },
+    );
     data.insert("checksPerformed".into(), json!(["closure"]));
     data.insert("parametersChecked".into(), json!(false));
     data.insert("findings".into(), json!([]));
@@ -1414,7 +1526,8 @@ impl<'v> Validator<'v> {
             let effect = run(Kind::Effect)?;
             let trigger = run(Kind::Trigger)?;
             let misses = |checked: &Value| -> u64 {
-                checked["findings"].as_array().map_or(0, |f| f.iter().filter(|x| x["status"] == "error").count() as u64) * 100_000 + checked["unresolvedCount"].as_u64().unwrap_or(0)
+                checked["findings"].as_array().map_or(0, |f| f.iter().filter(|x| x["status"] == "error").count() as u64) * 100_000
+                    + checked["unresolvedCount"].as_u64().unwrap_or(0)
             };
             return Ok(if misses(&trigger) < misses(&effect) { trigger } else { effect });
         };

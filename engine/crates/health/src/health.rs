@@ -24,8 +24,14 @@ use crate::util::{service_result, slice_units};
 use crate::validate::{ValidateRequest, Validator};
 use crate::view::{Config, ToolError, ToolResult, View};
 
-const HEALTH_SCRIPT_PATTERNS: [&str; 6] =
-    ["events/**/*.txt", "common/decisions/**/*.txt", "common/national_focus/**/*.txt", "common/on_actions/**/*.txt", "common/scripted_effects/**/*.txt", "common/scripted_triggers/**/*.txt"];
+const HEALTH_SCRIPT_PATTERNS: [&str; 6] = [
+    "events/**/*.txt",
+    "common/decisions/**/*.txt",
+    "common/national_focus/**/*.txt",
+    "common/on_actions/**/*.txt",
+    "common/scripted_effects/**/*.txt",
+    "common/scripted_triggers/**/*.txt",
+];
 const HEALTH_SCRIPT_BUDGET: Duration = Duration::from_secs(30);
 const HEALTH_SCRIPT_MAX_FILES: usize = 400;
 /// Asset findings players would not notice.
@@ -138,7 +144,11 @@ pub fn rank_problems(runs: &[CheckRun], limit: usize) -> Value {
         let weight = own.as_ref().map(|o| o.weight).or(known.map(|k| i64::from(k.3))).unwrap_or(if severity == "error" { 60 } else { 30 });
         let next = own.as_ref().and_then(|o| o.next.clone());
         let title = own.as_ref().map(|o| o.title.clone()).or(known.map(|k| k.1.to_string())).unwrap_or_else(|| group.findings[0].message.clone());
-        let fix = own.as_ref().map(|o| o.fix.clone()).or(known.map(|k| k.2.to_string())).unwrap_or_else(|| "Read the examples and fix each place they name.".to_string());
+        let fix = own
+            .as_ref()
+            .map(|o| o.fix.clone())
+            .or(known.map(|k| k.2.to_string()))
+            .unwrap_or_else(|| "Read the examples and fix each place they name.".to_string());
         problems.push(Problem {
             check: run.check,
             severity,
@@ -239,8 +249,24 @@ fn timed(check: &'static str, wanted: &HashSet<&str>, run: impl FnOnce() -> Tool
             done.ms = ms;
             done
         }
-        Ok(Err(error)) => CheckRun { check, status: "unavailable", ms, note: Some(format!("{}: {}", error.code, error.message)), findings: Vec::new(), counts: BTreeMap::new(), describe: None },
-        Err(_) => CheckRun { check, status: "unavailable", ms, note: Some("INTERNAL_ERROR: the check failed unexpectedly".to_string()), findings: Vec::new(), counts: BTreeMap::new(), describe: None },
+        Ok(Err(error)) => CheckRun {
+            check,
+            status: "unavailable",
+            ms,
+            note: Some(format!("{}: {}", error.code, error.message)),
+            findings: Vec::new(),
+            counts: BTreeMap::new(),
+            describe: None,
+        },
+        Err(_) => CheckRun {
+            check,
+            status: "unavailable",
+            ms,
+            note: Some("INTERNAL_ERROR: the check failed unexpectedly".to_string()),
+            findings: Vec::new(),
+            counts: BTreeMap::new(),
+            describe: None,
+        },
     }
 }
 
@@ -280,7 +306,8 @@ fn health_error_log(view: &View, config: &Config) -> ToolResult<CheckRun> {
             }
         })
         .collect();
-    let categories: HashMap<String, String> = entries.iter().map(|e| (e["message"].as_str().unwrap_or("").to_string(), e["category"].as_str().unwrap_or("other").to_string())).collect();
+    let categories: HashMap<String, String> =
+        entries.iter().map(|e| (e["message"].as_str().unwrap_or("").to_string(), e["category"].as_str().unwrap_or("other").to_string())).collect();
     // `Array.find` takes the first entry of a message.
     let mut first_category: HashMap<String, String> = HashMap::new();
     for entry in &entries {
@@ -317,7 +344,13 @@ fn health_engine_check(view: &View) -> ToolResult<CheckRun> {
         .findings
         .into_iter()
         .filter(|f| Some(&f.layer) == layer.as_ref() && f.severity != "info")
-        .map(|f| HealthFinding { code: f.code, severity: if f.severity == "error" { "error" } else { "warning" }, message: f.message, path: Some(f.path), line: Some(i64::from(f.line)) })
+        .map(|f| HealthFinding {
+            code: f.code,
+            severity: if f.severity == "error" { "error" } else { "warning" },
+            message: f.message,
+            path: Some(f.path),
+            line: Some(i64::from(f.line)),
+        })
         .collect();
     Ok(ran(findings))
 }
@@ -342,7 +375,10 @@ fn engine_answer(text: &str, respond: fn(&str) -> (String, u8)) -> ToolResult<Va
     let (answer, _) = respond(text);
     let value: Value = serde_json::from_str(&answer).map_err(|e| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine answered out of shape: {e}")))?;
     if let Some(error) = value.get("error") {
-        return Err(ToolError::new(error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"), error["message"].as_str().unwrap_or("the engine refused the request")));
+        return Err(ToolError::new(
+            error["code"].as_str().unwrap_or("ENGINE_UNAVAILABLE"),
+            error["message"].as_str().unwrap_or("the engine refused the request"),
+        ));
     }
     Ok(value)
 }
@@ -355,9 +391,18 @@ fn health_localisation(view: &View) -> ToolResult<CheckRun> {
     let codes: HashSet<&str> = problems.iter().filter_map(|p| p["code"].as_str()).collect();
     let findings = problems
         .iter()
-        .map(|p| HealthFinding { code: p["code"].as_str().unwrap_or("").to_string(), severity: "warning", message: p["message"].as_str().unwrap_or("").to_string(), path: p["path"].as_str().map(str::to_string), line: p["line"].as_i64() })
+        .map(|p| HealthFinding {
+            code: p["code"].as_str().unwrap_or("").to_string(),
+            severity: "warning",
+            message: p["message"].as_str().unwrap_or("").to_string(),
+            path: p["path"].as_str().map(str::to_string),
+            line: p["line"].as_i64(),
+        })
         .collect();
-    let counts = answer["audit"]["counts"].as_object().map(|m| m.iter().filter(|(code, _)| codes.contains(code.as_str())).map(|(code, n)| (code.clone(), n.as_u64().unwrap_or(0))).collect()).unwrap_or_default();
+    let counts = answer["audit"]["counts"]
+        .as_object()
+        .map(|m| m.iter().filter(|(code, _)| codes.contains(code.as_str())).map(|(code, n)| (code.clone(), n.as_u64().unwrap_or(0))).collect())
+        .unwrap_or_default();
     Ok(CheckRun { counts, ..ran(findings) })
 }
 
@@ -397,7 +442,13 @@ fn health_assets(view: &View) -> ToolResult<CheckRun> {
             if problem["severity"] != "warning" || ASSET_INFORMATION.contains(&code) {
                 continue;
             }
-            findings.push(HealthFinding { code: code.to_string(), severity: "warning", message: problem["message"].as_str().unwrap_or("").to_string(), path: problem["path"].as_str().map(str::to_string), line: problem["line"].as_i64() });
+            findings.push(HealthFinding {
+                code: code.to_string(),
+                severity: "warning",
+                message: problem["message"].as_str().unwrap_or("").to_string(),
+                path: problem["path"].as_str().map(str::to_string),
+                line: problem["line"].as_i64(),
+            });
         }
         for (code, count) in answer["counts"].as_object().into_iter().flatten() {
             if !ASSET_INFORMATION.contains(&code.as_str()) {
@@ -453,8 +504,12 @@ fn health_script(view: &View, config: &Config, named: mpsc::Receiver<HashSet<Str
     }
     let all = checked == files.len();
     let note = (!all).then(|| {
-        let reason = if Instant::now() > deadline { "within the time budget".to_string() } else { format!("the most one call checks ({HEALTH_SCRIPT_MAX_FILES})") };
-        format!("Checked {checked} of {} script files, {reason}: files other audits named first, then the newest. hoi4.script_validate checks any other file", files.len())
+        let reason =
+            if Instant::now() > deadline { "within the time budget".to_string() } else { format!("the most one call checks ({HEALTH_SCRIPT_MAX_FILES})") };
+        format!(
+            "Checked {checked} of {} script files, {reason}: files other audits named first, then the newest. hoi4.script_validate checks any other file",
+            files.len()
+        )
     });
     Ok(CheckRun { status: if all { "ran" } else { "partial" }, note, ..ran(findings) })
 }
@@ -471,7 +526,8 @@ fn coverage_check(checks: &Value) -> Option<Value> {
             Some(format!("{} {status}{note}", entry["check"].as_str().unwrap_or("")))
         })
         .collect();
-    (!parts.is_empty()).then(|| json!({ "id": "mod-health-coverage", "passed": false, "message": slice_units(&format!("Not the whole mod: {}", parts.join("; ")), 1000) }))
+    (!parts.is_empty())
+        .then(|| json!({ "id": "mod-health-coverage", "passed": false, "message": slice_units(&format!("Not the whole mod: {}", parts.join("; ")), 1000) }))
 }
 
 /// The whole `hoi4.mod_health` answer.
@@ -491,7 +547,8 @@ pub fn mod_health_tool(view: &View, config: &Config, arguments: &Value) -> ToolR
             let error_log = timed("error_log", &wanted, || health_error_log(view, config));
             let localisation = timed("localisation", &wanted, || health_localisation(view));
             let assets = timed("assets", &wanted, || health_assets(view));
-            let named: HashSet<String> = [&error_log, &localisation, &assets].iter().flat_map(|run| run.findings.iter().filter_map(|f| f.path.clone())).collect();
+            let named: HashSet<String> =
+                [&error_log, &localisation, &assets].iter().flat_map(|run| run.findings.iter().filter_map(|f| f.path.clone())).collect();
             let _ = sender.send(named);
             (error_log, localisation, assets)
         });
@@ -500,8 +557,15 @@ pub fn mod_health_tool(view: &View, config: &Config, arguments: &Value) -> ToolR
             let started_wanted = wanted.contains("script");
             if started_wanted { timed("script", &wanted, || health_script(view, config, receiver)) } else { CheckRun::skipped("script") }
         });
-        let (error_log, localisation, assets) = early.join().unwrap_or_else(|_| (CheckRun::skipped("error_log"), CheckRun::skipped("localisation"), CheckRun::skipped("assets")));
-        (error_log, localisation, assets, engine.join().unwrap_or_else(|_| CheckRun::skipped("engine_check")), script.join().unwrap_or_else(|_| CheckRun::skipped("script")))
+        let (error_log, localisation, assets) =
+            early.join().unwrap_or_else(|_| (CheckRun::skipped("error_log"), CheckRun::skipped("localisation"), CheckRun::skipped("assets")));
+        (
+            error_log,
+            localisation,
+            assets,
+            engine.join().unwrap_or_else(|_| CheckRun::skipped("engine_check")),
+            script.join().unwrap_or_else(|_| CheckRun::skipped("script")),
+        )
     });
     let data = rank_problems(&[error_log, engine_check, script, localisation, assets], limit);
     let verdict = data["verdict"].as_str().unwrap_or("").to_string();
@@ -556,7 +620,10 @@ mod tests {
     #[test]
     fn problems_rank_by_severity_then_weight_then_count() {
         let runs = [
-            run("engine_check", vec![finding("LINT_FLAG_NEVER_SET", "warning", "a"), finding("REF_UNKNOWN_EFFECT", "error", "b"), finding("REF_UNKNOWN_EFFECT", "error", "c")]),
+            run(
+                "engine_check",
+                vec![finding("LINT_FLAG_NEVER_SET", "warning", "a"), finding("REF_UNKNOWN_EFFECT", "error", "b"), finding("REF_UNKNOWN_EFFECT", "error", "c")],
+            ),
             run("localisation", vec![finding("LOC_KEY_UNDEFINED", "warning", "d")]),
         ];
         let out = rank_problems(&runs, 10);
@@ -565,6 +632,39 @@ mod tests {
         assert_eq!(out["problems"][0]["count"], 2);
         assert_eq!(out["problems"][1]["code"], "REF_MISSING_LOCALISATION_KEY");
         assert_eq!(out["totals"]["errors"], 1);
+    }
+
+    #[test]
+    fn one_problem_that_two_audits_report_counts_once() {
+        let flags = (0..40).map(|_| finding("LINT_FLAG_NEVER_SET", "warning", "f"));
+        let engine: Vec<_> = flags
+            .chain([
+                finding("REF_UNKNOWN_EFFECT", "error", "a"),
+                finding("REF_UNKNOWN_EFFECT", "error", "b"),
+                finding("REF_UNKNOWN_EFFECT", "error", "c"),
+                finding("REF_MISSING_LOCALISATION_KEY", "error", "d"),
+            ])
+            .collect();
+        let mut localisation = run("localisation", vec![finding("LOC_KEY_UNDEFINED", "warning", "e")]);
+        localisation.counts.insert("LOC_KEY_UNDEFINED".to_string(), 4);
+        let out = rank_problems(&[run("engine_check", engine), localisation], 10);
+        assert_eq!(out["problems"][0]["code"], "REF_UNKNOWN_EFFECT");
+        assert_eq!(out["problems"][0]["title"], "Effects the game does not know");
+        assert_eq!(out["problems"][0]["examples"].as_array().map(Vec::len), Some(2));
+        assert_eq!(out["problems"][1]["code"], "REF_MISSING_LOCALISATION_KEY");
+        assert_eq!(out["problems"][1]["count"], 4);
+        assert_eq!(out["totals"], json!({ "problems": 3, "findings": 47, "errors": 2, "warnings": 1, "omitted": 0 }));
+        assert_eq!(rank_problems(&[run("script", ["A", "B", "C", "D"].iter().map(|c| finding(c, "warning", "m")).collect())], 2)["totals"]["omitted"], 2);
+    }
+
+    #[test]
+    fn a_check_describes_its_own_groups() {
+        let mut log = run("error_log", vec![finding("LOG_INVALID_TRIGGER", "error", "a")]);
+        log.describe =
+            Some(Box::new(|_, _| Some(Description { title: "The game reports: invalid trigger".into(), fix: "Fix it.".into(), weight: 90, next: None })));
+        let out = rank_problems(&[log, run("engine_check", vec![finding("REF_UNKNOWN_EFFECT", "error", "b")])], 10);
+        assert_eq!(out["problems"][0]["code"], "LOG_INVALID_TRIGGER");
+        assert_eq!(out["problems"][0]["fix"], "Fix it.");
     }
 
     #[test]

@@ -100,7 +100,9 @@ fn text_keys<'b, 'a>(entry: &'b Assignment<'a>) -> Vec<(String, &'b Assignment<'
         return vec![(scalar.to_string(), entry)];
     }
     match block_of(entry) {
-        Some(block) => assignments(block).filter(|child| child.key.value == "text").filter_map(|child| scalar_of(child).map(|key| (key.to_string(), child))).collect(),
+        Some(block) => {
+            assignments(block).filter(|child| child.key.value == "text").filter_map(|child| scalar_of(child).map(|key| (key.to_string(), child))).collect()
+        }
         None => Vec::new(),
     }
 }
@@ -125,7 +127,11 @@ impl Collector {
         let Some(text) = context.localisation.get(key) else { return };
         let where_ = |t: &LocalisedText| format!("{}:{}", t.path, t.line);
         if let Some(found) = implementation_wording().find(&text.value) {
-            self.add(node, "SCRIPT_TEXT_IMPLEMENTATION_WORDING", format!("{key} ({}) describes development rather than the game: \"{}\"", where_(text), found.as_str()));
+            self.add(
+                node,
+                "SCRIPT_TEXT_IMPLEMENTATION_WORDING",
+                format!("{key} ({}) describes development rather than the game: \"{}\"", where_(text), found.as_str()),
+            );
         }
         if !colour_free {
             return;
@@ -141,7 +147,11 @@ impl Collector {
                         self.add(
                             node,
                             "SCRIPT_NEWS_TEXT_COLOUR_CODE",
-                            format!("{key} ({}) shows [{name}], whose branch {branch_key} ({}) uses a colour code in news or report event text", where_(text), where_(branch)),
+                            format!(
+                                "{key} ({}) shows [{name}], whose branch {branch_key} ({}) uses a colour code in news or report event text",
+                                where_(text),
+                                where_(branch)
+                            ),
                         );
                         return;
                     }
@@ -200,7 +210,11 @@ pub fn player_text_findings(family: &str, root: &Block<'_>, context: &PlayerText
                 continue;
             }
             if FLAG_TRIGGERS.contains(&key) {
-                let flag = scalar_of(entry).map(str::to_string).or_else(|| block_of(entry).and_then(|b| assignments(b).filter(|child| child.key.value == "flag").map(|child| scalar_of(child).map(str::to_string)).next().flatten()));
+                let flag = scalar_of(entry).map(str::to_string).or_else(|| {
+                    block_of(entry).and_then(|b| {
+                        assignments(b).filter(|child| child.key.value == "flag").map(|child| scalar_of(child).map(str::to_string)).next().flatten()
+                    })
+                });
                 if let Some(flag) = flag {
                     if flag_name().is_match(&flag) && !context.localisation.contains_key(&flag) {
                         out.add(

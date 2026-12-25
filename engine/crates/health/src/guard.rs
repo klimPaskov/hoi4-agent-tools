@@ -17,10 +17,10 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::check::EngineCheck;
-use crate::rules::is_rule_code;
 use crate::docs::glob_files;
 use crate::jsre;
 use crate::paths::{below, is_absolute, mtime_ms, resolve, slashes};
+use crate::rules::is_rule_code;
 use crate::util::{service_result, slice_units};
 use crate::view::{ToolError, ToolResult, View};
 
@@ -61,10 +61,16 @@ pub fn guarded_files(mod_root: &str, paths: Option<&[String]>, since_minutes: u6
             let relative = normalized(requested);
             let absolute = resolve(mod_root, &relative);
             if is_absolute(&relative) || !below(mod_root, &absolute) {
-                return Err(ToolError::new("SCRIPT_GUARD_PATH_OUTSIDE_MOD", format!("Pass paths inside the mod, such as events/my_events.txt, not {requested}")));
+                return Err(ToolError::new(
+                    "SCRIPT_GUARD_PATH_OUTSIDE_MOD",
+                    format!("Pass paths inside the mod, such as events/my_events.txt, not {requested}"),
+                ));
             }
             if !fs::metadata(Path::new(&absolute)).map(|m| m.is_file()).unwrap_or(false) {
-                return Err(ToolError::new("SCRIPT_GUARD_FILE_NOT_FOUND", format!("The mod has no file {relative}. The guard checks only the mod's own files, not those of the game or a dependency")));
+                return Err(ToolError::new(
+                    "SCRIPT_GUARD_FILE_NOT_FOUND",
+                    format!("The mod has no file {relative}. The guard checks only the mod's own files, not those of the game or a dependency"),
+                ));
             }
             files.push(relative);
         }
@@ -118,7 +124,9 @@ pub fn invented_names(check: &EngineCheck, files: &[String], candidates: usize, 
     let mut found: Vec<InventedName> = check
         .findings
         .iter()
-        .filter(|finding| invented_kind(&finding.code).is_some() && Some(finding.layer.as_str()) == layer && wanted.contains(&normalized(&finding.path).to_lowercase()))
+        .filter(|finding| {
+            invented_kind(&finding.code).is_some() && Some(finding.layer.as_str()) == layer && wanted.contains(&normalized(&finding.path).to_lowercase())
+        })
         .map(|finding| InventedName {
             name: finding.subject.clone().unwrap_or_default(),
             kind: invented_kind(&finding.code).unwrap_or("effect"),
@@ -177,7 +185,9 @@ pub fn invented_names(check: &EngineCheck, files: &[String], candidates: usize, 
         check
             .findings
             .iter()
-            .filter(|f| is_rule_code(&f.code) && f.severity != "info" && Some(f.layer.as_str()) == layer && wanted.contains(&normalized(&f.path).to_lowercase()))
+            .filter(|f| {
+                is_rule_code(&f.code) && f.severity != "info" && Some(f.layer.as_str()) == layer && wanted.contains(&normalized(&f.path).to_lowercase())
+            })
             .map(|f| Problem {
                 code: f.code.clone(),
                 severity: if f.severity == "error" { "error" } else { "warning" },
@@ -220,7 +230,8 @@ pub fn now_ms() -> f64 {
 /// The `ServiceResult` of the guard from its data.
 pub fn guard_result(view: &View, data: Value) -> Value {
     let clean = data["verdict"] == "clean";
-    let invented = data["counts"]["effect"].as_u64().unwrap_or(0) + data["counts"]["trigger"].as_u64().unwrap_or(0) + data["counts"]["modifier"].as_u64().unwrap_or(0);
+    let invented =
+        data["counts"]["effect"].as_u64().unwrap_or(0) + data["counts"]["trigger"].as_u64().unwrap_or(0) + data["counts"]["modifier"].as_u64().unwrap_or(0);
     let files_checked = data["filesChecked"].as_u64().unwrap_or(0);
     let broken = data["problems"].as_array().map_or(0, Vec::len) as u64 + data["problemsOmitted"].as_u64().unwrap_or(0);
     let found_invented = data["verdict"] == "invented";
@@ -249,22 +260,75 @@ mod tests {
     use crate::check::{EngineCheck, EngineFinding};
 
     fn finding(code: &str, path: &str, line: u32, subject: &str) -> EngineFinding {
-        EngineFinding { code: code.into(), severity: "error".into(), message: format!("{subject} is unknown"), path: path.into(), layer: "mod".into(), line, column: 1, subject: Some(subject.into()), context: None, suggestion: None }
+        EngineFinding {
+            code: code.into(),
+            severity: "error".into(),
+            message: format!("{subject} is unknown"),
+            path: path.into(),
+            layer: "mod".into(),
+            line,
+            column: 1,
+            subject: Some(subject.into()),
+            context: None,
+            suggestion: None,
+        }
     }
 
     #[test]
     fn invented_names_count_once_and_sort_by_path_and_line() {
         let check = EngineCheck {
             layer: Some("mod".into()),
-            findings: vec![finding("REF_UNKNOWN_EFFECT", "events/b.txt", 9, "foo"), finding("REF_UNKNOWN_TRIGGER", "events/a.txt", 3, "bar"), finding("OTHER", "events/a.txt", 1, "x")],
+            findings: vec![
+                finding("REF_UNKNOWN_EFFECT", "events/b.txt", 9, "foo"),
+                finding("REF_UNKNOWN_TRIGGER", "events/a.txt", 3, "bar"),
+                finding("OTHER", "events/a.txt", 1, "x"),
+            ],
         };
         let files = vec!["events/a.txt".to_string(), "events/b.txt".to_string()];
-        let unresolved = [InventedName { name: "foo".into(), kind: "effect", path: "events/b.txt".into(), line: 9, context: None, suggestion: None, message: "m".into() }];
+        let unresolved =
+            [InventedName { name: "foo".into(), kind: "effect", path: "events/b.txt".into(), line: 9, context: None, suggestion: None, message: "m".into() }];
         let out = invented_names(&check, &files, 2, &unresolved, Vec::new());
         assert_eq!(out["verdict"], "invented");
         assert_eq!(out["counts"]["effect"], 1);
         assert_eq!(out["invented"][0]["path"], "events/a.txt");
         assert_eq!(out["invented"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_broken_rule_of_a_guarded_file_is_not_clean() {
+        let check = EngineCheck {
+            layer: Some("mod".into()),
+            findings: vec![finding("HSE_STUB_MISSING", "events/a.txt", 3, "hse_present"), finding("LINT_CONSTANT_BASE_RANDOM", "events/b.txt", 4, "x")],
+        };
+        let files = vec!["events/a.txt".to_string()];
+        let out = invented_names(&check, &files, 1, &[], Vec::new());
+        assert_eq!(out["verdict"], "problems");
+        assert_eq!(out["problems"].as_array().map(Vec::len), Some(1));
+        assert_eq!(out["problems"][0]["line"], 3);
+        let clean = invented_names(&EngineCheck::default(), &files, 3, &[], Vec::new());
+        assert_eq!((clean["verdict"].as_str(), clean["filesOmitted"].as_u64()), (Some("clean"), Some(2)));
+    }
+
+    #[test]
+    fn guards_the_files_changed_in_the_window_and_the_named_ones() {
+        let root = std::env::temp_dir().join(format!("hoi4-guard-{}", std::process::id()));
+        for (file, age) in [("events/new.txt", 0), ("common/ideas/old.txt", 3 * 3600)] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().expect("has a folder")).expect("folder");
+            fs::write(&path, "x = 1\n").expect("file");
+            let time = SystemTime::now() - std::time::Duration::from_secs(age);
+            fs::File::options().write(true).open(&path).expect("open").set_modified(time).expect("age");
+        }
+        let mod_root = root.to_string_lossy().into_owned();
+        let changed = guarded_files(&mod_root, None, 120, now_ms()).expect("guarded");
+        assert_eq!(changed.0, ["events/new.txt"]);
+        assert_eq!(guarded_files(&mod_root, None, 600, now_ms()).expect("guarded").0, ["events/new.txt", "common/ideas/old.txt"]);
+        let named = guarded_files(&mod_root, Some(&["mod:common/ideas/old.txt".to_string()]), 120, now_ms()).expect("named");
+        assert_eq!(named.0, ["common/ideas/old.txt"]);
+        let missing = guarded_files(&mod_root, Some(&["events/missing.txt".to_string()]), 120, now_ms()).unwrap_err();
+        assert_eq!(missing.code, "SCRIPT_GUARD_FILE_NOT_FOUND");
+        assert!(missing.message.contains("only the mod's own files"));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
