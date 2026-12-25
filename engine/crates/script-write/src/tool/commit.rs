@@ -141,6 +141,9 @@ pub fn finish(workspace: &ToolWorkspace, spec: &Spec, apply: bool, mut prepared:
         return Ok(Value::Object(result));
     }
     debug_assert!(applied);
+    if !workspace.write_enabled {
+        return fail("WRITE_POLICY_DISABLED", "Workspace writes are not enabled", json!({}));
+    }
     let written = write(workspace, spec, &prepared)?;
     data.insert("applied".into(), json!(true));
     let mut result = result_for(workspace, spec, &prepared, data, "applied");
