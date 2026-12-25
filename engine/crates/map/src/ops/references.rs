@@ -28,8 +28,7 @@ fn request_of(op: &Op) -> Result<ReferenceRemapRequest, MapError> {
             Ok(RemapEntry { from, to })
         })
         .collect::<Result<Vec<_>, MapError>>()?;
-    let read_only_sources =
-        if op.raw["readOnlySources"].as_str() == Some("override") { ReadOnlySources::Override } else { ReadOnlySources::Refuse };
+    let read_only_sources = if op.raw["readOnlySources"].as_str() == Some("override") { ReadOnlySources::Override } else { ReadOnlySources::Refuse };
     let path_prefixes = op.raw["pathPrefixes"].as_array().map_or_else(Vec::new, |p| p.iter().filter_map(Value::as_str).map(str::to_string).collect());
     Ok(ReferenceRemapRequest { entity, mapping, read_only_sources, path_prefixes })
 }

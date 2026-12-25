@@ -10,6 +10,7 @@
 
 pub mod localisation;
 pub mod provinces;
+pub mod references;
 pub mod split_state;
 pub mod states;
 pub mod tables;
@@ -158,12 +159,14 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
         "add_normal_adjacency" | "remove_normal_adjacency" => {
             outcome.bounds = provinces::apply_normal_adjacency(base, changes, op)?;
         }
+        "remap_map_references" => {
+            references::apply_remap_map_references(base, changes, op)?;
+        }
         "create_world"
         | "add_landmass"
         | "record_world_outputs"
         | "assign_territory"
         | "repartition_states"
-        | "remap_map_references"
         | "split_province"
         | "create_province"
         | "merge_provinces"
