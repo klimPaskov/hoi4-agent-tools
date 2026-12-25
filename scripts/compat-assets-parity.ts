@@ -85,6 +85,7 @@ async function fixtures(): Promise<{ workspaces: Workspace[]; cases: Case[] }> {
   );
   await write('gamma/descriptor.mod', 'name="Gamma"\nreplace_path="common/ideas"\n');
   await write('gamma/events/c.txt', 'add_namespace = c\ncountry_event = { id = c.1 }\n');
+  await write('game/launcher-settings.json', '{"rawVersion":"1.0"}');
   await write('delta/events/d.txt', 'add_namespace = d\ncountry_event = { id = d.1 }\n');
   const game = path.join(scratch, 'game');
   const mods = ['alpha', 'beta', 'gamma', 'delta'];
@@ -106,6 +107,16 @@ async function fixtures(): Promise<{ workspaces: Workspace[]; cases: Case[] }> {
         [1, 10, 50].map((limit) => compat(`alpha ${other} limit ${limit}`, { other, limit })),
       ),
     compat('gamma delta', { workspaceId: 'gamma', other: 'delta' }),
+    {
+      name: 'compat patch baseline',
+      tool: 'hoi4.compat_check',
+      arguments: { workspaceId: 'alpha', mode: 'patch' },
+    },
+    {
+      name: 'compat patch missing build',
+      tool: 'hoi4.compat_check',
+      arguments: { workspaceId: 'alpha', mode: 'patch', from: '0.1', to: '1.0' },
+    },
     compat('unknown other', { other: 'no_such_mod' }),
     compat('other is itself', { other: 'alpha' }),
     compat('other is not a mod', { other: 'vanilla' }),

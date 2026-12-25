@@ -1,63 +1,27 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CoreEngine } from '../core/engine.js';
-import type { EngineCheckReport, EngineCheckRequest } from '../core/engine-check.js';
-import type { EngineRunOptions } from '../core/engine-client.js';
 import { callEngineOperation } from '../core/engine-operation.js';
-import { ServiceError } from '../core/result.js';
+import { operationResultSchema, toolResult } from '../core/operation-result.js';
+import { ServiceError, type ServiceResult } from '../core/result.js';
 import {
   canonicalPath,
   isWithin,
   readModDescriptor,
   type ResolvedWorkspace,
 } from '../core/workspace.js';
-import {
-  compatModDataSchema,
-  compatPlaysetDataSchema,
-  type CompatCheckRequest,
-  type CompatModData,
-  type CompatPlaysetData,
-} from '../schemas/compat.js';
+import type { CompatCheckRequest } from '../schemas/compat.js';
 
 /**
- * `hoi4.compat_check` modes `mod` and `playset`. The shared engine reads the mods and answers
- * (`hoi4-reference`, operations `compat.mods` and `compat.playset`); this side only decides which
- * folders may be read. A missing engine is `ENGINE_UNAVAILABLE`, with no TypeScript fallback.
+ * `hoi4.compat_check` is answered by the engine operation `tool.compat_check` (`hoi4-reference`);
+ * this side only decides which other mods may be read. A missing engine is `ENGINE_UNAVAILABLE`,
+ * with no TypeScript fallback.
  */
 
-/** The data of a result stays well under the 32 KiB tool result limit, which also holds the envelope. */
-export const COMPAT_DATA_BUDGET_BYTES = 24_000;
 /** A total conversion beside a large mod is read twice. */
 const COMPAT_TIMEOUT_MS = 900_000;
 const WORKSHOP_APP_ID = '394360';
 const MAX_DESCRIPTOR_BYTES = 64 * 1024;
-
-export type CompatCheckRunner = (
-  request: EngineCheckRequest,
-  options?: Omit<EngineRunOptions, 'args'>,
-) => Promise<EngineCheckReport>;
-
-export interface CompatServices {
-  runCheck?: CompatCheckRunner;
-}
-
-/**
- * Build a result with the largest list limit (at most `limit`) whose JSON stays within the data
- * budget. The counts stay complete; only the listed items shrink.
- */
-export function fitToBudget<T>(
-  build: (limit: number) => T,
-  limit: number,
-  budget = COMPAT_DATA_BUDGET_BYTES,
-): T {
-  let current = limit;
-  let data = build(current);
-  while (current > 0 && Buffer.byteLength(JSON.stringify(data), 'utf8') > budget) {
-    current = current > 4 ? Math.floor(current / 2) : current - 1;
-    data = build(current);
-  }
-  return data;
-}
 
 /** A mod to read: a registered workspace, or a folder that is only ever read. */
 export interface CompatMod {
@@ -192,61 +156,65 @@ export async function resolveCompatMod(
   };
 }
 
-function engineMod(mod: CompatMod) {
-  return { id: mod.id, name: mod.name, root: mod.modRoot, dependencies: mod.dependencyRoots };
-}
-
-function engineBody(workspace: ResolvedWorkspace, limit: number) {
-  return {
-    workspace: engineMod(workspace),
-    ...(workspace.gameRoot === undefined ? {} : { game: workspace.gameRoot }),
-    includeDlc: workspace.dlcLayers.length > 0,
-    limit,
-  };
-}
-
-function engineOptions(signal?: AbortSignal) {
-  return { timeoutMs: COMPAT_TIMEOUT_MS, ...(signal === undefined ? {} : { signal }) };
-}
-
-export async function checkModCompatibility(
+async function otherMod(
   engine: CoreEngine,
   workspace: ResolvedWorkspace,
-  input: CompatCheckRequest,
+  other: string,
   principal?: string,
-  signal?: AbortSignal,
-): Promise<CompatModData> {
-  const other = await resolveCompatMod(engine, workspace, input.other ?? '', principal);
-  if (other.modRoot === workspace.modRoot)
+): Promise<CompatMod> {
+  const mod = await resolveCompatMod(engine, workspace, other, principal);
+  if (mod.modRoot === workspace.modRoot)
     throw new ServiceError('COMPAT_OTHER_IS_SELF', 'The other mod is the mod being checked');
-  const { result } = await callEngineOperation({
-    op: 'compat.mods',
-    body: { ...engineBody(workspace, input.limit), other: engineMod(other) },
-    result: compatModDataSchema,
-    options: engineOptions(signal),
-  });
-  return result;
+  return mod;
 }
 
-export async function checkPlaysetCompatibility(
+async function playsetMods(
   engine: CoreEngine,
   workspace: ResolvedWorkspace,
-  input: CompatCheckRequest,
+  names: readonly string[],
   principal?: string,
-  signal?: AbortSignal,
-): Promise<CompatPlaysetData> {
+): Promise<CompatMod[]> {
   const playset: CompatMod[] = [];
-  for (const name of input.playset ?? []) {
+  for (const name of names) {
     const mod = await resolveCompatMod(engine, workspace, name, principal);
     if (playset.some(({ modRoot }) => modRoot === mod.modRoot))
       throw new ServiceError('COMPAT_PLAYSET_DUPLICATE', 'The playset names one mod twice');
     playset.push(mod);
   }
+  return playset;
+}
+
+/** Only what the engine reads of another mod. */
+function engineMod({ id, name, modRoot, dependencyRoots }: CompatMod) {
+  return { id, name, modRoot, dependencyRoots };
+}
+
+export async function checkCompatibility(
+  engine: CoreEngine,
+  workspace: ResolvedWorkspace,
+  input: CompatCheckRequest,
+  principal?: string,
+  signal?: AbortSignal,
+): Promise<ReturnType<typeof toolResult>> {
+  const resolved =
+    input.mode === 'mod'
+      ? {
+          otherWorkspace: engineMod(
+            await otherMod(engine, workspace, input.other ?? '', principal),
+          ),
+        }
+      : input.mode === 'playset'
+        ? {
+            playsetWorkspaces: (
+              await playsetMods(engine, workspace, input.playset ?? [], principal)
+            ).map(engineMod),
+          }
+        : {};
   const { result } = await callEngineOperation({
-    op: 'compat.playset',
-    body: { ...engineBody(workspace, input.limit), playset: playset.map(engineMod) },
-    result: compatPlaysetDataSchema,
-    options: engineOptions(signal),
+    op: 'tool.compat_check',
+    body: { arguments: { ...input, ...resolved }, workspace },
+    result: operationResultSchema,
+    options: { timeoutMs: COMPAT_TIMEOUT_MS, ...(signal === undefined ? {} : { signal }) },
   });
-  return result;
+  return toolResult(result as ServiceResult<unknown>, { compact: true });
 }

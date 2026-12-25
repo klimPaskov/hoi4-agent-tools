@@ -1,3 +1,4 @@
 - `hoi4.compat_check` mode `mod` runs in the shared Rust engine in one pass per load order, without the reference and command checks it never reported, and reads each unloaded scripted file once, so two large mods no longer time out (issue 349).
 - Mode `mod` takes an unregistered Workshop mod by number, folder or `.mod` file, read only, inside the configured mod roots or the game's Workshop folder; remote principals still need registered workspaces (issue 348).
 - Both load orders list `missingReferences`: references to definitions the other mod's `replace_path` or same-path file keeps from loading. The new mode `playset` lists them for an ordered list of mods. `no_conflicts` never means compatible (issue 350).
+- `hoi4.compat_check` is answered whole by the shared Rust engine, mode `patch` included; snapshots stored by earlier versions stay readable.
