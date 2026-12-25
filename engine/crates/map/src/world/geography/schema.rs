@@ -42,8 +42,9 @@ pub const GEOGRAPHY_MAX_PATH_VERTICES: usize = 2_000;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GeographyPointInput {
-    Object(PointObjectInput),
+    // First: a derived struct also reads from an array, so `Object` would swallow `[x, y]`.
     Pair([f64; 2]),
+    Object(PointObjectInput),
 }
 
 /// The `{x, y}` form of a point.
@@ -68,8 +69,9 @@ impl GeographyPointInput {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GeographyPathPointInput {
-    Object(PathPointObjectInput),
+    // First, for the same reason as in `GeographyPointInput`.
     Pair([f64; 2]),
+    Object(PathPointObjectInput),
 }
 
 /// The `{x, y, halfWidth?, peak?}` form of a path vertex.
