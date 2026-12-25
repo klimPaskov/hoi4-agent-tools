@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
+import { sha256Bytes } from '../../src/hoi4_agent_tools/core/canonical.js';
 import { serverConfigurationSchema } from '../../src/hoi4_agent_tools/core/configuration.js';
 import { CoreEngine } from '../../src/hoi4_agent_tools/core/engine.js';
 import { callEngineOperation } from '../../src/hoi4_agent_tools/core/engine-operation.js';
@@ -13,6 +14,8 @@ import { toolResult } from '../../src/hoi4_agent_tools/core/operation-result.js'
 import { ServiceError, type ServiceResult } from '../../src/hoi4_agent_tools/core/result.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
 import { engineInspectMap } from '../../src/hoi4_agent_tools/map/engine-tool.js';
+import { mapValidateRequest } from '../../src/hoi4_agent_tools/map/engine-validation.js';
+import { planMapOperations, type MapOperation } from '../../src/hoi4_agent_tools/map/operations.js';
 import { AgentNudger } from '../../src/hoi4_agent_tools/map/service.js';
 import {
   inspectMap,
@@ -27,6 +30,7 @@ import {
   mapRewriteRequestSchema,
 } from '../../src/hoi4_agent_tools/schemas/map-requests.js';
 import { PACKAGE_VERSION } from '../../src/hoi4_agent_tools/version.js';
+import { mapOperationSchema } from '../../src/hoi4_agent_tools/schemas/map.js';
 import { generatedWorld, removeTerritoryWorkspaces } from '../helpers/map-territory-world.js';
 
 /**
@@ -454,6 +458,267 @@ const rewriteCases: Case[] = [
   },
 ];
 
+const statePolicy = {
+  manpower: { method: 'exact', source: 700, destination: 300 },
+  resources: { method: 'exact', source: { steel: 7 }, destination: { steel: 3 } },
+  stateBuildings: {
+    method: 'exact',
+    source: { infrastructure: 2 },
+    destination: { infrastructure: 1 },
+  },
+  owner: { method: 'exact', source: 'AAA', destination: 'DDD' },
+  controller: { method: 'exact', source: null, destination: 'DDD' },
+  cores: { method: 'exact', source: ['AAA'], destination: ['DDD'] },
+  claims: { method: 'exact', source: [], destination: ['EEE'] },
+  victoryPoints: 'follow-province',
+  provinceBuildings: 'follow-province',
+  ports: 'follow-province',
+  supplyNodes: 'follow-province',
+  railways: 'follow-province',
+  positions: 'follow-province',
+};
+const followProvince = {
+  provinceBuildings: 'follow-province',
+  victoryPoints: 'follow-province',
+  ports: 'follow-province',
+  supplyNodes: 'follow-province',
+  railways: 'follow-province',
+  positions: 'follow-province',
+  strategicRegion: 'require-same',
+};
+const mergeStatePolicy = {
+  ...followProvince,
+  stateValues: 'sum-into-target',
+  ownership: 'retain-target',
+  controller: 'retain-target',
+  cores: 'union',
+  claims: 'union',
+};
+const mergeProvincePolicy = {
+  membership: 'require-same',
+  victoryPoints: 'sum-into-target',
+  provinceBuildings: 'sum-into-target',
+  references: 'remap-to-target-and-deduplicate',
+};
+const rectangle = { kind: 'rectangle', origin: { x: 80, y: 64 }, width: 16, height: 128 };
+
+/**
+ * The plan of every operation the engine ports, and one refused operation for each refusal the
+ * fixture reaches. A refusal is a blocker of the plan, so both sides answer it as data.
+ */
+const planCases: { name: string; operations: Record<string, unknown>[] }[] = [
+  ...(
+    [
+      ['update_state', { stateId: 1, changes: { manpower: 1234, owner: 'DDD' } }],
+      ['refused-state-not-found', { kind: 'update_state', stateId: 77, changes: { manpower: 1 } }],
+      [
+        'create_state',
+        {
+          sourceStateId: 1,
+          stateId: 3,
+          provinceIds: [4],
+          name: 'STATE_3',
+          localisation: { method: 'existing', language: 'l_english' },
+          distribution: statePolicy,
+        },
+      ],
+      [
+        'refused-state-name-required',
+        {
+          kind: 'create_state',
+          sourceStateId: 1,
+          stateId: 3,
+          provinceIds: [4],
+          distribution: statePolicy,
+        },
+      ],
+      [
+        'move_state_provinces',
+        {
+          sourceStateId: 1,
+          targetStateId: 2,
+          provinceIds: [4],
+          distribution: {
+            ...followProvince,
+            stateValues: 'retain-in-current-states',
+            ownership: 'retain-in-current-states',
+          },
+        },
+      ],
+      ['merge_states', { sourceStateIds: [2], targetStateId: 1, distribution: mergeStatePolicy }],
+      [
+        'move_region_provinces',
+        {
+          sourceRegionId: 1,
+          targetRegionId: 2,
+          provinceIds: [2],
+          distribution: 'move-membership',
+        },
+      ],
+      ['add_supply_node', { level: 1, provinceId: 2 }],
+      ['remove_supply_node', { provinceId: 1 }],
+      ['refused-supply-node-not-found', { kind: 'remove_supply_node', provinceId: 4 }],
+      ['add_railway', { level: 2, provinces: [4, 2] }],
+      ['remove_railway', { index: 0 }],
+      ['refused-railway-not-found', { kind: 'remove_railway', index: 9 }],
+      [
+        'update_entity_locator',
+        {
+          entity: 'synthetic_map_entity',
+          name: 'synthetic_map_locator',
+          position: [4, 5, 6],
+        },
+      ],
+      [
+        'update_province_definition',
+        { provinceId: 4, changes: { color: { r: 222, g: 111, b: 33 }, terrain: 'hills' } },
+      ],
+      [
+        'refused-province-not-found',
+        { kind: 'update_province_definition', provinceId: 77, changes: { terrain: 'hills' } },
+      ],
+      [
+        'refused-province-color-duplicate',
+        {
+          kind: 'update_province_definition',
+          provinceId: 4,
+          changes: { color: { r: 10, g: 0, b: 0 } },
+        },
+      ],
+      [
+        'refused-type-distribution-required',
+        {
+          kind: 'update_province_definition',
+          provinceId: 4,
+          changes: { type: 'sea', terrain: 'ocean', continent: 0 },
+        },
+      ],
+      [
+        'create_province',
+        { sourceProvinceId: 4, geometry: rectangle, distribution: 'inherit-source' },
+      ],
+      [
+        'refused-geometry-outside-source',
+        {
+          kind: 'create_province',
+          sourceProvinceId: 1,
+          geometry: rectangle,
+          distribution: 'inherit-source',
+        },
+      ],
+      [
+        'merge_provinces',
+        { sourceProvinceIds: [4], targetProvinceId: 1, distribution: mergeProvincePolicy },
+      ],
+      [
+        'remove_province',
+        { provinceId: 4, mergeIntoProvinceId: 1, distribution: mergeProvincePolicy },
+      ],
+      [
+        'refused-province-type-mismatch',
+        {
+          kind: 'merge_provinces',
+          sourceProvinceIds: [3],
+          targetProvinceId: 1,
+          distribution: mergeProvincePolicy,
+        },
+      ],
+      ['renumber_map_entity', { entity: 'province', fromId: 4, toId: 1 }],
+      [
+        'refused-entity-id-unchanged',
+        { kind: 'renumber_map_entity', entity: 'province', fromId: 4, toId: 4 },
+      ],
+      [
+        'remap_map_references',
+        { entity: 'state', mapping: [{ from: 1, to: 2 }], readOnlySources: 'override' },
+      ],
+      [
+        'refused-normal-adjacency-exists',
+        {
+          kind: 'add_normal_adjacency',
+          from: 1,
+          to: 4,
+          pixelTransfers: [{ x: 0, y: 0, sourceProvinceId: 1, targetProvinceId: 4 }],
+        },
+      ],
+      ['rebuild_supply', {}],
+      ['regenerate_map_positions', {}],
+    ] as [string, Record<string, unknown>][]
+  ).map(([name, fields]) => ({ name, operations: [{ id: 'a', kind: name, ...fields }] })),
+  {
+    name: 'refused-duplicate-operation-id',
+    operations: [
+      { id: 'a', kind: 'add_supply_node', level: 1, provinceId: 2 },
+      { id: 'a', kind: 'add_supply_node', level: 1, provinceId: 2 },
+    ],
+  },
+];
+
+interface PlanFile {
+  relativePath: string;
+  mediaType: string;
+  operationIds: string[];
+  content: Uint8Array | null;
+}
+
+/** The parts of a plan both sides answer. */
+function comparablePlan(changes: readonly PlanFile[]) {
+  return changes.map(({ relativePath, mediaType, operationIds, content }) => ({
+    relativePath,
+    mediaType,
+    operationIds,
+    sha256: content === null ? null : sha256Bytes(content),
+    size: content === null ? null : content.length,
+    text:
+      content !== null && mediaType.startsWith('text/')
+        ? Buffer.from(content).toString('utf8')
+        : null,
+  }));
+}
+
+/** Compares the plans of one case on the scanned fixture and returns whether they are equal. */
+async function comparePlan(entry: (typeof planCases)[number]): Promise<boolean> {
+  const found: string[] = [];
+  let times = '';
+  try {
+    const { index } = await nudger.scan('fixture', undefined, undefined, true);
+    const operations = entry.operations.map(
+      (operation) => mapOperationSchema.parse(operation) as MapOperation,
+    );
+    const [plan, typeScriptMs] = await timed(() =>
+      Promise.resolve().then(() => planMapOperations(index, operations)),
+    );
+    const { body, payload } = mapValidateRequest(index);
+    const [answer, engineMs] = await timed(() =>
+      callEngineOperation({
+        op: 'map.plan_operations',
+        body: { files: body.files, sourceRoots: body.sourceRoots, operations },
+        payload,
+        result: z.looseObject({ format: z.literal('json') }),
+      }),
+    );
+    times = `TypeScript ${typeScriptMs} ms, engine ${engineMs} ms`;
+    differences(
+      JSON.parse(
+        JSON.stringify({
+          changes: comparablePlan(plan.changes as PlanFile[]),
+          diagnostics: plan.diagnostics,
+          blockers: plan.blockers,
+          allocations: plan.allocations,
+          expectedChangedBounds: plan.expectedChangedBounds ?? null,
+        }),
+      ) as unknown,
+      JSON.parse(answer.payload.toString('utf8')) as unknown,
+      '$',
+      found,
+    );
+  } catch (error) {
+    found.push(`comparison failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  report('hoi4.map_rewrite', `plan-${entry.name}`, times, found);
+  return found.length === 0;
+}
+
 function typeScriptInspect(workspaceId: string, args: Record<string, unknown>) {
   const input = mapInspectRequestSchema.parse({ workspaceId, ...args });
   if (!MAP_VIEW_FIELDS.some((field) => input[field] !== undefined))
@@ -497,6 +762,13 @@ async function engineRewrite(workspaceId: string, args: Record<string, unknown>)
   return answer.result as unknown as ServiceResult<unknown>;
 }
 
+function report(tool: string, name: string, times: string, found: readonly string[]): void {
+  const verdict = found.length === 0 ? 'equal' : `${found.length} differences`;
+  process.stdout.write(
+    [`PARITY ${tool} ${name} ${verdict} (${times})`, ...found.slice(0, SHOWN)].join('\n  ') + '\n',
+  );
+}
+
 async function timed<T>(call: () => Promise<T>): Promise<[T, number]> {
   const start = performance.now();
   const value = await call();
@@ -536,11 +808,7 @@ async function compare(
   } catch (error) {
     found.push(`comparison failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const verdict = found.length === 0 ? 'equal' : `${found.length} differences`;
-  process.stdout.write(
-    [`PARITY ${tool} ${entry.name} ${verdict} (${times})`, ...found.slice(0, SHOWN)].join('\n  ') +
-      '\n',
-  );
+  report(tool, entry.name, times, found);
   return found.length === 0;
 }
 
@@ -566,6 +834,12 @@ describe('map tools: TypeScript and engine', () => {
           ),
       );
       if (!equal) failed.push(`hoi4.map_inspect ${entry.name}`);
+    }
+    for (const entry of planCases) {
+      if (!operations.has('map.plan_operations')) {
+        process.stdout.write(`PARITY hoi4.map_rewrite plan-${entry.name} not built\n`);
+        failed.push(`hoi4.map_rewrite plan-${entry.name}`);
+      } else if (!(await comparePlan(entry))) failed.push(`hoi4.map_rewrite plan-${entry.name}`);
     }
     for (const entry of rewriteCases) {
       const workspace = entry.workspace ?? 'fixture';
