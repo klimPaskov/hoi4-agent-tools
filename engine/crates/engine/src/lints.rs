@@ -393,7 +393,7 @@ fn localisation_group(relative: &str) -> Option<String> {
     Some(language.map_or_else(String::new, |at| stem[at + 2..].to_owned()))
 }
 
-fn duplicates(analysis: &mut Analysis) {
+pub(crate) fn duplicates(analysis: &mut Analysis) {
     let Some(target) = analysis.target_layer() else { return };
     let mut out = Vec::new();
     for &kind in UNIQUE_KINDS.iter().chain(LATER_WINS_KINDS) {

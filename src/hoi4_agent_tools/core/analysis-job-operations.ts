@@ -18,7 +18,12 @@ import { ServiceError } from './result.js';
 const wireResult = z.record(z.string(), z.json());
 
 /** Registers read-only analysis services for durable ordinary and native tasks. */
-export function registerAnalysisJobs(operations: JobOperations, engine: CoreEngine): void {
+export function registerAnalysisJobs(
+  operations: JobOperations,
+  engine: CoreEngine,
+  /** The TypeScript side of the parity comparison. */
+  onNode = false,
+): void {
   const impact = new ImpactAnalyzer(engine);
   const decision = new DecisionAnalyzer(engine);
   const mechanic = new MechanicAnalyzer(engine);
@@ -63,7 +68,7 @@ export function registerAnalysisJobs(operations: JobOperations, engine: CoreEngi
   register(
     'hoi4.impact_inspect',
     impactInspectRequestSchema,
-    (input) => impact.inspect(input),
+    (input) => (onNode ? impact.inspectOnNode(input) : impact.inspect(input)),
     'Tracing cross-system impact',
   );
   register(
@@ -75,19 +80,19 @@ export function registerAnalysisJobs(operations: JobOperations, engine: CoreEngi
   register(
     'hoi4.mechanic_test',
     mechanicTestRequestSchema,
-    (input) => mechanic.test(input),
+    (input) => (onNode ? mechanic.testOnNode(input) : mechanic.test(input)),
     'Testing declared mechanic steps',
   );
   register(
     'hoi4.package_check',
     packageCheckRequestSchema,
-    (input) => packages.check(input),
+    (input) => (onNode ? packages.checkOnNode(input) : packages.check(input)),
     'Checking package connections',
   );
   register(
     'hoi4.scenario_test',
     scenarioTestRequestSchema,
-    (input) => scenarios.test(input),
+    (input) => (onNode ? scenarios.testOnNode(input) : scenarios.test(input)),
     'Running a bounded scenario suite',
   );
 }

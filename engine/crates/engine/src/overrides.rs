@@ -57,13 +57,22 @@ fn read_unit(analysis: &Analysis, file: usize) -> Option<Unit> {
     Some(Unit { definitions, hooks })
 }
 
-fn describe_unloading(analysis: &Analysis, name: &str, defined_in: &BTreeMap<&str, (usize, &Hidden)>) -> String {
-    for (relative, (index, hidden)) in defined_in {
-        let Some(unit) = read_unit(analysis, *index) else { continue };
-        if !unit.definitions.iter().any(|(_, n)| n == name) {
-            continue;
+/// For each name an unloaded scripted file defines, the first such file by path. Each file is read
+/// once: a total conversion leaves thousands of calls and hundreds of unloaded files.
+fn unloaded_definitions<'a>(analysis: &Analysis, defined_in: &BTreeMap<&'a str, (usize, &'a Hidden)>) -> BTreeMap<String, (&'a str, usize, &'a Hidden)> {
+    let mut names = BTreeMap::new();
+    for (&relative, &(index, hidden)) in defined_in {
+        let Some(unit) = read_unit(analysis, index) else { continue };
+        for (_, name) in unit.definitions {
+            names.entry(name).or_insert((relative, index, hidden));
         }
-        let owner = &analysis.workspace.layers[analysis.workspace.files[*index].layer].name;
+    }
+    names
+}
+
+fn describe_unloading(analysis: &Analysis, name: &str, unloaded: &BTreeMap<String, (&str, usize, &Hidden)>) -> String {
+    if let Some(&(relative, index, hidden)) = unloaded.get(name) {
+        let owner = &analysis.workspace.layers[analysis.workspace.files[index].layer].name;
         return match hidden {
             Hidden::ReplacePath { by_layer, path } => {
                 format!("its definition in {owner}:{relative} is unloaded by {}'s replace_path \"{path}\"", analysis.workspace.layers[*by_layer].name)
@@ -251,12 +260,13 @@ pub fn run(analysis: &mut Analysis) {
             defined_in.entry(file.relative.as_str()).or_insert((index, hidden));
         }
     }
+    let unloaded = if analysis.parsed.iter().all(|p| p.unloaded_calls.is_empty()) { BTreeMap::new() } else { unloaded_definitions(analysis, &defined_in) };
     for p in &analysis.parsed {
         for (name, start, end) in &p.unloaded_calls {
             if analysis.index.contains(Kind::ScriptedEffect, name) || analysis.index.contains(Kind::ScriptedTrigger, name) {
                 continue;
             }
-            let why = describe_unloading(analysis, name, &defined_in);
+            let why = describe_unloading(analysis, name, &unloaded);
             let mut f = analysis.finding(
                 "OVERRIDE_BREAKS_REFERENCE",
                 Severity::Error,

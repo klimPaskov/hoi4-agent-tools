@@ -1,6 +1,6 @@
 [package]
 name = "hoi4-reference"
-description = "Reference search ranking and the reference tools (packet P14)"
+description = "Reference search ranking, the reference tools, skills, compatibility checks and the engine-backed inspect tools (packet at5-reference)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,16 @@ publish.workspace = true
 
 [dependencies]
 hoi4-core.workspace = true
+hoi4-engine.workspace = true
+hoi4-syntax.workspace = true
+rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+regex = "1.11"
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true
