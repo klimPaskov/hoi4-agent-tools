@@ -81,7 +81,7 @@ Render validation is scoped to the requested view: folder source placement, omit
 
 Subtechnology cards use the sprite declared by their source GUI slot before any technology-id fallback. Slot-declared textures are included in the bounded asset scan even when no ordinary technology icon references the same file.
 
-`hoi4.tech_render` accepts `folderId` (required for the `folder` view), `technologyId`, `categoryId`, and `targetId`.
+`hoi4.tech_render` accepts `folderId` (required for the `folder` view), `technologyId`, `categoryId`, `targetId` and `relativePath`. With `relativePath` (a technology file or a folder of them, for example `common/technologies/my_mod.txt`) a `folder` render reads technology definitions only from that path instead of indexing the whole game, which turns a multi-minute render of a mod folder into seconds. Technologies defined outside the path are unresolved.
 `technologyId` selects the traced neighbourhood in the `dependencies` and `technology` views and filters the `bonuses`, `grants`, and `unlocks` views.
 `categoryId` filters the `memberships`, `bonuses`, and `grants` views, and `targetId` filters the `unlocks` view.
 `maxNodes` ranges from 1 to 2,000 and defaults to 1,000.
