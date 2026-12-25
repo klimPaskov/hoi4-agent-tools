@@ -925,7 +925,7 @@ fn list_snapshots(cache_root: &Path) -> Result<Vec<StoredSnapshot>, ToolError> {
         let bytes = directory_size(&directory);
         snapshots.push(StoredSnapshot { manifest, directory, bytes });
     }
-    snapshots.sort_by(|left, right| right.manifest.sequence.cmp(&left.manifest.sequence));
+    snapshots.sort_by_key(|snapshot| std::cmp::Reverse(snapshot.manifest.sequence));
     Ok(snapshots)
 }
 

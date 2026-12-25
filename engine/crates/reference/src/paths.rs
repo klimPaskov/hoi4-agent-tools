@@ -55,7 +55,7 @@ pub fn relative(from: &Path, to: &Path) -> String {
         common += 1;
     }
     // Different drives share no root: the answer is the target path itself.
-    if common == 0 && cfg!(windows) && from_parts.first().is_some() && to_parts.first().is_some() {
+    if common == 0 && cfg!(windows) && !from_parts.is_empty() && !to_parts.is_empty() {
         return to_parts.join("/");
     }
     let mut out: Vec<String> = from_parts[common..].iter().map(|_| "..".to_owned()).collect();
