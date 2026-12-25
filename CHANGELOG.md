@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-## 4.24.2 - 2026-12-24
+## 4.25.0 - 2026-12-25
 
-- No change for users. The tools are the same as in 4.24.1.
+- HOI4 Script Extender: the engine check, `hoi4.script_validate`, `hoi4.script_guard` and `hoi4.mod_health` know its on_actions, flags and triggers. They report unknown `hse_` names with the nearest right one, a use without its stub trigger or with a changed stub, a game-changing flag with no fallback, on_action scopes, flags that cancel each other and closed states or borders that nothing opens again. `hoi4.reference_search` and `hoi4.skill` (`script-extender`) say what the extender can do, from a list `npm run hse:abilities -- <abilities.json>` takes over. 16 of its 31 abilities have been seen in the game and 15 are tested without it only.
+- New checks from lines measured in game 1.20.3 (Linux, no DLC; test mods on the bare game, in runs with several countries side by side): `base = constant:` in `ai_will_do` and `common/mtth`, `OWNER.id` as a value, `constant:` in `has_opinion` and `has_railway_level`, an event target as `copy_tag` of a dynamic country, a `var:` target in opinion, relation and `add_to_war` commands, `bonus = constant:` in `add_tech_bonus`, `cancel_border_war` without attacker or defender, a `common/modifiers` file that hides the game's modifiers, and `create_unit` in a country scope.
+- 4.24.2 was prepared and never tagged or published. Its one change, to how a release builds the Apple silicon engine, is part of this version; the tools it describes are those of 4.24.1.
 
 ## 4.24.1 - 2026-12-23
 
