@@ -15,6 +15,7 @@ import {
   FOCUS_NODE_WIDTH_PIXELS,
   FOCUS_VERTICAL_GRID_PIXELS,
 } from './geometry.js';
+import { orthogonalConnector, orthogonalDropPasses } from './quality/orthogonal.js';
 import {
   FOCUS_GRAPH_MAX_DEPTH,
   FOCUS_DIAGNOSTIC_MAX,
@@ -1599,6 +1600,26 @@ function* connectorNodeIntersectionDiagnostics(
       context.work.spend('connector-node intersection comparison');
       if (!focusConnectorPolylineIntersectsRectangle(flattened, focusNodeRectangle(node))) continue;
       intersectionCount += 1;
+    }
+    // The finding follows the line the game draws; the count above stays the placement heuristic,
+    // which compares curves.
+    const drawn = orthogonalConnector(
+      { id: edge.parentId, x: edge.parent.x, y: edge.parent.y },
+      { id: edge.childId, x: edge.child.x, y: edge.child.y },
+    );
+    let first = 0;
+    let last = nodesByY.length;
+    while (first < last) {
+      const middle = Math.floor((first + last) / 2);
+      if (nodesByY[middle]!.y <= drawn.parentY) first = middle + 1;
+      else last = middle;
+    }
+    for (let index = first; index < nodesByY.length; index += 1) {
+      const node = nodesByY[index]!;
+      if (node.y >= drawn.childY) break;
+      context.work.spend('connector-node intersection comparison');
+      if (node.id === edge.parentId || node.id === edge.childId) continue;
+      if (!orthogonalDropPasses(drawn, node)) continue;
       const focus = context.focuses.get(node.id);
       context.diagnostics.push({
         code: 'FOCUS_LAYOUT_CONNECTOR_THROUGH_NODE',

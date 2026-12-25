@@ -64,6 +64,21 @@ export function orthogonalConnector(
   };
 }
 
+/**
+ * Whether the game's connector runs through a focus. The stem and the bar stay between the rows, so
+ * only the long vertical in the child's column can meet another plaque, in the rows between the two.
+ */
+export function orthogonalDropPasses(
+  connector: Pick<OrthogonalConnector, 'childX' | 'parentY' | 'childY'>,
+  node: { x: number; y: number },
+): boolean {
+  return (
+    node.y > connector.parentY &&
+    node.y < connector.childY &&
+    Math.abs(node.x - connector.childX) < ORTHOGONAL_STEM_CLEARANCE
+  );
+}
+
 function intersection(left: readonly string[], right: ReadonlySet<string>): string[] {
   return left.filter((value) => right.has(value));
 }
@@ -192,7 +207,7 @@ export function measureOrthogonalConnectors(graph: QualityGraph): OrthogonalMeas
       for (const node of nodesByRow.get(row) ?? []) {
         if (!spend()) break;
         if (node.id === connector.parent || node.id === connector.child) continue;
-        if (Math.abs(node.x - connector.childX) >= ORTHOGONAL_STEM_CLEARANCE) continue;
+        if (!orthogonalDropPasses(connector, { x: node.x, y: row })) continue;
         const inOwnBundle = (bundleIdsOfEdge[index] ?? []).some((bundleIndex) =>
           bundleMembers[bundleIndex]!.has(node.id),
         );

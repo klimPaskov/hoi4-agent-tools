@@ -149,3 +149,21 @@ describe('asynchronous compact focus planning', () => {
     expect(matchedCandidateBoundary).toBe(true);
   });
 });
+
+describe('connector through focus finding (#253)', () => {
+  const found = (bx: number, by: number) =>
+    layoutFocusTree(
+      focusPlan([
+        focusNode('a', 34, 4),
+        focusNode('b', bx, by, 'a'),
+        focusNode('c', 38, 5),
+        focusNode('d', 36, 6, 'a'),
+      ]),
+    ).diagnostics.filter(({ code }) => code === 'FOCUS_LAYOUT_CONNECTOR_THROUGH_NODE');
+
+  it('follows the line the game draws: across under the parent, then down the child column', () => {
+    expect(found(34, 5)).toEqual([]);
+    expect(found(35, 5)).toEqual([]);
+    expect(found(36, 5)).toHaveLength(1);
+  });
+});

@@ -1,0 +1,1 @@
+- `FOCUS_LAYOUT_CONNECTOR_THROUGH_NODE` follows the connector the game draws (across under the parent, then down the child's column), so it no longer reports focuses that the line only passes beside (#253).
