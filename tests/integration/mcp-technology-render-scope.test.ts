@@ -134,7 +134,9 @@ describe('hoi4.tech_render relativePath scope', () => {
     const read = await client.readResource({ uri: svgArtifact!.uri });
     const svg = (read.contents[0] as { text: string }).text;
     expect(svg).not.toContain('GENERATED ANALYSIS LAYOUT');
-    expect(svg).not.toContain('missing sprite');
+    // The reason an icon did not resolve stays in the tile tooltip, not in the picture.
+    expect(svg).toContain('icon: missing sprite');
+    expect(svg.replaceAll(/<title>[^<]*<\/title>/gu, '')).not.toContain('missing sprite');
     expect(svg).toContain('data-icon-placeholder="true"');
     const width = Number(/<svg[^>]* width="(\d+)"/u.exec(svg)![1]);
     // The heading is a glyph path, so its right edge is the largest x in the first text group.
