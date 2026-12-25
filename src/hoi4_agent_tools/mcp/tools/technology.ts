@@ -173,7 +173,7 @@ export const technologyTaskTools = [
     name: 'hoi4.tech_render',
     title: 'Preview technology trees',
     description:
-      'Preview technology folders and doctrines with their icons, item sizes and year guides. Show dependencies, bonuses, grants, unlocks or unresolved references as JSON, SVG and PNG. Example: {"view":"folder","folderId":"my_folder"}. Images are linked artifacts.',
+      'Preview technology folders, doctrines and their dependencies, unlocks and references as JSON, SVG and PNG. Example: {"view":"folder","folderId":"my_folder"}. Images are linked artifacts.',
     inputSchema: renderInputSchema,
     outputSchema: renderOutputSchema,
     annotations: readOnlyTechnologyTool,
