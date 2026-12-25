@@ -20,6 +20,11 @@ import { errorResult, toolResult } from '../../src/hoi4_agent_tools/core/operati
 import { sharedResidentEngine } from '../../src/hoi4_agent_tools/core/resident-engine.js';
 import { ServiceError } from '../../src/hoi4_agent_tools/core/result.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
+import { parseClausewitz } from '../../src/hoi4_agent_tools/core/source/index.js';
+import {
+  importContinuousFocusPalettes,
+  importFocusTrees,
+} from '../../src/hoi4_agent_tools/focus/importer.js';
 import { createMcpServer } from '../../src/hoi4_agent_tools/mcp/server/create.js';
 import {
   focusInspectRequestSchema,
@@ -47,6 +52,35 @@ interface Case {
   args: Record<string, unknown>;
   /** The refusal code the case is meant to provoke. */
   refusal?: string;
+  /** Sources only this case has. */
+  files?: Record<string, string>;
+  /** The `plan` argument: the tree or palette as imported from a source, then edited. */
+  plan?: PlanArgument;
+}
+
+interface PlanArgument {
+  from: string;
+  id: string;
+  edit?: (plan: EditablePlan) => void;
+}
+
+interface EditableFocus {
+  id: string;
+  position: { mode: string; x?: number; y?: number; pinned: boolean };
+  prerequisites: { groups: { focusIds: string[] }[] };
+  mutuallyExclusive: string[];
+  icons: { sprite: string }[];
+  localisation: { titleKey: string; descriptionKey: string };
+  rawPassthrough: unknown[];
+  sourceLocation?: unknown;
+}
+
+interface EditablePlan {
+  id: string;
+  focuses: EditableFocus[];
+  entryFocusIds?: string[];
+  rawPassthrough: unknown[];
+  provenance: { sourcePath: string; sourceHash: string; importedPlanHash: string };
 }
 
 const smallTree = (id: string, prefix: string): string => `focus_tree = {
@@ -83,12 +117,54 @@ const render = (name: string, args: Record<string, unknown>, refusal?: string): 
   args: { relativePath: FILE, ...args },
   ...(refusal === undefined ? {} : { refusal }),
 });
-const rewrite = (name: string, args: Record<string, unknown>, refusal?: string): Case => ({
+const rewrite = (
+  name: string,
+  args: Record<string, unknown>,
+  extra: Pick<Case, 'plan' | 'refusal' | 'files'> = {},
+): Case => ({
   tool: 'focus_rewrite',
   name,
   args: { relativePath: SMALL, ...args },
-  ...(refusal === undefined ? {} : { refusal }),
+  ...extra,
 });
+
+const small = (edit?: (plan: EditablePlan) => void): PlanArgument => ({
+  from: SMALL,
+  id: 'parity_small_tree',
+  ...(edit === undefined ? {} : { edit }),
+});
+const palette = (edit?: (plan: EditablePlan) => void): PlanArgument => ({
+  from: PALETTES,
+  id: 'parity_palette_a',
+  ...(edit === undefined ? {} : { edit }),
+});
+const focusOf = (plan: EditablePlan, id: string): EditableFocus => {
+  const found = plan.focuses.find((focus) => focus.id === id);
+  if (found === undefined) throw new Error(`fixture focus ${id} is missing`);
+  return found;
+};
+const moveLeft = (plan: EditablePlan) => {
+  focusOf(plan, 'ps_left').position = { mode: 'fixed', x: -1, y: 1, pinned: false };
+};
+const addFocus = (plan: EditablePlan) => {
+  const added = structuredClone(focusOf(plan, 'ps_left'));
+  added.id = 'ps_new';
+  added.position = { mode: 'auto', pinned: false };
+  added.mutuallyExclusive = [];
+  added.localisation = { titleKey: 'ps_new', descriptionKey: 'ps_new_desc' };
+  delete added.sourceLocation;
+  plan.focuses.push(added);
+};
+const removeRight = (plan: EditablePlan) => {
+  plan.focuses = plan.focuses.filter((focus) => focus.id !== 'ps_right');
+  focusOf(plan, 'ps_left').mutuallyExclusive = [];
+};
+const rename = (id: string) => (plan: EditablePlan) => {
+  plan.id = id;
+};
+const RAW_ENTRY = { kind: 'assignment', key: 'parity_raw', order: 99, text: 'parity_raw = yes' };
+const COMMENTED = 'common/national_focus/parity_commented.txt';
+const SIDECAR = 'common/national_focus/parity_sidecar.txt';
 
 const CASES: readonly Case[] = [
   inspect('all trees', {}),
@@ -154,11 +230,8 @@ const CASES: readonly Case[] = [
     { relativePath: 'common/national_focus/no.txt' },
     'FOCUS_SOURCE_NOT_FOUND',
   ),
-  render(
-    'crop without png',
-    { png: false, cropFocusIds: ['ps_left'], relativePath: SMALL },
-    'FOCUS_CROP_REQUIRES_RASTER',
-  ),
+  // The input schema refuses this before FOCUS_CROP_REQUIRES_RASTER can.
+  render('crop without png', { png: false, cropFocusIds: ['ps_left'], relativePath: SMALL }),
   render(
     'unknown crop focus',
     { relativePath: SMALL, cropFocusIds: ['nobody'] },
@@ -170,59 +243,174 @@ const CASES: readonly Case[] = [
     'CONTINUOUS_FOCUS_PALETTE_ID_REQUIRED',
   ),
 
-  rewrite('authored unchanged', {}),
-  rewrite('authored with sidecar', { relativePath: FILE, treeId: TREE }),
-  rewrite('compact', { layoutMode: 'compact' }),
-  rewrite('compact selection', { layoutMode: 'compact', compactFocusIds: ['ps_left'] }),
-  rewrite('compact pinned', { layoutMode: 'compact', pinnedFocusIds: ['ps_left'] }),
-  rewrite('engine', { layoutMode: 'engine' }),
-  rewrite('engine placement', {
-    layoutMode: 'engine',
-    placement: { focusIds: ['ps_right'], anchorId: 'ps_right', preferSide: 'right' },
+  inspect('broken sidecar', { relativePath: SIDECAR }, 'FOCUS_PLANNING_SIDECAR_INVALID'),
+
+  rewrite('authored unchanged', {}, { plan: small() }),
+  rewrite('authored moved focus', {}, { plan: small(moveLeft) }),
+  rewrite('authored added focus', {}, { plan: small(addFocus) }),
+  rewrite('authored removed focus', {}, { plan: small(removeRight) }),
+  rewrite(
+    'authored new file',
+    { relativePath: 'common/national_focus/parity_new.txt', createIfMissing: true },
+    { plan: small(rename('parity_new_tree')) },
+  ),
+  rewrite('compact with plan', { layoutMode: 'compact' }, { plan: small() }),
+  rewrite('compact', { layoutMode: 'compact', treeId: 'parity_small_tree' }),
+  rewrite('compact selection', {
+    layoutMode: 'compact',
+    treeId: 'parity_small_tree',
+    compactFocusIds: ['ps_left'],
   }),
-  rewrite('answer before check', { answerBeforeCheck: true }),
-  rewrite('continuous', { mode: 'continuous', relativePath: CONTINUOUS }),
+  rewrite('compact pinned', {
+    layoutMode: 'compact',
+    treeId: 'parity_small_tree',
+    pinnedFocusIds: ['ps_left'],
+  }),
+  rewrite('compact large tree', { layoutMode: 'compact', relativePath: FILE, treeId: TREE }),
+  rewrite('engine', { layoutMode: 'engine', treeId: 'parity_small_tree' }),
+  rewrite(
+    'authored placement',
+    { placement: { focusIds: ['ps_new'], anchorId: 'ps_new', preferSide: 'right' } },
+    { plan: small(addFocus) },
+  ),
+  rewrite('answer before check', { answerBeforeCheck: true }, { plan: small(moveLeft) }),
+  rewrite(
+    'continuous unchanged',
+    { mode: 'continuous', relativePath: PALETTES },
+    { plan: palette() },
+  ),
+  rewrite(
+    'continuous changed icon',
+    { mode: 'continuous', relativePath: PALETTES },
+    {
+      plan: palette((plan) => {
+        plan.focuses[0]!.icons = [{ ...plan.focuses[0]!.icons[0]!, sprite: 'GFX_other' }];
+      }),
+    },
+  ),
   rewrite(
     'unknown file',
-    { relativePath: 'common/national_focus/no.txt' },
-    'FOCUS_SOURCE_NOT_FOUND',
+    {
+      relativePath: 'common/national_focus/no.txt',
+      layoutMode: 'compact',
+      treeId: 'parity_small_tree',
+    },
+    { refusal: 'FOCUS_SOURCE_NOT_FOUND' },
   ),
-  rewrite('tree id required', { relativePath: MULTI }, 'FOCUS_TREE_ID_REQUIRED'),
-  rewrite('unknown tree', { treeId: 'no_tree' }, 'FOCUS_TREE_NOT_FOUND'),
+  rewrite(
+    'unknown tree',
+    { layoutMode: 'compact', treeId: 'no_tree' },
+    { refusal: 'FOCUS_TREE_NOT_FOUND' },
+  ),
   rewrite(
     'path outside focus roots',
     { relativePath: 'common/decisions/synthetic_acceptance.txt', createIfMissing: true },
-    'FOCUS_SOURCE_PATH_INVALID',
+    { plan: small(), refusal: 'FOCUS_SOURCE_PATH_INVALID' },
   ),
   rewrite(
     'create on existing source',
     { createIfMissing: true },
-    'FOCUS_CREATE_REQUIRES_NEW_SOURCE',
+    { plan: small(rename('parity_other')), refusal: 'FOCUS_CREATE_REQUIRES_NEW_SOURCE' },
+  ),
+  rewrite(
+    'source changed since the plan',
+    {},
+    {
+      plan: small((plan) => {
+        moveLeft(plan);
+        plan.provenance.sourceHash = '0'.repeat(64);
+        plan.provenance.importedPlanHash = '1'.repeat(64);
+      }),
+      refusal: 'FOCUS_SOURCE_CHANGED_SINCE_PLAN',
+    },
+  ),
+  rewrite(
+    'raw tree field',
+    {},
+    {
+      plan: small((plan) => plan.rawPassthrough.push(RAW_ENTRY)),
+      refusal: 'FOCUS_UNSAFE_RAW_TREE_REWRITE',
+    },
+  ),
+  rewrite(
+    'raw focus field',
+    {},
+    {
+      plan: small((plan) => focusOf(plan, 'ps_left').rawPassthrough.push(RAW_ENTRY)),
+      refusal: 'FOCUS_UNSAFE_RAW_FIELD_REWRITE',
+    },
+  ),
+  rewrite(
+    'commented prerequisite',
+    { relativePath: COMMENTED },
+    {
+      files: {
+        [COMMENTED]: smallTree('parity_commented', 'pc').replace(
+          'prerequisite = { focus = pc_root }',
+          'prerequisite = { focus = pc_root # why\n }',
+        ),
+      },
+      plan: {
+        from: COMMENTED,
+        id: 'parity_commented',
+        edit: (plan) => {
+          focusOf(plan, 'pc_left').prerequisites.groups[0]!.focusIds = ['pc_right'];
+        },
+      },
+      refusal: 'FOCUS_UNSAFE_COMMENTED_REWRITE',
+    },
+  ),
+  rewrite(
+    'placement of an unknown focus',
+    { layoutMode: 'engine', treeId: 'parity_small_tree', placement: { focusIds: ['nobody'] } },
+    { refusal: 'FOCUS_PLACEMENT_INVALID' },
   ),
   rewrite(
     'compact unknown selection',
-    { layoutMode: 'compact', compactFocusIds: ['nobody'] },
-    'FOCUS_COMPACT_SELECTION_UNKNOWN',
+    { layoutMode: 'compact', treeId: 'parity_small_tree', compactFocusIds: ['nobody'] },
+    { refusal: 'FOCUS_COMPACT_SELECTION_UNKNOWN' },
   ),
   rewrite(
     'compact unknown symmetry',
     {
       layoutMode: 'compact',
+      treeId: 'parity_small_tree',
       symmetryGroups: [
         { centerFocusId: 'ps_root', pairs: [{ leftFocusId: 'no_a', rightFocusId: 'no_b' }] },
       ],
     },
-    'FOCUS_COMPACT_SYMMETRY_UNKNOWN',
+    { refusal: 'FOCUS_COMPACT_SYMMETRY_UNKNOWN' },
+  ),
+  rewrite(
+    'compact symmetry focus twice',
+    {
+      layoutMode: 'compact',
+      treeId: 'parity_small_tree',
+      symmetryGroups: [
+        { centerFocusId: 'ps_root', pairs: [{ leftFocusId: 'ps_left', rightFocusId: 'ps_left' }] },
+      ],
+    },
+    { refusal: 'FOCUS_COMPACT_SYMMETRY_DUPLICATE' },
   ),
   rewrite(
     'continuous path invalid',
-    { mode: 'continuous', relativePath: SMALL },
-    'CONTINUOUS_FOCUS_SOURCE_PATH_INVALID',
+    { mode: 'continuous', createIfMissing: true },
+    { plan: palette(), refusal: 'CONTINUOUS_FOCUS_SOURCE_PATH_INVALID' },
   ),
   rewrite(
-    'continuous palette id required',
+    'continuous unknown file',
+    { mode: 'continuous', relativePath: 'common/continuous_focus/no.txt' },
+    { plan: palette(), refusal: 'CONTINUOUS_FOCUS_SOURCE_NOT_FOUND' },
+  ),
+  rewrite(
+    'continuous unknown palette',
     { mode: 'continuous', relativePath: PALETTES },
-    'CONTINUOUS_FOCUS_PALETTE_ID_REQUIRED',
+    { plan: palette(rename('no_palette')), refusal: 'CONTINUOUS_FOCUS_PALETTE_NOT_FOUND' },
+  ),
+  rewrite(
+    'continuous create on existing source',
+    { mode: 'continuous', relativePath: PALETTES, createIfMissing: true },
+    { plan: palette(rename('no_palette')), refusal: 'CONTINUOUS_FOCUS_CREATE_REQUIRES_NEW_SOURCE' },
   ),
 ];
 
@@ -238,7 +426,7 @@ afterAll(async () => {
 });
 
 /** A fresh copy of the fixture mod with the extra synthetic sources, and a server on it. */
-async function side() {
+async function side(item: Case) {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'hoi4-focus-parity-'));
   cleanup.push(temporary);
   const mod = path.join(temporary, 'mod');
@@ -260,6 +448,13 @@ async function side() {
       )
       .join(''),
   );
+  // Read by the sidecar case alone: every other inspect of all files would refuse it too.
+  if (item.args.relativePath === SIDECAR) {
+    await write(SIDECAR, smallTree('parity_sidecar', 'pd'));
+    await write(SIDECAR.replace('.txt', '.focus-plan.json'), '{');
+  }
+  for (const [relativePath, text] of Object.entries(item.files ?? {}))
+    await write(relativePath, text);
   const engine = new CoreEngine(
     await WorkspaceResolver.create(
       serverConfigurationSchema.parse({
@@ -292,6 +487,23 @@ async function sourceAfter(on: Side, item: Case): Promise<string | undefined> {
   }
 }
 
+/** The arguments of a case on one side, with the plan read from that side's source. */
+async function argumentsOf(on: Side, item: Case): Promise<Record<string, unknown>> {
+  const args = { workspaceId: WORKSPACE, ...item.args };
+  if (item.plan === undefined) return args;
+  const { from, id, edit } = item.plan;
+  const bytes = await readFile(path.join(on.mod, ...from.split('/')));
+  const document = parseClausewitz(bytes, `mod:${from}`);
+  const plans: readonly { id: string }[] = from.startsWith('common/continuous_focus/')
+    ? importContinuousFocusPalettes(document).continuousFocusPalettes
+    : importFocusTrees(document).plans;
+  const found = plans.find((plan) => plan.id === id);
+  if (found === undefined) throw new Error(`fixture plan ${id} is missing`);
+  const plan = structuredClone(found) as unknown as EditablePlan;
+  edit?.(plan);
+  return { ...args, plan };
+}
+
 async function typescriptAnswer(on: Side, item: Case): Promise<Answer> {
   const server = createMcpServer(on.engine);
   const client = new Client({ name: 'focus-parity', version: '1.0.0' });
@@ -299,11 +511,9 @@ async function typescriptAnswer(on: Side, item: Case): Promise<Answer> {
   await server.connect(serverTransport);
   await client.connect(clientTransport);
   try {
+    const args = await argumentsOf(on, item);
     const started = performance.now();
-    const answer = await client.callTool({
-      name: `hoi4.${item.tool}`,
-      arguments: { workspaceId: WORKSPACE, ...item.args },
-    });
+    const answer = await client.callTool({ name: `hoi4.${item.tool}`, arguments: args });
     const milliseconds = performance.now() - started;
     const source = await sourceAfter(on, item);
     return {
@@ -320,10 +530,15 @@ async function typescriptAnswer(on: Side, item: Case): Promise<Answer> {
 /** The engine answer, shaped as the server shapes it, or `undefined` without the operation. */
 async function rustAnswer(on: Side, item: Case): Promise<Answer> {
   const workspace = on.engine.resolver.get(WORKSPACE, undefined);
-  const parsed = SCHEMAS[item.tool].parse({ workspaceId: WORKSPACE, ...item.args });
+  const checked = SCHEMAS[item.tool].safeParse(await argumentsOf(on, item));
+  if (!checked.success)
+    return {
+      value: { status: 'refused by the input schema', issues: checked.error.issues },
+      milliseconds: 0,
+    };
   const started = performance.now();
   const outcome = await sharedResidentEngine().request(`tool.${item.tool}`, {
-    arguments: parsed,
+    arguments: checked.data,
     workspace,
     toolVersion: PACKAGE_VERSION,
   });
@@ -401,8 +616,8 @@ describe('focus tools, TypeScript against Rust', () => {
         failed.push(`${label}: not built`);
         continue;
       }
-      const typescript = await side();
-      const rust = await side();
+      const typescript = await side(item);
+      const rust = await side(item);
       const expected = await typescriptAnswer(typescript, item);
       const actual = await rustAnswer(rust, item);
       const found: string[] = [];
