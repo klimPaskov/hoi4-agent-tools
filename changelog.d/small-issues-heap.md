@@ -1,0 +1,1 @@
+- `HOI4_AGENT_JOB_WORKER_MAX_HEAP_MIB` sets the heap of job workers for one client and overrides `jobWorkerMaxHeapMiB`, so a server without a configuration file can lower or raise it (#356). The documentation now states the real default, a quarter of physical memory from 2,048 to 8,192 MiB.

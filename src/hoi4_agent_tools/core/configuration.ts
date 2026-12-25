@@ -184,7 +184,7 @@ export const serverConfigurationSchema = z
       .default([]),
     /** A stdio server with no client traffic or open request for this long exits; 0 never. */
     stdioIdleExitMinutes: z.number().int().min(0).max(10_080).default(0),
-    /** V8 heap ceiling for each job worker in MiB; unset keeps Node's default. */
+    /** V8 heap ceiling for each job worker in MiB; unset takes a quarter of RAM, 2048 to 8192. */
     jobWorkerMaxHeapMiB: z.number().int().min(256).max(65_536).optional(),
     /**
      * A job worker stays warm this many seconds after a job, so the next job reuses its loaded

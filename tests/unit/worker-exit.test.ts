@@ -12,6 +12,7 @@ import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js'
 import {
   classifyWorkerExit,
   defaultWorkerHeapMiB,
+  workerHeapMiB,
   workerErrorMarker,
   type WorkerExitEvidence,
 } from '../../src/hoi4_agent_tools/core/worker-exit.js';
@@ -105,6 +106,16 @@ describe('worker exit classification', () => {
     expect(defaultWorkerHeapMiB(16 * gib)).toBe(4096);
     expect(defaultWorkerHeapMiB(32 * gib)).toBe(8192);
     expect(defaultWorkerHeapMiB(256 * gib)).toBe(8192);
+  });
+
+  it('takes the worker heap from the variable, then the configuration, then the default', () => {
+    const gib = 1024 ** 3;
+    expect(workerHeapMiB(6000, '1024', 32 * gib)).toBe(1024);
+    expect(workerHeapMiB(6000, '12000', 32 * gib)).toBe(12000);
+    expect(workerHeapMiB(6000, '', 32 * gib)).toBe(6000);
+    expect(workerHeapMiB(undefined, '', 32 * gib)).toBe(8192);
+    for (const invalid of ['128', '70000', '1.5', 'lots'])
+      expect(() => workerHeapMiB(6000, invalid)).toThrow('HOI4_AGENT_JOB_WORKER_MAX_HEAP_MIB');
   });
 });
 

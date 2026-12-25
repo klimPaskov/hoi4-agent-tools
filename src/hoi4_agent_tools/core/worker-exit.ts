@@ -1,4 +1,5 @@
 import { totalmem } from 'node:os';
+import { ServiceError } from './result.js';
 
 /** What a worker process reported when the operating system ended it. */
 export interface WorkerExitEvidence {
@@ -72,7 +73,7 @@ export function classifyWorkerExit(evidence: WorkerExitEvidence): WorkerExitRepo
       cause: 'heap_out_of_memory',
       message: `The worker exhausted its V8 heap limit${
         evidence.heapLimitMiB === undefined ? '' : ` of ${evidence.heapLimitMiB} MiB`
-      } (${status}); narrow the request or raise jobWorkerMaxHeapMiB`,
+      } (${status}); narrow the request or raise jobWorkerMaxHeapMiB or HOI4_AGENT_JOB_WORKER_MAX_HEAP_MIB`,
     };
   if (NATIVE_OOM.test(evidence.stderrTail))
     return {
@@ -115,4 +116,26 @@ const MAXIMUM_DEFAULT_HEAP_MIB = 8_192;
 export function defaultWorkerHeapMiB(physicalBytes: number = totalmem()): number {
   const quarter = Math.floor(physicalBytes / MIB / 4);
   return Math.min(MAXIMUM_DEFAULT_HEAP_MIB, Math.max(MINIMUM_DEFAULT_HEAP_MIB, quarter));
+}
+
+export const WORKER_HEAP_ENV = 'HOI4_AGENT_JOB_WORKER_MAX_HEAP_MIB';
+
+/**
+ * The heap ceiling a job worker starts with: the environment variable of this client, then the
+ * configured `jobWorkerMaxHeapMiB`, then the default for this machine.
+ */
+export function workerHeapMiB(
+  configured: number | undefined,
+  override: string | undefined = process.env[WORKER_HEAP_ENV],
+  physicalBytes?: number,
+): number {
+  if (override === undefined || override.trim() === '')
+    return configured ?? defaultWorkerHeapMiB(physicalBytes);
+  const mib = Number(override);
+  if (!Number.isInteger(mib) || mib < 256 || mib > 65_536)
+    throw new ServiceError(
+      'CONFIG_INVALID',
+      `${WORKER_HEAP_ENV} must be a whole number of MiB from 256 to 65536`,
+    );
+  return mib;
 }
