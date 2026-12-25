@@ -141,7 +141,7 @@ beforeAll(async () => {
     { id: 'locked', files: LOCKED },
     { id: 'badlock', files: { '.hoi4-mod-setup/install.lock.json': 'not json' } },
     { id: 'emptylock', files: { '.hoi4-mod-setup/install.lock.json': '{}' } },
-    { id: 'badtext', files: { [WIKI]: Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]) } },
+    { id: 'badtext', files: { [WIKI]: Buffer.from([0xff, 0xfe, 0x23]) } },
   ]);
   operations = await engineOperations();
 }, 120_000);
@@ -476,7 +476,7 @@ describe('reference tools, TypeScript against the engine', () => {
       },
       {
         name: 'position outside the selection',
-        args: { ...nested, keyPath: [{ key: 'if' }], fromLine: 1 },
+        args: { ...long, keyPath: [{ index: 5 }], fromLine: 5 },
         refusal: 'SOURCE_POSITION_OUTSIDE_SELECTION',
       },
       {
