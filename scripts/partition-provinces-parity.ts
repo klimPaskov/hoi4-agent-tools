@@ -16,7 +16,10 @@ import path from 'node:path';
 import { ServiceError } from '../src/hoi4_agent_tools/core/result.js';
 import { smoothDiagonalContacts } from '../src/hoi4_agent_tools/map/partition-fields.js';
 import type { PartitionFields } from '../src/hoi4_agent_tools/map/partition-fields.js';
-import { buildProvinceGraph, provinceEdgeCosts } from '../src/hoi4_agent_tools/map/partition-graph.js';
+import {
+  buildProvinceGraph,
+  provinceEdgeCosts,
+} from '../src/hoi4_agent_tools/map/partition-graph.js';
 import { clusterProvinces } from '../src/hoi4_agent_tools/map/partition-groups.js';
 import {
   buildBarrierField,
@@ -103,7 +106,8 @@ function syntheticFields(spec: WorldSpec): PartitionFields {
         const limit = 240 + (h(x >> 2, y >> 2, 1) & 31);
         const a = (x - cx) ** 2 * ry ** 2 + (y - cy) ** 2 * rx ** 2;
         const b = (x - bx) ** 2 * bry ** 2 + (y - by) ** 2 * brx ** 2;
-        let k = a * 256 < rx ** 2 * ry ** 2 * limit || b * 256 < brx ** 2 * bry ** 2 * limit ? 1 : 0;
+        let k =
+          a * 256 < rx ** 2 * ry ** 2 * limit || b * 256 < brx ** 2 * bry ** 2 * limit ? 1 : 0;
         if (k === 1 && spec.lake && (x - lakeX) ** 2 + (y - cy) ** 2 <= lakeR ** 2) k = 2;
         if (k === 1 && spec.strait && y >= strait && y < strait + 10) k = 0;
         kind[p] = k;
@@ -116,7 +120,7 @@ function syntheticFields(spec: WorldSpec): PartitionFields {
       if (spec.regionIds) regionId[p] = x < Math.floor(width / 2) ? 1 : 2;
       if (kind[p] !== 1) continue;
       if (spec.river) {
-        const river = Math.floor((width * 45) / 100) + (Math.abs((y * 3) % 24 - 12) - 6);
+        const river = Math.floor((width * 45) / 100) + (Math.abs(((y * 3) % 24) - 12) - 6);
         riverDistance[p] = Math.min(255, Math.abs(x - river));
       }
       const r = h(x >> 3, y >> 3, 2);
@@ -186,7 +190,9 @@ function resolved(spec: WorldSpec) {
   });
 }
 
-function refusal(action: () => unknown): { code: string; message: string; details: unknown } | null {
+function refusal(
+  action: () => unknown,
+): { code: string; message: string; details: unknown } | null {
   try {
     action();
   } catch (error) {
@@ -197,7 +203,9 @@ function refusal(action: () => unknown): { code: string; message: string; detail
   return null;
 }
 
-const world = (over: Partial<WorldSpec> & Pick<WorldSpec, 'width' | 'height' | 'seed'>): WorldSpec => ({
+const world = (
+  over: Partial<WorldSpec> & Pick<WorldSpec, 'width' | 'height' | 'seed'>,
+): WorldSpec => ({
   landPixels: 300,
   seaPixels: 1_500,
   river: true,
@@ -234,7 +242,13 @@ const CASES: Array<{ name: string; spec: WorldSpec }> = [
       height: 144,
       seed: 11,
       wall: true,
-      tuning: { barrierStrength: 35, areaByRow: [[0, 1], [1, 2]] },
+      tuning: {
+        barrierStrength: 35,
+        areaByRow: [
+          [0, 1],
+          [1, 2],
+        ],
+      },
     }),
   },
   {
@@ -338,7 +352,14 @@ async function main(): Promise<void> {
       {
         label: 'land-fractional',
         members: land,
-        options: { min: 2.5, target: 5.5, max: 11.5, lambda: 5, hardBarrier: 0.4, unlikeGround: 0.3 },
+        options: {
+          min: 2.5,
+          target: 5.5,
+          max: 11.5,
+          lambda: 5,
+          hardBarrier: 0.4,
+          unlikeGround: 0.3,
+        },
         hooks: { label: (id: number) => (id * 7) % 3 },
       },
       {
@@ -433,7 +454,11 @@ async function main(): Promise<void> {
     }),
     1,
   );
-  refuse('checkerboard', world({ width: 1_024, height: 512, seed: 1, mode: 'checker', river: false }), 1);
+  refuse(
+    'checkerboard',
+    world({ width: 1_024, height: 512, seed: 1, mode: 'checker', river: false }),
+    1,
+  );
   await writeFile(
     path.join(directory, 'standalone.json'),
     `${JSON.stringify({ statistics, refusals })}\n`,

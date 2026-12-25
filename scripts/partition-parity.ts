@@ -463,8 +463,7 @@ function geographyModel(): GeographyModelInput {
   // A lake inside the east region.
   for (let y = 100; y < 120; y++) for (let x = 380; x < 400; x++) kind[y * width + x] = 2;
   const heights = new Uint8Array(width * height).fill(89);
-  for (let p = 0; p < heights.length; p++)
-    if (kind[p] === 1) heights[p] = 100 + ((p * 7) % 60);
+  for (let p = 0; p < heights.length; p++) if (kind[p] === 1) heights[p] = 100 + ((p * 7) % 60);
   const base = partitionFieldsFromBitmaps({ width, height, kind, heights });
   for (const stripRows of [undefined, 64, 37]) {
     const fields = partitionFieldsFromGeography(
@@ -679,7 +678,16 @@ function geographyModel(): GeographyModelInput {
     ['strength-90', { barrierStrength: 90 }, base],
     ['strait-2', { narrowStraitPx: 2 }, base],
     ['strait-fraction', { narrowStraitPx: 10.5 }, base],
-    ['by-row-unordered', { areaByRow: [[0.5, 2], [0.4, 1]] }, base],
+    [
+      'by-row-unordered',
+      {
+        areaByRow: [
+          [0.5, 2],
+          [0.4, 1],
+        ],
+      },
+      base,
+    ],
     ['by-row-empty', { areaByRow: [] }, base],
     ['by-row-factor', { areaByRow: [[0.5, 9]] }, base],
   ];

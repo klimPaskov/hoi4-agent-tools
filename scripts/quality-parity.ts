@@ -93,7 +93,9 @@ const hello = await callEngineOperation({
 });
 for (const op of OPS)
   if (!hello.result.ops.includes(op)) {
-    process.stderr.write(`${located.path} does not list ${op}; build the engine from this branch\n`);
+    process.stderr.write(
+      `${located.path} does not list ${op}; build the engine from this branch\n`,
+    );
     process.exit(2);
   }
 
@@ -129,7 +131,9 @@ function differences(left: unknown, right: unknown, at = '$', found: string[] = 
       );
     return found;
   }
-  found.push(`${at}: ${JSON.stringify(left)?.slice(0, 120)} | ${JSON.stringify(right)?.slice(0, 120)}`);
+  found.push(
+    `${at}: ${JSON.stringify(left)?.slice(0, 120)} | ${JSON.stringify(right)?.slice(0, 120)}`,
+  );
   return found;
 }
 
@@ -215,7 +219,7 @@ function peakEnginePrivateBytes(): number | undefined {
       [
         '-NoProfile',
         '-Command',
-        "(Get-Process hoi4-engine -ErrorAction SilentlyContinue | Measure-Object -Property PeakWorkingSet64 -Maximum).Maximum",
+        '(Get-Process hoi4-engine -ErrorAction SilentlyContinue | Measure-Object -Property PeakWorkingSet64 -Maximum).Maximum',
       ],
       { encoding: 'utf8' },
     ).trim();
@@ -238,9 +242,7 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
   ) => {
     const [left, typeScriptMs] = await timed(() => typeScript().catch(errorShape));
     const [right, engineMs] = await timed(() =>
-      engineCall(op, framed(extra), payload)
-        .then(engineAnswer)
-        .catch(errorShape),
+      engineCall(op, framed(extra), payload).then(engineAnswer).catch(errorShape),
     );
     const found = differences(plain(left), plain(right));
     results.push({
@@ -254,7 +256,9 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
   const raster = index.raster;
   const width = raster?.width ?? 0;
   const height = raster?.height ?? 0;
-  const owners = [...new Set(index.states.map((state) => state.owner).filter((o) => o !== undefined))];
+  const owners = [
+    ...new Set(index.states.map((state) => state.owner).filter((o) => o !== undefined)),
+  ];
 
   const quality = async (scope: BorderQualityScope | undefined, options: object) => {
     const measured = await measureIndexBorderNaturalness(index, options, scope);
@@ -266,7 +270,11 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
   };
   const qualityCases: [string, BorderQualityScope | undefined, object][] = [
     ['border quality, whole map', undefined, {}],
-    ['border quality, tuned options', undefined, { worstRunLimit: 5, minRunEdges: 20, sampleStride: 4 }],
+    [
+      'border quality, tuned options',
+      undefined,
+      { worstRunLimit: 5, minRunEdges: 20, sampleStride: 4 },
+    ],
     [
       'border quality, box scope',
       { box: { x: 0, y: 0, width: Math.max(1, width >> 1), height: Math.max(1, height >> 1) } },
@@ -303,19 +311,14 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     ['natural lands, bad option', { minProvinces: 0 }],
   ];
   for (const [name, landOptions] of landCases)
-    await record(
-      name,
-      'map.natural_lands',
-      { landOptions },
-      async () => {
-        const computed = await naturalLandsFromIndex(index, landOptions);
-        return {
-          result: computed.result,
-          summary: summarizeNaturalLands(computed.result, computed.skipped),
-          skippedInputs: computed.skipped,
-        };
-      },
-    );
+    await record(name, 'map.natural_lands', { landOptions }, async () => {
+      const computed = await naturalLandsFromIndex(index, landOptions);
+      return {
+        result: computed.result,
+        summary: summarizeNaturalLands(computed.result, computed.skipped),
+        skippedInputs: computed.skipped,
+      };
+    });
 
   const highest = index.definitions.reduce((high, { id }) => Math.max(high, id), 0);
   const firstDefinition = index.definitions.find(({ id }) => id > 0);
@@ -331,7 +334,12 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     { kind: 'province', requestedColor: { r: 1, g: 2, b: 3 } },
     ...(firstDefinition === undefined
       ? []
-      : [{ kind: 'province', requestedColor: { ...firstDefinition.color } } as MapAllocationRequest]),
+      : [
+          {
+            kind: 'province',
+            requestedColor: { ...firstDefinition.color },
+          } as MapAllocationRequest,
+        ]),
   ];
   await record(
     'allocation',
@@ -381,7 +389,9 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
         mode: 'enforce',
         layer: 'state',
         targets: { minNaturalShare: 0.99, maxStraightness: 0.01 },
-        scope: { box: { x: 0, y: 0, width: Math.max(1, width >> 1), height: Math.max(1, height >> 1) } },
+        scope: {
+          box: { x: 0, y: 0, width: Math.max(1, width >> 1), height: Math.max(1, height >> 1) },
+        },
       },
     },
   ];
@@ -393,7 +403,13 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     },
   ];
   const engineRequests = [
-    { operationId: 'op-state', kind: 'assign_territory', mode: 'report', layers: ['state'], enforced: ['state'] },
+    {
+      operationId: 'op-state',
+      kind: 'assign_territory',
+      mode: 'report',
+      layers: ['state'],
+      enforced: ['state'],
+    },
     {
       operationId: 'op-country',
       kind: 'repartition_states',
@@ -409,7 +425,9 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
       layers: ['state'],
       enforced: ['state'],
       overrides: { minNaturalShare: 0.99, maxStraightness: 0.01 },
-      scope: { box: { x: 0, y: 0, width: Math.max(1, width >> 1), height: Math.max(1, height >> 1) } },
+      scope: {
+        box: { x: 0, y: 0, width: Math.max(1, width >> 1), height: Math.max(1, height >> 1) },
+      },
     },
     {
       operationId: 'op-world',
