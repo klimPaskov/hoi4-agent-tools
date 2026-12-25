@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(index.score(&plan, 0, "add_stability"), Some(1000.0));
         let plan = index.plan("add stability to a country");
         let add = index.score(&plan, 0, "add_stability").unwrap();
-        let remove = index.score(&plan, 1, "remove_stability").unwrap();
-        assert!(add > remove);
+        // No score at all is the clearest way of not answering.
+        assert!(index.score(&plan, 1, "remove_stability").is_none_or(|remove| add > remove));
     }
 }

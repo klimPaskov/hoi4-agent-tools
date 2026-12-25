@@ -229,18 +229,19 @@ try {
       record(tallies.impact, `${sample.kind}:${sample.id}`, expected, actual);
     }
     // Errors: unknown symbol, unknown changed file, stale revision.
-    for (const [label, input] of [
-      ['unknown symbol', { symbols: [{ kind: 'focus' as const, id: 'parity_missing_focus' }] }],
+    const refused: Array<[string, Partial<Parameters<typeof impact.inspectOnNode>[0]>]> = [
+      ['unknown symbol', { symbols: [{ kind: 'focus', id: 'parity_missing_focus' }] }],
       ['unknown changed file', { symbols: [], changedFiles: ['mod:common/missing_parity.txt'] }],
       ['stale revision', { symbols: [samples[0]!], expectedRevision: 'f'.repeat(64) }],
-    ] as const) {
+    ];
+    for (const [label, input] of refused) {
       const request = {
         workspaceId: 'parity',
+        symbols: [],
         changedFiles: [],
         scenarioSuites: [],
         refresh: false,
         ...input,
-        ...('symbols' in input ? { symbols: [...input.symbols] } : {}),
       };
       const expected = await settle(() => impact.inspectOnNode(request));
       const actual = await settle(() => impact.inspect(request));
