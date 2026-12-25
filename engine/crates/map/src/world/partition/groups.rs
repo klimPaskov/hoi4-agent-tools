@@ -309,7 +309,8 @@ mod tests {
     use crate::world::partition::graph::{ProvinceGraphInput, build_province_graph};
 
     /// A grid of `cols x rows` square provinces of 4x4 pixels on a `4 * cols` wide raster, all land;
-    /// `river_after_column` puts a full-strength line along the east edge of that column.
+    /// `river_after_column` puts a full-strength line along the east edge of that column and a second
+    /// one along the seam, where the graph joins the last column to the first.
     fn grid(cols: usize, rows: usize, river_after_column: Option<usize>) -> ProvinceGraph {
         let (width, height) = (cols * 4, rows * 4);
         let mut pixel = vec![0i32; width * height];
@@ -318,7 +319,7 @@ mod tests {
             for x in 0..width {
                 pixel[y * width + x] = ((y / 4) * cols + x / 4) as i32;
                 if let Some(c) = river_after_column
-                    && (x == c * 4 + 3 || x == c * 4 + 4)
+                    && (x == c * 4 + 3 || x == c * 4 + 4 || x == 0 || x == width - 1)
                 {
                     barrier[y * width + x] = 255;
                 }

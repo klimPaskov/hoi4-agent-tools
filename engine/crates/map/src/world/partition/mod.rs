@@ -288,8 +288,8 @@ mod tests {
 
     #[test]
     fn refuses_fields_that_do_not_match_the_map_with_the_fields_code() {
-        let kind = vec![1u8; 128 * 64];
-        let fields = partition_fields_from_bitmaps(&PartitionBitmapInput { width: 128, height: 64, kind: &kind, ..Default::default() });
+        let kind = vec![1u8; 256 * 128];
+        let fields = partition_fields_from_bitmaps(&PartitionBitmapInput { width: 256, height: 128, kind: &kind, ..Default::default() });
         let mut short = fields.clone();
         short.slope = vec![0; 4];
         assert_eq!(input(short, None, 7.0, &BASE).unwrap_err().code, "MAP_PARTITION_FIELDS_INVALID");
@@ -445,8 +445,8 @@ mod tests {
 
     #[test]
     fn the_request_entry_refuses_the_tuning_before_the_fields() {
-        let kind = vec![1u8; 128 * 64];
-        let mut fields = partition_fields_from_bitmaps(&PartitionBitmapInput { width: 128, height: 64, kind: &kind, ..Default::default() });
+        let kind = vec![1u8; 256 * 128];
+        let mut fields = partition_fields_from_bitmaps(&PartitionBitmapInput { width: 256, height: 128, kind: &kind, ..Default::default() });
         fields.slope = vec![0; 4];
         let tuning = PartitionTuning { provinces_per_state: Some([9.0, 3.0]), ..Default::default() };
         let error = partition_world_from_request(fields, 7.0, Some(&tuning), &BASE, None).unwrap_err();
