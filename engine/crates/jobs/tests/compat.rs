@@ -10,15 +10,28 @@ use hoi4_jobs::record::{JobRequest, JobScope, JobStatus};
 use hoi4_jobs::store::{JobStore, open_server_state};
 use serde_json::{Map, Value, json};
 
+/// The modes the server gives its state: a checkout and a temporary folder have others.
+fn make_private(path: &Path, mode: u32) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = (path, mode);
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
+    make_private(to, 0o700);
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
         let target = to.join(entry.file_name());
         if entry.file_type().unwrap().is_dir() {
             copy_dir(&entry.path(), &target);
         } else {
-            std::fs::copy(entry.path(), target).unwrap();
+            std::fs::copy(entry.path(), &target).unwrap();
+            make_private(&target, 0o600);
         }
     }
 }
@@ -34,12 +47,6 @@ fn fixture() -> Fixture {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("ts-4.22");
     let root = tempfile::tempdir().unwrap();
     copy_dir(&source, root.path());
-    // A checkout does not keep the private mode the server gives this key.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(root.path().join("journal-hmac.key"), std::fs::Permissions::from_mode(0o600)).unwrap();
-    }
     let meta: Value = serde_json::from_str(&std::fs::read_to_string(root.path().join("ids.json")).unwrap()).unwrap();
     let scope: JobScope = serde_json::from_value(meta["scope"].clone()).unwrap();
     let tool_version = meta["toolVersion"].as_str().unwrap().to_owned();
