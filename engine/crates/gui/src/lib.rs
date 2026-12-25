@@ -5,6 +5,7 @@
 
 pub mod animation_manifest;
 pub mod budget;
+pub mod engine_keys;
 pub mod error;
 pub mod font_catalog;
 pub mod inspection_artifact;

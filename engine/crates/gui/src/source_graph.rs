@@ -2172,3 +2172,136 @@ pub fn build_gui_source_graph(
         diagnostics,
     })
 }
+
+/// One key written on a GUI element, or inside one of its nested blocks, as the game reads it
+/// (`GuiElementKeyUse`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GuiElementKeyUse {
+    /// The element type as written, for example `iconType`.
+    pub element_type: String,
+    pub element_name: String,
+    /// The same location the element's definition records.
+    pub element_location: SourceLocation,
+    /// The keys of the nested blocks that hold this key, outermost first.
+    pub parents: Vec<String>,
+    pub key: String,
+    pub location: SourceLocation,
+    /// Whether the key's value is a block.
+    pub block: bool,
+    /// A bare word (no `= value`) inside a point block such as `size = { width height }`.
+    pub bare_word: bool,
+    /// The value as written without its quotes, when it is not a block.
+    pub value: Option<String>,
+    /// Whether that value is quoted.
+    pub quoted: bool,
+    /// Whether the element stands directly in `guiTypes`, not inside another element.
+    pub top_level: bool,
+}
+
+/// Blocks whose entries are coordinates (`x`/`y` or `width`/`height`).
+pub const GUI_POINT_BLOCK_KEYS: [&str; 7] = ["size", "position", "bordersize", "spacing", "margin", "slotsize", "tilesize"];
+
+struct KeyElement {
+    element_type: String,
+    element_name: String,
+    element_location: SourceLocation,
+    top_level: bool,
+}
+
+impl KeyElement {
+    fn key_use(&self, parents: &[String], key: &str, location: SourceLocation) -> GuiElementKeyUse {
+        GuiElementKeyUse {
+            element_type: self.element_type.clone(),
+            element_name: self.element_name.clone(),
+            element_location: self.element_location.clone(),
+            parents: parents.to_vec(),
+            key: key.to_string(),
+            location,
+            block: false,
+            bare_word: false,
+            value: None,
+            quoted: false,
+            top_level: self.top_level,
+        }
+    }
+}
+
+struct KeyWalk<'w, 't> {
+    text: &'w Text<'t>,
+    uses: Vec<GuiElementKeyUse>,
+}
+
+impl KeyWalk<'_, '_> {
+    fn keys(&mut self, block: &Block<'_>, element: &KeyElement, parents: &mut Vec<String>) {
+        let point_block = parents.last().is_some_and(|parent| GUI_POINT_BLOCK_KEYS.iter().any(|key| key.eq_ignore_ascii_case(parent)));
+        for entry in &block.entries {
+            match entry {
+                Entry::Scalar(scalar) => {
+                    let value = scalar.value.as_ref();
+                    if point_block && !is_plain_number(value.strip_suffix('%').unwrap_or(value)) {
+                        let location = self.text.location(scalar.start, scalar.end, None);
+                        self.uses.push(GuiElementKeyUse { bare_word: true, ..element.key_use(parents, value, location) });
+                    }
+                }
+                Entry::Block(_) => {}
+                Entry::Assignment(assignment) => {
+                    if is_gui_element(assignment, Some(&element.element_type)) {
+                        self.element(assignment, Some(&element.element_type));
+                        continue;
+                    }
+                    let key = assignment.key.value.as_ref();
+                    if key.starts_with('@') {
+                        continue;
+                    }
+                    let location = self.text.location(assignment.key.start, assignment.key.end, None);
+                    let mut found = element.key_use(parents, key, location);
+                    match &assignment.value {
+                        Node::Block(_) => found.block = true,
+                        Node::Scalar(scalar) => {
+                            found.value = Some(scalar.value.to_string());
+                            found.quoted = scalar.quoted;
+                        }
+                    }
+                    self.uses.push(found);
+                    if let Node::Block(child) = &assignment.value {
+                        parents.push(key.to_string());
+                        self.keys(child, element, parents);
+                        parents.pop();
+                    }
+                }
+            }
+        }
+    }
+
+    fn element(&mut self, assignment: &Assignment<'_>, parent_type: Option<&str>) {
+        let Some(block) = as_block(&assignment.value) else { return };
+        let name = block.first_scalar("name").map(|scalar| scalar.value.to_string());
+        let Some(name) = name.filter(|_| is_gui_element(assignment, parent_type)) else {
+            for child in block.assignments() {
+                self.element(child, parent_type);
+            }
+            return;
+        };
+        let element = KeyElement {
+            element_type: assignment.key.value.to_string(),
+            element_location: self.text.assignment_location(assignment, &name),
+            element_name: name,
+            top_level: parent_type.is_none(),
+        };
+        self.keys(block, &element, &mut Vec::new());
+    }
+}
+
+/// `guiElementKeyUses`: every key written on each GUI element of a file, in source order. Nested
+/// elements are walked as elements of their own.
+pub fn gui_element_key_uses(display_path: &str, bytes: &[u8]) -> Vec<GuiElementKeyUse> {
+    let (source, lossy) = decode(bytes);
+    let loss = if lossy { windows_1252_loss(bytes) } else { None };
+    let document = parse_clausewitz_detailed(&source, bytes.len(), loss.as_ref());
+    let text = Text::new(display_path, &source);
+    let mut walk = KeyWalk { text: &text, uses: Vec::new() };
+    for assignment in document.root.assignments() {
+        walk.element(assignment, None);
+    }
+    walk.uses
+}
