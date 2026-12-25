@@ -34,7 +34,7 @@ pub fn land_province_near(base: &GameplayBase, x: f64, y: f64, reach: i64) -> Op
     for radius in 1..=reach {
         for dy in -radius..=radius {
             let yy = py + dy;
-            if yy < 0 || yy >= height {
+            if !(0..height).contains(&yy) {
                 continue;
             }
             // The square ring: whole rows at the top and bottom, two cells on the rows between.

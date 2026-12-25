@@ -96,7 +96,7 @@ fn water_share(base: &GameplayBase, cx: f64, cy: f64, radius: i64) -> f64 {
                 continue;
             }
             let y = js_round(cy + dy as f64) as i64;
-            if y < 0 || y >= height {
+            if !(0..height).contains(&y) {
                 continue;
             }
             let x = ((js_round(cx + dx as f64) as i64 % width) + width) % width;

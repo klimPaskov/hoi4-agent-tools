@@ -8,6 +8,7 @@
 //! An operation kind whose port has not landed yet is refused with `MAP_TOOL_PART_NOT_PORTED`
 //! (the same code `tool.map_inspect` uses), never planned with guessed behavior.
 
+pub mod create_province;
 pub mod localisation;
 pub mod merge;
 pub mod provinces;
@@ -170,7 +171,10 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
         "renumber_map_entity" => {
             renumber::apply_renumber_map_entity(base, changes, op)?;
         }
-        "create_world" | "add_landmass" | "record_world_outputs" | "assign_territory" | "repartition_states" | "split_province" | "create_province" => {
+        "split_province" | "create_province" => {
+            outcome.bounds = create_province::apply_split_province(base, changes, &mut outcome.allocations, op)?;
+        }
+        "create_world" | "add_landmass" | "record_world_outputs" | "assign_territory" | "repartition_states" => {
             return Err(not_ported(&op.kind));
         }
         other => return Err(MapError::new("MAP_OPERATION_INVALID", format!("Unknown map operation kind {other}"), json!({ "kind": other }))),

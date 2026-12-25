@@ -211,12 +211,12 @@ pub fn render_look(workspace: &MapWorkspace, index: &MapIndex, arguments: &Value
     let (raster_width, raster_height) = (i64::from(raster.width()), i64::from(raster.height()));
     for row in 0..grid_height {
         let map_y = i64::from(y) - margin + row as i64;
-        if map_y < 0 || map_y >= raster_height {
+        if !(0..raster_height).contains(&map_y) {
             continue;
         }
         for column in 0..grid_width {
             let map_x = i64::from(x) - margin + column as i64;
-            if map_x < 0 || map_x >= raster_width {
+            if !(0..raster_width).contains(&map_x) {
                 continue;
             }
             let id = raster.id_at((map_y * raster_width + map_x) as usize);

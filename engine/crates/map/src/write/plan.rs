@@ -636,7 +636,7 @@ mod plan_tests {
             &[
                 json!({ "id": "a", "kind": "update_state", "stateId": 9, "changes": {} }),
                 json!({ "id": "a", "kind": "update_state", "stateId": 1, "changes": {} }),
-                json!({ "id": "c", "kind": "split_province", "sourceProvinceId": 1 }),
+                json!({ "id": "c", "kind": "assign_territory" }),
             ],
         )
         .unwrap();
