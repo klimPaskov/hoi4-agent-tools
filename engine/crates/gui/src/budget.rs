@@ -172,10 +172,10 @@ mod tests {
     #[test]
     fn the_aggregate_budget_refuses_the_request_that_overflows_it() {
         let mut budget = RenderBudget::default();
-        budget.reserve(8_000, 8_000, "a", RenderDimensionLimits::default()).unwrap();
-        let error = budget.reserve(4_000, 4_000, "b", RenderDimensionLimits::default()).unwrap_err();
+        budget.reserve(7_000, 7_000, "a", RenderDimensionLimits::default()).unwrap();
+        let error = budget.reserve(4_500, 4_500, "b", RenderDimensionLimits::default()).unwrap_err();
         assert_eq!(error.code, "RENDER_AGGREGATE_BLOCKED");
-        assert_eq!(budget.reserved_pixels(), 64_000_000);
+        assert_eq!(budget.reserved_pixels(), 49_000_000);
     }
 
     #[test]

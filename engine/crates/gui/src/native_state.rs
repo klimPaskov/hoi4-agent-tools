@@ -71,7 +71,7 @@ struct Branch {
 
 /// Windows whose branches the engine selects, keyed by the window's root element name.
 fn native_branches(window_name: &str) -> Option<[Branch; 4]> {
-    (window_name == "countrypoliticsview").then(|| {
+    (window_name == "countrypoliticsview").then_some({
         [
             Branch { element: "no_faction", shown: |state| state.faction == NativeFactionRole::None, describe: "the country is not in a faction" },
             Branch { element: "original_in_faction", shown: |state| state.faction == NativeFactionRole::Leader, describe: "the country leads its faction" },
@@ -252,7 +252,7 @@ pub fn resolve_native_country_state(scenario: &GuiPreviewScenario, files: &[Sour
         faction: if faction_from_scenario.is_some() { FactSource::Scenario } else { fallback },
         balance_of_power: if balance_from_scenario.is_some() { FactSource::Scenario } else { fallback },
     };
-    let faction = faction_from_scenario.unwrap_or_else(|| match &known {
+    let faction = faction_from_scenario.unwrap_or(match &known {
         Some(history) if history.facts.creates_faction => NativeFactionRole::Leader,
         Some(history) if history.member_of_faction => NativeFactionRole::Member,
         _ => NativeFactionRole::None,

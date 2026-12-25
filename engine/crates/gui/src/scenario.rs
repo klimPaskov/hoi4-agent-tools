@@ -115,7 +115,7 @@ pub fn normalize_scenario_date(value: &str) -> Result<String, GuiError> {
     let year: u32 = parts[0].parse().map_err(|_| bad())?;
     let month: u32 = parts[1].parse().map_err(|_| bad())?;
     let day: u32 = parts[2].parse().map_err(|_| bad())?;
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     if year < 1 || !(1..=12).contains(&month) || day < 1 || day > days[(month - 1) as usize] {
         return Err(bad());
