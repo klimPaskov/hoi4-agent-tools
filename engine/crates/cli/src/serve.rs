@@ -48,7 +48,16 @@ pub fn build_registry() -> hoi4_core::ops::Registry {
 
 fn registry() -> &'static hoi4_core::ops::Registry {
     static REGISTRY: OnceLock<hoi4_core::ops::Registry> = OnceLock::new();
-    REGISTRY.get_or_init(build_registry)
+    REGISTRY.get_or_init(|| {
+        hoi4_engine::source_cache::shared().set_budget(cache_budget(std::env::var("HOI4_ENGINE_CACHE_MB").ok().as_deref()));
+        build_registry()
+    })
+}
+
+/// Memory for facts kept between calls, in bytes: `HOI4_ENGINE_CACHE_MB`, 256 MB by default. `0`
+/// turns it off.
+fn cache_budget(configured: Option<&str>) -> usize {
+    configured.and_then(|value| value.trim().parse::<usize>().ok()).unwrap_or(256).saturating_mul(1024 * 1024)
 }
 
 /// Refuses a registry with a name registered twice or one that shadows a built-in op.
@@ -143,6 +152,7 @@ fn focus_render(request: &Value) -> Response {
 }
 
 fn handle(request: &Value, payload: &[u8]) -> Response {
+    hoi4_engine::source_cache::shared().begin_request();
     match request["op"].as_str() {
         Some("hello") => {
             let mut ops: Vec<&str> = BUILT_IN_OPS.to_vec();

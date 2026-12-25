@@ -28,6 +28,19 @@ The work on a branch, in this order:
 | `rust/compat-assets`       | compat_check, tech_inspect                                                                                                                                                                                                         | `reference/src/compat.rs`, `tech`              | `reference/compat*`, `technology/` without render                                                                                                                                                |
 | `rust/server`              | the MCP server: stdio and HTTP, schemas, workspaces, result shaping, prompts, resources                                                                                                                                            | `server`, `cli`, `core`, `engine/src/snapshot` | `mcp/`, `schemas/`, the rest of `core/`                                                                                                                                                          |
 
+Rows that start after the tool groups:
+
+| Part                                         | Owner           | Waits for                                               |
+| -------------------------------------------- | --------------- | ------------------------------------------------------- |
+| Background tasks and jobs in the Rust server | `rust/server`   | the job store of `rust/probability-jobs`                |
+| Skill resources                              | `rust/server`   | `skill` of `rust/reference-tests`                       |
+| `src/bin/setup.ts`                           | `rust/server`   | nothing, last                                           |
+| Plugins                                      | stay JavaScript | the server starts Node only when a plugin is configured |
+
+The next release has the Rust server in front: each finished tool is answered in Rust, the rest by TypeScript behind it. The server without Node comes later and is not rushed.
+
+The order of value is the time agents lose today: `script_validate` first (issue 430), then `gui_inspect` and `gui_render` (issue 429), then `compat_check`, then the rest.
+
 A file outside your row is read only. When you need a change there, make the smallest one in its own commit and name it in the pull request text.
 
 Shared parts, already on `rust/port`: the condition model (`hoi4-conditions`), canonical JSON, diagnostics and the operation registry (`hoi4-core`), the artifact store (`hoi4-artifacts`), the journaled writer (`hoi4-txn`). Use them, do not copy them.
@@ -45,7 +58,13 @@ Shared parts, already on `rust/port`: the condition model (`hoi4-conditions`), c
 
 1. Same input, same output. The group's parity script in `scripts/*-parity.ts` compares the TypeScript answer with the engine answer for every mode and option on the fixtures, with at least one refused call for each refusal code. It reports the full number of differences, and that number is 0. Ignore only times, absolute paths and the version. A picture is equal when its decoded pixels are. A difference that stays needs a reason in the pull request text.
 2. The existing tests of the tool pass unchanged in what they expect. Unit tests of a deleted TypeScript module move to Rust in the same commit.
-3. It is not slower, and it uses no more memory. A commit whose message contains `[compare]` runs the benchmark against the Node server of main and prints a table per tool.
+3. It is clearly faster. The port exists for speed, so a tool that is equal but slower, or only as fast, is not done.
+   - Measured against the released TypeScript version on two sizes: the small fixtures, and a mod with about 40,000 files (`npm run bench -- --compare --filler 40000`, generated). The first call, and the repeated call after one changed file. Wall time and memory.
+   - Every call that takes more than two seconds today is at least three times faster. No call is slower beyond measuring noise, the tiny ones included: start, handshake, tool list.
+   - When it is not, find the cause (a folder walked again, a file read twice, large JSON between Node and Rust, a lost cache), repair it and measure again. A missing gain is not explained away.
+   - Until every tool is ported, the Rust server passes calls on to the TypeScript part. That way in between must not slow those tools down, and it is measured too.
+   - The table goes into the release notes, with the numbers as they are.
+   - Real mods are measured only on a private machine and never named here.
 4. The TypeScript path and everything only it used are deleted, the parity script too once its last tool is merged. The tool descriptions, `docs/tools.md` and a `changelog.d/` line are up to date.
 5. The quick check is green.
 
@@ -54,6 +73,10 @@ A tool that is not done stays on TypeScript. Never merge half a tool, and never 
 ## The quick check
 
 Every push to `rust/<group>` runs `.github/workflows/rust-port.yml` on Linux: format, clippy with warnings denied, the Rust tests of the changed crates, types and lint, and the test files in `.github/rust-port/tests/<group>.txt` (one path per line, yours to edit) plus every test file you changed. The full matrix runs only for `rust/port`.
+
+A commit whose message contains `[night]` starts the long run instead: every step in one job, none stops another, with the comparison, the benchmark on both sizes, the machine's own repairs as a patch, and the result as a comment on the pull request.
+
+Each run of the quick check keeps the resolved `Cargo.lock` as its artifact `cargo-lock`. Without Cargo on your machine, take it from there: `gh run download <run> -n cargo-lock -D engine`.
 
 The account runs at most 20 jobs at a time and shares them with other projects, so a check can wait in the queue for an hour. On a machine that can build, run the same things there, push every finished step, and do not wait for the check:
 
