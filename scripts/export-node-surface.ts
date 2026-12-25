@@ -11,7 +11,7 @@
  * - `cases`: argument cases with the Node answer (parsed arguments or the INVALID_ARGUMENTS
  *   error), checked by the Rust tests.
  *
- * A development tool, run with `npx tsx engine/crates/server/scripts/export-node-surface.ts` from
+ * A development tool, run with `npx tsx scripts/export-node-surface.ts` from
  * the repository root; `--check` compares instead of writing. It runs only under Node and is not
  * part of the server (ADR 0089, tests after the transport moves).
  */
@@ -24,33 +24,33 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { z } from 'zod/v4';
-import { serverConfigurationSchema } from '../../../../src/hoi4_agent_tools/core/configuration.js';
-import { CoreEngine } from '../../../../src/hoi4_agent_tools/core/engine.js';
-import { WorkspaceResolver } from '../../../../src/hoi4_agent_tools/core/workspace.js';
-import { createMcpServer } from '../../../../src/hoi4_agent_tools/mcp/server/create.js';
-import { taskToolCatalog } from '../../../../src/hoi4_agent_tools/mcp/server/task-tool-catalog.js';
-import { referenceTools } from '../../../../src/hoi4_agent_tools/mcp/tools/reference.js';
-import { jobControlTools } from '../../../../src/hoi4_agent_tools/mcp/tools/job.js';
+import { serverConfigurationSchema } from '../src/hoi4_agent_tools/core/configuration.js';
+import { CoreEngine } from '../src/hoi4_agent_tools/core/engine.js';
+import { WorkspaceResolver } from '../src/hoi4_agent_tools/core/workspace.js';
+import { createMcpServer } from '../src/hoi4_agent_tools/mcp/server/create.js';
+import { taskToolCatalog } from '../src/hoi4_agent_tools/mcp/server/task-tool-catalog.js';
+import { referenceTools } from '../src/hoi4_agent_tools/mcp/tools/reference.js';
+import { jobControlTools } from '../src/hoi4_agent_tools/mcp/tools/job.js';
 import {
   ARGUMENT_EXAMPLES,
   invalidArgumentsError,
-} from '../../../../src/hoi4_agent_tools/mcp/server/argument-errors.js';
-import { normalizeToolArguments } from '../../../../src/hoi4_agent_tools/schemas/lenient-arguments.js';
-import { DOMAIN_TOOL_NAMES, MUTATION_TOOL_NAMES } from '../../../../src/hoi4_agent_tools/core/domain-tools.js';
-import { PACKAGE_VERSION } from '../../../../src/hoi4_agent_tools/version.js';
+} from '../src/hoi4_agent_tools/mcp/server/argument-errors.js';
+import { normalizeToolArguments } from '../src/hoi4_agent_tools/schemas/lenient-arguments.js';
+import { DOMAIN_TOOL_NAMES, MUTATION_TOOL_NAMES } from '../src/hoi4_agent_tools/core/domain-tools.js';
+import { PACKAGE_VERSION } from '../src/hoi4_agent_tools/version.js';
 import {
   continuousFocusPaletteSchema,
   focusTreePlanSchema,
-} from '../../../../src/hoi4_agent_tools/schemas/focus.js';
+} from '../src/hoi4_agent_tools/schemas/focus.js';
 import {
   probabilityCompareRequestSchema,
   probabilityRenderRequestSchema,
   probabilitySequenceRequestSchema,
   probabilitySimulateRequestSchema,
   probabilitySweepRequestSchema,
-} from '../../../../src/hoi4_agent_tools/schemas/probability-requests.js';
+} from '../src/hoi4_agent_tools/schemas/probability-requests.js';
 
-const output = path.resolve(import.meta.dirname, '../fixtures/node-surface.json');
+const output = path.resolve(import.meta.dirname, '../engine/crates/server/fixtures/node-surface.json');
 
 type Profile = 'core' | 'map' | 'advanced' | 'all';
 

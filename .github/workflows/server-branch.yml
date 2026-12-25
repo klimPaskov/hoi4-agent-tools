@@ -1,0 +1,90 @@
+name: Server branch
+
+# Temporary, only for rust/server while its first build is made on GitHub: compiler answers of the
+# server crates alone, and the files a machine must write (lock file, format, the recorded surface
+# of the Node server) as artifacts to commit. Removed before the branch is handed over.
+
+on:
+  push:
+    branches: [rust/server]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-branch
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: server-branch-${{ github.sha }}
+          restore-keys: server-branch-
+      - run: bash .github/rust-port/freshen.sh restore
+      - run: cd engine && rustup toolchain install
+      - name: Clippy
+        run: cd engine && cargo clippy --all-targets --keep-going -p hoi4-server -p hoi4-engine-cli -- -D warnings
+      - name: Tests
+        if: always()
+        run: cd engine && cargo test --no-fail-fast -p hoi4-server -p hoi4-engine-cli
+      - name: Files to commit
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cd engine
+          cargo clippy --fix --allow-dirty --all-targets --keep-going -p hoi4-server -p hoi4-engine-cli || true
+          cargo fmt --all || true
+          git diff -- . > "$RUNNER_TEMP/out/engine.patch"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: engine-patch
+          path: ${{ runner.temp }}/out
+          retention-days: 1
+      - run: bash .github/rust-port/freshen.sh save
+        if: always()
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry
+            engine/target
+          key: server-branch-${{ github.sha }}
+
+  surface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/export-node-surface.ts
+        continue-on-error: true
+      - run: |
+          changed="$(git diff --name-only --diff-filter=d origin/main -- '*.ts' '*.md' '*.yml')"
+          echo "$changed" | xargs -r npx prettier --write --ignore-unknown
+          mkdir -p "$RUNNER_TEMP/out"
+          git diff -- . ':!engine/crates/server/fixtures' > "$RUNNER_TEMP/out/format.patch"
+          cp engine/crates/server/fixtures/node-*.json "$RUNNER_TEMP/out/"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: surface
+          path: ${{ runner.temp }}/out
+          retention-days: 1
