@@ -317,3 +317,43 @@ fn a_closure_for_good_at_setup_is_information() {
         assert_eq!(found, [hoi4_engine::Severity::Info], "{code}");
     }
 }
+
+#[test]
+fn a_newer_feature_excuses_its_own_names_only() {
+    let analysis = analyze(
+        "unlisted",
+        &[
+            ("common/scripted_triggers/hse_feature_ground_glow.txt", "hse_feature_ground_glow = { hidden_trigger = { always = no } }"),
+            ("common/scripted_effects/e.txt", "my_effect = { 1 = { set_state_flag = hse_ground_frots set_state_flag = hse_ground_glow_sparkling } }"),
+        ],
+    );
+    let mut found: Vec<_> =
+        analysis.findings.iter().filter(|f| f.code == "HSE_UNKNOWN_NAME").map(|f| (f.subject.clone().unwrap_or_default(), f.severity)).collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [("hse_ground_frots".to_string(), hoi4_engine::Severity::Warning), ("hse_ground_glow_sparkling".to_string(), hoi4_engine::Severity::Info)]
+    );
+}
+
+#[test]
+fn asking_for_another_ability_does_not_cover_a_flag() {
+    let stub = |name: &str| format!("{name} = {{ hidden_trigger = {{ always = no }} }}");
+    let severities = |name: &str, effects: &str| {
+        let (ground, border) = (stub("hse_feature_ground"), stub("hse_feature_border"));
+        let files: Vec<(&'static str, &'static str)> = vec![
+            ("common/scripted_triggers/hse_feature_ground.txt", &*ground.leak()),
+            ("common/scripted_triggers/hse_feature_border.txt", &*border.leak()),
+            ("common/scripted_effects/e.txt", &*effects.to_string().leak()),
+        ];
+        let analysis = analyze(name, files.leak());
+        analysis.findings.iter().filter(|f| f.code == "HSE_NO_FALLBACK").map(|f| f.severity).collect::<Vec<_>>()
+    };
+    let glow = "if = { limit = { hse_feature_ground = yes } 1 = { set_state_flag = hse_ground_glow_red } }";
+    let wall = "set_global_flag = { flag = hse_border_closed_1_2 days = 3 value = 1 }";
+    assert_eq!(severities("other_ability", &format!("my_effect = {{ {glow} {wall} }}")), [hoi4_engine::Severity::Warning]);
+    // A caller that asks for the border covers it, through a definition that does not ask.
+    let chain =
+        format!("my_effect = {{ {glow} {wall} }} between = {{ my_effect = yes }} top = {{ if = {{ limit = {{ hse_feature_border = yes }} between = yes }} }}");
+    assert_eq!(severities("caller_asks", &chain), []);
+}

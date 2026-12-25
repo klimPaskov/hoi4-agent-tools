@@ -1,7 +1,7 @@
 /**
  * Takes over a newer `docs/abilities.json` of HOI4 Script Extender:
  *
- *     npm run hse:abilities -- <path to abilities.json>
+ *     npm run hse:abilities -- <path to abilities.json> [output]
  *
  * Writes `src/hoi4_agent_tools/reference/hse-abilities.json`, which the server and the engine
  * read: the abilities as they are, the names mods write (with `<placeholders>`), and the scopes
@@ -67,7 +67,7 @@ const source = JSON.parse(await readFile(input, 'utf8')) as Source;
 
 const names: {
   pattern: string;
-  type: 'on_action' | 'flag';
+  type: 'on_action' | 'flag' | 'effect';
   scope: FlagScope | null;
   ability: number;
   anyEnding?: true;
@@ -94,31 +94,48 @@ for (const group of source.groups)
     const anyEnding = ability.script.includes('your own ending');
     let scope: FlagScope | null = null;
     let previous: string | undefined;
-    const found = new Set<string>();
-    const add = (pattern: string) => {
+    const found = new Map<string, 'on_action' | 'flag' | 'effect'>();
+    const scopes = new Map<string, FlagScope | null>();
+    const add = (pattern: string, effect = false) => {
       if (found.has(pattern)) return;
-      found.add(pattern);
-      const type = pattern.startsWith('hse_on_') ? 'on_action' : 'flag';
+      // A shorthand expanded against the wrong name repeats a part, such as `_glow_glow_`.
+      if (/_([a-z0-9]+)_\1(?![a-z0-9])/u.test(pattern))
+        throw new Error(`"${ability.what}" reads as ${pattern}, which repeats a part`);
+      const type = pattern.startsWith('hse_on_') ? 'on_action' : effect ? 'effect' : 'flag';
       if (type === 'flag' && scope === null) throw new Error(`No set_*_flag before ${pattern}`);
-      names.push({
-        pattern,
-        type,
-        scope: type === 'flag' ? scope : null,
-        ability: index,
-        ...(anyEnding && type === 'flag' ? { anyEnding: true as const } : {}),
-      });
+      found.set(pattern, type);
+      scopes.set(pattern, type === 'flag' ? scope : null);
     };
     for (const [, token] of ability.script.matchAll(/`([^`]+)`/gu)) {
       const text = token!;
       const verb = /set_(global|state|country)_flag/u.exec(text);
       if (verb !== null) scope = verb[1] as FlagScope;
       const whole = [...text.matchAll(/\bhse_(?:<[^>]+>|[a-z0-9_])+/gu)].map(([name]) => name);
-      for (const name of whole) add((previous = name));
+      // `hse_x = yes` without a flag command is an effect, which the mod's own file defines.
+      const effect = verb === null && /=\s*yes$/u.test(text);
+      for (const name of whole) add((previous = name), effect);
       if (whole.length === 0 && /^(?:\.\.\.|_)/u.test(text) && !(anyEnding && text.startsWith('_')))
         add((previous = expand(text, previous)));
     }
     // A name the script cell leaves to the notes, such as the report after the war goal states.
-    for (const [, name] of ability.notes.matchAll(/`(hse_on_[a-z0-9_]+)`/gu)) add(name!);
+    for (const [, name] of ability.notes.matchAll(/`(hse_on_(?:<[^>]+>|[a-z0-9_])+)`/gu))
+      add(name!);
+    // A flag and two on_actions that all end alike show one example, such as
+    // `..._play_first`, `..._finished_first` and `..._skipped_first`: the ending is the mod's.
+    const ending = /_[a-z0-9]+$/u.exec([...found.keys()][0] ?? '')?.[0];
+    const example =
+      ending !== undefined &&
+      [...found.keys()].every((name) => name.endsWith(ending)) &&
+      [...found.values()].filter((type) => type === 'on_action').length >= 2 &&
+      [...found.values()].includes('flag');
+    for (const [name, type] of found)
+      names.push({
+        pattern: example ? `${name.slice(0, -ending.length)}_<name>` : name,
+        type,
+        scope: scopes.get(name) ?? null,
+        ability: index,
+        ...(anyEnding && type === 'flag' ? { anyEnding: true as const } : {}),
+      });
     if (found.size === 0 && !ability.script.includes('hse/insertions/'))
       throw new Error(`No name read from "${ability.what}": ${ability.script}`);
   }
@@ -134,7 +151,8 @@ const onActions = Object.fromEntries(
     }),
 );
 
-const output = path.join(root, 'src/hoi4_agent_tools/reference/hse-abilities.json');
+const output =
+  process.argv[3] ?? path.join(root, 'src/hoi4_agent_tools/reference/hse-abilities.json');
 await writeFile(
   output,
   `${JSON.stringify(

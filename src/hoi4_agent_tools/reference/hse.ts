@@ -80,6 +80,9 @@ function example(ability: Ability, index: number): string {
   const action = own.find(({ type }) => type === 'on_action');
   if (action !== undefined && !own.some(({ type }) => type === 'flag'))
     return `In a common/on_actions file of the mod:\n\n\`\`\`\non_actions = {\n\t${action.pattern} = {\n\t\teffect = { }\n\t}\n}\n\`\`\`\n\nFallback: the block idles without the extender. A periodic on_action can stand in, inside \`if = { limit = { NOT = { ${ability.trigger} = yes } } }\`.`;
+  const effect = own.find(({ type }) => type === 'effect');
+  if (effect !== undefined)
+    return `\`\`\`\nif = {\n\tlimit = { ${ability.trigger} = yes }\n\t${effect.pattern} = yes\n}\nelse = {\n\t# what happens without the extender\n}\n\`\`\``;
   const flag = own.find(({ type }) => type === 'flag');
   if (flag === undefined)
     return `Fallback: without the extender the game's own file stays as it is.`;

@@ -134,7 +134,24 @@ fn stem_fits(stem: &str) -> bool {
     })
 }
 
+/// Whether a name is written as one of an unlisted feature: the whole chain, plain or singular.
+fn belongs_to(name: &str, features: &BTreeSet<&str>) -> bool {
+    let Some(rest) = name.strip_prefix("hse_on_").or_else(|| name.strip_prefix("hse_")) else { return false };
+    features.iter().any(|feature| {
+        [*feature, feature.strip_suffix('s').unwrap_or(feature)].iter().any(|chain| rest.strip_prefix(chain).is_some_and(|after| after.starts_with('_')))
+    })
+}
+
+/// Whether a listed name is at most two letters away, so the name is likely a typo of it.
+fn nearly(name: &str, kind: &str) -> bool {
+    closest(name, kind).is_some_and(|(distance, _)| distance <= 2)
+}
+
 fn suggestion(name: &str, kind: &str) -> Option<String> {
+    closest(name, kind).filter(|(distance, _)| *distance <= 6).map(|(_, candidate)| candidate.to_string())
+}
+
+fn closest(name: &str, kind: &str) -> Option<(usize, &'static str)> {
     let distance = |a: &str, b: &str| {
         let b: Vec<char> = b.chars().collect();
         let mut row: Vec<usize> = (0..=b.len()).collect();
@@ -155,7 +172,7 @@ fn suggestion(name: &str, kind: &str) -> Option<String> {
     } else {
         c.names.iter().filter(|n| n.kind == kind && !n.pattern.contains('<')).map(|n| n.pattern.as_str()).collect()
     };
-    candidates.into_iter().map(|candidate| (distance(name, candidate), candidate)).min().filter(|(d, _)| *d <= 6).map(|(_, c)| c.to_string())
+    candidates.into_iter().map(|candidate| (distance(name, candidate), candidate)).min()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -245,7 +262,13 @@ impl Reader<'_> {
                 other |= self.uses.flags.len() == before;
                 continue;
             }
-            other |= !matches!(key.as_str(), "limit" | "trigger" | "name" | "ai_chance" | "id");
+            // A branch behind an extender trigger is nothing a player without it gets.
+            let guarded = matches!(key.as_str(), "if" | "else_if")
+                && entry
+                    .value
+                    .as_block()
+                    .is_some_and(|branch| branch.entries().any(|e| self.doc.key(e) == "limit" && e.value.as_block().is_some_and(|limit| self.requires(limit))));
+            other |= !guarded && !matches!(key.as_str(), "limit" | "trigger" | "name" | "ai_chance" | "id");
             match &entry.value {
                 Value::Scalar(t) => {
                     let value = self.doc.text(*t);
@@ -273,6 +296,21 @@ impl Reader<'_> {
                 flag.alone = !other;
             }
         }
+    }
+
+    /// A condition that only holds with the extender: an extender trigger asked plainly, not
+    /// under `NOT` or `OR`.
+    fn requires(&self, condition: &Block) -> bool {
+        condition.entries().any(|entry| {
+            let key = self.doc.key(entry);
+            match &entry.value {
+                Value::Scalar(t) => asks(&key) && self.doc.text(*t) == "yes",
+                value => {
+                    matches!(key.as_ref(), "AND" | "and" | "hidden_trigger" | "custom_trigger_tooltip")
+                        && value.as_block().is_some_and(|inner| self.requires(inner))
+                }
+            }
+        })
     }
 
     fn flag(&mut self, entry: &Entry, family: &'static str, op: Op, unit: u32, block: u32) {
@@ -342,53 +380,58 @@ pub fn collect(doc: &Document, path: &str) -> FileUses {
 // ---------------------------------------------------------------------------------------------
 // Judging the files together.
 
-/// Which definitions call which, and which ask the extender.
+/// Which definitions call which, and what each asks the extender.
 struct Graph<'a> {
     callers: HashMap<&'a str, Vec<&'a str>>,
-    asking: HashSet<&'a str>,
-    seen: HashMap<&'a str, bool>,
+    asked: HashMap<&'a str, HashSet<&'a str>>,
+    seen: HashMap<(&'a str, &'a str), bool>,
 }
 
 impl<'a> Graph<'a> {
     fn new(analysis: &'a Analysis) -> Self {
         let mut callers: HashMap<&str, Vec<&str>> = HashMap::new();
-        let mut asking: HashSet<&str> = HashSet::new();
+        let mut asked: HashMap<&str, HashSet<&str>> = HashMap::new();
         for p in &analysis.parsed {
             for (unit, callee) in &p.hse.calls {
                 let caller = p.hse.units[*unit as usize].as_str();
                 if asks(callee) {
-                    asking.insert(caller);
+                    asked.entry(caller).or_default().insert(callee.as_str());
                 } else {
                     callers.entry(callee.as_str()).or_default().push(caller);
                 }
             }
         }
         // A scripted trigger that asks passes the question on to whoever calls it.
-        let mut open: Vec<&str> = asking.iter().copied().collect();
-        while let Some(name) = open.pop() {
-            for caller in callers.get(name).into_iter().flatten() {
-                if analysis.index.contains(Kind::ScriptedTrigger, name) && asking.insert(caller) {
-                    open.push(caller);
+        let mut open: Vec<(&str, &str)> = asked.iter().flat_map(|(name, triggers)| triggers.iter().map(|trigger| (*name, *trigger))).collect();
+        while let Some((name, trigger)) = open.pop() {
+            if !analysis.index.contains(Kind::ScriptedTrigger, name) {
+                continue;
+            }
+            for &caller in callers.get(name).into_iter().flatten() {
+                if asked.entry(caller).or_default().insert(trigger) {
+                    open.push((caller, trigger));
                 }
             }
         }
-        Graph { callers, asking, seen: HashMap::new() }
+        Graph { callers, asked, seen: HashMap::new() }
     }
 
-    /// The definition asks, or every definition that calls it does. An extender on_action only
-    /// runs with the extender.
-    fn handled(&mut self, unit: &'a str) -> bool {
-        if self.asking.contains(unit) || unit.starts_with("hse_on_") {
+    /// The definition asks for this ability or for the extender itself, or every definition that
+    /// calls it does. Asking for another ability answers nothing about this one. An extender
+    /// on_action only runs with the extender.
+    fn handled(&mut self, unit: &'a str, trigger: &'a str) -> bool {
+        let present = catalog().present.as_str();
+        if unit.starts_with("hse_on_") || self.asked.get(unit).is_some_and(|asked| asked.contains(trigger) || asked.contains(present)) {
             return true;
         }
-        if let Some(&known) = self.seen.get(unit) {
+        if let Some(&known) = self.seen.get(&(unit, trigger)) {
             return known;
         }
         // A call circle counts as handled by its other callers.
-        self.seen.insert(unit, true);
+        self.seen.insert((unit, trigger), true);
         let callers = self.callers.get(unit).cloned().unwrap_or_default();
-        let handled = !callers.is_empty() && callers.into_iter().all(|caller| self.handled(caller));
-        self.seen.insert(unit, handled);
+        let handled = !callers.is_empty() && callers.into_iter().all(|caller| self.handled(caller, trigger));
+        self.seen.insert((unit, trigger), handled);
         handled
     }
 
@@ -488,14 +531,14 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
     // A flag script reads itself is the mod's own, however unwisely it is named; a mistyped
     // extender flag is only ever set.
     let read: HashSet<&str> = analysis.parsed.iter().flat_map(|p| p.hse.flags.iter().filter(|f| f.op == Op::Check).map(|f| f.name.as_str())).collect();
-    // A mod that ships a stub the list lacks builds on a newer extender or its own: its names
-    // that carry the feature's word are not typos to warn about.
-    let unlisted: BTreeSet<&str> =
-        stubs.iter().filter(|name| !is_listed_trigger(name)).filter_map(|name| name.strip_prefix("hse_feature_")?.split('_').next()).collect();
-    let unknown = |name: &str| {
-        if name.split('_').any(|word| unlisted.contains(word)) { Severity::Info } else { Severity::Warning }
+    // A mod that ships a stub the list lacks builds on a newer extender or its own. Only the
+    // names that carry that feature's whole chain are its names: `hse_feature_ship_names` covers
+    // `hse_ship_name_..`, not every name with "ship" in it. One that is nearly a listed name
+    // stays a warning.
+    let unlisted: BTreeSet<&str> = stubs.iter().filter(|name| !is_listed_trigger(name)).filter_map(|name| name.strip_prefix("hse_feature_")).collect();
+    let unknown = |name: &str, kind: &str| {
+        if belongs_to(name, &unlisted) && !nearly(name, kind) { Severity::Info } else { Severity::Warning }
     };
-
     // Every clear anywhere, for the closures that must be opened again.
     let cleared: Vec<&Flag> = analysis.parsed.iter().flat_map(|p| p.hse.flags.iter().filter(|f| f.op == Op::Clear)).collect();
     let pair = |name: &str| {
@@ -550,7 +593,7 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
             };
             if let Some(prefix) = stem(&flag.name) {
                 if !stem_fits(prefix) {
-                    out.push(report("HSE_UNKNOWN_NAME", unknown(prefix), format!("the extender has no flag that begins with `{prefix}`"), None));
+                    out.push(report("HSE_UNKNOWN_NAME", unknown(prefix, "stem"), format!("the extender has no flag that begins with `{prefix}`"), None));
                 }
                 if flag.op != Op::Set {
                     continue;
@@ -561,7 +604,7 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
                 let Some(name) = known else {
                     out.push(report(
                         "HSE_UNKNOWN_NAME",
-                        if read.contains(flag.name.as_str()) { Severity::Info } else { unknown(&flag.name) },
+                        if read.contains(flag.name.as_str()) { Severity::Info } else { unknown(&flag.name, "flag") },
                         format!("the extender has no flag `{}`; `hse_` names belong to it, and it does nothing for this one", flag.name),
                         suggestion(&flag.name, "flag"),
                     ));
@@ -599,7 +642,7 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
                     None,
                 ));
             }
-            if !ability.cosmetic && !graph.handled(&p.hse.units[flag.unit as usize]) {
+            if !ability.cosmetic && !graph.handled(&p.hse.units[flag.unit as usize], &ability.trigger) {
                 let unit = &p.hse.units[flag.unit as usize];
                 let missed = flag.alone && !graph.setup(unit, &mut HashSet::new());
                 if seen.insert((unit.as_str(), name.pattern.as_str())) {
@@ -667,7 +710,7 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
             match find(name).filter(|n| n.kind == "on_action") {
                 None => out.push(report(
                     "HSE_UNKNOWN_NAME",
-                    unknown(name),
+                    unknown(name, "on_action"),
                     format!("the extender runs no on_action `{name}`, so this block never runs"),
                     suggestion(name, "on_action"),
                 )),

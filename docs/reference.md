@@ -132,14 +132,14 @@ The server ships the list of what HOI4 Script Extender can do (`hse-abilities.js
 
 The engine check reads the mod as a whole, so `hoi4.mod_health`, `hoi4.script_guard`, a file check of `hoi4.script_validate` and `hoi4-engine check` report:
 
-| Code                                   | What is reported                                                                                                                                                            |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HSE_UNKNOWN_NAME`                     | An `hse_` flag, on_action or trigger the list does not have, with the nearest one                                                                                           |
-| `HSE_STUB_MISSING`, `HSE_STUB_CHANGED` | A use without `common/scripted_triggers/<trigger>.txt`, or a stub that does not answer no                                                                                   |
-| `HSE_FLAG_SCOPE`                       | An extender flag used as the wrong kind of flag                                                                                                                             |
-| `HSE_NO_FALLBACK`                      | A flag that changes the game where not every caller asks `hse_feature_*`. A warning when its block does nothing else outside the setup at game start, otherwise information |
-| `HSE_FLAGS_CANCEL`                     | Flags of one block that cancel each other                                                                                                                                   |
-| `HSE_NEVER_REOPENED`                   | A closed state or border nothing clears, as information: a lasting wall is allowed                                                                                          |
+| Code                                   | What is reported                                                                                                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HSE_UNKNOWN_NAME`                     | An `hse_` flag, on_action or trigger the list does not have, with the nearest one                                                                                                                            |
+| `HSE_STUB_MISSING`, `HSE_STUB_CHANGED` | A use without `common/scripted_triggers/<trigger>.txt`, or a stub that does not answer no                                                                                                                    |
+| `HSE_FLAG_SCOPE`                       | An extender flag used as the wrong kind of flag                                                                                                                                                              |
+| `HSE_NO_FALLBACK`                      | A flag that changes the game where not every caller asks its own `hse_feature_*` trigger or `hse_present`. A warning when its block does nothing else outside the setup at game start, otherwise information |
+| `HSE_FLAGS_CANCEL`                     | Flags of one block that cancel each other                                                                                                                                                                    |
+| `HSE_NEVER_REOPENED`                   | A closed state or border nothing clears, as information: a lasting wall is allowed                                                                                                                           |
 
 A file check of `hoi4.script_validate` loads the whole mod only for a file that names the extender or holds a line one of these rules can report.
 
