@@ -376,7 +376,8 @@ pub fn measure_layout_quality(graph: &QualityGraph) -> QualityMeasurement {
             locators.mixed_row_cohorts.push(MixedRowCohort { parent_id: parent_id.clone(), child_ids: child_ids.clone() });
         }
     }
-    off_centre.sort_by(|a, b| b.offset.partial_cmp(&a.offset).unwrap_or(std::cmp::Ordering::Equal).then_with(|| compare_code_units(&a.parent_id, &b.parent_id)));
+    off_centre
+        .sort_by(|a, b| b.offset.partial_cmp(&a.offset).unwrap_or(std::cmp::Ordering::Equal).then_with(|| compare_code_units(&a.parent_id, &b.parent_id)));
     locators.off_center_cohorts = limited(off_centre);
     locators.mixed_row_cohorts = limited(std::mem::take(&mut locators.mixed_row_cohorts));
     values.insert("S8".into(), largest_offset);
@@ -424,7 +425,11 @@ pub fn measure_layout_quality(graph: &QualityGraph) -> QualityMeasurement {
                     let overlap = row_ranges[first].iter().any(|(y, a)| row_ranges[second].get(y).is_some_and(|b| a.1.min(b.1) - a.0.max(b.0) >= 0));
                     if overlap {
                         interleaved += 1;
-                        locators.interleaved_pairs.push(InterleavedPair { parent_id: parent_id.clone(), first_child_id: child_ids[first].clone(), second_child_id: child_ids[second].clone() });
+                        locators.interleaved_pairs.push(InterleavedPair {
+                            parent_id: parent_id.clone(),
+                            first_child_id: child_ids[first].clone(),
+                            second_child_id: child_ids[second].clone(),
+                        });
                     }
                 }
             }
@@ -471,7 +476,11 @@ pub fn measure_layout_quality(graph: &QualityGraph) -> QualityMeasurement {
         if graph.position[first].1 - last_row < CONVERGENCE_MINIMUM_ROWS {
             continue;
         }
-        locators.converging_choices.push(ConvergingChoice { choice_ids: members.clone(), convergence_id: first.clone(), rows: graph.position[first].1 - last_row });
+        locators.converging_choices.push(ConvergingChoice {
+            choice_ids: members.clone(),
+            convergence_id: first.clone(),
+            rows: graph.position[first].1 - last_row,
+        });
     }
     locators.converging_choices = limited(std::mem::take(&mut locators.converging_choices));
     values.insert("D3".into(), locators.converging_choices.len() as f64);

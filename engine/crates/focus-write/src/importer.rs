@@ -123,7 +123,10 @@ fn is_effect_container_control(key: &str) -> bool {
 }
 
 fn is_scope_key_word(key: &str) -> bool {
-    matches!(key, "capital_scope" | "controller" | "faction_leader" | "host" | "occupied" | "occupied_country" | "original_country" | "overlord" | "owner" | "target")
+    matches!(
+        key,
+        "capital_scope" | "controller" | "faction_leader" | "host" | "occupied" | "occupied_country" | "original_country" | "overlord" | "owner" | "target"
+    )
 }
 
 /// The reference identifiers of the game and the mod, by kind (`FocusReferenceCatalog`).
@@ -181,7 +184,11 @@ fn is_effect_container(key: &str, options: &FocusImportOptions) -> bool {
         return false;
     }
     // ^(?:(?:global_)?every|ordered|random)_[a-z0-9_]+$
-    let rest = key.strip_prefix("global_every_").or_else(|| key.strip_prefix("every_")).or_else(|| key.strip_prefix("ordered_")).or_else(|| key.strip_prefix("random_"));
+    let rest = key
+        .strip_prefix("global_every_")
+        .or_else(|| key.strip_prefix("every_"))
+        .or_else(|| key.strip_prefix("ordered_"))
+        .or_else(|| key.strip_prefix("random_"));
     rest.is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
 }
 
@@ -218,7 +225,20 @@ fn is_scope_key(key: &str, options: &FocusImportOptions) -> bool {
         let prefix = prefix.to_ascii_lowercase();
         let known = matches!(
             prefix.as_str(),
-            "array" | "character" | "country" | "division" | "event_target" | "global" | "global_event_target" | "mio" | "operative" | "province" | "scope" | "state" | "unit_leader" | "var"
+            "array"
+                | "character"
+                | "country"
+                | "division"
+                | "event_target"
+                | "global"
+                | "global_event_target"
+                | "mio"
+                | "operative"
+                | "province"
+                | "scope"
+                | "state"
+                | "unit_leader"
+                | "var"
         );
         return known && !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
     }
@@ -252,12 +272,7 @@ impl Source<'_> {
 
     /// The reader's diagnostics as TypeScript diagnostics (`document.diagnostics`).
     pub fn document_diagnostics(&self) -> Vec<Diagnostic> {
-        self.document
-            .diagnostics
-            .retained()
-            .iter()
-            .filter_map(|d| serde_json::from_value(self.positions.diagnostic(self.path, d)).ok())
-            .collect()
+        self.document.diagnostics.retained().iter().filter_map(|d| serde_json::from_value(self.positions.diagnostic(self.path, d)).ok()).collect()
     }
 }
 
@@ -639,12 +654,23 @@ fn diagnostic(code: &str, severity: Severity, message: impl Into<String>, locati
     d
 }
 
-fn import_focus(source: &Source, assignment: &Assignment, diagnostics: &mut Vec<Diagnostic>, ordinal: usize, options: &FocusImportOptions) -> Option<FocusNodePlan> {
+fn import_focus(
+    source: &Source,
+    assignment: &Assignment,
+    diagnostics: &mut Vec<Diagnostic>,
+    ordinal: usize,
+    options: &FocusImportOptions,
+) -> Option<FocusNodePlan> {
     let Value::Block(block) = &assignment.value else { return None };
     let id_node = block.first_scalar("id");
     let id = id_node.map_or_else(|| format!("__missing_focus_{}", ordinal + 1), |s| s.value.to_string());
     if id_node.is_none() {
-        diagnostics.push(diagnostic("FOCUS_ID_MISSING", Severity::Error, "Focus block is missing an id", Some(source.location(assignment.key.start, assignment.end(), None))));
+        diagnostics.push(diagnostic(
+            "FOCUS_ID_MISSING",
+            Severity::Error,
+            "Focus block is missing an id",
+            Some(source.location(assignment.key.start, assignment.end(), None)),
+        ));
     }
     let prerequisites = prerequisite_groups(source, block);
     let relative = block.first_scalar("relative_position_id");
@@ -803,7 +829,12 @@ fn import_continuous_focus(source: &Source, assignment: &Assignment, diagnostics
     })
 }
 
-fn import_continuous_palette(source: &Source, assignment: &Assignment, diagnostics: &mut Vec<Diagnostic>, ordinal: usize) -> Option<ContinuousFocusPalettePlan> {
+fn import_continuous_palette(
+    source: &Source,
+    assignment: &Assignment,
+    diagnostics: &mut Vec<Diagnostic>,
+    ordinal: usize,
+) -> Option<ContinuousFocusPalettePlan> {
     let Value::Block(block) = &assignment.value else { return None };
     let id_node = block.first_scalar("id");
     let id = id_node.map_or_else(|| format!("__missing_continuous_palette_{}", ordinal + 1), |s| s.value.to_string());
@@ -841,12 +872,23 @@ fn import_continuous_palette(source: &Source, assignment: &Assignment, diagnosti
     Some(plan)
 }
 
-fn import_tree(source: &Source, assignment: &Assignment, diagnostics: &mut Vec<Diagnostic>, ordinal: usize, options: &FocusImportOptions) -> Option<FocusTreePlan> {
+fn import_tree(
+    source: &Source,
+    assignment: &Assignment,
+    diagnostics: &mut Vec<Diagnostic>,
+    ordinal: usize,
+    options: &FocusImportOptions,
+) -> Option<FocusTreePlan> {
     let Value::Block(tree) = &assignment.value else { return None };
     let id_node = tree.first_scalar("id");
     let id = id_node.map_or_else(|| format!("__missing_focus_tree_{}", ordinal + 1), |s| s.value.to_string());
     if id_node.is_none() {
-        diagnostics.push(diagnostic("FOCUS_TREE_ID_MISSING", Severity::Error, "Focus tree block is missing an id", Some(source.location(assignment.key.start, assignment.end(), None))));
+        diagnostics.push(diagnostic(
+            "FOCUS_TREE_ID_MISSING",
+            Severity::Error,
+            "Focus tree block is missing an id",
+            Some(source.location(assignment.key.start, assignment.end(), None)),
+        ));
     }
     let focuses: Vec<FocusNodePlan> =
         assigns(tree, "focus").enumerate().filter_map(|(focus_ordinal, focus)| import_focus(source, focus, diagnostics, focus_ordinal, options)).collect();
@@ -895,8 +937,10 @@ fn import_tree(source: &Source, assignment: &Assignment, diagnostics: &mut Vec<D
 /// `importFocusTrees`.
 pub fn import_focus_trees(source: &Source, options: &FocusImportOptions) -> FocusImportResult {
     let mut diagnostics = source.document_diagnostics();
-    let plans: Vec<FocusTreePlan> =
-        assigns(&source.document.root, "focus_tree").enumerate().filter_map(|(ordinal, assignment)| import_tree(source, assignment, &mut diagnostics, ordinal, options)).collect();
+    let plans: Vec<FocusTreePlan> = assigns(&source.document.root, "focus_tree")
+        .enumerate()
+        .filter_map(|(ordinal, assignment)| import_tree(source, assignment, &mut diagnostics, ordinal, options))
+        .collect();
     if plans.is_empty() {
         diagnostics.push(diagnostic("FOCUS_TREE_NOT_FOUND", Severity::Warning, "No focus_tree block was found in the source document", None));
     }
@@ -924,8 +968,10 @@ pub fn import_continuous_focus_palettes(source: &Source) -> FocusImportResult {
 /// `linkContinuousFocusPalettes`.
 pub fn link_continuous_focus_palettes(plan: &FocusTreePlan, palettes: &[ContinuousFocusPalettePlan]) -> FocusTreePlan {
     let tags: HashSet<&String> = plan.country_assignment.iter().flat_map(|assignment| assignment.country_tags.iter()).collect();
-    let matching: Vec<&ContinuousFocusPalettePlan> =
-        palettes.iter().filter(|palette| palette.country_assignment.as_ref().is_some_and(|assignment| assignment.country_tags.iter().any(|tag| tags.contains(tag)))).collect();
+    let matching: Vec<&ContinuousFocusPalettePlan> = palettes
+        .iter()
+        .filter(|palette| palette.country_assignment.as_ref().is_some_and(|assignment| assignment.country_tags.iter().any(|tag| tags.contains(tag))))
+        .collect();
     let selected: Vec<&ContinuousFocusPalettePlan> = if matching.is_empty() { palettes.iter().filter(|palette| palette.default).collect() } else { matching };
     let mut linked = plan.clone();
     linked.continuous_focus_palette_ids = {
@@ -1018,11 +1064,10 @@ mod tests {
     fn a_source_without_a_tree_warns_and_a_palette_links_by_tag() {
         let none = import("foo = bar\n");
         assert_eq!(none.diagnostics.last().unwrap().code, "FOCUS_TREE_NOT_FOUND");
-        let palettes = with_source(
-            b"continuous_focus_palette = { id = p default = yes focus = { id = c icon = GFX_c } }\n",
-            "common/continuous_focus/p.txt",
-            |source| import_continuous_focus_palettes(source),
-        );
+        let palettes =
+            with_source(b"continuous_focus_palette = { id = p default = yes focus = { id = c icon = GFX_c } }\n", "common/continuous_focus/p.txt", |source| {
+                import_continuous_focus_palettes(source)
+            });
         assert_eq!(palettes.continuous_focus_palettes.len(), 1);
         let plan = &import(TREE).plans[0];
         let linked = link_continuous_focus_palettes(plan, &palettes.continuous_focus_palettes);

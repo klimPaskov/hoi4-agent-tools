@@ -133,8 +133,11 @@ fn fix(action: &'static str, targets: Vec<String>, suggested: String, change: St
 }
 
 fn nearest_branches(branches: &[BranchSummary], centre_x: f64, centre_y: f64, count: usize) -> Vec<&BranchSummary> {
-    let mut scored: Vec<(&BranchSummary, f64)> =
-        branches.iter().filter(|b| !b.id.is_empty()).map(|branch| (branch, hypot(branch.centroid_x - centre_x, (branch.centroid_y - centre_y) * 2.0))).collect();
+    let mut scored: Vec<(&BranchSummary, f64)> = branches
+        .iter()
+        .filter(|b| !b.id.is_empty())
+        .map(|branch| (branch, hypot(branch.centroid_x - centre_x, (branch.centroid_y - centre_y) * 2.0)))
+        .collect();
     scored.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| compare_code_units(&a.0.id, &b.0.id)));
     scored.into_iter().take(count).map(|(branch, _)| branch).collect()
 }
@@ -159,7 +162,11 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
                 fix: fix(
                     "separate_focuses",
                     cap(first.focus_ids.iter().skip(1).cloned().collect()),
-                    format!("Move {} to a free cell on row {}, at least 2 columns from its neighbours", first.focus_ids.get(1).map_or("undefined", String::as_str), first.y),
+                    format!(
+                        "Move {} to a free cell on row {}, at least 2 columns from its neighbours",
+                        first.focus_ids.get(1).map_or("undefined", String::as_str),
+                        first.y
+                    ),
                     "H1 reaches 0".into(),
                     true,
                 ),
@@ -203,7 +210,10 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
             None => none("No connector runs through an unrelated plaque"),
             Some(first) => RowDraft {
                 r#where: cap(flat(&locators.stems_through_plaques, |s| vec![s.parent_id.clone(), s.child_id.clone(), s.focus_id.clone()])),
-                message: format!("{} connector stems run through plaques; {} to {} passes {}", counts.stems_through_plaques, first.parent_id, first.child_id, first.focus_id),
+                message: format!(
+                    "{} connector stems run through plaques; {} to {} passes {}",
+                    counts.stems_through_plaques, first.parent_id, first.child_id, first.focus_id
+                ),
                 fix: fix(
                     "reroute_connector",
                     vec![first.focus_id.clone()],
@@ -216,7 +226,9 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
         "H5" => match locators.crossings.first() {
             None => none("No unrelated connectors cross"),
             Some(first) => RowDraft {
-                r#where: cap(flat(&locators.crossings, |c| vec![c.first_parent_id.clone(), c.first_child_id.clone(), c.second_parent_id.clone(), c.second_child_id.clone()])),
+                r#where: cap(flat(&locators.crossings, |c| {
+                    vec![c.first_parent_id.clone(), c.first_child_id.clone(), c.second_parent_id.clone(), c.second_child_id.clone()]
+                })),
                 message: format!(
                     "{} unrelated connectors cross; {} to {} crosses {} to {}",
                     counts.crossings, first.first_parent_id, first.first_child_id, first.second_parent_id, first.second_child_id
@@ -224,7 +236,10 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
                 fix: fix(
                     "reroute_connector",
                     vec![first.first_child_id.clone(), first.second_child_id.clone()],
-                    format!("Swap the columns of {} and {}, or move one of them to the other side of {}", first.first_child_id, first.second_child_id, first.first_parent_id),
+                    format!(
+                        "Swap the columns of {} and {}, or move one of them to the other side of {}",
+                        first.first_child_id, first.second_child_id, first.first_parent_id
+                    ),
                     "H5 falls toward 0 per 100 links".into(),
                     true,
                 ),
@@ -267,7 +282,12 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
             RowDraft {
                 r#where: heavy.map(|h| vec![h.id.clone()]).unwrap_or_default(),
                 message: if id == "S2" {
-                    format!("{} focuses sit left of column {} and {} right of it", locators.sides.left, format_number(locators.sides.centre), locators.sides.right)
+                    format!(
+                        "{} focuses sit left of column {} and {} right of it",
+                        locators.sides.left,
+                        format_number(locators.sides.centre),
+                        locators.sides.right
+                    )
                 } else {
                     format!("The focus mass sits {}% of the half width off the canvas centre", format_number(value * 100.0))
                 },
@@ -322,7 +342,14 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
             None => none("Single-focus chains run straight down"),
             Some(first) => RowDraft {
                 r#where: cap(flat(&locators.detours, |d| vec![d.parent_id.clone(), d.child_id.clone()])),
-                message: format!("{} single-focus links jog sideways; {} to {} is {} column{} off", counts.detours, first.parent_id, first.child_id, first.dx.abs(), plural(first.dx.abs())),
+                message: format!(
+                    "{} single-focus links jog sideways; {} to {} is {} column{} off",
+                    counts.detours,
+                    first.parent_id,
+                    first.child_id,
+                    first.dx.abs(),
+                    plural(first.dx.abs())
+                ),
                 fix: fix(
                     "align_under_parent",
                     cap(locators.detours.iter().map(|d| d.child_id.clone()).collect()),
@@ -336,7 +363,10 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
             None => none("Sibling subtrees stay in their own columns"),
             Some(first) => RowDraft {
                 r#where: cap(flat(&locators.interleaved_pairs, |p| vec![p.first_child_id.clone(), p.second_child_id.clone()])),
-                message: format!("The subtrees of {} and {} (children of {}) share columns on the same rows", first.first_child_id, first.second_child_id, first.parent_id),
+                message: format!(
+                    "The subtrees of {} and {} (children of {}) share columns on the same rows",
+                    first.first_child_id, first.second_child_id, first.parent_id
+                ),
                 fix: fix(
                     "untangle_siblings",
                     vec![first.first_child_id.clone(), first.second_child_id.clone()],
@@ -361,7 +391,12 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
                 fix: fix(
                     "recentre_cohort",
                     cap(first.child_ids.clone()),
-                    format!("Move the children by {} columns, or move {} to x={}", format_number(position(&first.parent_id).0 as f64 - first.centre), first.parent_id, format_number(first.centre)),
+                    format!(
+                        "Move the children by {} columns, or move {} to x={}",
+                        format_number(position(&first.parent_id).0 as f64 - first.centre),
+                        first.parent_id,
+                        format_number(first.centre)
+                    ),
                     "S8 for this fan-out falls to 0".into(),
                     true,
                 ),
@@ -370,7 +405,9 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
         "S9" => match locators.merged_bars.first() {
             None => none("No unrelated connectors share a bar"),
             Some(first) => RowDraft {
-                r#where: cap(flat(&locators.merged_bars, |c| vec![c.first_parent_id.clone(), c.first_child_id.clone(), c.second_parent_id.clone(), c.second_child_id.clone()])),
+                r#where: cap(flat(&locators.merged_bars, |c| {
+                    vec![c.first_parent_id.clone(), c.first_child_id.clone(), c.second_parent_id.clone(), c.second_child_id.clone()]
+                })),
                 message: format!(
                     "{} pairs of unrelated connectors share a bar or stem; {} to {} overlaps {} to {}",
                     counts.merged_bars, first.first_parent_id, first.first_child_id, first.second_parent_id, first.second_child_id
@@ -434,7 +471,13 @@ fn draft_for(id: &str, measurement: &QualityMeasurement, graph: &QualityGraph, b
         "D2" => RowDraft {
             r#where: Vec::new(),
             message: format!("{} of {} focuses ({}) are leaves with no follow-up", counts.leaves, node_count, percent(value)),
-            fix: fix("review_design", Vec::new(), "Check that every leaf is a real payoff or give it a follow-up".into(), "D2 falls to the vanilla range".into(), false),
+            fix: fix(
+                "review_design",
+                Vec::new(),
+                "Check that every leaf is a real payoff or give it a follow-up".into(),
+                "D2 falls to the vanilla range".into(),
+                false,
+            ),
         },
         "D3" => match locators.converging_choices.first() {
             None => none("Exclusive choices keep distinct outcomes"),
@@ -588,7 +631,8 @@ pub fn report_layout_quality(graph: &QualityGraph, measurement: &QualityMeasurem
 }
 
 fn next_actions_for(verdict: &str, rows: &[ScorecardRow], branches: &[BranchSummary], tree_id: Option<&str>) -> Vec<String> {
-    let failing: Vec<&ScorecardRow> = rows.iter().filter(|r| r.in_verdict && matches!(r.status, ScorecardStatus::Blocked | ScorecardStatus::Revise | ScorecardStatus::Review)).collect();
+    let failing: Vec<&ScorecardRow> =
+        rows.iter().filter(|r| r.in_verdict && matches!(r.status, ScorecardStatus::Blocked | ScorecardStatus::Revise | ScorecardStatus::Review)).collect();
     let names = failing.iter().map(|r| r.id).collect::<Vec<_>>().join(", ");
     // The TypeScript text embeds the id between plain quotes without escaping.
     let target = tree_id.map_or(String::new(), |id| format!("\"treeId\":\"{id}\","));

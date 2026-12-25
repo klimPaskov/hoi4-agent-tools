@@ -6,7 +6,13 @@ use serde_json::Value;
 /// larger magnitude (the formatter's own round-half-to-even would differ).
 pub fn to_fixed(value: f64, digits: usize) -> String {
     if !value.is_finite() {
-        return if value.is_nan() { "NaN".into() } else if value < 0.0 { "-Infinity".into() } else { "Infinity".into() };
+        return if value.is_nan() {
+            "NaN".into()
+        } else if value < 0.0 {
+            "-Infinity".into()
+        } else {
+            "Infinity".into()
+        };
     }
     let negative = value < 0.0;
     let exact = format!("{:.*}", digits + 40, value.abs());

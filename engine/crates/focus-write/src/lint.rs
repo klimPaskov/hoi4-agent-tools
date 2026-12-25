@@ -36,7 +36,12 @@ pub struct FocusLintOptions<'a> {
 }
 
 fn collector() -> DiagnosticCollector {
-    DiagnosticCollector::new(FOCUS_DIAGNOSTIC_MAX, "FOCUS_LINT_DIAGNOSTICS_TRUNCATED", Category::Layout, "Focus lint diagnostics exceeded the fixed global result ceiling")
+    DiagnosticCollector::new(
+        FOCUS_DIAGNOSTIC_MAX,
+        "FOCUS_LINT_DIAGNOSTICS_TRUNCATED",
+        Category::Layout,
+        "Focus lint diagnostics exceeded the fixed global result ceiling",
+    )
 }
 
 fn note(code: &str, severity: Severity, category: Category, message: String, location: Option<SourceLocation>) -> Diagnostic {
@@ -53,7 +58,13 @@ fn with_details(mut diagnostic: Diagnostic, details: Value) -> Diagnostic {
 pub fn lint_continuous_focus_palette(plan: &ContinuousFocusPalettePlan) -> Vec<Diagnostic> {
     if plan.focuses.len() > FOCUS_GRAPH_MAX_NODES {
         return vec![with_details(
-            note("FOCUS_GRAPH_NODE_BUDGET_BLOCKED", Severity::Blocker, Category::Layout, "Continuous focus palette exceeds the fixed traversal node ceiling".into(), None),
+            note(
+                "FOCUS_GRAPH_NODE_BUDGET_BLOCKED",
+                Severity::Blocker,
+                Category::Layout,
+                "Continuous focus palette exceeds the fixed traversal node ceiling".into(),
+                None,
+            ),
             json!({ "nodes": plan.focuses.len(), "maximumNodes": FOCUS_GRAPH_MAX_NODES }),
         )];
     }
@@ -62,14 +73,32 @@ pub fn lint_continuous_focus_palette(plan: &ContinuousFocusPalettePlan) -> Vec<D
     for focus in &plan.focuses {
         let location = focus.source_location.clone();
         if seen.contains(focus.id.as_str()) {
-            diagnostics.push(note("CONTINUOUS_FOCUS_DUPLICATE_ID", Severity::Error, Category::Syntax, format!("Continuous focus {} is defined more than once in {}", focus.id, plan.id), location.clone()));
+            diagnostics.push(note(
+                "CONTINUOUS_FOCUS_DUPLICATE_ID",
+                Severity::Error,
+                Category::Syntax,
+                format!("Continuous focus {} is defined more than once in {}", focus.id, plan.id),
+                location.clone(),
+            ));
         }
         seen.insert(focus.id.as_str());
         if focus.icons.is_empty() {
-            diagnostics.push(note("CONTINUOUS_FOCUS_ICON_MISSING", Severity::Warning, Category::Reference, format!("Continuous focus {} has no icon", focus.id), location.clone()));
+            diagnostics.push(note(
+                "CONTINUOUS_FOCUS_ICON_MISSING",
+                Severity::Warning,
+                Category::Reference,
+                format!("Continuous focus {} has no icon", focus.id),
+                location.clone(),
+            ));
         }
         if focus.localisation.title_key.is_empty() || focus.localisation.description_key.is_empty() {
-            diagnostics.push(note("CONTINUOUS_FOCUS_LOCALISATION_MISSING", Severity::Warning, Category::Reference, format!("Continuous focus {} has incomplete localisation keys", focus.id), location));
+            diagnostics.push(note(
+                "CONTINUOUS_FOCUS_LOCALISATION_MISSING",
+                Severity::Warning,
+                Category::Reference,
+                format!("Continuous focus {} has incomplete localisation keys", focus.id),
+                location,
+            ));
         }
     }
     if !plan.default && plan.country_assignment.is_none() {
@@ -243,7 +272,12 @@ fn graph_cycles<'a>(focuses: &Focuses<'a>, edges: &dyn Fn(&FocusNodePlan) -> Vec
     Ok(Cycles { cycles, depth_blocked: false, samples_truncated })
 }
 
-fn ancestor_set(focus_id: &str, focuses: &Focuses, memo: &mut HashMap<String, HashSet<String>>, work: &mut FocusLintWorkBudget) -> Result<HashSet<String>, ServiceError> {
+fn ancestor_set(
+    focus_id: &str,
+    focuses: &Focuses,
+    memo: &mut HashMap<String, HashSet<String>>,
+    work: &mut FocusLintWorkBudget,
+) -> Result<HashSet<String>, ServiceError> {
     if let Some(cached) = memo.get(focus_id) {
         return Ok(cached.clone());
     }
@@ -277,7 +311,8 @@ fn ancestor_set(focus_id: &str, focuses: &Focuses, memo: &mut HashMap<String, Ha
 fn is_js_space(character: char) -> bool {
     matches!(
         character,
-        '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
     )
 }
 
@@ -336,7 +371,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
             prerequisite_edge_count += group.focus_ids.len();
             if prerequisite_edge_count > FOCUS_GRAPH_MAX_EDGES {
                 return Ok(vec![with_details(
-                    note("FOCUS_GRAPH_EDGE_BUDGET_BLOCKED", Severity::Blocker, Category::Layout, "Focus graph exceeds the fixed traversal edge ceiling".into(), None),
+                    note(
+                        "FOCUS_GRAPH_EDGE_BUDGET_BLOCKED",
+                        Severity::Blocker,
+                        Category::Layout,
+                        "Focus graph exceeds the fixed traversal edge ceiling".into(),
+                        None,
+                    ),
                     json!({ "edges": prerequisite_edge_count, "maximumEdges": FOCUS_GRAPH_MAX_EDGES }),
                 )]);
             }
@@ -362,7 +403,8 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
         if group.len() < 2 {
             continue;
         }
-        let mut diagnostic = note("FOCUS_DUPLICATE_ID", Severity::Error, Category::Reference, format!("Focus ID {id} is defined {} times", group.len()), location_of(group[0]));
+        let mut diagnostic =
+            note("FOCUS_DUPLICATE_ID", Severity::Error, Category::Reference, format!("Focus ID {id} is defined {} times", group.len()), location_of(group[0]));
         diagnostic.related = Some(group.iter().skip(1).filter_map(|f| f.source_location.clone()).collect());
         diagnostics.push(diagnostic);
     }
@@ -372,15 +414,33 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
 
     for focus in &list {
         if focus.prerequisites.operator != "and" {
-            diagnostics.push(note("FOCUS_PREREQUISITE_OUTER_MALFORMED", Severity::Error, Category::Syntax, format!("Focus {} prerequisite expression must use an outer AND", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_PREREQUISITE_OUTER_MALFORMED",
+                Severity::Error,
+                Category::Syntax,
+                format!("Focus {} prerequisite expression must use an outer AND", focus.id),
+                location_of(focus),
+            ));
         }
         for group in &focus.prerequisites.groups {
             let group_location = group.source_location.clone().or_else(|| location_of(focus));
             if group.operator != "or" || group.focus_ids.is_empty() {
-                diagnostics.push(note("FOCUS_PREREQUISITE_GROUP_MALFORMED", Severity::Error, Category::Syntax, format!("Focus {} contains an empty or non-OR prerequisite group", focus.id), group_location.clone()));
+                diagnostics.push(note(
+                    "FOCUS_PREREQUISITE_GROUP_MALFORMED",
+                    Severity::Error,
+                    Category::Syntax,
+                    format!("Focus {} contains an empty or non-OR prerequisite group", focus.id),
+                    group_location.clone(),
+                ));
             }
             if group.focus_ids.iter().collect::<HashSet<_>>().len() != group.focus_ids.len() {
-                diagnostics.push(note("FOCUS_PREREQUISITE_GROUP_DUPLICATE", Severity::Warning, Category::Syntax, format!("Focus {} repeats a target inside one OR group", focus.id), group_location));
+                diagnostics.push(note(
+                    "FOCUS_PREREQUISITE_GROUP_DUPLICATE",
+                    Severity::Warning,
+                    Category::Syntax,
+                    format!("Focus {} repeats a target inside one OR group", focus.id),
+                    group_location,
+                ));
             }
         }
         for parent in prerequisite_ids(focus) {
@@ -388,7 +448,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
                 continue;
             }
             diagnostics.push(with_details(
-                note("FOCUS_PREREQUISITE_MISSING", Severity::Error, Category::Reference, format!("Focus {} references missing prerequisite {parent}", focus.id), location_of(focus)),
+                note(
+                    "FOCUS_PREREQUISITE_MISSING",
+                    Severity::Error,
+                    Category::Reference,
+                    format!("Focus {} references missing prerequisite {parent}", focus.id),
+                    location_of(focus),
+                ),
                 json!({ "focusId": focus.id, "target": parent }),
             ));
         }
@@ -398,20 +464,38 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
     let prerequisite_cycles = graph_cycles(&focuses, &prerequisite_edges, &mut work)?;
     if prerequisite_cycles.depth_blocked {
         diagnostics.push(with_details(
-            note("FOCUS_GRAPH_DEPTH_BUDGET_BLOCKED", Severity::Blocker, Category::Layout, "Focus prerequisite graph exceeds the fixed traversal depth ceiling".into(), None),
+            note(
+                "FOCUS_GRAPH_DEPTH_BUDGET_BLOCKED",
+                Severity::Blocker,
+                Category::Layout,
+                "Focus prerequisite graph exceeds the fixed traversal depth ceiling".into(),
+                None,
+            ),
             json!({ "graph": "prerequisite", "maximumDepth": FOCUS_GRAPH_MAX_DEPTH }),
         ));
     }
     if prerequisite_cycles.samples_truncated {
         diagnostics.push(with_details(
-            note("FOCUS_CYCLE_SAMPLES_TRUNCATED", Severity::Blocker, Category::Layout, "Focus prerequisite cycle samples exceed the fixed result ceiling".into(), None),
+            note(
+                "FOCUS_CYCLE_SAMPLES_TRUNCATED",
+                Severity::Blocker,
+                Category::Layout,
+                "Focus prerequisite cycle samples exceed the fixed result ceiling".into(),
+                None,
+            ),
             json!({ "graph": "prerequisite", "maximumSamples": FOCUS_CYCLE_SAMPLE_MAX }),
         ));
     }
     for cycle in &prerequisite_cycles.cycles {
         let focus = cycle.first().and_then(|id| index.get(id.as_str())).map(|&i| list[i]);
         diagnostics.push(with_details(
-            note("FOCUS_PREREQUISITE_CYCLE", Severity::Error, Category::Reference, format!("Focus prerequisite cycle: {}", cycle.join(" -> ")), focus.and_then(location_of)),
+            note(
+                "FOCUS_PREREQUISITE_CYCLE",
+                Severity::Error,
+                Category::Reference,
+                format!("Focus prerequisite cycle: {}", cycle.join(" -> ")),
+                focus.and_then(location_of),
+            ),
             json!({ "cycle": cycle }),
         ));
     }
@@ -435,7 +519,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
         let parents = prerequisite_ids(focus).into_iter().filter(|id| has_focus(id)).count();
         let child_count = children.get(focus.id.as_str()).map_or(0, BTreeSet::len);
         if parents == 0 && child_count == 0 && list.len() > 1 {
-            diagnostics.push(note("FOCUS_ISOLATED", Severity::Warning, Category::Design, format!("Focus {} is isolated from the rest of the tree", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_ISOLATED",
+                Severity::Warning,
+                Category::Design,
+                format!("Focus {} is isolated from the rest of the tree", focus.id),
+                location_of(focus),
+            ));
         }
     }
 
@@ -459,7 +549,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
             if reachable.contains(focus.id.as_str()) {
                 continue;
             }
-            diagnostics.push(note("FOCUS_UNREACHABLE", Severity::Warning, Category::Design, format!("Focus {} is unreachable from the declared entry focuses", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_UNREACHABLE",
+                Severity::Warning,
+                Category::Design,
+                format!("Focus {} is unreachable from the declared entry focuses", focus.id),
+                location_of(focus),
+            ));
         }
     }
 
@@ -473,14 +569,24 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
                         "FOCUS_MUTUAL_EXCLUSION_CONTRADICTS_PATH",
                         Severity::Error,
                         Category::Reference,
-                        if *excluded == focus.id { format!("Focus {} excludes itself", focus.id) } else { format!("Focus {} excludes prerequisite ancestor {excluded}", focus.id) },
+                        if *excluded == focus.id {
+                            format!("Focus {} excludes itself", focus.id)
+                        } else {
+                            format!("Focus {} excludes prerequisite ancestor {excluded}", focus.id)
+                        },
                         location_of(focus),
                     ),
                     json!({ "focusId": focus.id, "excluded": excluded }),
                 ));
             }
             if !has_focus(excluded) && !index_has_focus(excluded) {
-                diagnostics.push(note("FOCUS_MUTUAL_EXCLUSION_MISSING", Severity::Error, Category::Reference, format!("Focus {} excludes missing focus {excluded}", focus.id), location_of(focus)));
+                diagnostics.push(note(
+                    "FOCUS_MUTUAL_EXCLUSION_MISSING",
+                    Severity::Error,
+                    Category::Reference,
+                    format!("Focus {} excludes missing focus {excluded}", focus.id),
+                    location_of(focus),
+                ));
             }
         }
     }
@@ -492,27 +598,51 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
     for focus in &list {
         if let FocusPosition::Relative { relative_to, .. } = &focus.position {
             if !has_focus(relative_to) && !index_has_focus(relative_to) {
-                diagnostics.push(note("FOCUS_RELATIVE_TARGET_MISSING", Severity::Error, Category::Layout, format!("Focus {} has missing relative target {relative_to}", focus.id), location_of(focus)));
+                diagnostics.push(note(
+                    "FOCUS_RELATIVE_TARGET_MISSING",
+                    Severity::Error,
+                    Category::Layout,
+                    format!("Focus {} has missing relative target {relative_to}", focus.id),
+                    location_of(focus),
+                ));
             }
         }
     }
     let relative_cycles = graph_cycles(&focuses, &relative_edges, &mut work)?;
     if relative_cycles.depth_blocked {
         diagnostics.push(with_details(
-            note("FOCUS_GRAPH_DEPTH_BUDGET_BLOCKED", Severity::Blocker, Category::Layout, "Focus relative-position graph exceeds the fixed traversal depth ceiling".into(), None),
+            note(
+                "FOCUS_GRAPH_DEPTH_BUDGET_BLOCKED",
+                Severity::Blocker,
+                Category::Layout,
+                "Focus relative-position graph exceeds the fixed traversal depth ceiling".into(),
+                None,
+            ),
             json!({ "graph": "relative-position", "maximumDepth": FOCUS_GRAPH_MAX_DEPTH }),
         ));
     }
     if relative_cycles.samples_truncated {
         diagnostics.push(with_details(
-            note("FOCUS_CYCLE_SAMPLES_TRUNCATED", Severity::Blocker, Category::Layout, "Focus relative-position cycle samples exceed the fixed result ceiling".into(), None),
+            note(
+                "FOCUS_CYCLE_SAMPLES_TRUNCATED",
+                Severity::Blocker,
+                Category::Layout,
+                "Focus relative-position cycle samples exceed the fixed result ceiling".into(),
+                None,
+            ),
             json!({ "graph": "relative-position", "maximumSamples": FOCUS_CYCLE_SAMPLE_MAX }),
         ));
     }
     for cycle in &relative_cycles.cycles {
         let focus = cycle.first().and_then(|id| index.get(id.as_str())).map(|&i| list[i]);
         diagnostics.push(with_details(
-            note("FOCUS_RELATIVE_POSITION_CYCLE", Severity::Error, Category::Layout, format!("Relative-position cycle: {}", cycle.join(" -> ")), focus.and_then(location_of)),
+            note(
+                "FOCUS_RELATIVE_POSITION_CYCLE",
+                Severity::Error,
+                Category::Layout,
+                format!("Relative-position cycle: {}", cycle.join(" -> ")),
+                focus.and_then(location_of),
+            ),
             json!({ "cycle": cycle }),
         ));
     }
@@ -549,7 +679,11 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
                     for right_index in left_index + 1..lock.required_focus_ids.len() {
                         work.spend("route-lock incompatibility pair comparison", 1)?;
                         let right = &lock.required_focus_ids[right_index];
-                        let pair = if compare_code_units(left, right) != std::cmp::Ordering::Greater { format!("{left}\0{right}") } else { format!("{right}\0{left}") };
+                        let pair = if compare_code_units(left, right) != std::cmp::Ordering::Greater {
+                            format!("{left}\0{right}")
+                        } else {
+                            format!("{right}\0{left}")
+                        };
                         if exclusion_pairs.contains(&pair) {
                             incompatible = true;
                             break;
@@ -561,7 +695,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
             let lock_location = lock.source_location.clone().or_else(|| location_of(focus));
             if lock.always_impossible == Some(true) || !same.is_empty() || incompatible {
                 diagnostics.push(with_details(
-                    note("FOCUS_ROUTE_LOCK_IMPOSSIBLE", Severity::Error, Category::Design, format!("Route lock {} on {} cannot be satisfied", lock.id, focus.id), lock_location.clone()),
+                    note(
+                        "FOCUS_ROUTE_LOCK_IMPOSSIBLE",
+                        Severity::Error,
+                        Category::Design,
+                        format!("Route lock {} on {} cannot be satisfied", lock.id, focus.id),
+                        lock_location.clone(),
+                    ),
                     json!({ "requiredAndExcluded": same, "incompatibleRequirements": incompatible }),
                 ));
             }
@@ -571,12 +711,24 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
                     if has_focus(target) || index_has_focus(target) {
                         continue;
                     }
-                    diagnostics.push(note("FOCUS_ROUTE_LOCK_REFERENCE_MISSING", Severity::Error, Category::Reference, format!("Route lock {} references missing focus {target}", lock.id), lock_location.clone()));
+                    diagnostics.push(note(
+                        "FOCUS_ROUTE_LOCK_REFERENCE_MISSING",
+                        Severity::Error,
+                        Category::Reference,
+                        format!("Route lock {} references missing focus {target}", lock.id),
+                        lock_location.clone(),
+                    ));
                 }
             }
         }
         if focus.visibility != FocusVisibility::Normal && focus.reveal.is_none() && focus.allow_branch.is_none() {
-            diagnostics.push(note("FOCUS_HIDDEN_WITHOUT_REVEAL", Severity::Warning, Category::Design, format!("{} focus {} has no reveal path", visibility_name(focus.visibility), focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_HIDDEN_WITHOUT_REVEAL",
+                Severity::Warning,
+                Category::Design,
+                format!("{} focus {} has no reveal path", visibility_name(focus.visibility), focus.id),
+                location_of(focus),
+            ));
         }
     }
 
@@ -613,7 +765,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
     let layout_pair_count = layout.nodes.len() as u64 * (layout.nodes.len() as u64).saturating_sub(1) / 2;
     if layout_pair_count > FOCUS_PAIR_COMPARISON_MAX {
         diagnostics.push(with_details(
-            note("FOCUS_LAYOUT_COMPARISON_BUDGET_BLOCKED", Severity::Blocker, Category::Layout, "Focus overlap analysis exceeds the fixed pair-comparison ceiling".into(), None),
+            note(
+                "FOCUS_LAYOUT_COMPARISON_BUDGET_BLOCKED",
+                Severity::Blocker,
+                Category::Layout,
+                "Focus overlap analysis exceeds the fixed pair-comparison ceiling".into(),
+                None,
+            ),
             json!({ "comparisons": layout_pair_count, "maximumComparisons": FOCUS_PAIR_COMPARISON_MAX }),
         ));
     } else {
@@ -625,7 +783,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
                 }
                 let focus = index.get(right.id.as_str()).map(|&i| list[i]);
                 diagnostics.push(with_details(
-                    note("FOCUS_VISIBLE_OVERLAP", Severity::Error, Category::Layout, format!("Focuses {} and {} visibly overlap", left.id, right.id), focus.and_then(location_of)),
+                    note(
+                        "FOCUS_VISIBLE_OVERLAP",
+                        Severity::Error,
+                        Category::Layout,
+                        format!("Focuses {} and {} visibly overlap", left.id, right.id),
+                        focus.and_then(location_of),
+                    ),
                     json!({ "focusIds": [left.id, right.id], "left": { "x": left.x, "y": left.y }, "right": { "x": right.x, "y": right.y } }),
                 ));
             }
@@ -651,14 +815,24 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
     let connector_pair_count = connectors.len() as u64 * (connectors.len() as u64).saturating_sub(1) / 2;
     if connector_pair_count > FOCUS_PAIR_COMPARISON_MAX {
         diagnostics.push(with_details(
-            note("FOCUS_CONNECTOR_COMPARISON_BUDGET_BLOCKED", Severity::Blocker, Category::Layout, "Focus connector analysis exceeds the fixed pair-comparison ceiling".into(), None),
+            note(
+                "FOCUS_CONNECTOR_COMPARISON_BUDGET_BLOCKED",
+                Severity::Blocker,
+                Category::Layout,
+                "Focus connector analysis exceeds the fixed pair-comparison ceiling".into(),
+                None,
+            ),
             json!({ "comparisons": connector_pair_count, "maximumComparisons": FOCUS_PAIR_COMPARISON_MAX }),
         ));
     } else {
         for first_index in 0..connectors.len() {
             let first = &connectors[first_index];
             for second in &connectors[first_index + 1..] {
-                if first.parent_id == second.parent_id || first.parent_id == second.child_id || first.child_id == second.parent_id || first.child_id == second.child_id {
+                if first.parent_id == second.parent_id
+                    || first.parent_id == second.child_id
+                    || first.child_id == second.parent_id
+                    || first.child_id == second.child_id
+                {
                     continue;
                 }
                 if !focus_connector_polylines_intersect(&first.points, &second.points) {
@@ -684,9 +858,21 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
         let terminal = children.get(focus.id.as_str()).map_or(0, BTreeSet::len) == 0;
         let meaningful = focus.terminal_kind.is_some() || focus.payoff.is_some() || focus.completion_reward.is_some() || !focus.links.is_empty();
         if terminal && !meaningful {
-            diagnostics.push(note("FOCUS_TERMINAL_WITHOUT_PAYOFF", Severity::Warning, Category::Design, format!("Terminal focus {} has no payoff metadata, effect, or linked gameplay", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_TERMINAL_WITHOUT_PAYOFF",
+                Severity::Warning,
+                Category::Design,
+                format!("Terminal focus {} has no payoff metadata, effect, or linked gameplay", focus.id),
+                location_of(focus),
+            ));
             if prerequisite_ids(focus).len() == 1 {
-                diagnostics.push(note("FOCUS_WEAK_DANGLING_BRANCH", Severity::Warning, Category::Design, format!("Focus {} ends a one-parent branch without a meaningful payoff", focus.id), location_of(focus)));
+                diagnostics.push(note(
+                    "FOCUS_WEAK_DANGLING_BRANCH",
+                    Severity::Warning,
+                    Category::Design,
+                    format!("Focus {} ends a one-parent branch without a meaningful payoff", focus.id),
+                    location_of(focus),
+                ));
             }
         }
         if focus.icons.is_empty() {
@@ -706,12 +892,22 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
                 if partial { "FOCUS_ICON_REFERENCE_PARTIAL" } else { "FOCUS_ICON_REFERENCE_MISSING" },
                 if partial { Severity::Warning } else { Severity::Error },
                 Category::Reference,
-                if partial { format!("The partial shared inventory cannot verify sprite {sprite} for focus {}", focus.id) } else { format!("Focus {} references missing sprite {sprite}", focus.id) },
+                if partial {
+                    format!("The partial shared inventory cannot verify sprite {sprite} for focus {}", focus.id)
+                } else {
+                    format!("Focus {} references missing sprite {sprite}", focus.id)
+                },
                 icon_location.clone().or_else(|| location_of(focus)),
             ));
         }
         if focus.localisation.title_key.is_empty() || focus.localisation.description_key.is_empty() {
-            diagnostics.push(note("FOCUS_LOCALISATION_KEY_MISSING", Severity::Warning, Category::Design, format!("Focus {} lacks title or description localisation metadata", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_LOCALISATION_KEY_MISSING",
+                Severity::Warning,
+                Category::Design,
+                format!("Focus {} lacks title or description localisation metadata", focus.id),
+                location_of(focus),
+            ));
         } else if let Some(workspace_index) = options.index {
             for key in [&focus.localisation.title_key, &focus.localisation.description_key] {
                 if workspace_index.has_symbol("localisation", &format!("{language}:{key}")) {
@@ -735,11 +931,23 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
             }
         }
         if focus.filters.is_empty() {
-            diagnostics.push(note("FOCUS_FILTER_MISSING", Severity::Warning, Category::Design, format!("Focus {} has no search filter metadata", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_FILTER_MISSING",
+                Severity::Warning,
+                Category::Design,
+                format!("Focus {} has no search filter metadata", focus.id),
+                location_of(focus),
+            ));
         }
         let branch = focus.branch_id.as_ref().and_then(|id| plan.branch_groups.iter().find(|b| &b.id == id));
         if (focus.ai.major_route || branch.is_some_and(|b| b.major)) && focus.ai.raw.is_none() && focus.ai.strategy_ids.is_empty() {
-            diagnostics.push(note("FOCUS_MAJOR_ROUTE_AI_MISSING", Severity::Warning, Category::Design, format!("Major-route focus {} has no AI weight or strategy metadata", focus.id), location_of(focus)));
+            diagnostics.push(note(
+                "FOCUS_MAJOR_ROUTE_AI_MISSING",
+                Severity::Warning,
+                Category::Design,
+                format!("Major-route focus {} has no AI weight or strategy metadata", focus.id),
+                location_of(focus),
+            ));
         }
         for link in &focus.links {
             let Some(available) = reference_set(options.references, &link.kind) else { continue };
@@ -769,10 +977,25 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
             if has_focus(focus_id) {
                 continue;
             }
-            diagnostics.push(note("FOCUS_BRANCH_MEMBER_MISSING", Severity::Error, Category::Reference, format!("Branch {} references missing focus {focus_id}", branch.id), plan.source_location.clone()));
+            diagnostics.push(note(
+                "FOCUS_BRANCH_MEMBER_MISSING",
+                Severity::Error,
+                Category::Reference,
+                format!("Branch {} references missing focus {focus_id}", branch.id),
+                plan.source_location.clone(),
+            ));
         }
-        if branch.major && branch.ai_strategy_ids.is_empty() && !branch.focus_ids.iter().any(|id| index.get(id.as_str()).is_some_and(|&i| list[i].ai.raw.is_some())) {
-            diagnostics.push(note("FOCUS_MAJOR_ROUTE_AI_MISSING", Severity::Warning, Category::Design, format!("Major branch {} has no route-specific AI metadata", branch.id), plan.source_location.clone()));
+        if branch.major
+            && branch.ai_strategy_ids.is_empty()
+            && !branch.focus_ids.iter().any(|id| index.get(id.as_str()).is_some_and(|&i| list[i].ai.raw.is_some()))
+        {
+            diagnostics.push(note(
+                "FOCUS_MAJOR_ROUTE_AI_MISSING",
+                Severity::Warning,
+                Category::Design,
+                format!("Major branch {} has no route-specific AI metadata", branch.id),
+                plan.source_location.clone(),
+            ));
         }
     }
 
@@ -809,7 +1032,13 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
         for focus in group {
             let ids: Vec<&String> = group.iter().map(|f| &f.id).collect();
             diagnostics.push(with_details(
-                note("FOCUS_REPEATED_GENERIC_REWARD", Severity::Warning, Category::Design, format!("Focus {} repeats the same reward pattern across {} focuses", focus.id, group.len()), location_of(focus)),
+                note(
+                    "FOCUS_REPEATED_GENERIC_REWARD",
+                    Severity::Warning,
+                    Category::Design,
+                    format!("Focus {} repeats the same reward pattern across {} focuses", focus.id, group.len()),
+                    location_of(focus),
+                ),
                 json!({ "focusIds": ids }),
             ));
         }

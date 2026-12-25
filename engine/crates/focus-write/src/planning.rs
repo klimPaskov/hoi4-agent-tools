@@ -10,8 +10,8 @@ use hoi4_engine::symbol_index::reader::{Assignment, Block, Value};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-use crate::importer::Source;
 pub use crate::error::ServiceError;
+use crate::importer::Source;
 use crate::model::*;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -61,7 +61,11 @@ pub struct FocusPlanningSidecar {
 
 pub fn focus_planning_sidecar_path(relative_path: &str) -> String {
     let normalized = relative_path.replace('\\', "/");
-    if normalized.to_lowercase().ends_with(".txt") { format!("{}.focus-plan.json", &normalized[..normalized.len() - 4]) } else { format!("{normalized}.focus-plan.json") }
+    if normalized.to_lowercase().ends_with(".txt") {
+        format!("{}.focus-plan.json", &normalized[..normalized.len() - 4])
+    } else {
+        format!("{normalized}.focus-plan.json")
+    }
 }
 
 fn planning_node(focus: &FocusNodePlan) -> FocusPlanningNodeMetadata {
@@ -110,16 +114,22 @@ fn is_sha256_hex(value: &str) -> bool {
 
 pub fn parse_focus_planning_sidecar(bytes: &[u8]) -> Result<FocusPlanningSidecar, ServiceError> {
     let text = String::from_utf8_lossy(bytes);
-    let parsed: Json = serde_json::from_str(&text)
-        .map_err(|error| ServiceError::new("FOCUS_PLANNING_SIDECAR_INVALID", "Planning sidecar is not valid JSON").with_details(json!({ "cause": error.to_string() })))?;
+    let parsed: Json = serde_json::from_str(&text).map_err(|error| {
+        ServiceError::new("FOCUS_PLANNING_SIDECAR_INVALID", "Planning sidecar is not valid JSON").with_details(json!({ "cause": error.to_string() }))
+    })?;
     let invalid = |issue: String| {
-        ServiceError::new("FOCUS_PLANNING_SIDECAR_INVALID", "Planning sidecar does not match focus-planning-sidecar.v1").with_details(json!({ "issues": [{ "message": issue }] }))
+        ServiceError::new("FOCUS_PLANNING_SIDECAR_INVALID", "Planning sidecar does not match focus-planning-sidecar.v1")
+            .with_details(json!({ "issues": [{ "message": issue }] }))
     };
     let sidecar: FocusPlanningSidecar = serde_json::from_value(parsed).map_err(|error| invalid(error.to_string()))?;
     if sidecar.schema_version != 1 {
         return Err(invalid("schemaVersion must be 1".into()));
     }
-    if sidecar.tree_id.is_empty() || sidecar.source_path.is_empty() || !is_sha256_hex(&sidecar.source_hash) || sidecar.focuses.iter().any(|focus| focus.id.is_empty()) {
+    if sidecar.tree_id.is_empty()
+        || sidecar.source_path.is_empty()
+        || !is_sha256_hex(&sidecar.source_hash)
+        || sidecar.focuses.iter().any(|focus| focus.id.is_empty())
+    {
         return Err(invalid("treeId, sourcePath, sourceHash or a focus id is not valid".into()));
     }
     Ok(sidecar)
@@ -217,7 +227,13 @@ pub fn enrich_focus_plan_from_sidecar(plan: &FocusTreePlan, sidecar: &FocusPlann
     }
 }
 
-fn source_map_for(source: &Source, plan_id: &str, container_key: &str, plan_locations: &HashMap<&str, Option<&SourceLocation>>, generated_path: Option<&str>) -> FocusGeneratedSourceMap {
+fn source_map_for(
+    source: &Source,
+    plan_id: &str,
+    container_key: &str,
+    plan_locations: &HashMap<&str, Option<&SourceLocation>>,
+    generated_path: Option<&str>,
+) -> FocusGeneratedSourceMap {
     let container = source.document.root.assignments().find(|a: &&Assignment| {
         a.key.value == container_key && matches!(&a.value, Value::Block(block) if block.first_scalar("id").is_some_and(|id| id.value == plan_id))
     });

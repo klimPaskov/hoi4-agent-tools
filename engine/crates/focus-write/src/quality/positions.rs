@@ -12,7 +12,12 @@ pub fn resolve_static_positions(focuses: &[FocusNodePlan]) -> Option<Vec<Quality
     let by_id: HashMap<&str, &FocusNodePlan> = focuses.iter().map(|focus| (focus.id.as_str(), focus)).collect();
     let mut resolved: HashMap<String, (i64, i64)> = HashMap::new();
     let mut resolving: HashSet<String> = HashSet::new();
-    fn resolve(id: &str, by_id: &HashMap<&str, &FocusNodePlan>, resolved: &mut HashMap<String, (i64, i64)>, resolving: &mut HashSet<String>) -> Option<(i64, i64)> {
+    fn resolve(
+        id: &str,
+        by_id: &HashMap<&str, &FocusNodePlan>,
+        resolved: &mut HashMap<String, (i64, i64)>,
+        resolving: &mut HashSet<String>,
+    ) -> Option<(i64, i64)> {
         if let Some(known) = resolved.get(id) {
             return Some(*known);
         }

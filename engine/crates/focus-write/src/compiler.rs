@@ -23,7 +23,8 @@ pub struct FocusCompiledSource {
 pub fn is_js_space(character: char) -> bool {
     matches!(
         character,
-        '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
     )
 }
 
@@ -48,7 +49,13 @@ pub fn focus_cost_text(cost: &FocusCost) -> Result<String, ServiceError> {
         _ => {}
     }
     let shown = match cost {
-        FocusCost::Number(value) => json!(if value.is_nan() { "NaN".to_string() } else if *value < 0.0 { "-Infinity".to_string() } else { "Infinity".to_string() }),
+        FocusCost::Number(value) => json!(if value.is_nan() {
+            "NaN".to_string()
+        } else if *value < 0.0 {
+            "-Infinity".to_string()
+        } else {
+            "Infinity".to_string()
+        }),
         FocusCost::Constant(text) => json!(text),
     };
     Err(ServiceError::new("FOCUS_COST_INVALID", "Focus cost must be a finite number or a safe @constant token").with_details(json!({ "cost": shown })))
@@ -107,7 +114,11 @@ fn route_lock_body(lock: &FocusRouteLock) -> String {
 
 /// `available` or `allow_branch` trigger text of a focus, with its route locks appended.
 pub fn focus_trigger_block_text(focus: &FocusNodePlan, field: &str) -> Option<String> {
-    let raw = if field == "available" { focus.availability.as_ref() } else { focus.allow_branch.as_ref().or_else(|| focus.reveal.as_ref().and_then(|r| r.trigger.as_ref())) };
+    let raw = if field == "available" {
+        focus.availability.as_ref()
+    } else {
+        focus.allow_branch.as_ref().or_else(|| focus.reveal.as_ref().and_then(|r| r.trigger.as_ref()))
+    };
     let locks = focus.route_locks.iter().filter(|lock| lock.field.as_deref().unwrap_or("available") == field);
     let mut parts: Vec<String> = Vec::new();
     if let Some(raw) = raw {
@@ -145,7 +156,8 @@ fn position_lines(focus: &FocusNodePlan, layout: Option<&FocusLayoutResult>) -> 
         FocusPosition::Auto { .. } => {
             let placed = layout.and_then(|l| l.nodes.iter().find(|n| n.id == focus.id));
             match placed {
-                None => Err(ServiceError::new("FOCUS_LAYOUT_REQUIRED", format!("Automatic focus {} has no layout position", focus.id)).with_details(json!({ "focusId": focus.id }))),
+                None => Err(ServiceError::new("FOCUS_LAYOUT_REQUIRED", format!("Automatic focus {} has no layout position", focus.id))
+                    .with_details(json!({ "focusId": focus.id }))),
                 Some(node) => Ok(vec![format!("x = {}", node.x), format!("y = {}", node.y)]),
             }
         }
@@ -173,11 +185,15 @@ fn sorted_raw(raw: &[RawPassthroughEntry]) -> Vec<&RawPassthroughEntry> {
 
 pub fn compile_focus_block(focus: &FocusNodePlan, layout: Option<&FocusLayoutResult>) -> Result<String, ServiceError> {
     let invalid = focus.raw_passthrough.iter().find(|entry| {
-        entry.key.as_ref().is_some_and(|key| ["hidden", "crisis", "continuous"].contains(&key.to_lowercase().as_str())) || starts_with_planner_only_field(&entry.text)
+        entry.key.as_ref().is_some_and(|key| ["hidden", "crisis", "continuous"].contains(&key.to_lowercase().as_str()))
+            || starts_with_planner_only_field(&entry.text)
     });
     if let Some(entry) = invalid {
-        return Err(ServiceError::new("FOCUS_INVALID_NATIONAL_FIELD", format!("Focus {} contains planner-only or continuous metadata in national-focus source passthrough", focus.id))
-            .with_details(json!({ "focusId": focus.id, "field": entry.key })));
+        return Err(ServiceError::new(
+            "FOCUS_INVALID_NATIONAL_FIELD",
+            format!("Focus {} contains planner-only or continuous metadata in national-focus source passthrough", focus.id),
+        )
+        .with_details(json!({ "focusId": focus.id, "field": entry.key })));
     }
     let mut lines: Vec<String> = vec![format!("{}focus = {{", indent(1)), format!("{}id = {}", indent(2), focus.id)];
     lines.extend(icon_lines(&focus.icons, 2));
@@ -188,7 +204,11 @@ pub fn compile_focus_block(focus: &FocusNodePlan, layout: Option<&FocusLayoutRes
         lines.push(format!("{}prerequisite = {{ {joined} }}", indent(2)));
     }
     if !focus.mutually_exclusive.is_empty() {
-        lines.push(format!("{}mutually_exclusive = {{ {} }}", indent(2), focus.mutually_exclusive.iter().map(|id| format!("focus = {id}")).collect::<Vec<_>>().join(" ")));
+        lines.push(format!(
+            "{}mutually_exclusive = {{ {} }}",
+            indent(2),
+            focus.mutually_exclusive.iter().map(|id| format!("focus = {id}")).collect::<Vec<_>>().join(" ")
+        ));
     }
     lines.extend(position_lines(focus, layout)?.into_iter().map(|line| format!("{}{line}", indent(2))));
     if let Some(cost) = &focus.cost {
@@ -208,8 +228,11 @@ pub fn compile_focus_block(focus: &FocusNodePlan, layout: Option<&FocusLayoutRes
             FocusVisibility::Conditional => "conditional",
             FocusVisibility::Normal => "normal",
         };
-        return Err(ServiceError::new("FOCUS_VISIBILITY_TRIGGER_REQUIRED", format!("{visibility} focus {} requires an engine-valid allow_branch trigger", focus.id))
-            .with_details(json!({ "focusId": focus.id, "visibility": visibility })));
+        return Err(ServiceError::new(
+            "FOCUS_VISIBILITY_TRIGGER_REQUIRED",
+            format!("{visibility} focus {} requires an engine-valid allow_branch trigger", focus.id),
+        )
+        .with_details(json!({ "focusId": focus.id, "visibility": visibility })));
     }
     if let Some(allow_branch) = allow_branch {
         lines.push(block_assignment("allow_branch", &allow_branch, 2));
@@ -269,7 +292,8 @@ pub fn compile_continuous_focus_palette(plan: &ContinuousFocusPalettePlan) -> St
 pub fn compile_focus_tree(plan: &FocusTreePlan, layout: Option<&FocusLayoutResult>) -> Result<String, ServiceError> {
     if let Some(layout) = layout {
         if layout.tree_id != plan.id {
-            return Err(ServiceError::new("FOCUS_LAYOUT_TREE_MISMATCH", "Layout belongs to a different focus tree").with_details(json!({ "planTreeId": plan.id, "layoutTreeId": layout.tree_id })));
+            return Err(ServiceError::new("FOCUS_LAYOUT_TREE_MISMATCH", "Layout belongs to a different focus tree")
+                .with_details(json!({ "planTreeId": plan.id, "layoutTreeId": layout.tree_id })));
         }
     }
     let mut lines: Vec<String> = vec!["focus_tree = {".to_string(), format!("{}id = {}", indent(1), plan.id)];
@@ -300,7 +324,11 @@ pub fn compile_focus_tree(plan: &FocusTreePlan, layout: Option<&FocusLayoutResul
     Ok(lines.join("\n"))
 }
 
-pub fn compile_focus_tree_with_source_map(plan: &FocusTreePlan, layout: Option<&FocusLayoutResult>, generated_path: Option<&str>) -> Result<FocusCompiledSource, ServiceError> {
+pub fn compile_focus_tree_with_source_map(
+    plan: &FocusTreePlan,
+    layout: Option<&FocusLayoutResult>,
+    generated_path: Option<&str>,
+) -> Result<FocusCompiledSource, ServiceError> {
     let source = compile_focus_tree(plan, layout)?;
     let default_path = format!("generated:{}.txt", plan.id);
     let path = generated_path.unwrap_or(&default_path);
@@ -324,7 +352,8 @@ mod tests {
     use super::*;
     use crate::importer::{FocusImportOptions, import_focus_trees};
 
-    const SOURCE: &str = "focus_tree = {\n\tid = t\n\tfocus = { id = a x = 0 y = 0 }\n\tfocus = { id = b prerequisite = { focus = a } x = 2 y = 1 cost = 5 }\n}\n";
+    const SOURCE: &str =
+        "focus_tree = {\n\tid = t\n\tfocus = { id = a x = 0 y = 0 }\n\tfocus = { id = b prerequisite = { focus = a } x = 2 y = 1 cost = 5 }\n}\n";
 
     #[test]
     fn a_tree_compiles_and_reimports_to_the_same_ids() {

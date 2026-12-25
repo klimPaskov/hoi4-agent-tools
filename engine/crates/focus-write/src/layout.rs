@@ -40,7 +40,8 @@ impl FocusLayoutWorkBudget {
 
     pub fn with_maximum(maximum_work: u64) -> Result<Self, ServiceError> {
         if maximum_work == 0 {
-            return Err(ServiceError::new("FOCUS_LAYOUT_WORK_BUDGET_INVALID", "Focus layout work budget must be a positive safe integer").with_details(json!({ "maximumWork": maximum_work })));
+            return Err(ServiceError::new("FOCUS_LAYOUT_WORK_BUDGET_INVALID", "Focus layout work budget must be a positive safe integer")
+                .with_details(json!({ "maximumWork": maximum_work })));
         }
         Ok(Self { used: 0, maximum_work })
     }
@@ -386,7 +387,8 @@ fn compute_lane_bounds(plan: &FocusTreePlan) -> Result<HashMap<String, LaneBound
             details.insert("laneId".into(), json!(lane.id));
             details.insert("minimumX".into(), json!(lane.minimum_x));
             details.insert("maximumX".into(), json!(lane.maximum_x));
-            return Err(ServiceError::new("FOCUS_LAYOUT_LANE_BOUNDS_INVALID", "Focus lane minimumX must be less than or equal to maximumX").with_details(Value::Object(details)));
+            return Err(ServiceError::new("FOCUS_LAYOUT_LANE_BOUNDS_INVALID", "Focus lane minimumX must be less than or equal to maximumX")
+                .with_details(Value::Object(details)));
         }
         result.insert(lane.id.clone(), LaneBounds { minimum, maximum });
     }
@@ -548,7 +550,9 @@ impl<'a> Ctx<'a> {
                 edges.push(edge);
             }
         }
-        edges.sort_by(|left, right| compare_code_units(self.id(left.parent), self.id(right.parent)).then_with(|| compare_code_units(self.id(left.child), self.id(right.child))));
+        edges.sort_by(|left, right| {
+            compare_code_units(self.id(left.parent), self.id(right.parent)).then_with(|| compare_code_units(self.id(left.child), self.id(right.child)))
+        });
         Ok(edges)
     }
 
@@ -707,7 +711,13 @@ impl<'a> Ctx<'a> {
                 let message = format!("Focuses {} and {} occupy ({}, {})", self.id(existing), self.id(focus), x, y);
                 let ids = json!([self.id(existing), self.id(focus)]);
                 let location = location_of(self.focuses[focus]);
-                self.diagnostics.push(layout_note("FOCUS_LAYOUT_COORDINATE_CONFLICT", Severity::Error, message, location, Some(json!({ "focusIds": ids, "x": x, "y": y }))));
+                self.diagnostics.push(layout_note(
+                    "FOCUS_LAYOUT_COORDINATE_CONFLICT",
+                    Severity::Error,
+                    message,
+                    location,
+                    Some(json!({ "focusIds": ids, "x": x, "y": y })),
+                ));
                 return;
             }
         }
@@ -842,7 +852,9 @@ impl<'a> Ctx<'a> {
         if bounds.maximum.is_finite() {
             details.insert("maximumX".into(), json!(bounds.maximum as i64));
         }
-        Err(ServiceError::new("FOCUS_LAYOUT_LANE_CAPACITY_BLOCKED", "No collision-free coordinate is available inside the focus lane bounds").with_details(Value::Object(details)).into())
+        Err(ServiceError::new("FOCUS_LAYOUT_LANE_CAPACITY_BLOCKED", "No collision-free coordinate is available inside the focus lane bounds")
+            .with_details(Value::Object(details))
+            .into())
     }
 
     fn crossing_count_for_candidate_set(&mut self, candidates: &[(usize, i64)], stop_at: i64) -> Res<i64> {
@@ -960,7 +972,13 @@ impl<'a> Ctx<'a> {
         let nodes = self.placed_nodes();
         let minimum_x = nodes.iter().map(|(_, n)| n.x).min().unwrap_or(0);
         let maximum_x = nodes.iter().map(|(_, n)| n.x).max().unwrap_or(0);
-        GlobalScore { crossing_count, maximum_horizontal_span: maximum, column_count: maximum_x - minimum_x + 1, total_horizontal_span: total, bounding_center_offset_twice: (minimum_x + maximum_x).abs() }
+        GlobalScore {
+            crossing_count,
+            maximum_horizontal_span: maximum,
+            column_count: maximum_x - minimum_x + 1,
+            total_horizontal_span: total,
+            bounding_center_offset_twice: (minimum_x + maximum_x).abs(),
+        }
     }
 
     fn repair_connector_crossings(&mut self) -> Res<()> {
@@ -1078,8 +1096,10 @@ impl<'a> Ctx<'a> {
                         continue;
                     }
                     let Some(right_node) = self.node(right_id).map(|n| (n.x, n.y)) else { continue };
-                    let incident_edges: Vec<Edge> = edges.iter().filter(|e| [left_id, right_id].contains(&e.parent) || [left_id, right_id].contains(&e.child)).copied().collect();
-                    let non_incident_edges: Vec<Edge> = edges.iter().filter(|e| ![left_id, right_id].contains(&e.parent) && ![left_id, right_id].contains(&e.child)).copied().collect();
+                    let incident_edges: Vec<Edge> =
+                        edges.iter().filter(|e| [left_id, right_id].contains(&e.parent) || [left_id, right_id].contains(&e.child)).copied().collect();
+                    let non_incident_edges: Vec<Edge> =
+                        edges.iter().filter(|e| ![left_id, right_id].contains(&e.parent) && ![left_id, right_id].contains(&e.child)).copied().collect();
                     let current_candidates = [(left_id, left_node.0), (right_id, right_node.0)];
                     let current_affected_crossings = self.crossing_count_for_candidate_set(&current_candidates, i64::MAX)?;
                     let current_incident_horizontal_span: i64 = incident_edges.iter().map(|e| spans_of(e).horizontal).sum();
@@ -1110,14 +1130,16 @@ impl<'a> Ctx<'a> {
                                         continue;
                                     }
                                     let x_of = |id: usize, fallback: i64| candidates.iter().find(|(focus, _)| *focus == id).map_or(fallback, |(_, x)| *x);
-                                    let candidate_incident_spans: Vec<i64> = incident_edges.iter().map(|e| (x_of(e.parent, e.px) - x_of(e.child, e.cx)).abs()).collect();
+                                    let candidate_incident_spans: Vec<i64> =
+                                        incident_edges.iter().map(|e| (x_of(e.parent, e.px) - x_of(e.child, e.cx)).abs()).collect();
                                     let candidate_minimum_x = minimum_other_x.min(left_x).min(right_x);
                                     let candidate_maximum_x = maximum_other_x.max(left_x).max(right_x);
                                     let candidate_score = GlobalScore {
                                         crossing_count: crossing_count - current_affected_crossings + candidate_affected_crossings,
                                         maximum_horizontal_span: maximum_non_incident.max(candidate_incident_spans.iter().copied().max().unwrap_or(i64::MIN)),
                                         column_count: candidate_maximum_x - candidate_minimum_x + 1,
-                                        total_horizontal_span: total_horizontal_span - current_incident_horizontal_span + candidate_incident_spans.iter().sum::<i64>(),
+                                        total_horizontal_span: total_horizontal_span - current_incident_horizontal_span
+                                            + candidate_incident_spans.iter().sum::<i64>(),
                                         bounding_center_offset_twice: (candidate_minimum_x + candidate_maximum_x).abs(),
                                     };
                                     if !better_global_score(&candidate_score, &current_score) {
@@ -1220,7 +1242,11 @@ impl<'a> Ctx<'a> {
         match &focus.position {
             FocusPosition::Fixed { x, y, .. } => {
                 node = PNode { x: *x, y: *y, lane, preserved: true, source_mode: "fixed" };
-                self.decisions.push(FocusLayoutDecision { focus_id: focus.id.clone(), kind: "preserved".into(), message: format!("Preserved fixed coordinate ({}, {})", node.x, node.y) });
+                self.decisions.push(FocusLayoutDecision {
+                    focus_id: focus.id.clone(),
+                    kind: "preserved".into(),
+                    message: format!("Preserved fixed coordinate ({}, {})", node.x, node.y),
+                });
             }
             FocusPosition::Relative { x, y, relative_to, .. } => {
                 match self.index.get(relative_to).copied() {
@@ -1239,7 +1265,11 @@ impl<'a> Ctx<'a> {
                         node = PNode { x: anchor.0 + x, y: anchor.1 + y, lane, preserved: true, source_mode: "relative" };
                     }
                 }
-                self.decisions.push(FocusLayoutDecision { focus_id: focus.id.clone(), kind: "relative".into(), message: format!("Preserved relative offset from {relative_to}") });
+                self.decisions.push(FocusLayoutDecision {
+                    focus_id: focus.id.clone(),
+                    kind: "relative".into(),
+                    message: format!("Preserved relative offset from {relative_to}"),
+                });
             }
             FocusPosition::Auto { preferred_x, preferred_y, .. } => {
                 let mut parents: Vec<(i64, i64)> = Vec::new();
@@ -1259,7 +1289,8 @@ impl<'a> Ctx<'a> {
                     self.record_placed(focus_index, node)?;
                     return Ok(at);
                 }
-                let structural_x = self.structural_anchor_x(focus, &parents, &lane) + if preferred_x.is_none() { self.sibling_offsets.get(&focus_index).copied().unwrap_or(0) } else { 0 };
+                let structural_x = self.structural_anchor_x(focus, &parents, &lane)
+                    + if preferred_x.is_none() { self.sibling_offsets.get(&focus_index).copied().unwrap_or(0) } else { 0 };
                 let requested_preferred_x = preferred_x.unwrap_or(structural_x);
                 let requested_preferred_y = preferred_y.unwrap_or(required_y);
                 let bounds = self.bounds_for(focus_index);
@@ -1303,7 +1334,12 @@ impl<'a> Ctx<'a> {
                     "moved_to_reduce_crossings"
                 };
                 let message = if moved {
-                    format!("Moved from preferred ({requested_preferred_x}, {requested_preferred_y}) to ({}, {}) to resolve {}", node.x, node.y, explanations.join(" and "))
+                    format!(
+                        "Moved from preferred ({requested_preferred_x}, {requested_preferred_y}) to ({}, {}) to resolve {}",
+                        node.x,
+                        node.y,
+                        explanations.join(" and ")
+                    )
                 } else {
                     format!("Placed in lane {lane} at ({}, {}); connector crossings {}", node.x, node.y, coordinate.crossings)
                 };
@@ -1379,7 +1415,8 @@ impl<'a> Ctx<'a> {
                 }
                 too_close += 1;
                 let (left_id, right_id) = (self.id(left.0).to_string(), self.id(right.0).to_string());
-                let movable: Vec<String> = [left.0, right.0].iter().filter(|&&id| self.can_move_for_soft_constraint(id)).map(|&id| self.id(id).to_string()).collect();
+                let movable: Vec<String> =
+                    [left.0, right.0].iter().filter(|&&id| self.can_move_for_soft_constraint(id)).map(|&id| self.id(id).to_string()).collect();
                 let location = location_of(self.focuses[right.0]);
                 self.diagnostics.push(layout_note(
                     "FOCUS_LAYOUT_SAME_ROW_SPACING_UNSATISFIED",
@@ -1418,9 +1455,15 @@ impl<'a> Ctx<'a> {
             if distance >= self.minimum_mutual_exclusion_spacing {
                 continue;
             }
-            let movable: Vec<String> = [left_index, right_index].iter().filter(|&&id| self.can_move_for_soft_constraint(id)).map(|&id| self.id(id).to_string()).collect();
-            let preserved: Vec<String> = [left_index, right_index].iter().filter(|&&id| !self.can_move_for_soft_constraint(id)).map(|&id| self.id(id).to_string()).collect();
-            let reason = if movable.is_empty() { "both endpoints are fixed or relative" } else { "the remaining movable endpoint cannot change the authored relative relationship safely" };
+            let movable: Vec<String> =
+                [left_index, right_index].iter().filter(|&&id| self.can_move_for_soft_constraint(id)).map(|&id| self.id(id).to_string()).collect();
+            let preserved: Vec<String> =
+                [left_index, right_index].iter().filter(|&&id| !self.can_move_for_soft_constraint(id)).map(|&id| self.id(id).to_string()).collect();
+            let reason = if movable.is_empty() {
+                "both endpoints are fixed or relative"
+            } else {
+                "the remaining movable endpoint cannot change the authored relative relationship safely"
+            };
             let location = location_of(self.focuses[right_index]);
             self.diagnostics.push(layout_note(
                 "FOCUS_LAYOUT_MUTUAL_EXCLUSION_SPACING_UNSATISFIED",
@@ -1509,7 +1552,8 @@ impl<'a> Ctx<'a> {
                 "no collision-free deterministic candidate reduced the crossing without moving preserved endpoints"
             };
             let location = location_of(self.focuses[second.child]);
-            let (a, b, c, d) = (self.id(first.parent).to_string(), self.id(first.child).to_string(), self.id(second.parent).to_string(), self.id(second.child).to_string());
+            let (a, b, c, d) =
+                (self.id(first.parent).to_string(), self.id(first.child).to_string(), self.id(second.parent).to_string(), self.id(second.child).to_string());
             self.diagnostics.push(layout_note(
                 "FOCUS_LAYOUT_CONNECTOR_CROSSING_UNSATISFIED",
                 Severity::Warning,
@@ -1598,7 +1642,11 @@ impl<'a> Ctx<'a> {
         }
         if !parent_coordinates.is_empty() {
             let middle = parent_coordinates.len() / 2;
-            let anchor = if parent_coordinates.len() % 2 == 1 { parent_coordinates[middle] } else { (parent_coordinates[middle - 1] + parent_coordinates[middle]).div_euclid(2) };
+            let anchor = if parent_coordinates.len() % 2 == 1 {
+                parent_coordinates[middle]
+            } else {
+                (parent_coordinates[middle - 1] + parent_coordinates[middle]).div_euclid(2)
+            };
             return 2 * anchor;
         }
         2 * self.lane_bases.get(self.lane_of(focus_index)).copied().unwrap_or(0)
@@ -1650,7 +1698,14 @@ impl<'a> Ctx<'a> {
         quality
     }
 
-    fn connector_quality_score(&self, edges: &[Edge], crossing_count: i64, node_intersection_count: i64, symmetry: &SiblingQuality, over: Override) -> ConnectorScore {
+    fn connector_quality_score(
+        &self,
+        edges: &[Edge],
+        crossing_count: i64,
+        node_intersection_count: i64,
+        symmetry: &SiblingQuality,
+        over: Override,
+    ) -> ConnectorScore {
         let spans: Vec<Spans> = edges.iter().map(spans_of).collect();
         let xs: Vec<i64> = self.placed_nodes().iter().map(|(id, n)| override_x(over, *id).unwrap_or(n.x)).collect();
         let minimum_x = xs.iter().copied().min().unwrap_or(0);
@@ -1733,7 +1788,8 @@ impl<'a> Ctx<'a> {
         }
         if let Some(first) = first {
             let focus = self.focuses[first];
-            let parents: Vec<(i64, i64)> = prerequisite_ids(focus).iter().filter_map(|id| self.index.get(*id)).filter_map(|&id| self.node(id).map(|n| (n.x, n.y))).collect();
+            let parents: Vec<(i64, i64)> =
+                prerequisite_ids(focus).iter().filter_map(|id| self.index.get(*id)).filter_map(|&id| self.node(id).map(|n| (n.x, n.y))).collect();
             if !parents.is_empty() {
                 let anchor = self.structural_anchor_x(focus, &parents, self.lane_of(first));
                 return (anchor as f64, if parents.len() > 1 && focus.convergence { "parent_average" } else { "parent_median" });
@@ -1768,7 +1824,11 @@ impl<'a> Ctx<'a> {
                     centers.push(anchor_x);
                 }
                 for center in centers {
-                    let over: Vec<(usize, i64)> = nodes.iter().enumerate().map(|(index, node)| (node.0, js_round(center + (index as f64 - (nodes.len() as f64 - 1.0) / 2.0) * spacing as f64))).collect();
+                    let over: Vec<(usize, i64)> = nodes
+                        .iter()
+                        .enumerate()
+                        .map(|(index, node)| (node.0, js_round(center + (index as f64 - (nodes.len() as f64 - 1.0) / 2.0) * spacing as f64)))
+                        .collect();
                     if nodes.iter().all(|node| override_x(Some(&over), node.0) == Some(node.1)) {
                         continue;
                     }
@@ -1871,8 +1931,10 @@ impl<'a> Ctx<'a> {
             long_connector_count: current.long_connector_count - current_long + candidate_long,
             maximum_manhattan_span: non_incident_spans.iter().chain(candidate_spans.iter()).map(|s| s.manhattan).max().unwrap_or(0).max(0),
             maximum_horizontal_span: non_incident_spans.iter().chain(candidate_spans.iter()).map(|s| s.horizontal).max().unwrap_or(0).max(0),
-            total_manhattan_span: current.total_manhattan_span - current_spans.iter().map(|s| s.manhattan).sum::<i64>() + candidate_spans.iter().map(|s| s.manhattan).sum::<i64>(),
-            total_horizontal_span: current.total_horizontal_span - current_spans.iter().map(|s| s.horizontal).sum::<i64>() + candidate_spans.iter().map(|s| s.horizontal).sum::<i64>(),
+            total_manhattan_span: current.total_manhattan_span - current_spans.iter().map(|s| s.manhattan).sum::<i64>()
+                + candidate_spans.iter().map(|s| s.manhattan).sum::<i64>(),
+            total_horizontal_span: current.total_horizontal_span - current_spans.iter().map(|s| s.horizontal).sum::<i64>()
+                + candidate_spans.iter().map(|s| s.horizontal).sum::<i64>(),
             column_count: maximum_x - minimum_x + 1,
             bounding_center_offset_twice: (minimum_x + maximum_x).abs(),
         }
@@ -1935,7 +1997,10 @@ impl<'a> Ctx<'a> {
         }
         let degree = |ctx: &Ctx, id: usize| ctx.definitions_by_focus.get(&id).map_or(0, Vec::len) as i64;
         let priority = |id: usize| -> i64 {
-            (if involved.contains(&id) { 8 } else { 0 }) + (if long_focus_ids.contains(&id) { 4 } else { 0 }) + (if linear_focus_ids.contains(&id) { 2 } else { 0 }) + (if sibling_focus_ids.contains(&id) { 1 } else { 0 })
+            (if involved.contains(&id) { 8 } else { 0 })
+                + (if long_focus_ids.contains(&id) { 4 } else { 0 })
+                + (if linear_focus_ids.contains(&id) { 2 } else { 0 })
+                + (if sibling_focus_ids.contains(&id) { 1 } else { 0 })
         };
         let mut ordered_candidate_ids: Vec<usize> = candidate_ids
             .iter()
@@ -1945,7 +2010,10 @@ impl<'a> Ctx<'a> {
         // The TypeScript set iterates in insertion order and the sort is stable; every pair of
         // candidates differs in id, so the final order is total.
         ordered_candidate_ids.sort_by(|&left, &right| {
-            priority(right).cmp(&priority(left)).then_with(|| degree(self, right).cmp(&degree(self, left))).then_with(|| compare_code_units(self.id(left), self.id(right)))
+            priority(right)
+                .cmp(&priority(left))
+                .then_with(|| degree(self, right).cmp(&degree(self, left)))
+                .then_with(|| compare_code_units(self.id(left), self.id(right)))
         });
         ordered_candidate_ids.truncate(maximum_candidate_nodes);
 
@@ -2064,7 +2132,8 @@ impl<'a> Ctx<'a> {
 
     fn fake_complexity_diagnostics(&mut self, edges: &[Edge]) {
         let (incoming, outgoing) = degree_counts(edges);
-        let linear_edges: Vec<Edge> = edges.iter().filter(|e| outgoing.get(&e.parent).copied().unwrap_or(0) == 1 && incoming.get(&e.child).copied().unwrap_or(0) == 1).copied().collect();
+        let linear_edges: Vec<Edge> =
+            edges.iter().filter(|e| outgoing.get(&e.parent).copied().unwrap_or(0) == 1 && incoming.get(&e.child).copied().unwrap_or(0) == 1).copied().collect();
         // `new Map(linearEdges.map(edge => [edge.parentId, edge]))`: the last edge of a parent wins.
         let mut next: HashMap<usize, Edge> = HashMap::new();
         for edge in &linear_edges {
@@ -2127,7 +2196,11 @@ impl<'a> Ctx<'a> {
             self.diagnostics.push(layout_note(
                 code,
                 Severity::Warning,
-                format!("{} geometry makes the linear chain {} look artificially complex", if same_direction { "Staircase" } else { "Zigzag" }, focus_ids.join(" -> ")),
+                format!(
+                    "{} geometry makes the linear chain {} look artificially complex",
+                    if same_direction { "Staircase" } else { "Zigzag" },
+                    focus_ids.join(" -> ")
+                ),
                 location,
                 Some(json!({ "focusIds": focus_ids, "horizontalDirections": directions })),
             ));
@@ -2197,7 +2270,14 @@ impl<'a> Ctx<'a> {
         summary
     }
 
-    fn layout_metrics(&self, edges: &[Edge], crossing_count: i64, node_intersection_count: i64, symmetry: &SymmetrySummary, spacing: &SpacingSummary) -> FocusLayoutMetrics {
+    fn layout_metrics(
+        &self,
+        edges: &[Edge],
+        crossing_count: i64,
+        node_intersection_count: i64,
+        symmetry: &SymmetrySummary,
+        spacing: &SpacingSummary,
+    ) -> FocusLayoutMetrics {
         let nodes = self.placed_nodes();
         let xs: Vec<i64> = nodes.iter().map(|(_, n)| n.x).collect();
         let ys: Vec<i64> = nodes.iter().map(|(_, n)| n.y).collect();
@@ -2332,7 +2412,9 @@ fn layout_result_error(error: LayoutError) -> ServiceError {
     match error {
         LayoutError::Service(error) => error,
         // The sub-budget is always caught where it is installed.
-        LayoutError::SubBudgetExhausted => ServiceError::new("FOCUS_LAYOUT_WORK_BUDGET_BLOCKED", "Focus layout exceeds the fixed placement and comparison work ceiling"),
+        LayoutError::SubBudgetExhausted => {
+            ServiceError::new("FOCUS_LAYOUT_WORK_BUDGET_BLOCKED", "Focus layout exceeds the fixed placement and comparison work ceiling")
+        }
     }
 }
 
@@ -2343,9 +2425,14 @@ pub fn layout_focus_tree(plan: &FocusTreePlan, options: &FocusLayoutOptions) -> 
 }
 
 /// `layoutFocusTree` with a work budget shared by several runs (`options.workBudget`).
-pub fn layout_focus_tree_with_budget(plan: &FocusTreePlan, options: &FocusLayoutOptions, budget: &mut FocusLayoutWorkBudget) -> Result<FocusLayoutResult, ServiceError> {
+pub fn layout_focus_tree_with_budget(
+    plan: &FocusTreePlan,
+    options: &FocusLayoutOptions,
+    budget: &mut FocusLayoutWorkBudget,
+) -> Result<FocusLayoutResult, ServiceError> {
     if plan.focuses.len() > FOCUS_GRAPH_MAX_NODES {
-        return Err(ServiceError::new("FOCUS_LAYOUT_NODE_BUDGET_BLOCKED", "Focus layout exceeds the fixed node ceiling").with_details(json!({ "nodes": plan.focuses.len(), "maximumNodes": FOCUS_GRAPH_MAX_NODES })));
+        return Err(ServiceError::new("FOCUS_LAYOUT_NODE_BUDGET_BLOCKED", "Focus layout exceeds the fixed node ceiling")
+            .with_details(json!({ "nodes": plan.focuses.len(), "maximumNodes": FOCUS_GRAPH_MAX_NODES })));
     }
     let mut edge_count = 0usize;
     for focus in &plan.focuses {
@@ -2363,12 +2450,23 @@ pub fn layout_focus_tree_with_budget(plan: &FocusTreePlan, options: &FocusLayout
         }
         edge_count += additional;
     }
-    let mut diagnostics = DiagnosticCollector::new(FOCUS_DIAGNOSTIC_MAX, "FOCUS_LAYOUT_DIAGNOSTICS_TRUNCATED", Category::Layout, "Focus layout diagnostics exceeded the fixed global result ceiling");
+    let mut diagnostics = DiagnosticCollector::new(
+        FOCUS_DIAGNOSTIC_MAX,
+        "FOCUS_LAYOUT_DIAGNOSTICS_TRUNCATED",
+        Category::Layout,
+        "Focus layout diagnostics exceeded the fixed global result ceiling",
+    );
     let mut focuses: Vec<&FocusNodePlan> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     for focus in &plan.focuses {
         if index.contains_key(&focus.id) {
-            diagnostics.push(layout_note("FOCUS_LAYOUT_DUPLICATE_ID", Severity::Error, format!("Cannot lay out duplicate focus ID {}", focus.id), location_of(focus), None));
+            diagnostics.push(layout_note(
+                "FOCUS_LAYOUT_DUPLICATE_ID",
+                Severity::Error,
+                format!("Cannot lay out duplicate focus ID {}", focus.id),
+                location_of(focus),
+                None,
+            ));
             continue;
         }
         index.insert(focus.id.clone(), focuses.len());
@@ -2481,7 +2579,14 @@ fn run_layout(plan: &FocusTreePlan, ctx: &mut Ctx) -> Res<FocusLayoutResult> {
     let mut nodes: Vec<FocusLayoutNode> = ctx
         .placed_nodes()
         .iter()
-        .map(|(id, node)| FocusLayoutNode { id: ctx.id(*id).to_string(), x: node.x, y: node.y, lane_id: node.lane.clone(), preserved: node.preserved, source_mode: node.source_mode.to_string() })
+        .map(|(id, node)| FocusLayoutNode {
+            id: ctx.id(*id).to_string(),
+            x: node.x,
+            y: node.y,
+            lane_id: node.lane.clone(),
+            preserved: node.preserved,
+            source_mode: node.source_mode.to_string(),
+        })
         .collect();
     nodes.sort_by(|a, b| compare_code_units(&a.id, &b.id));
     let mut decisions = ctx.decisions.clone();

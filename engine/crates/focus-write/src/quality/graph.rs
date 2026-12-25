@@ -133,7 +133,11 @@ pub fn build_quality_graph(focuses: &[FocusNodePlan], branch_groups: &[FocusBran
             if !position.contains_key(other) {
                 continue;
             }
-            let pair = if compare_code_units(&focus.id, other) == std::cmp::Ordering::Less { (focus.id.clone(), other.clone()) } else { (other.clone(), focus.id.clone()) };
+            let pair = if compare_code_units(&focus.id, other) == std::cmp::Ordering::Less {
+                (focus.id.clone(), other.clone())
+            } else {
+                (other.clone(), focus.id.clone())
+            };
             let key = format!("{}\0{}", pair.0, pair.1);
             if !exclusion_keys.insert(key) {
                 continue;
@@ -149,7 +153,13 @@ pub fn build_quality_graph(focuses: &[FocusNodePlan], branch_groups: &[FocusBran
             anchors.insert(focus.id.as_str(), relative_to.as_str());
         }
     }
-    fn uncertain<'a>(id: &'a str, offset_dependent: &HashSet<String>, anchors: &HashMap<&'a str, &'a str>, position: &HashMap<String, (i64, i64)>, seen: &mut HashSet<String>) -> bool {
+    fn uncertain<'a>(
+        id: &'a str,
+        offset_dependent: &HashSet<String>,
+        anchors: &HashMap<&'a str, &'a str>,
+        position: &HashMap<String, (i64, i64)>,
+        seen: &mut HashSet<String>,
+    ) -> bool {
         if offset_dependent.contains(id) {
             return true;
         }

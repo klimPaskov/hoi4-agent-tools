@@ -29,7 +29,15 @@ pub struct QualityMetricInfo {
     pub connector_model: bool,
 }
 
-const fn info(id: &'static str, group: char, name: &'static str, unit: &'static str, high_is_worse: bool, calibrated: bool, connector_model: bool) -> QualityMetricInfo {
+const fn info(
+    id: &'static str,
+    group: char,
+    name: &'static str,
+    unit: &'static str,
+    high_is_worse: bool,
+    calibrated: bool,
+    connector_model: bool,
+) -> QualityMetricInfo {
     QualityMetricInfo { id, group, name, unit, high_is_worse, calibrated, connector_model }
 }
 
@@ -148,7 +156,8 @@ static STORED: OnceLock<QualityCalibration> = OnceLock::new();
 
 /// The statistics of the vanilla focus trees stored with the tool.
 pub fn stored_quality_calibration() -> &'static QualityCalibration {
-    STORED.get_or_init(|| serde_json::from_str(include_str!("../../data/focus-quality-calibration.json")).expect("the stored focus quality calibration is valid"))
+    STORED
+        .get_or_init(|| serde_json::from_str(include_str!("../../data/focus-quality-calibration.json")).expect("the stored focus quality calibration is valid"))
 }
 
 /// Limits that come from the rubric itself, not from vanilla statistics.
@@ -166,7 +175,11 @@ pub const QUALITY_BUCKET_BOUNDS: [(&str, i64, i64); 3] = [("small", 0, 39), ("me
 
 pub fn bucket_id_for_focus_count(focus_count: usize) -> &'static str {
     let count = focus_count as i64;
-    QUALITY_BUCKET_BOUNDS.iter().find(|(_, minimum, maximum)| count >= *minimum && count <= *maximum).map(|(id, _, _)| *id).expect("the buckets cover every count")
+    QUALITY_BUCKET_BOUNDS
+        .iter()
+        .find(|(_, minimum, maximum)| count >= *minimum && count <= *maximum)
+        .map(|(id, _, _)| *id)
+        .expect("the buckets cover every count")
 }
 
 /// Linear interpolation between order statistics (the common "type 7" percentile).
@@ -203,7 +216,12 @@ pub fn metric_statistics(values: &[f64]) -> Option<MetricStatistics> {
 
 /// The verdict rules measured to fit the vanilla corpus.
 pub fn default_verdict_rules() -> QualityVerdictRules {
-    QualityVerdictRules { revise_margin: 1.0, revise_count: 5, advisory_metrics: vec!["H4".into(), "H5".into(), "S9".into()], convergence_minimum_rows: CONVERGENCE_MINIMUM_ROWS }
+    QualityVerdictRules {
+        revise_margin: 1.0,
+        revise_count: 5,
+        advisory_metrics: vec!["H4".into(), "H5".into(), "S9".into()],
+        convergence_minimum_rows: CONVERGENCE_MINIMUM_ROWS,
+    }
 }
 
 /// Review limit: the edge of the vanilla range. Revise limit: that edge plus a margin of the spread
@@ -221,9 +239,17 @@ pub fn derive_limits(id: &str, statistics: &MetricStatistics, rules: &QualityVer
     }
     let floor = |extreme: f64| 0.02 * extreme.abs().max(1.0);
     Some(if info.high_is_worse {
-        MetricLimits { direction: "high".into(), review: statistics.max, revise: round_metric(statistics.max + rules.revise_margin * (statistics.max - statistics.p50).max(floor(statistics.max))) }
+        MetricLimits {
+            direction: "high".into(),
+            review: statistics.max,
+            revise: round_metric(statistics.max + rules.revise_margin * (statistics.max - statistics.p50).max(floor(statistics.max))),
+        }
     } else {
-        MetricLimits { direction: "low".into(), review: statistics.min, revise: round_metric(statistics.min - rules.revise_margin * (statistics.p50 - statistics.min).max(floor(statistics.min))) }
+        MetricLimits {
+            direction: "low".into(),
+            review: statistics.min,
+            revise: round_metric(statistics.min - rules.revise_margin * (statistics.p50 - statistics.min).max(floor(statistics.min))),
+        }
     })
 }
 
@@ -237,7 +263,11 @@ pub fn build_calibration_buckets(trees: &[CalibrationTree], rules: &QualityVerdi
             // Trees below 40 focuses are too few in vanilla to calibrate on; they borrow the medium limits.
             if *bucket_id != "small" {
                 for metric in QUALITY_METRICS.iter().filter(|m| m.calibrated) {
-                    let values: Vec<f64> = members.iter().filter(|tree| !(metric.connector_model && tree.ambiguous_positions)).filter_map(|tree| tree.values.get(metric.id).copied()).collect();
+                    let values: Vec<f64> = members
+                        .iter()
+                        .filter(|tree| !(metric.connector_model && tree.ambiguous_positions))
+                        .filter_map(|tree| tree.values.get(metric.id).copied())
+                        .collect();
                     let Some(stats) = metric_statistics(&values) else { continue };
                     if let Some(derived) = derive_limits(metric.id, &stats, rules) {
                         limits.insert(metric.id.to_string(), derived);
@@ -245,14 +275,37 @@ pub fn build_calibration_buckets(trees: &[CalibrationTree], rules: &QualityVerdi
                     statistics.insert(metric.id.to_string(), stats);
                 }
             }
-            CalibrationBucket { id: bucket_id.to_string(), minimum_focuses: *minimum, maximum_focuses: if *maximum == i64::MAX { 100_000 } else { *maximum }, tree_count: members.len(), statistics, limits }
+            CalibrationBucket {
+                id: bucket_id.to_string(),
+                minimum_focuses: *minimum,
+                maximum_focuses: if *maximum == i64::MAX { 100_000 } else { *maximum },
+                tree_count: members.len(),
+                statistics,
+                limits,
+            }
         })
         .collect()
 }
 
 /// Weights of the 0 to 100 convenience score; the verdict never depends on them.
 pub fn default_score_weights() -> BTreeMap<String, f64> {
-    [("H4", 1.0), ("H5", 1.0), ("S1", 1.5), ("S2", 1.5), ("S3", 1.5), ("S4", 1.0), ("S5", 1.0), ("S6", 1.0), ("S7", 1.0), ("S9", 0.5), ("S10", 0.5), ("S11", 0.5)].iter().map(|(k, v)| (k.to_string(), *v)).collect()
+    [
+        ("H4", 1.0),
+        ("H5", 1.0),
+        ("S1", 1.5),
+        ("S2", 1.5),
+        ("S3", 1.5),
+        ("S4", 1.0),
+        ("S5", 1.0),
+        ("S6", 1.0),
+        ("S7", 1.0),
+        ("S9", 0.5),
+        ("S10", 0.5),
+        ("S11", 0.5),
+    ]
+    .iter()
+    .map(|(k, v)| (k.to_string(), *v))
+    .collect()
 }
 
 /// The statistics of the bucket a tree of this size is compared with. Trees below 40 focuses are

@@ -118,7 +118,16 @@ pub fn detect_focus_drift(saved: &FocusTreePlan, current: &Source, options: &Foc
         .or_else(|| imported.iter().position(|plan| plan.source_location.as_ref().map(|l| l.start.offset) == saved_offset))
         .or(if imported.len() == 1 { Some(0) } else { None });
     let found = position.map(|i| imported.swap_remove(i));
-    classify(saved_plan_hash, &saved.provenance.imported_plan_hash, &saved.provenance.source_hash, current_source_hash, source_changed, plan_changed, found, |plan| focus_plan_hash(plan))
+    classify(
+        saved_plan_hash,
+        &saved.provenance.imported_plan_hash,
+        &saved.provenance.source_hash,
+        current_source_hash,
+        source_changed,
+        plan_changed,
+        found,
+        |plan| focus_plan_hash(plan),
+    )
 }
 
 pub fn detect_continuous_focus_drift(saved: &ContinuousFocusPalettePlan, current: &Source) -> ContinuousFocusDriftResult {
@@ -134,7 +143,16 @@ pub fn detect_continuous_focus_drift(saved: &ContinuousFocusPalettePlan, current
         .or_else(|| imported.iter().position(|plan| plan.source_location.as_ref().map(|l| l.start.offset) == saved_offset))
         .or(if imported.len() == 1 { Some(0) } else { None });
     let found = position.map(|i| imported.swap_remove(i));
-    classify(saved_plan_hash, &saved.provenance.imported_plan_hash, &saved.provenance.source_hash, current_source_hash, source_changed, plan_changed, found, |plan| focus_plan_hash(plan))
+    classify(
+        saved_plan_hash,
+        &saved.provenance.imported_plan_hash,
+        &saved.provenance.source_hash,
+        current_source_hash,
+        source_changed,
+        plan_changed,
+        found,
+        |plan| focus_plan_hash(plan),
+    )
 }
 
 pub fn assert_focus_plan_authority<P>(drift: &DriftResult<P>, authority: Option<&str>) -> Result<(), ServiceError> {
@@ -142,19 +160,21 @@ pub fn assert_focus_plan_authority<P>(drift: &DriftResult<P>, authority: Option<
         return Ok(());
     }
     if authority == Some("source") {
-        return Err(ServiceError::new("FOCUS_SOURCE_AUTHORITATIVE", "The current source is authoritative; import it before planning source changes").with_details(json!({
-            "status": drift.status.as_str(),
-            "currentSourceHash": drift.current_source_hash,
-            "currentPlanHash": drift.current_plan_hash,
-        })));
+        return Err(ServiceError::new("FOCUS_SOURCE_AUTHORITATIVE", "The current source is authoritative; import it before planning source changes")
+            .with_details(json!({
+                "status": drift.status.as_str(),
+                "currentSourceHash": drift.current_source_hash,
+                "currentPlanHash": drift.current_plan_hash,
+            })));
     }
-    Err(ServiceError::new("FOCUS_DRIFT_AUTHORITY_REQUIRED", "Focus plan and source have drifted; select plan or source as authoritative before regeneration").with_details(json!({
-        "status": drift.status.as_str(),
-        "savedSourceHash": drift.saved_source_hash,
-        "currentSourceHash": drift.current_source_hash,
-        "savedPlanHash": drift.saved_plan_hash,
-        "currentPlanHash": drift.current_plan_hash,
-    })))
+    Err(ServiceError::new("FOCUS_DRIFT_AUTHORITY_REQUIRED", "Focus plan and source have drifted; select plan or source as authoritative before regeneration")
+        .with_details(json!({
+            "status": drift.status.as_str(),
+            "savedSourceHash": drift.saved_source_hash,
+            "currentSourceHash": drift.current_source_hash,
+            "savedPlanHash": drift.saved_plan_hash,
+            "currentPlanHash": drift.current_plan_hash,
+        })))
 }
 
 /// True when the source changed in meaning after the plan was imported, so regenerating from the

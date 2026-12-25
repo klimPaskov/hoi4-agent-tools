@@ -82,7 +82,8 @@ impl DiagnosticCollector {
         for (key, count) in &self.dropped_by_code {
             by_code.insert(key.clone(), json!(count));
         }
-        let mut sentinel = Diagnostic::new(self.code.clone(), if hard_dropped { Severity::Blocker } else { Severity::Info }, self.category, self.message.clone());
+        let mut sentinel =
+            Diagnostic::new(self.code.clone(), if hard_dropped { Severity::Blocker } else { Severity::Info }, self.category, self.message.clone());
         let mut details = Map::new();
         details.insert("retained".into(), json!(self.items.len()));
         details.insert("dropped".into(), json!(self.dropped));

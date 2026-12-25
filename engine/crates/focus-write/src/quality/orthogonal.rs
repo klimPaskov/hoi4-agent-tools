@@ -67,8 +67,10 @@ pub fn orthogonal_connector(parent: (&str, i64, i64), child: (&str, i64, i64)) -
 /// counted against each other.
 pub fn detect_bundles(graph: &QualityGraph) -> Vec<QualityBundle> {
     let empty: Vec<String> = Vec::new();
-    let candidates: Vec<&String> = graph.nodes.iter().map(|n| &n.id).filter(|id| graph.children.get(*id).map_or(0, Vec::len) >= 2).take(BUNDLE_CANDIDATE_PARENT_MAX).collect();
-    let child_sets: HashMap<&String, HashSet<&String>> = candidates.iter().map(|id| (*id, graph.children.get(*id).unwrap_or(&empty).iter().collect())).collect();
+    let candidates: Vec<&String> =
+        graph.nodes.iter().map(|n| &n.id).filter(|id| graph.children.get(*id).map_or(0, Vec::len) >= 2).take(BUNDLE_CANDIDATE_PARENT_MAX).collect();
+    let child_sets: HashMap<&String, HashSet<&String>> =
+        candidates.iter().map(|id| (*id, graph.children.get(*id).unwrap_or(&empty).iter().collect())).collect();
     let mut found: Vec<(String, QualityBundle)> = Vec::new();
     let mut known: HashSet<String> = HashSet::new();
     for (index, first) in candidates.iter().enumerate() {
@@ -111,7 +113,8 @@ pub fn detect_bundles(graph: &QualityGraph) -> Vec<QualityBundle> {
     }
     let mut bundles: Vec<QualityBundle> = found.into_iter().map(|(_, bundle)| bundle).collect();
     bundles.sort_by(|left, right| {
-        compare_code_units(&left.parents.join("\0"), &right.parents.join("\0")).then_with(|| compare_code_units(&left.children.join("\0"), &right.children.join("\0")))
+        compare_code_units(&left.parents.join("\0"), &right.parents.join("\0"))
+            .then_with(|| compare_code_units(&left.children.join("\0"), &right.children.join("\0")))
     });
     bundles
 }
@@ -186,7 +189,9 @@ pub fn measure_orthogonal_connectors(graph: &QualityGraph) -> OrthogonalMeasurem
     let bundle_child_sets: Vec<HashSet<&String>> = bundles.iter().map(|b| b.children.iter().collect()).collect();
     let bundle_ids_of_edge: Vec<Vec<usize>> = connectors
         .iter()
-        .map(|connector| (0..bundles.len()).filter(|&i| bundle_parent_sets[i].contains(&connector.parent) && bundle_child_sets[i].contains(&connector.child)).collect())
+        .map(|connector| {
+            (0..bundles.len()).filter(|&i| bundle_parent_sets[i].contains(&connector.parent) && bundle_child_sets[i].contains(&connector.child)).collect()
+        })
         .collect();
     let bundle_members: Vec<HashSet<&String>> = bundles.iter().map(|b| b.parents.iter().chain(b.children.iter()).collect()).collect();
     let exempt = |first: usize, second: usize| -> bool {
@@ -307,5 +312,13 @@ pub fn measure_orthogonal_connectors(graph: &QualityGraph) -> OrthogonalMeasurem
         }
     }
     let bundle_edge_count = bundle_ids_of_edge.iter().filter(|ids| !ids.is_empty()).count();
-    OrthogonalMeasurement { bundles, bundle_edge_count, crossings, stems_through_plaques: stems, merged_bars: merged_order, connectors, not_evaluated: spend.not_evaluated }
+    OrthogonalMeasurement {
+        bundles,
+        bundle_edge_count,
+        crossings,
+        stems_through_plaques: stems,
+        merged_bars: merged_order,
+        connectors,
+        not_evaluated: spend.not_evaluated,
+    }
 }

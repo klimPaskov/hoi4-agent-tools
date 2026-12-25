@@ -74,12 +74,7 @@ pub fn focus_connector_curve(parent: (i64, i64), child: (i64, i64), geometry: &F
     let start = FocusPoint { x: (parent_rectangle.minimum_x + parent_rectangle.maximum_x) / 2.0, y: parent_rectangle.maximum_y };
     let end = FocusPoint { x: (child_rectangle.minimum_x + child_rectangle.maximum_x) / 2.0, y: child_rectangle.minimum_y };
     let middle_y = (start.y + end.y) / 2.0;
-    FocusConnectorCurve {
-        start,
-        first_control: FocusPoint { x: start.x, y: middle_y },
-        second_control: FocusPoint { x: end.x, y: middle_y },
-        end,
-    }
+    FocusConnectorCurve { start, first_control: FocusPoint { x: start.x, y: middle_y }, second_control: FocusPoint { x: end.x, y: middle_y }, end }
 }
 
 /// JavaScript's number-to-string for the values a curve holds: integers print without a fraction.

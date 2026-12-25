@@ -14,11 +14,8 @@ const INLINE_BRANCHES: usize = 12;
 
 /// Diagnostics of the curved connector model. The game draws right-angle connectors, so a curve
 /// crossing or passing a plaque is mostly an artefact; the scorecard reports the in-game model.
-pub const CURVED_CONNECTOR_DIAGNOSTIC_CODES: [&str; 3] = [
-    "FOCUS_LAYOUT_CONNECTOR_CROSSING_UNSATISFIED",
-    "FOCUS_AVOIDABLE_CONNECTOR_CROSSING",
-    "FOCUS_LAYOUT_CONNECTOR_THROUGH_NODE",
-];
+pub const CURVED_CONNECTOR_DIAGNOSTIC_CODES: [&str; 3] =
+    ["FOCUS_LAYOUT_CONNECTOR_CROSSING_UNSATISFIED", "FOCUS_AVOIDABLE_CONNECTOR_CROSSING", "FOCUS_LAYOUT_CONNECTOR_THROUGH_NODE"];
 
 pub fn without_curved_connector_diagnostics(diagnostics: &[Diagnostic]) -> Vec<Diagnostic> {
     let codes: HashSet<&str> = CURVED_CONNECTOR_DIAGNOSTIC_CODES.iter().copied().collect();

@@ -226,7 +226,8 @@ pub fn apply_focus_engine_source(plan: &FocusTreePlan, response: &Value) -> Resu
     let mut next = plan.clone();
     for focus in &mut next.focuses {
         let Some(entry) = source.get(focus.id.as_str()) else {
-            return Err(ServiceError::new("FOCUS_ENGINE_LAYOUT_MISMATCH", format!("The focus layout engine returned no position for {}", focus.id)).with_details(json!({ "focusId": focus.id })));
+            return Err(ServiceError::new("FOCUS_ENGINE_LAYOUT_MISMATCH", format!("The focus layout engine returned no position for {}", focus.id))
+                .with_details(json!({ "focusId": focus.id })));
         };
         let pinned = focus.position.pinned();
         let x = entry["x"].as_i64().unwrap_or(0);
@@ -255,8 +256,11 @@ pub fn assert_focus_engine_layout_written(response: &Value, nodes: &[FocusLayout
         .map(|node| node["id"].as_str().unwrap_or_default().to_string())
         .collect();
     if !differing.is_empty() || written.len() != engine_nodes.len() {
-        return Err(ServiceError::new("FOCUS_ENGINE_LAYOUT_MISMATCH", "The coordinates prepared for the source differ from the focus layout engine result; nothing was written")
-            .with_details(json!({ "focusIds": first(differing, 100) })));
+        return Err(ServiceError::new(
+            "FOCUS_ENGINE_LAYOUT_MISMATCH",
+            "The coordinates prepared for the source differ from the focus layout engine result; nothing was written",
+        )
+        .with_details(json!({ "focusIds": first(differing, 100) })));
     }
     Ok(())
 }
@@ -269,8 +273,19 @@ fn blocked_message(response: &Value, diagnostics: &[Diagnostic]) -> String {
         .filter(|d| d.severity == Severity::Error)
         .take(3)
         .map(|d| {
-            let ids: Vec<String> = d.details.as_ref().and_then(|m| m.get("focusIds")).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-            format!("{}: {}{}", d.code, d.message, if ids.is_empty() { String::new() } else { format!(" ({})", ids.iter().take(8).cloned().collect::<Vec<_>>().join(", ")) })
+            let ids: Vec<String> = d
+                .details
+                .as_ref()
+                .and_then(|m| m.get("focusIds"))
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            format!(
+                "{}: {}{}",
+                d.code,
+                d.message,
+                if ids.is_empty() { String::new() } else { format!(" ({})", ids.iter().take(8).cloned().collect::<Vec<_>>().join(", ")) }
+            )
         })
         .collect();
     let needs_room = response.get("needsRoom").filter(|v| !v.is_null());
@@ -291,9 +306,11 @@ fn blocked_message(response: &Value, diagnostics: &[Diagnostic]) -> String {
 /// Run the engine for one tree. Refuses (never falls back) when the engine refuses.
 pub fn layout_focus_tree_with_engine(input: &FocusEngineLayoutInput) -> Result<FocusEngineLayoutResult, ServiceError> {
     let request = focus_engine_layout_request(input)?;
-    let text = serde_json::to_string(&request).map_err(|e| ServiceError::new("FOCUS_ENGINE_REQUEST_INVALID", format!("The focus layout engine refused the tree: {e}")))?;
+    let text = serde_json::to_string(&request)
+        .map_err(|e| ServiceError::new("FOCUS_ENGINE_REQUEST_INVALID", format!("The focus layout engine refused the tree: {e}")))?;
     let response = match hoi4_focus_layout::respond(&text) {
-        Ok(response) => serde_json::to_value(&response).map_err(|e| ServiceError::new("FOCUS_ENGINE_REQUEST_INVALID", format!("The focus layout engine refused the tree: {e}")))?,
+        Ok(response) => serde_json::to_value(&response)
+            .map_err(|e| ServiceError::new("FOCUS_ENGINE_REQUEST_INVALID", format!("The focus layout engine refused the tree: {e}")))?,
         Err(invalid) => {
             let value = invalid.to_json();
             let message = value["error"]["message"].as_str().unwrap_or(&invalid.message).to_string();
@@ -310,14 +327,19 @@ pub fn layout_focus_tree_with_engine(input: &FocusEngineLayoutInput) -> Result<F
         }
         details.insert(
             "diagnostics".into(),
-            Value::Array(diagnostics.iter().take(20).map(|d| json!({ "code": d.code, "severity": d.severity, "message": d.message, "details": d.details })).collect()),
+            Value::Array(
+                diagnostics.iter().take(20).map(|d| json!({ "code": d.code, "severity": d.severity, "message": d.message, "details": d.details })).collect(),
+            ),
         );
         details.insert("hashes".into(), response["hashes"].clone());
         return Err(ServiceError::new("FOCUS_ENGINE_BLOCKED", blocked_message(&response, &diagnostics)).with_details(Value::Object(details)));
     }
     let mut metrics = response["metrics"].as_object().cloned().unwrap_or_default();
     metrics.remove("durationMicros");
-    let moved: Vec<String> = response["nodes"].as_array().map(|nodes| nodes.iter().filter(|n| n["moved"] == true).map(|n| n["id"].as_str().unwrap_or_default().to_string()).collect()).unwrap_or_default();
+    let moved: Vec<String> = response["nodes"]
+        .as_array()
+        .map(|nodes| nodes.iter().filter(|n| n["moved"] == true).map(|n| n["id"].as_str().unwrap_or_default().to_string()).collect())
+        .unwrap_or_default();
     let mut summary = Map::new();
     summary.insert("operation".into(), response["operation"].clone());
     summary.insert("status".into(), json!("ok"));

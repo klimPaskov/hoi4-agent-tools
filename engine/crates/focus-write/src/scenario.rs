@@ -41,7 +41,9 @@ pub fn inspect_focus_scenario(plan: &FocusTreePlan, completed_focus_ids: &[Strin
     }
     for id in &completed_order {
         if !known.contains(id) {
-            return Err(ServiceError::new("FOCUS_SCENARIO_UNKNOWN_FOCUS", "Scenario names an unknown focus").with_details(json!({ "treeId": plan.id, "focusId": id })));
+            return Err(
+                ServiceError::new("FOCUS_SCENARIO_UNKNOWN_FOCUS", "Scenario names an unknown focus").with_details(json!({ "treeId": plan.id, "focusId": id }))
+            );
         }
     }
     let mut ordered: Vec<&crate::model::FocusNodePlan> = plan.focuses.iter().collect();
@@ -60,7 +62,8 @@ pub fn inspect_focus_scenario(plan: &FocusTreePlan, completed_focus_ids: &[Strin
                 json!(ids)
             })
             .collect();
-        let mut blocked_locks: Vec<String> = focus.route_locks.iter().filter(|lock| !route_lock_satisfied(lock, &completed)).map(|lock| lock.id.clone()).collect();
+        let mut blocked_locks: Vec<String> =
+            focus.route_locks.iter().filter(|lock| !route_lock_satisfied(lock, &completed)).map(|lock| lock.id.clone()).collect();
         sort_units(&mut blocked_locks);
         let mut exclusive_pool: Vec<&str> = Vec::new();
         let mut seen: HashSet<&str> = HashSet::new();
@@ -82,7 +85,8 @@ pub fn inspect_focus_scenario(plan: &FocusTreePlan, completed_focus_ids: &[Strin
             unresolved.push("bypass");
         }
         let visibility_resolved = focus.visibility == FocusVisibility::Normal
-            || (focus.reveal.as_ref().is_some_and(|r| r.kind == "allow_branch") && focus.route_locks.iter().any(|lock| lock.field.as_deref() == Some("allow_branch")));
+            || (focus.reveal.as_ref().is_some_and(|r| r.kind == "allow_branch")
+                && focus.route_locks.iter().any(|lock| lock.field.as_deref() == Some("allow_branch")));
         if !visibility_resolved {
             unresolved.push("visibility");
         }
