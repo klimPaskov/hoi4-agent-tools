@@ -74,6 +74,13 @@ jobs:
           name: hoi4-engine
           path: engine/target/release/hoi4-engine
           retention-days: 2
+      # For a branch that is written on a machine without Cargo: commit this file.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() }}
+        with:
+          name: cargo-lock
+          path: engine/Cargo.lock
+          retention-days: 5
       - run: bash .github/rust-port/freshen.sh save
         if: ${{ !cancelled() }}
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
