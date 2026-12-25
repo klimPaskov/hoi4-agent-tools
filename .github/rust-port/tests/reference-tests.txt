@@ -25,3 +25,4 @@ tests/unit/skills.test.ts
 tests/unit/source-locate.test.ts
 tests/unit/source-navigation.test.ts
 tests/unit/stage4-services.test.ts
+tests/integration/reference-parity.test.ts
