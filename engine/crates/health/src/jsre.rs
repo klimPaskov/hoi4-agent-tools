@@ -70,7 +70,7 @@ pub fn translate(source: &str) -> String {
                 out.push(']');
             }
             '.' if !in_class => out.push_str("[^\\n\\r\\u{2028}\\u{2029}]"),
-            '&' | '~' | '-' if in_class && (c != '-') => {
+            '&' | '~' if in_class => {
                 out.push('\\');
                 out.push(c);
             }

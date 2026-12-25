@@ -113,7 +113,9 @@ beforeAll(async () => {
   );
   await put(
     'common/ideas/parity.txt',
-    lines('ideas = { country = { parity_idea = { hidden = yes modifier = { bad_modifier = 1 } } } }'),
+    lines(
+      'ideas = { country = { parity_idea = { hidden = yes modifier = { bad_modifier = 1 } } } }',
+    ),
   );
   await put(
     'localisation/english/parity_l_english.yml',
@@ -152,9 +154,15 @@ beforeAll(async () => {
     ),
   );
   await put('events/latin.txt', '');
-  await writeFile(path.join(mod, 'events', 'latin.txt'), Buffer.from([0x61, 0x20, 0x3d, 0x20, 0xe9, 0x0a]));
+  await writeFile(
+    path.join(mod, 'events', 'latin.txt'),
+    Buffer.from([0x61, 0x20, 0x3d, 0x20, 0xe9, 0x0a]),
+  );
   await put('interface/credits.txt', 'one\r\ntwo\r\nthree');
-  await put('interface/parity.gfx', 'spriteTypes = { spriteType = { name = "GFX_parity" texturefile = "gfx/none.dds" } }\n');
+  await put(
+    'interface/parity.gfx',
+    'spriteTypes = { spriteType = { name = "GFX_parity" texturefile = "gfx/none.dds" } }\n',
+  );
   await put(
     'logs/error.log',
     lines(
@@ -197,7 +205,7 @@ function stable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stable);
   if (value !== null && typeof value === 'object')
     return Object.fromEntries(
-      Object.entries(value)
+      Object.entries(value as Record<string, unknown>)
         .filter(([key]) => !['ms', 'durationMs', 'uri', 'resourceUri', 'createdAt'].includes(key))
         .map(([key, entry]) => [key, stable(entry)]),
     );
@@ -228,16 +236,33 @@ const validate: Array<Record<string, unknown>> = [
   { source: 'has_country_flag = x\nNOT = { is_ai = yes }', kind: 'trigger', scope: 'country' },
   { source: 'add_ideas = SOME_MISSING_IDEA\nadd_to_variable = { v = 1 }', scope: 'country' },
   { source: 'invented_command = yes', kind: 'effect', scope: 'state' },
-  { source: 'every_owned_state = { limit = { is_core_of = ROOT } add_population = 1 }', scope: 'country' },
+  {
+    source: 'every_owned_state = { limit = { is_core_of = ROOT } add_population = 1 }',
+    scope: 'country',
+  },
   { source: 'add_population = 1', scope: 'country', documentation: 'script_doc' },
-  { source: 'FROM = { add_population = 1 }', scope: 'country', bindings: [{ name: 'FROM', scope: 'state' }] },
+  {
+    source: 'FROM = { add_population = 1 }',
+    scope: 'country',
+    bindings: [{ name: 'FROM', scope: 'state' }],
+  },
   { source: 'x = {', scope: 'country' },
   { source: 'é'.repeat(40_000), scope: 'country' },
-  { source: 'a = 1', scope: 'country', bindings: [{ name: 'FROM', scope: 'state' }, { name: 'FROM', scope: 'state' }] },
+  {
+    source: 'a = 1',
+    scope: 'country',
+    bindings: [
+      { name: 'FROM', scope: 'state' },
+      { name: 'FROM', scope: 'state' },
+    ],
+  },
   { source: 'a = 1', scope: 'country', bindings: [{ name: 'ROOT', scope: 'state' }] },
   { path: 'events/rules.txt', limit: 32 },
   { path: 'common/on_actions/rules.txt', limit: 32 },
-  { source: 'set_country_flag = hse_no_such_flag\nset_global_flag = { flag = hse_fog }', scope: 'country' },
+  {
+    source: 'set_country_flag = hse_no_such_flag\nset_global_flag = { flag = hse_fog }',
+    scope: 'country',
+  },
   { source: 'hse_present = yes\nhse_feature_nava = yes', kind: 'trigger', scope: 'country' },
   { source: 'create_unit = { owner = ROOT }', scope: 'country' },
   { closure: true },
@@ -262,10 +287,18 @@ const errorLog: Array<Record<string, unknown>> = [
 
 const explain: Array<Record<string, unknown>> = [
   { line: 'Unknown effect: add_stabilty' },
-  { line: '[effect.cpp:123]: Failed to find the scripted effect "my_missing_effect" in country scope' },
+  {
+    line: '[effect.cpp:123]: Failed to find the scripted effect "my_missing_effect" in country scope',
+  },
   { line: '[script_manager.cpp:55]: Duplicate focus id: GER_start' },
   { line: 'events/parity.txt:12 Unexpected token }' },
-  { lines: ['Unknown effect-type: grant_powr', 'Unknown trigger-type: is_aii', 'something else entirely'] },
+  {
+    lines: [
+      'Unknown effect-type: grant_powr',
+      'Unknown trigger-type: is_aii',
+      'something else entirely',
+    ],
+  },
 ];
 
 const health: Array<Record<string, unknown>> = [

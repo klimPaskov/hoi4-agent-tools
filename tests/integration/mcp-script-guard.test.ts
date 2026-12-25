@@ -35,7 +35,12 @@ async function connect(engine: 'real' | 'none') {
       serverStateRoot: path.join(root, 'state'),
       // The game's documentation is what makes a name invented.
       workspaces: [
-        { id: 'guard', name: 'Guard mod', root: mod, gameRoot: path.resolve('engine/fixtures/game') },
+        {
+          id: 'guard',
+          name: 'Guard mod',
+          root: mod,
+          gameRoot: path.resolve('engine/fixtures/game'),
+        },
       ],
     }),
   );
