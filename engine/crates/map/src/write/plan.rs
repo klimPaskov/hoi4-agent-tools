@@ -18,6 +18,7 @@ use super::changes::{Changes, ProposedChange, current_index, file_by_display, in
 use super::source::TableSource;
 use crate::landmass::text::number_text;
 use crate::model::{MapError, MapIndex, as_id};
+use crate::ops::renumber::renumber_states;
 use crate::ops::{self, Op, not_ported};
 use crate::parse::records::BuildingPositionRecord;
 
@@ -195,7 +196,9 @@ pub fn plan_map_operations(base: &MapIndex, operations: &[Value]) -> Result<MapP
     // The tool's own later edits of world outputs must never read as hand edits at the next
     // create_world. The inventory refresh moves with the world packet; until then a workspace
     // that has an inventory is refused rather than left with a stale one.
-    if base.files.iter().any(|f| f.root_kind == hoi4_core::files::RootKind::Mod && normalize_relative(&f.relative_path) == WORLD_OUTPUT_MANIFEST) && blockers.is_empty() {
+    if base.files.iter().any(|f| f.root_kind == hoi4_core::files::RootKind::Mod && normalize_relative(&f.relative_path) == WORLD_OUTPUT_MANIFEST)
+        && blockers.is_empty()
+    {
         let last = operations.last().and_then(|raw| raw.get("id")).and_then(Value::as_str).unwrap_or_default();
         let (blocker, diagnostic) = blocker_of(not_ported("the world output inventory refresh"), last);
         blockers.push(blocker);
@@ -361,7 +364,11 @@ fn fill_state_building_positions(base: &MapIndex, changes: &mut Changes, operati
     let mut touched: Vec<i64> = index
         .states
         .iter()
-        .filter(|s| !s.provinces.is_empty() && before.get(&s.id) != Some(&province_key(&s.provinces)) && required.iter().any(|b| !types.get(&s.id).is_some_and(|t| t.contains(b))))
+        .filter(|s| {
+            !s.provinces.is_empty()
+                && before.get(&s.id) != Some(&province_key(&s.provinces))
+                && required.iter().any(|b| !types.get(&s.id).is_some_and(|t| t.contains(b)))
+        })
         .map(|s| s.id)
         .collect();
     touched.sort_unstable();
@@ -445,8 +452,8 @@ fn joined_ids(ids: &[i64], limit: usize) -> String {
     format!("{}{}", shown.join(", "), if ids.len() > limit { ", ..." } else { "" })
 }
 
-/// `closeStateIdHoles`. Moving the highest states into new holes renumbers them with their
-/// references, which moves with `renumber_map_entity`; until it lands such a write is refused.
+/// `closeStateIdHoles`: the highest states move into the holes a write makes, with their
+/// references.
 fn close_state_id_holes(base: &MapIndex, changes: &mut Changes, operation_id: &str, requested: &BTreeSet<i64>) -> Result<Vec<Diagnostic>, MapError> {
     let before: Vec<i64> = base.states.iter().map(|s| s.id).collect();
     let index = current_index(base, changes)?;
@@ -461,6 +468,7 @@ fn close_state_id_holes(base: &MapIndex, changes: &mut Changes, operation_id: &s
     let mut movable: Vec<i64> = after.iter().copied().filter(|id| !requested.contains(id)).collect();
     movable.sort_unstable_by(|a, b| b.cmp(a));
     let mut mapping: Vec<(i64, i64)> = Vec::new();
+    let mut out = Vec::new();
     for &hole in &created {
         let Some(&highest) = movable.first() else { break };
         if highest < hole {
@@ -470,9 +478,33 @@ fn close_state_id_holes(base: &MapIndex, changes: &mut Changes, operation_id: &s
         mapping.push((highest, hole));
     }
     if !mapping.is_empty() {
-        return Err(not_ported("closing state id holes by renumbering states"));
+        if let Err(cause) = renumber_states(base, changes, &index, &mapping, operation_id, true, true) {
+            let names: Vec<String> = created.iter().map(i64::to_string).collect();
+            return Err(MapError::new(
+                "MAP_STATE_ID_GAP",
+                format!(
+                    "The write would leave state ids {} without a state, which crashes the game, and moving the highest states into them failed: {}",
+                    names.join(", "),
+                    cause.message
+                ),
+                json!({ "holes": created, "cause": cause.code }),
+            ));
+        }
+        out.push(map_diagnostic(
+            "MAP_STATE_IDS_COMPACTED",
+            Severity::Info,
+            format!(
+                "The write left {} state id(s) without a state; the highest states moved into them, with their references and localisation, so every id from 1 to the highest exists",
+                mapping.len()
+            ),
+            operation_id,
+            json!({
+                "moves": mapping.iter().take(500).map(|&(from, to)| json!({ "from": from, "to": to })).collect::<Vec<_>>(),
+                "moveCount": mapping.len(),
+            }),
+        ));
     }
-    let remaining = holes;
+    let remaining = if mapping.is_empty() { holes } else { id_holes(current_index(base, changes)?.states.iter().map(|s| s.id)) };
     let unclosed: Vec<i64> = remaining.iter().copied().filter(|id| !existing.contains(id)).collect();
     if !unclosed.is_empty() {
         return Err(MapError::new(
@@ -484,7 +516,6 @@ fn close_state_id_holes(base: &MapIndex, changes: &mut Changes, operation_id: &s
             json!({ "holes": unclosed.iter().take(500).collect::<Vec<_>>(), "holeCount": unclosed.len() }),
         ));
     }
-    let mut out = Vec::new();
     if !remaining.is_empty() {
         out.push(map_diagnostic(
             "MAP_STATE_ID_GAP",
@@ -516,7 +547,10 @@ mod tests {
     fn finds_id_holes() {
         assert_eq!(id_holes([1, 4, 2]), [3]);
         assert!(id_holes([]).is_empty());
-        let merged = merge_bounds(Some(ChangedBounds { min_x: 1, min_y: 2, max_x: 3, max_y: 4, count: 5 }), Some(ChangedBounds { min_x: 0, min_y: 3, max_x: 9, max_y: 4, count: 1 }));
+        let merged = merge_bounds(
+            Some(ChangedBounds { min_x: 1, min_y: 2, max_x: 3, max_y: 4, count: 5 }),
+            Some(ChangedBounds { min_x: 0, min_y: 3, max_x: 9, max_y: 4, count: 1 }),
+        );
         assert_eq!(merged, Some(ChangedBounds { min_x: 0, min_y: 2, max_x: 9, max_y: 4, count: 6 }));
     }
 }
@@ -545,11 +579,26 @@ mod plan_tests {
 
     fn index() -> MapIndex {
         let files = vec![
-            file("map/definition.csv", "0;0;0;0;land;false;unknown;0\n1;10;0;0;land;false;plains;1\n2;20;0;0;land;false;plains;1\n3;30;0;0;land;false;plains;1\n", RootKind::Game, 0),
+            file(
+                "map/definition.csv",
+                "0;0;0;0;land;false;unknown;0\n1;10;0;0;land;false;plains;1\n2;20;0;0;land;false;plains;1\n3;30;0;0;land;false;plains;1\n",
+                RootKind::Game,
+                0,
+            ),
             file("map/supply_nodes.txt", "1 1\n", RootKind::Game, 0),
             file("map/strategicregions/1.txt", "strategic_region = {\n\tid = 1\n\tprovinces = { 1 2 3 }\n}\n", RootKind::Game, 0),
-            file("history/states/1.txt", "state = {\n\tid = 1\n\tname = \"STATE_1\"\n\tmanpower = 100\n\tstate_category = town\n\tprovinces = { 1 2 }\n\thistory = {\n\t\towner = AAA\n\t}\n}\n", RootKind::Mod, 1),
-            file("history/states/2.txt", "state = {\n\tid = 2\n\tname = \"STATE_2\"\n\tmanpower = 50\n\tstate_category = town\n\tprovinces = { 3 }\n\thistory = {\n\t\towner = BBB\n\t\tadd_core_of = BBB\n\t}\n}\n", RootKind::Mod, 1),
+            file(
+                "history/states/1.txt",
+                "state = {\n\tid = 1\n\tname = \"STATE_1\"\n\tmanpower = 100\n\tstate_category = town\n\tprovinces = { 1 2 }\n\thistory = {\n\t\towner = AAA\n\t}\n}\n",
+                RootKind::Mod,
+                1,
+            ),
+            file(
+                "history/states/2.txt",
+                "state = {\n\tid = 2\n\tname = \"STATE_2\"\n\tmanpower = 50\n\tstate_category = town\n\tprovinces = { 3 }\n\thistory = {\n\t\towner = BBB\n\t\tadd_core_of = BBB\n\t}\n}\n",
+                RootKind::Mod,
+                1,
+            ),
         ];
         MapIndex::build(files, crate::model::SourceRoots::default()).unwrap()
     }
@@ -570,7 +619,10 @@ mod plan_tests {
         )
         .unwrap();
         assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
-        assert_eq!(content(&plan, "history/states/1.txt").unwrap(), "state = {\n\tid = 1\n\tname = \"STATE_1\"\n\tmanpower = 250\n\tstate_category = town\n\tprovinces = { 1 2 }\n\thistory = {\n\t\towner = CCC\n\t}\n}\n");
+        assert_eq!(
+            content(&plan, "history/states/1.txt").unwrap(),
+            "state = {\n\tid = 1\n\tname = \"STATE_1\"\n\tmanpower = 250\n\tstate_category = town\n\tprovinces = { 1 2 }\n\thistory = {\n\t\towner = CCC\n\t}\n}\n"
+        );
         assert_eq!(content(&plan, "map/supply_nodes.txt").unwrap(), "1 1\n1 2\n");
         assert_eq!(plan.operations[0].summary, "update state");
         assert_eq!(plan.final_index.state(1).unwrap().manpower, 250.0);

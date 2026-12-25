@@ -12,6 +12,7 @@ pub mod localisation;
 pub mod merge;
 pub mod provinces;
 pub mod references;
+pub mod renumber;
 pub mod split_state;
 pub mod states;
 pub mod tables;
@@ -166,14 +167,10 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
         "merge_provinces" | "remove_province" => {
             outcome.bounds = merge::apply_merge_provinces(base, changes, op)?;
         }
-        "create_world"
-        | "add_landmass"
-        | "record_world_outputs"
-        | "assign_territory"
-        | "repartition_states"
-        | "split_province"
-        | "create_province"
-        | "renumber_map_entity" => {
+        "renumber_map_entity" => {
+            renumber::apply_renumber_map_entity(base, changes, op)?;
+        }
+        "create_world" | "add_landmass" | "record_world_outputs" | "assign_territory" | "repartition_states" | "split_province" | "create_province" => {
             return Err(not_ported(&op.kind));
         }
         other => return Err(MapError::new("MAP_OPERATION_INVALID", format!("Unknown map operation kind {other}"), json!({ "kind": other }))),

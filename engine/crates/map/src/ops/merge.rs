@@ -70,7 +70,7 @@ fn compacted_province_ids(index: &MapIndex, sources: &BTreeSet<i64>, target: i64
 }
 
 /// `remapStateProvinceData`.
-fn remap_state_data(data: &mut StateData, ids: &ProvinceIds) -> PatchFields {
+pub(super) fn remap_state_data(data: &mut StateData, ids: &ProvinceIds) -> PatchFields {
     let mut fields = PatchFields::default();
     if data.provinces.iter().any(|&id| remap(ids, id) != id) {
         let mapped: Vec<i64> = data.provinces.iter().map(|&id| remap(ids, id)).collect();
