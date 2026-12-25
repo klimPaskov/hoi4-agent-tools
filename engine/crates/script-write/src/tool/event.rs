@@ -185,7 +185,7 @@ pub fn run(request: &Value) -> WriteResult<Value> {
     let id = text(&arguments, "id").unwrap_or_default().to_owned();
     let target = target(&snapshot, &files, &arguments)?;
     let namespace = namespace_of(&id).to_owned();
-    let declared = files.iter().any(|entry| entry.namespaces.iter().any(|name| *name == namespace));
+    let declared = files.iter().any(|entry| entry.namespaces.contains(&namespace));
     let mut input_json = plan_input(&arguments, &["operation", "id", "kind", "body", "createNamespace"]);
     input_json["namespaceDeclared"] = json!(declared);
     let input: EventWriteInput = serde_json::from_value(input_json).map_err(|error| malformed("event", error))?;

@@ -57,13 +57,13 @@ pub fn decode_loc_bytes(bytes: &[u8]) -> Option<LocDocument> {
     let (encoding, text) = if bytes.starts_with(&UTF8_BOM) {
         (LocEncoding::Utf8Bom, std::str::from_utf8(&bytes[3..]).ok()?.to_owned())
     } else if bytes.starts_with(&[0xff, 0xfe]) {
-        if bytes.len() % 2 != 0 {
+        if !bytes.len().is_multiple_of(2) {
             return None;
         }
         let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
         (LocEncoding::Utf16Le, String::from_utf16_lossy(&units))
     } else if bytes.starts_with(&[0xfe, 0xff]) {
-        if bytes.len() % 2 != 0 {
+        if !bytes.len().is_multiple_of(2) {
             return None;
         }
         let units: Vec<u16> = bytes[2..].chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
@@ -366,19 +366,18 @@ pub fn append_entries(document: &mut LocDocument, language: &str, lines: &[Strin
     let scanned = scan_document(document);
     let header_index = scanned.headers.iter().position(|(_, name)| name == language);
     let mut added: Vec<String> = lines.to_vec();
-    let insert_at;
-    match header_index {
+    let insert_at = match header_index {
         None => {
             added.insert(0, format!("l_{language}:"));
-            insert_at = document.lines.len();
+            document.lines.len()
         }
         Some(position) => {
             let header_line = scanned.headers[position].0;
             let next_header = scanned.headers.get(position + 1).map_or(document.lines.len(), |(line, _)| *line);
-            let last = scanned.entries.iter().filter(|entry| entry.line_index > header_line && entry.line_index < next_header).last();
-            insert_at = last.map_or(header_line, |entry| entry.line_index) + 1;
+            let last = scanned.entries.iter().filter(|entry| entry.line_index > header_line && entry.line_index < next_header).next_back();
+            last.map_or(header_line, |entry| entry.line_index) + 1
         }
-    }
+    };
     let at_end = insert_at == document.lines.len();
     let keep_no_final_newline = at_end && insert_at > 0 && document.lines[insert_at - 1].eol.is_empty();
     if keep_no_final_newline {

@@ -43,7 +43,7 @@ const SPEC: Spec = Spec {
 };
 
 /// The files the game would load whose normalized relative path passes `matches`.
-fn active<'a>(snapshot: &'a Snapshot, matches: impl Fn(&str) -> bool) -> Vec<&'a ScannedFile> {
+fn active(snapshot: &Snapshot, matches: impl Fn(&str) -> bool) -> Vec<&ScannedFile> {
     snapshot.index.files.iter().filter(|file| file.shadowed_by.is_none() && matches(&normalized(&file.relative))).collect()
 }
 

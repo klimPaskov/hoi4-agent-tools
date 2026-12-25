@@ -710,8 +710,11 @@ fn plan_missing_languages(
     Ok(())
 }
 
+/// Each key with the text to take over, and how many the audit found.
+type UndefinedKeys = (Vec<(String, Option<String>)>, usize);
+
 /// The keys that script uses and no language defines, from the engine's localisation audit.
-fn undefined_keys(workspace: &ToolWorkspace) -> Result<(Vec<(String, Option<String>)>, usize), String> {
+fn undefined_keys(workspace: &ToolWorkspace) -> Result<UndefinedKeys, String> {
     let mut request = Map::new();
     if let Some(game) = &workspace.game_root {
         request.insert("game".into(), json!(game));
