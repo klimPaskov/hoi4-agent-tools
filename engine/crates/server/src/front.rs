@@ -153,8 +153,18 @@ impl<'a> Front<'a> {
                 Err(_) => self.node.forward(&message),
             },
             "tools/call" => self.call(scope, message),
+            // The reader of stored artifacts; the part answers other resources and every refusal.
+            "resources/read" => {
+                scope.spawn(move || {
+                    let params = message.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+                    match self.service.read_resource(&params, &CallerContext::default()) {
+                        Ok(contents) => self.answer(&id, contents),
+                        Err(_) => self.node.forward(&message),
+                    }
+                });
+            }
             // Malformed forms of the methods above, resources and background tasks.
-            "initialize" | "logging/setLevel" | "resources/list" | "resources/read" | "tasks/get" | "tasks/result" | "tasks/list" | "tasks/cancel" => {
+            "initialize" | "logging/setLevel" | "resources/list" | "tasks/get" | "tasks/result" | "tasks/list" | "tasks/cancel" => {
                 self.node.forward(&message);
             }
             _ => self.output.send(&error_response(id, METHOD_NOT_FOUND, "Method not found")),

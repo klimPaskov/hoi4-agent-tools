@@ -21,6 +21,7 @@ use serde_json::{Map, Value, json};
 use crate::arguments::{invalid_arguments_error, normalize_tool_arguments};
 use crate::jsonrpc::{CallerContext, INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, McpService, MessageKind, classify, error_response};
 use crate::protocol::negotiate;
+use crate::resources::read_artifact;
 use crate::shaping::{ToolError, ToolImage, error_result, tool_result};
 use crate::workspace::{CURRENT_WORKSPACE_ID, Workspaces};
 use crate::zod::{SchemaTable, THROWN, Validator};
@@ -400,20 +401,10 @@ impl<'a> ToolService<'a> {
         ) } }] }))
     }
 
-    fn read_resource(&self, params: &Map<String, Value>, caller: &CallerContext) -> Result<Value, (i64, String)> {
+    /// `resources/read` of a stored artifact.
+    pub(crate) fn read_resource(&self, params: &Map<String, Value>, caller: &CallerContext) -> Result<Value, ToolError> {
         let uri = params.get("uri").and_then(Value::as_str).unwrap_or_default();
-        let mut request = json!({ "uri": uri, "configuration": self.workspaces.get().configuration().to_value() });
-        if let Some(principal) = &caller.principal {
-            request["principal"] = json!(principal);
-            request["scopes"] = json!(caller.scopes);
-        }
-        if let Some(state) = self.workspaces.get().server_state_root() {
-            request["serverStateRoot"] = json!(state.to_string_lossy());
-        }
-        match self.registry.dispatch("resource.read", &OpContext::default(), &request, &[]) {
-            Some(response) => response.result.map_err(|error| (INVALID_PARAMS, error.get("message").and_then(Value::as_str).unwrap_or("Resource read failed").to_owned())),
-            None => Err((INVALID_PARAMS, format!("Resource {uri} not found"))),
-        }
+        read_artifact(uri, self.workspaces.get(), caller.principal.as_deref(), &self.registry)
     }
 }
 
@@ -453,7 +444,7 @@ impl McpService for ToolService<'_> {
             "resources/templates/list" => json!({ "resourceTemplates": self.surface.resource_templates }),
             "resources/read" => match self.read_resource(params, caller) {
                 Ok(value) => value,
-                Err((code, text)) => return Some(error_response(id, code, &text)),
+                Err(failure) => return Some(error_response(id, INTERNAL_ERROR, &failure.message)),
             },
             _ => return Some(error_response(id, METHOD_NOT_FOUND, "Method not found")),
         };

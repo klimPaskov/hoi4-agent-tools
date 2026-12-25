@@ -85,7 +85,7 @@ fn parents() -> Vec<u32> {
 }
 
 /// Polls the lifetime rules and ends the process when no client can reach it.
-fn watch(lifetime: &Mutex<StdioLifetime>, output: &Output) -> ! {
+fn watch(lifetime: &Mutex<StdioLifetime>, output: &Output) {
     loop {
         std::thread::sleep(Duration::from_millis(PARENT_POLL_MS));
         if output.failed() {
@@ -169,7 +169,9 @@ pub fn run(arguments: &[String]) -> ExitCode {
     let output = Output::new(Box::new(std::io::stdout()), Some(Arc::clone(&lifetime)));
     {
         let (lifetime, output) = (Arc::clone(&lifetime), Arc::clone(&output));
-        std::thread::spawn(move || watch(&lifetime, &output));
+        std::thread::spawn(move || {
+            watch(&lifetime, &output);
+        });
     }
 
     let service = ToolService::new(Surface::embedded(), Arc::new(crate::registry::build_registry()), &workspaces);

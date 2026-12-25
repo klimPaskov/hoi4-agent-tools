@@ -12,6 +12,7 @@ use hoi4_core::canonical::canonical_json;
 use serde_json::{Map, Value, json};
 
 use crate::arguments::js_slice;
+use crate::resources::{ARTIFACT_IMAGE_WHOLE_READ_BYTES, ARTIFACT_READ_BYTES, is_whole_read_image};
 
 pub const MAX_INLINE_FILES_SCANNED: usize = 12;
 pub const MAX_CONTENT_RESOURCE_LINKS: usize = 8;
@@ -454,17 +455,12 @@ pub fn without_empty_collections(structured: &Value) -> Value {
     Value::Object(out)
 }
 
-/// One read of an artifact returns at most this many bytes.
-const ARTIFACT_READ_BYTES: u64 = 1_048_576;
-/// A read of an image without selectors returns the whole file up to this size.
-const ARTIFACT_IMAGE_WHOLE_READ_BYTES: u64 = 16_777_216;
-
 /// `artifactPartialReadNotice` of `core/artifact-resource.ts`: what a client must know before it
 /// reads a link whose file does not fit into one read.
 fn partial_read_notice(artifact: &Value) -> Option<String> {
     let size = artifact.get("size").and_then(Value::as_u64).filter(|size| *size > ARTIFACT_READ_BYTES)?;
     let mime_type = string(artifact, "mimeType");
-    if mime_type.starts_with("image/") && mime_type != "image/svg+xml" && size <= ARTIFACT_IMAGE_WHOLE_READ_BYTES {
+    if is_whole_read_image(mime_type) && size <= ARTIFACT_IMAGE_WHOLE_READ_BYTES {
         return None;
     }
     let chunks = size.div_ceil(ARTIFACT_READ_BYTES);

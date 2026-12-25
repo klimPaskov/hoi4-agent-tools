@@ -269,11 +269,26 @@ describe.skipIf(process.env.HOI4_ENGINE === undefined)('a client of the Rust ser
 
   it('gets the same answer to calls, prompts and resources', async () => {
     const { answers, progress } = await compare({
-      *steps() {
+      *steps(previous) {
         yield hello(1);
         yield {
           send: [call(2, 'hoi4.focus_inspect', focus, { _meta: { progressToken: 'two' } })],
           wait: [2],
+        };
+        const { artifacts } = (
+          previous(2).result as { structuredContent: { artifacts: Array<{ uri: string }> } }
+        ).structuredContent;
+        const uri = artifacts[0]!.uri;
+        yield {
+          send: [
+            request(20, 'resources/read', { uri }),
+            request(21, 'resources/read', { uri: `${uri}?offset=7&length=90` }),
+            request(22, 'resources/read', { uri: `${uri}?metadata=manifest` }),
+            request(23, 'resources/read', { uri: `${uri}?length=0` }),
+            request(24, 'resources/read', { uri: uri.replace('fixture', 'nowhere') }),
+            request(25, 'resources/read', { uri: 'hoi4-agent://server/status?x=1' }),
+          ],
+          wait: [20, 21, 22, 23, 24, 25],
         };
         yield { send: [call(3, 'hoi4.mod_index', { workspaceId: 'fixture' })], wait: [3] };
         yield { send: [call(4, 'hoi4.localisation_inspect', focus)], wait: [4] };

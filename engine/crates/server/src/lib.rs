@@ -24,6 +24,7 @@ pub mod protocol;
 pub mod random;
 pub mod refinements;
 mod refinements_super;
+pub mod resources;
 pub mod service;
 pub mod session;
 pub mod shaping;
