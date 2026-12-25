@@ -17,6 +17,7 @@ use crate::model::MapError;
 pub mod artifacts;
 pub mod catalog;
 pub mod inspect;
+pub mod look;
 pub mod render;
 mod render_html;
 pub mod result;

@@ -21,6 +21,7 @@ use serde_json::{Map, Value, json};
 
 use super::artifacts::{ArtifactPublisher, PendingArtifact, source_evidence};
 use super::catalog::{build_catalog, lookup_coordinate, num, object_in_order, province_geometry, search_catalog};
+use super::look::{record_text, render_look};
 use super::render::{RenderOptions, render_map, tile_value};
 use super::result::{ToolContext, service_result};
 use super::scan::{MapWorkspace, ScanParts, ScannedSources, scan_revision, scan_sources};
@@ -638,6 +639,9 @@ fn render_view(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
         [field("x"), field("y"), field("width"), field("height")]
     });
     let area = arguments.get("area").filter(|a| !a.is_null()).cloned();
+    if layer == "look" {
+        return render_look_view(context, arguments, &workspace, &index, ViewSelection { overlays, scale, tile, area }, &revision, &paths);
+    }
     let options = RenderOptions { layer: layer.clone(), overlays: overlays.clone(), scale, tile, area: area.clone(), position_records_counts: false };
     // The overview JSON embeds the full validation; a tile needs none.
     let validation = if tile.is_none() && area.is_none() {
@@ -689,4 +693,62 @@ fn render_view(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
         data.insert("tile".into(), tile_value(t));
     }
     Ok(service_result(&context.workspace.id, "MAP_RENDERED", Value::Object(data), &paths, Vec::new(), artifacts, json!({ "passed": true, "checks": [] })))
+}
+
+/// The view arguments that name a render besides its layer.
+struct ViewSelection {
+    overlays: Vec<String>,
+    scale: u32,
+    tile: Option<[u32; 4]>,
+    area: Option<Value>,
+}
+
+/// `renderAndStore` for the look layer: one picture and its record, no navigator.
+fn render_look_view(
+    context: &ToolContext,
+    arguments: &Value,
+    workspace: &MapWorkspace,
+    index: &MapIndex,
+    selection: ViewSelection,
+    revision: &str,
+    paths: &[String],
+) -> Result<Value, MapError> {
+    let ViewSelection { overlays, scale, tile, area } = selection;
+    let look = render_look(workspace, index, arguments, tile)?;
+    let evidence = source_evidence(&index.files);
+    let record = record_text(&look.record, &evidence.complete);
+    let suffix = if tile.is_none() && area.is_none() {
+        String::new()
+    } else {
+        let mut key = json!({ "tile": tile_value(look.tile), "overlays": overlays, "scale": scale });
+        if let Some(area) = &area {
+            key["area"] = area.clone();
+        }
+        if let Some(options) = arguments.get("look").filter(|o| !o.is_null()) {
+            key["look"] = options.clone();
+        }
+        format!("-tile-{}", &hash_canonical(&key)[..12])
+    };
+    let mut profile = json!({ "offline": true, "layer": "look", "overlays": overlays, "scale": scale, "tile": tile_value(look.tile), "look": look.details });
+    if let Some(area) = &area {
+        profile["area"] = area.clone();
+    }
+    let mut provenance = evidence.provenance("map-render", "map-render.v1", &context.tool_version, Map::new());
+    provenance["renderProfile"] = profile;
+    // The record has no navigator: its hash is that of the empty text.
+    let hashes = json!({ "png": sha256_hex(&look.png), "json": sha256_hex(record.as_bytes()), "html": sha256_hex(b"") });
+    let artifacts = ArtifactPublisher::new(context).publish_without_descriptions(vec![
+        (format!("map-look{suffix}.png"), "image/png", look.png, provenance.clone()),
+        (format!("map-look{suffix}.json"), "application/json", record.into_bytes(), provenance),
+    ])?;
+    let data = json!({
+        "revision": revision,
+        "width": look.width,
+        "height": look.height,
+        "hashes": hashes,
+        "offlineRepresentation": true,
+        "tile": tile_value(look.tile),
+        "look": look.details,
+    });
+    Ok(service_result(&context.workspace.id, "MAP_RENDERED", data, paths, Vec::new(), artifacts, json!({ "passed": true, "checks": [] })))
 }

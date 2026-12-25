@@ -494,6 +494,16 @@ fn budget_error(error: hoi4_artifacts::error::StoreError) -> MapError {
     MapError::new(error.code, error.message, error.details.unwrap_or_else(|| json!({})))
 }
 
+/// `resolveRenderTile`: the requested tile, or the box of the requested area, or none. The index
+/// must hold a raster.
+pub(super) fn resolve_tile(index: &MapIndex, tile: Option<[u32; 4]>, area: Option<&Value>) -> Result<Option<[u32; 4]>, MapError> {
+    let Some(area) = area else { return Ok(tile) };
+    if tile.is_some() {
+        return Err(err("MAP_RENDER_AREA_CONFLICT", "Choose a map tile or entity area", json!({})));
+    }
+    Ok(Some(area_tile(index, area)?))
+}
+
 /// `renderMap`. `validation` is the full validation of the same index, which the overview JSON
 /// embeds.
 pub fn render_map(index: &MapIndex, options: &RenderOptions, budget: &mut RenderBudget, validation: &ValidationResult) -> Result<RenderBundle, MapError> {
@@ -510,13 +520,7 @@ pub fn render_map(index: &MapIndex, options: &RenderOptions, budget: &mut Render
         return Err(err("MAP_RENDER_SCALE_INVALID", "Map render scale must be an integer from 1 through 16", json!({})));
     }
     hoi4_artifacts::image::assert_render_dimensions(u64::from(raster.width()), u64::from(raster.height()), "map RGBA source plane").map_err(budget_error)?;
-    let mut tile = options.tile;
-    if let Some(area) = &options.area {
-        if tile.is_some() {
-            return Err(err("MAP_RENDER_AREA_CONFLICT", "Choose a map tile or entity area", json!({})));
-        }
-        tile = Some(area_tile(index, area)?);
-    }
+    let tile = resolve_tile(index, options.tile, options.area.as_ref())?;
     if let Some(t) = tile
         && (u64::from(t[0]) + u64::from(t[2]) > u64::from(raster.width()) || u64::from(t[1]) + u64::from(t[3]) > u64::from(raster.height()))
     {

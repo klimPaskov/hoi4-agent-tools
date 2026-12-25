@@ -122,6 +122,22 @@ impl MapWorkspace {
         Ok(Self { roots, source_roots, limits: limits.unwrap_or_default() })
     }
 
+    /// The files the patterns select, in scan order, without reading them.
+    pub fn find_files(&self, patterns: &[String]) -> Result<Vec<FoundFile>, MapError> {
+        let compiled = Patterns::compile(patterns).map_err(|e| MapError::plain(e.code, e.message))?;
+        let found = walk::scan(&self.roots, &compiled, self.limits).map_err(|e| MapError::plain(e.code, e.message))?;
+        Ok(found
+            .into_iter()
+            .map(|file| FoundFile {
+                display_path: file.display,
+                relative_path: file.relative,
+                absolute_path: file.absolute.to_string_lossy().into_owned(),
+                load_order: file.load_order,
+                shadowed: file.shadowed_by.is_some(),
+            })
+            .collect())
+    }
+
     /// `engine.scanFiles`: the files the patterns select in the roots of the given kinds (all
     /// source roots when `kinds` is `None`), with their bytes and SHA-256.
     pub fn scan_files(&self, patterns: &[String], kinds: Option<&[walk::RootKind]>) -> Result<Vec<ScannedFile>, MapError> {
@@ -148,6 +164,16 @@ impl MapWorkspace {
         }
         Ok(files)
     }
+}
+
+/// One file of [`MapWorkspace::find_files`].
+#[derive(Clone, Debug)]
+pub struct FoundFile {
+    pub display_path: String,
+    pub relative_path: String,
+    pub absolute_path: String,
+    pub load_order: i64,
+    pub shadowed: bool,
 }
 
 /// `normalizeSourceRoot`.
