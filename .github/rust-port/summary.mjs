@@ -162,13 +162,20 @@ for (const size of ['small', 'large']) {
     const tools = new Map();
     for (const run of server.runs)
       for (const result of run.cases) {
-        const entry = tools.get(result.tool) ?? { first: [], again: [], memory: [], bad: [] };
+        const entry = tools.get(result.tool) ?? {
+          first: [],
+          same: [],
+          again: [],
+          memory: [],
+          bad: [],
+        };
         tools.set(result.tool, entry);
         if (result.outcome === 'error' || result.outcome === 'unavailable') {
           entry.bad.push(result.errorKind ?? result.outcome);
           continue;
         }
         if (result.firstCallMs !== undefined) entry.first.push(result.firstCallMs);
+        if (result.unchangedMs !== undefined) entry.same.push(result.unchangedMs);
         entry.again.push(...result.milliseconds);
         if (result.rssBytes !== undefined) entry.memory.push(result.rssBytes / 1024 ** 2);
       }
@@ -186,13 +193,13 @@ for (const size of ['small', 'large']) {
       const [left, right] = [a.get(tool), b.get(tool)];
       const max = (list) =>
         list === undefined || list.length === 0 ? undefined : Math.max(...list);
-      return `| ${tool.replace('hoi4.', '')} | ${cell(max(left?.first), max(right?.first), ' ms')} | ${cell(middle(left?.again ?? []), middle(right?.again ?? []), ' ms')} | ${cell(max(left?.memory), max(right?.memory), ' MB')} | ${unique([...(left?.bad ?? []).map((kind) => `main ${kind}`), ...(right?.bad ?? []).map((kind) => `branch ${kind}`)]).join(', ')} |`;
+      return `| ${tool.replace('hoi4.', '')} | ${cell(max(left?.first), max(right?.first), ' ms')} | ${cell(middle(left?.same ?? []), middle(right?.same ?? []), ' ms')} | ${cell(middle(left?.again ?? []), middle(right?.again ?? []), ' ms')} | ${cell(max(left?.memory), max(right?.memory), ' MB')} | ${unique([...(left?.bad ?? []).map((kind) => `main ${kind}`), ...(right?.bad ?? []).map((kind) => `branch ${kind}`)]).join(', ')} |`;
     });
   const start = (server, key) =>
     middle(server.runs.map((run) => run.server?.[key]).filter((value) => value !== undefined));
   parts.push(
-    `**Time and memory, ${size} mod${size === 'large' ? ' (about 40,000 files, one file changed before the repeated call)' : ''}**, main / branch (times faster)\n\n` +
-      `| Tool | First call, slowest case | Repeated call, median | Memory after | No answer |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}\n\n` +
+    `**Time and memory, ${size} mod${size === 'large' ? ' (about 40,000 files)' : ''}**, main / branch (times faster)\n\n` +
+      `| Tool | First call, slowest case | Repeated, nothing changed | Repeated${size === 'large' ? ' after one changed file' : ''} | Memory after | No answer |\n| --- | --- | --- | --- | --- | --- |\n${rows.join('\n')}\n\n` +
       `Start: handshake ${cell(start(main, 'initializeMs'), start(mine, 'initializeMs'), ' ms')}, tool list ${cell(start(main, 'toolsListMs'), start(mine, 'toolsListMs'), ' ms')}, idle memory ${cell((start(main, 'idleBytes') ?? 0) / 1024 ** 2, (start(mine, 'idleBytes') ?? 0) / 1024 ** 2, ' MB')}.\n${[main, mine].map((server) => (server.unavailable ? `\n${server.label} did not run: ${server.unavailable}` : '')).join('')}`,
   );
 }
