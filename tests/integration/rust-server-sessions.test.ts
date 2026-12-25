@@ -36,6 +36,8 @@ interface Session {
   steps: (previous: (id: number | string) => Json) => Generator<Step>;
   configuration?: Json | string | null;
   profiles?: string;
+  /** Another engine for the npm command. */
+  engine?: string;
 }
 
 let root = '';
@@ -112,6 +114,7 @@ async function run(server: keyof typeof SERVERS, session: Session): Promise<Tran
         XDG_STATE_HOME: home,
         HOI4_AGENT_CONFIG: config,
         HOI4_AGENT_TOOLS_PROFILES: session.profiles ?? 'all',
+        ...(session.engine === undefined ? {} : { HOI4_ENGINE: session.engine }),
         TSX_TSCONFIG_PATH: path.join(projectRoot, 'tsconfig.json'),
       },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -401,6 +404,24 @@ describe.skipIf(process.env.HOI4_ENGINE === undefined)('a client of the Rust ser
     });
     expect(answers['4']).toMatchObject({ result: { structuredContent: { status: 'ok' } } });
   }, 600_000);
+
+  it('is answered by the TypeScript server alone when no engine runs', async () => {
+    const older = path.join(root, 'older-engine');
+    await writeFile(older, '#!/bin/sh\necho "hoi4-engine: unknown command $1" >&2\nexit 2\n', {
+      mode: 0o755,
+    });
+    // Windows starts no script as a program, which is one more engine that does not run.
+    for (const engine of [path.join(root, 'missing-engine'), older]) {
+      const { answers } = await compare({
+        engine,
+        *steps() {
+          yield hello(1);
+          yield { send: [request(2, 'tools/list')], wait: [2] };
+        },
+      });
+      expect(Object.keys(answers)).toEqual(['1', '2']);
+    }
+  }, 300_000);
 
   it('ends the same way when the client closes early', async () => {
     const { exitCode } = await compare({

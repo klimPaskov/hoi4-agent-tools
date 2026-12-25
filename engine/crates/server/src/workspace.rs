@@ -9,8 +9,6 @@
 //! (`configurationPath`, `automaticConfiguration`, `withWorkingFolderMod`) and the key creation of
 //! `ServerState.create` in `src/hoi4_agent_tools/core/server-state.ts`, commit b55a8aad. Paths are
 //! resolved with the engine's `paths.resolve`, as the TypeScript resolver did (ADR 0089).
-//!
-//! Not ported: client roots (`roots/list`, a request from the server to the client).
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -1483,8 +1481,15 @@ impl Resolver {
     }
 
     /// `resolveOperationWorkspaceForSource`.
-    pub fn resolve_for_source(&self, workspace_id: &str, relative: Option<&str>, principal: Option<&str>) -> Result<String, ToolError> {
-        let resolved = match self.resolve_workspace_id(workspace_id, principal) {
+    pub fn resolve_for_source(
+        &self,
+        workspace_id: &str,
+        relative: Option<&str>,
+        principal: Option<&str>,
+        current: &dyn Fn() -> Result<String, ToolError>,
+    ) -> Result<String, ToolError> {
+        let named = if workspace_id == CURRENT_WORKSPACE_ID { current() } else { self.resolve_workspace_id(workspace_id, principal) };
+        let resolved = match named {
             Ok(resolved) => resolved,
             Err(failure) => {
                 let Some(relative) = relative.filter(|_| {

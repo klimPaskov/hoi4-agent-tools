@@ -11,17 +11,19 @@
 use std::collections::BTreeMap;
 use std::io::BufRead;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
 use crate::jsonrpc::{CallerContext, INTERNAL_ERROR, METHOD_NOT_FOUND, MessageKind, classify, error_response};
 use crate::node_part::{NODE_PART_TOOLS, NodePart};
 use crate::progress::{PROGRESS_HEARTBEAT_INTERVAL, Progress};
-use crate::service::{CheckedArguments, ToolService};
+use crate::service::{Call, CheckedArguments, ClientRoots, ToolService};
 use crate::shaping::{ToolError, error_result};
 use crate::stdio::{Frame, FrameReader, Output, STDIO_MAX_FRAME_BYTES, StdioExit, StdioLifetime, cancelled_request};
 
@@ -61,6 +63,43 @@ impl Slots {
     }
 }
 
+/// The start of the ids of this server's own requests to the client.
+const ROOTS_ID: &str = "hoi4-agent-tools:roots:";
+/// How long the client may take to answer one (the SDK's default).
+const CLIENT_ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// `roots/list`, asked by one running call.
+struct AskedRoots<'c> {
+    output: &'c Output,
+    waiting: &'c Mutex<BTreeMap<String, Sender<Value>>>,
+    asked: &'c AtomicU64,
+    cancelled: &'c AtomicBool,
+}
+
+impl ClientRoots for AskedRoots<'_> {
+    fn paths(&self) -> Result<Vec<PathBuf>, ToolError> {
+        let id = format!("{ROOTS_ID}{}", self.asked.fetch_add(1, Ordering::Relaxed));
+        let (answer, answered) = channel();
+        lock(self.waiting).insert(id.clone(), answer);
+        self.output.send(&json!({ "jsonrpc": "2.0", "id": id, "method": "roots/list" }));
+        let deadline = Instant::now() + CLIENT_ANSWER_TIMEOUT;
+        let message = loop {
+            match answered.recv_timeout(Duration::from_millis(100)) {
+                Ok(message) => break Some(message),
+                Err(_) if self.cancelled.load(Ordering::Acquire) || Instant::now() > deadline => break None,
+                Err(_) => {}
+            }
+        };
+        lock(self.waiting).remove(&id);
+        let message = message.ok_or_else(|| ToolError::new("INTERNAL_ERROR", "MCP error -32001: Request timed out"))?;
+        let Some(roots) = message.get("result").and_then(|result| result.get("roots")).and_then(Value::as_array) else {
+            let reason = message.get("error").and_then(|error| error.get("message")).and_then(Value::as_str).unwrap_or("The client did not list its roots");
+            return Err(ToolError::new("INTERNAL_ERROR", reason));
+        };
+        Ok(roots.iter().filter_map(|root| url::Url::parse(root.get("uri")?.as_str()?).ok()?.to_file_path().ok()).collect())
+    }
+}
+
 /// One client session.
 pub struct Front<'a> {
     service: ToolService<'a>,
@@ -69,6 +108,10 @@ pub struct Front<'a> {
     slots: Slots,
     /// The calls running here, by the text of their id, with their cancel flags.
     running: Mutex<BTreeMap<String, Arc<AtomicBool>>>,
+    /// The client offers its folders, and the answers it still owes to `roots/list`.
+    offers_roots: AtomicBool,
+    waiting: Mutex<BTreeMap<String, Sender<Value>>>,
+    asked: AtomicU64,
     /// Set by the first message: a session of the 2026 protocol belongs to the TypeScript part.
     modern: Mutex<Option<bool>>,
 }
@@ -102,6 +145,9 @@ impl<'a> Front<'a> {
             output,
             slots: Slots { free: Mutex::new(usize::try_from(slots).unwrap_or(2)), changed: Condvar::new() },
             running: Mutex::new(BTreeMap::new()),
+            offers_roots: AtomicBool::new(false),
+            waiting: Mutex::new(BTreeMap::new()),
+            asked: AtomicU64::new(1),
             modern: Mutex::new(None),
         }
     }
@@ -131,7 +177,15 @@ impl<'a> Front<'a> {
                 }
                 self.node.forward_if_running(&message);
             }
-            _ => self.node.forward_if_running(&message),
+            _ => {
+                if let Some(id) = message.get("id").and_then(Value::as_str)
+                    && let Some(asking) = lock(&self.waiting).get(id)
+                {
+                    let _ = asking.send(message.clone());
+                    return;
+                }
+                self.node.forward_if_running(&message);
+            }
         }
     }
 
@@ -143,6 +197,7 @@ impl<'a> Front<'a> {
         match message.get("method").and_then(Value::as_str).unwrap_or_default() {
             "initialize" if valid_initialize(params) => {
                 self.node.remember_handshake(&message["params"]);
+                self.offers_roots.store(params["capabilities"].get("roots").is_some_and(Value::is_object), Ordering::Release);
                 self.answer(&id, self.service.initialize(params));
             }
             "ping" => self.answer(&id, json!({})),
@@ -220,7 +275,10 @@ impl<'a> Front<'a> {
             scope.spawn(move || progress.keep_alive(&done, PROGRESS_HEARTBEAT_INTERVAL));
             let outcome = self.slots.take(cancelled).then(|| {
                 let context = self.service.context(Some(Arc::clone(cancelled)));
-                let call = || self.service.call_tool(name, params.get("arguments"), &CallerContext::default(), &context);
+                let roots = AskedRoots { output: &self.output, waiting: &self.waiting, asked: &self.asked, cancelled };
+                let caller = CallerContext::default();
+                let offered = self.offers_roots.load(Ordering::Acquire).then_some(&roots as &dyn ClientRoots);
+                let call = || self.service.call_tool(name, params.get("arguments"), &Call { caller: &caller, context: &context, roots: offered });
                 let outcome = catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|_| Err("The server failed on this request".to_owned()));
                 self.slots.give_back();
                 outcome
@@ -381,5 +439,45 @@ mod tests {
         assert_eq!(answers.len(), 1, "{answers:?}");
         assert_eq!(answers[0]["id"], 2);
         assert_eq!(answers[0]["result"]["structuredContent"]["code"], "STOPPED");
+    }
+
+    #[test]
+    fn a_call_without_a_workspace_asks_the_client_for_its_folders() {
+        let scratch = std::env::temp_dir().join(format!("hoi4-front-roots-{}", std::process::id()));
+        for name in ["first", "second"] {
+            std::fs::create_dir_all(scratch.join(name)).unwrap();
+        }
+        let configuration = Configuration::from_value(&json!({
+            "version": 1,
+            "serverStateRoot": scratch.join("state"),
+            "workspaces": [
+                { "id": "first", "name": "First", "root": scratch.join("first") },
+                { "id": "second", "name": "Second", "root": scratch.join("second") },
+            ],
+        }))
+        .unwrap();
+        let workspaces = Workspaces::from(Resolver::create(configuration, &std::env::temp_dir()).unwrap());
+        let mut registry = Registry::new();
+        registry.add_fn("tool.focus_inspect", |_, request, _| OpResponse::error("SEEN", request["workspace"]["id"].as_str().unwrap_or("none")));
+        let (output, written) = Output::recording();
+        let service = ToolService::new(Surface::embedded(), Arc::new(registry), &workspaces);
+        let front = Front::new(service, NodePart::new(None, Arc::clone(&output)), output);
+        front.offers_roots.store(true, Ordering::Release);
+        let params = json!({ "name": "hoi4.focus_inspect", "arguments": { "treeId": "x" } });
+        let never = Arc::new(AtomicBool::new(false));
+        std::thread::scope(|scope| {
+            scope.spawn(|| front.run(&json!(1), &params, &never));
+            let asked = loop {
+                if let Some(message) = written.messages().into_iter().find(|message| message["method"] == "roots/list") {
+                    break message;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            };
+            let folder = url::Url::from_file_path(scratch.join("second")).unwrap();
+            front.receive(scope, json!({ "jsonrpc": "2.0", "id": asked["id"], "result": { "roots": [{ "uri": folder.as_str() }] } }));
+        });
+        let answer = written.messages().into_iter().find(|message| message["id"] == 1).unwrap();
+        assert_eq!(answer["result"]["structuredContent"]["blockers"][0]["message"], "second", "{answer}");
+        std::fs::remove_dir_all(&scratch).ok();
     }
 }

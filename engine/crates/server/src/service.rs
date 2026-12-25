@@ -211,6 +211,19 @@ pub struct ToolService<'a> {
     profiles: Vec<&'static str>,
 }
 
+/// The folders the client has open, asked for when a call names no workspace.
+pub trait ClientRoots {
+    fn paths(&self) -> Result<Vec<std::path::PathBuf>, ToolError>;
+}
+
+/// Around one call: who calls, what its operation may use, and the client's folders when the
+/// client offers them.
+pub struct Call<'c> {
+    pub caller: &'c CallerContext,
+    pub context: &'c OpContext,
+    pub roots: Option<&'c dyn ClientRoots>,
+}
+
 /// The arguments of a call after the lenient forms and the schema of its tool.
 pub enum CheckedArguments {
     Accepted(Value),
@@ -263,8 +276,14 @@ impl<'a> ToolService<'a> {
         })
     }
 
-    fn workspace_for(&self, name: &str, arguments: &Value, caller: &CallerContext) -> Result<Option<String>, ToolError> {
-        let principal = caller.principal.as_deref();
+    fn workspace_for(&self, name: &str, arguments: &Value, call: &Call<'_>) -> Result<Option<String>, ToolError> {
+        let principal = call.caller.principal.as_deref();
+        let resolver = self.workspaces.get();
+        // `resolveCurrentWorkspaceId` of `create.ts`: the client's roots, else the working folder.
+        let current = || match call.roots {
+            Some(roots) => resolver.resolve_client_workspace_id(&roots.paths()?, principal),
+            None => resolver.resolve_current_workspace_id(principal),
+        };
         let requested = arguments.get("workspaceId").and_then(Value::as_str).unwrap_or(CURRENT_WORKSPACE_ID);
         let documentation = DOCUMENTATION_TOOLS.contains(&name);
         if documentation && requested == DOCS_WORKSPACE_ID {
@@ -278,16 +297,18 @@ impl<'a> ToolService<'a> {
             None
         };
         let resolved = if relative.is_some() || name == "hoi4.script_validate" || name.starts_with("hoi4.reference_") || name == "hoi4.skill" {
-            self.workspaces.get().resolve_for_source(requested, relative, principal)
+            resolver.resolve_for_source(requested, relative, principal, &current)
+        } else if requested == CURRENT_WORKSPACE_ID {
+            current()
         } else {
-            self.workspaces.get().resolve_workspace_id(requested, principal)
+            resolver.resolve_workspace_id(requested, principal)
         };
         match resolved {
             Ok(id) => Ok(Some(id)),
             Err(failure)
                 if documentation && requested == CURRENT_WORKSPACE_ID && matches!(failure.code.as_str(), "WORKSPACE_CONTEXT_NOT_FOUND" | "WORKSPACE_CONTEXT_REQUIRED") =>
             {
-                let configuration = self.workspaces.get().configuration();
+                let configuration = resolver.configuration();
                 if configuration.game_root.is_none() && configuration.docs_root.is_none() {
                     return Err(ToolError::with_details(&failure.code, format!("{}. {FETCH_DOCS_FIX}", failure.message), failure.details));
                 }
@@ -322,7 +343,8 @@ impl<'a> ToolService<'a> {
     /// `tools/call` for a tool the surface lists: an answer with `isError` for every refusal. A
     /// check that throws while the arguments are validated (a GUI input budget) fails the request
     /// as Node's does: `Err` holds the JSON-RPC internal error message.
-    pub fn call_tool(&self, name: &str, arguments: Option<&Value>, caller: &CallerContext, context: &OpContext) -> Result<Value, String> {
+    pub fn call_tool(&self, name: &str, arguments: Option<&Value>, call: &Call<'_>) -> Result<Value, String> {
+        let caller = call.caller;
         let surface = self.surface;
         if !surface.validator.has_tool(name) {
             return Ok(Self::unknown_tool(name));
@@ -347,7 +369,7 @@ impl<'a> ToolService<'a> {
                 return Ok(error_result(&ToolError::with_details("AUTH_SCOPE_REQUIRED", format!("This operation requires the {scope} scope"), details), &requested));
             }
         }
-        let workspace = match self.workspace_for(name, &parsed, caller) {
+        let workspace = match self.workspace_for(name, &parsed, call) {
             Ok(Some(id)) => match resolver.get(&id, caller.principal.as_deref()) {
                 Ok(workspace) => Some(workspace.to_tool_workspace()),
                 Err(failure) => return Ok(error_result(&failure, &requested)),
@@ -368,7 +390,7 @@ impl<'a> ToolService<'a> {
         if let Some(state) = self.workspaces.get().server_state_root() {
             request["serverStateRoot"] = json!(state.to_string_lossy());
         }
-        let Some(response) = self.registry.dispatch(&operation, context, &request, &[]) else {
+        let Some(response) = self.registry.dispatch(&operation, call.context, &request, &[]) else {
             let mut details = Map::new();
             details.insert("operation".to_owned(), json!(operation));
             return Ok(error_result(&ToolError::with_details("ENGINE_UNAVAILABLE", format!("The engine does not answer {name} yet"), details), &workspace_id));
@@ -430,7 +452,7 @@ impl McpService for ToolService<'_> {
                 let Some(name) = params.get("name").and_then(Value::as_str) else {
                     return Some(error_response(id, INVALID_PARAMS, "Invalid tools/call parameters"));
                 };
-                match self.call_tool(name, params.get("arguments"), caller, &self.context(None)) {
+                match self.call_tool(name, params.get("arguments"), &Call { caller, context: &self.context(None), roots: None }) {
                     Ok(answer) => answer,
                     Err(message) => return Some(error_response(id, INTERNAL_ERROR, &message)),
                 }
