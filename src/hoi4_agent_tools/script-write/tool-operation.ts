@@ -78,7 +78,8 @@ export async function callWriterTool(call: WriterToolCall): Promise<ServiceResul
       },
     },
     result: operationResultSchema,
-    ...(call.signal === undefined ? {} : { options: { signal: call.signal } }),
+    // A write is never abandoned half way: the engine finishes it or rolls it back.
+    ...(call.signal === undefined || apply ? {} : { options: { signal: call.signal } }),
   });
   const result = answer.result as unknown as ServiceResult<unknown>;
   // A write moves the files under every cached scan of the workspace.
@@ -120,6 +121,6 @@ export function registerEngineWriteJob<Input extends { workspaceId: string; appl
       total: 2,
       message: input.apply === true ? 'Change complete' : 'Preview ready',
     });
-    return { readOnlyPreview: wireOf(result) };
+    return { readOnlyPreview: wireOf(result), committed: result.changedFiles.length > 0 };
   });
 }
