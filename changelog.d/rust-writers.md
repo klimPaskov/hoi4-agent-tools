@@ -1,0 +1,1 @@
+- `hoi4.idea_write`, `hoi4.character_write`, `hoi4.decision_write`, `hoi4.doctrine_write`, `hoi4.common_write`, `hoi4.localisation_write`, `hoi4.country_write` and `hoi4.oob_write` read, check and write in the Rust engine, with the same answers, refusals and journal as before.
