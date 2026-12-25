@@ -64,6 +64,7 @@ npx vitest run $(cat .github/rust-port/tests/<group>.txt)
 
 ## Branch and pull request
 
+- Formatting needs no build: `rustup run 1.97.1 rustfmt --edition 2024 --config-path engine/rustfmt.toml engine/crates/<crate>/src/lib.rs` before every commit.
 - Fetch `rust/<group>` and work on it. Do not merge the older `at5-*` and `claude/port-*` branches, their content is already in the group branches as clean commits.
 - Merge `origin/rust/port` into your branch at least before each hand-over. When `Cargo.lock` conflicts, take the one of `rust/port` and let Cargo add yours. Never force push.
 - The draft pull request into `rust/port` exists already, its text is your brief. Keep the section State true: tools done with the proof, the tool in work and its next step, what is open, faults found. Somebody else must be able to go on from it alone.
