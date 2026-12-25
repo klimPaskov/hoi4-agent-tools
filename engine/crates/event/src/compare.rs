@@ -193,7 +193,8 @@ fn collection_hash(domain: &str, records: Vec<(String, String)>) -> String {
 /// `eventGraphHash`.
 pub fn event_graph_hash(graph: &Value) -> String {
     let mut digests = Digests::default();
-    let nodes = collection_hash("nodes", list(graph, "nodes").iter().map(|node| (text(node, "id").to_string(), hash_canonical(&semantic_node(node)))).collect());
+    let nodes =
+        collection_hash("nodes", list(graph, "nodes").iter().map(|node| (text(node, "id").to_string(), hash_canonical(&semantic_node(node)))).collect());
     let edges = collection_hash("edges", list(graph, "edges").iter().map(|edge| (text(edge, "id").to_string(), edge_hash(edge, &mut digests))).collect());
     let accesses = collection_hash(
         "state-accesses",
@@ -201,8 +202,10 @@ pub fn event_graph_hash(graph: &Value) -> String {
     );
     let links = collection_hash("state-links", list(graph, "stateLinks").iter().map(|link| (text(link, "id").to_string(), hash_canonical(link))).collect());
     let issues = collection_hash("issues", list(graph, "issues").iter().map(|issue| (issue_id(issue), hash_canonical(&semantic_issue(issue)))).collect());
-    let unresolved =
-        collection_hash("unresolved", list(graph, "unresolved").iter().map(|item| (text(item, "id").to_string(), hash_canonical(&semantic_unresolved(item)))).collect());
+    let unresolved = collection_hash(
+        "unresolved",
+        list(graph, "unresolved").iter().map(|item| (text(item, "id").to_string(), hash_canonical(&semantic_unresolved(item)))).collect(),
+    );
     hash_canonical(&json!({
         "schema": "event-semantic-graph-hash.v3",
         "nodes": nodes,

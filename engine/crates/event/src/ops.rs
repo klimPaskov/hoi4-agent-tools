@@ -13,14 +13,14 @@ use serde::Deserialize;
 use std::borrow::Cow;
 use std::time::Instant;
 
+use crate::val::Value as Compact;
 use hoi4_core::canonical::sha256_hex;
 use rayon::prelude::*;
 use serde_json::{Map, Value, json};
-use crate::val::Value as Compact;
 
 use crate::algorithms::{self, Boundary, Direction, PathOptions};
-use crate::graph::Graph;
 use crate::cache;
+use crate::graph::Graph;
 use crate::graph_build::{self, list};
 use crate::inspect;
 use crate::source_analysis;
@@ -455,9 +455,13 @@ pub fn register_inspect(registry: &mut Registry) {
                 let (Some(workspace_id), Some(revision)) = (&request.workspace_id, &request.revision) else {
                     return OpResponse::error("invalid_request", "event.inspect needs graphPayload, or workspaceId and revision of a held graph");
                 };
-                let shape = cache::Shape { analysis_mode: request.analysis_mode.clone().unwrap_or_else(|| "full".into()), project_helpers: request.project_helpers };
+                let shape =
+                    cache::Shape { analysis_mode: request.analysis_mode.clone().unwrap_or_else(|| "full".into()), project_helpers: request.project_helpers };
                 let Some(held) = cache::get(workspace_id, revision, &shape) else {
-                    return OpResponse::error("EVENT_GRAPH_NOT_HELD", "the engine holds no graph of this workspace revision; build it with event.graph and hold: true");
+                    return OpResponse::error(
+                        "EVENT_GRAPH_NOT_HELD",
+                        "the engine holds no graph of this workspace revision; build it with event.graph and hold: true",
+                    );
                 };
                 inspect::inspect_held(&held, &request.params)
             }
@@ -475,7 +479,11 @@ pub fn register_inspect(registry: &mut Registry) {
                     && let Err(error) = response.result.as_mut()
                     && let Some(message) = error.get_mut("message")
                 {
-                    *message = json!(format!("{} [computed in {answered} ms, serialized in {} ms]", message.as_str().unwrap_or_default(), serialize_started.elapsed().as_millis()));
+                    *message = json!(format!(
+                        "{} [computed in {answered} ms, serialized in {} ms]",
+                        message.as_str().unwrap_or_default(),
+                        serialize_started.elapsed().as_millis()
+                    ));
                 }
                 response
             }

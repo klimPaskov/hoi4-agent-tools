@@ -572,7 +572,6 @@ macro_rules! from_number {
 
 from_number!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
-
 impl PartialEq<str> for Value {
     fn eq(&self, other: &str) -> bool {
         matches!(self, Value::String(text) if text == other)
@@ -841,7 +840,13 @@ impl Serializer for ValueSerializer {
     fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _name: &'static str, value: &T) -> Result<Value, ToValueError> {
         value.serialize(self)
     }
-    fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _name: &'static str, _index: u32, variant: &'static str, value: &T) -> Result<Value, ToValueError> {
+    fn serialize_newtype_variant<T: ?Sized + Serialize>(
+        self,
+        _name: &'static str,
+        _index: u32,
+        variant: &'static str,
+        value: &T,
+    ) -> Result<Value, ToValueError> {
         Ok(wrap(variant, value.serialize(ValueSerializer)?))
     }
     fn serialize_seq(self, length: Option<usize>) -> Result<SeqBuilder, ToValueError> {
@@ -987,7 +992,13 @@ impl Serializer for KeySerializer {
     fn serialize_unit_struct(self, _name: &'static str) -> Result<Key, ToValueError> {
         Err(ser::Error::custom("a JSON object key must be a string"))
     }
-    fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _name: &'static str, _index: u32, _variant: &'static str, _value: &T) -> Result<Key, ToValueError> {
+    fn serialize_newtype_variant<T: ?Sized + Serialize>(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+        _value: &T,
+    ) -> Result<Key, ToValueError> {
         Err(ser::Error::custom("a JSON object key must be a string"))
     }
     fn serialize_seq(self, _length: Option<usize>) -> Result<Self::SerializeSeq, ToValueError> {
@@ -999,7 +1010,13 @@ impl Serializer for KeySerializer {
     fn serialize_tuple_struct(self, _name: &'static str, _length: usize) -> Result<Self::SerializeTupleStruct, ToValueError> {
         Err(ser::Error::custom("a JSON object key must be a string"))
     }
-    fn serialize_tuple_variant(self, _name: &'static str, _index: u32, _variant: &'static str, _length: usize) -> Result<Self::SerializeTupleVariant, ToValueError> {
+    fn serialize_tuple_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+        _length: usize,
+    ) -> Result<Self::SerializeTupleVariant, ToValueError> {
         Err(ser::Error::custom("a JSON object key must be a string"))
     }
     fn serialize_map(self, _length: Option<usize>) -> Result<Self::SerializeMap, ToValueError> {
@@ -1008,7 +1025,13 @@ impl Serializer for KeySerializer {
     fn serialize_struct(self, _name: &'static str, _length: usize) -> Result<Self::SerializeStruct, ToValueError> {
         Err(ser::Error::custom("a JSON object key must be a string"))
     }
-    fn serialize_struct_variant(self, _name: &'static str, _index: u32, _variant: &'static str, _length: usize) -> Result<Self::SerializeStructVariant, ToValueError> {
+    fn serialize_struct_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        _variant: &'static str,
+        _length: usize,
+    ) -> Result<Self::SerializeStructVariant, ToValueError> {
         Err(ser::Error::custom("a JSON object key must be a string"))
     }
 }

@@ -8,9 +8,9 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::val::{Map, Value, json};
 use hoi4_core::canonical::compare_code_units as cmp;
 use serde::Deserialize;
-use crate::val::{Map, Value, json};
 
 use crate::algorithms::{self, Boundary, Component, Direction, PathOptions, WorkBlocked};
 use crate::graph::Graph;
@@ -92,7 +92,10 @@ impl<'a> Query<'a> {
 
     /// The typed nodes and edges of a built graph, read one record at a time.
     pub fn typed_view(graph: &Value) -> Result<std::sync::Arc<Graph>, serde_json::Error> {
-        Ok(std::sync::Arc::new(Graph { nodes: crate::val::from_array::<crate::graph::Node>(&graph["nodes"])?, edges: crate::val::from_array::<crate::graph::Edge>(&graph["edges"])? }))
+        Ok(std::sync::Arc::new(Graph {
+            nodes: crate::val::from_array::<crate::graph::Node>(&graph["nodes"])?,
+            edges: crate::val::from_array::<crate::graph::Edge>(&graph["edges"])?,
+        }))
     }
 
     /// A query over a graph whose typed view the engine already holds.

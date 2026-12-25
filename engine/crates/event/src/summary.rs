@@ -5,8 +5,8 @@
 
 use std::collections::BTreeSet;
 
-use hoi4_core::canonical::compare_code_units as cmp;
 use crate::val::{Map, Value, json};
+use hoi4_core::canonical::compare_code_units as cmp;
 
 use crate::graph_build::{list, text, text_opt};
 use crate::queries::{Roots, counts_by};

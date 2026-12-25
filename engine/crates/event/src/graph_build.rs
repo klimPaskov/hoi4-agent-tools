@@ -10,8 +10,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::val::hash_canonical;
-use hoi4_core::canonical::compare_code_units as cmp;
 use crate::val::{Map, Value, json};
+use hoi4_core::canonical::compare_code_units as cmp;
 
 use crate::algorithms::{WORK_LIMIT, WorkBlocked, strongly_connected};
 use crate::source_analysis::Budget;
@@ -1059,9 +1059,8 @@ fn state_links_for(graph: &mut G, budget: &mut Budget) -> Done<Vec<Value>> {
                 found
             };
             let consumer_owner_id = text(consumer, "ownerId");
-            let consumer_index = *owner_cache
-                .entry(consumer_owner_id)
-                .or_insert_with(|| owner_index.get(semantic_owner(consumer_owner_id, &nodes, &parent).as_str()).copied());
+            let consumer_index =
+                *owner_cache.entry(consumer_owner_id).or_insert_with(|| owner_index.get(semantic_owner(consumer_owner_id, &nodes, &parent).as_str()).copied());
             for producer in &writes {
                 candidate_count += 1;
                 if candidate_count > MAX_STATE_LINK_CANDIDATES {

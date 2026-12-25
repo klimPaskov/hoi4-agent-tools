@@ -4,8 +4,8 @@
 //! the port branch. Only the fields the algorithms read are typed; every other field is kept in
 //! `rest`, so a node or an edge serializes back unchanged.
 
-use serde::{Deserialize, Serialize};
 use crate::val::{Map, Value};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

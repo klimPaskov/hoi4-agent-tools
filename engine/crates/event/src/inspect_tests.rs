@@ -1,7 +1,7 @@
 //! Tests of the event queries and `event.inspect` over graphs built from synthetic sources.
 
-use hoi4_core::ops::{OpContext, Registry};
 use crate::val::{Value, json};
+use hoi4_core::ops::{OpContext, Registry};
 
 use crate::graph_build::{build_graph, list, text};
 use crate::graph_build_tests::{ENTRY, HELPER, SECOND, input};

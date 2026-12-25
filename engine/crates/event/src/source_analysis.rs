@@ -14,13 +14,13 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::val::hash_canonical;
+use crate::val::{Map, Value, json};
 use hoi4_core::canonical::compare_code_units;
 use hoi4_engine::symbol_index::reader::{
     Assignment, Block, Diagnostics, Document, Entry, Scalar, Value as Src, decode, is_js_space, parse_clausewitz_detailed, parse_localisation_detailed,
     windows_1252_loss,
 };
 use hoi4_engine::symbol_index::records::Positions;
-use crate::val::{Map, Value, json};
 
 use crate::algorithms::{WORK_LIMIT, WorkBlocked};
 use crate::native_effects::is_native_effect_key;

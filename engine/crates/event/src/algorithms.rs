@@ -11,9 +11,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use crate::val::hash_canonical;
+use crate::val::{Value, json};
 use hoi4_core::canonical::compare_code_units;
 use serde::{Deserialize, Serialize};
-use crate::val::{Value, json};
 
 use crate::graph::{Edge, Graph, Node};
 

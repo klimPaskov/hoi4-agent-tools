@@ -7,9 +7,9 @@
 
 use std::collections::HashSet;
 
+use crate::val::{Map, Value, json};
 use hoi4_core::canonical::{compare_code_units as cmp, sha256_hex};
 use serde::Deserialize;
-use crate::val::{Map, Value, json};
 
 use crate::algorithms::{Boundary, Direction};
 use crate::graph_build::{list, text, text_opt};

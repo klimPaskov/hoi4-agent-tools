@@ -113,7 +113,9 @@ pub fn event_graph_validation(graph: &Value, answer_paths: Option<&HashSet<Strin
         None => blocking_total,
         Some(paths) => diagnostics
             .iter()
-            .filter(|diagnostic| is_blocking(diagnostic) && diagnostic.get("location").filter(|v| !v.is_null()).is_some_and(|location| paths.contains(text(location, "path"))))
+            .filter(|diagnostic| {
+                is_blocking(diagnostic) && diagnostic.get("location").filter(|v| !v.is_null()).is_some_and(|location| paths.contains(text(location, "path")))
+            })
             .count(),
     };
     let blocking_elsewhere = blocking_total - blocking_here;
@@ -179,7 +181,9 @@ pub fn event_answer_complete(graph: &Value, helper_expansion: Option<&Value>, su
         return false;
     }
     match summary.get("trace") {
-        Some(trace @ Value::Object(_)) => trace.get("truncated").and_then(Value::as_bool) == Some(false) && trace.get("boundaryNodes").and_then(Value::as_u64) == Some(0),
+        Some(trace @ Value::Object(_)) => {
+            trace.get("truncated").and_then(Value::as_bool) == Some(false) && trace.get("boundaryNodes").and_then(Value::as_u64) == Some(0)
+        }
         _ => summary.get("found").and_then(Value::as_bool) == Some(true) && summary.get("unresolvedAssumptions").and_then(Value::as_u64) == Some(0),
     }
 }
@@ -190,7 +194,11 @@ pub fn answer_paths(graph: &Value, report: &Value) -> Option<HashSet<String>> {
         return None;
     }
     let path_of = |node: &Value| -> Option<String> {
-        node.get("location").filter(|v| !v.is_null()).and_then(|location| text_opt(location, "path")).or_else(|| text_opt(node, "sourcePath")).map(str::to_string)
+        node.get("location")
+            .filter(|v| !v.is_null())
+            .and_then(|location| text_opt(location, "path"))
+            .or_else(|| text_opt(node, "sourcePath"))
+            .map(str::to_string)
     };
     let nodes: Vec<&Value> = match report.get("trace").and_then(|trace| trace.get("nodes")).and_then(Value::as_array) {
         Some(nodes) => nodes.iter().collect(),
@@ -218,11 +226,14 @@ pub fn event_partial_reasons(graph: &Value, helper_expansion: Option<&Value>, su
         ));
     }
     let trace = summary.and_then(|summary| summary.get("trace")).filter(|trace| trace.is_object());
-    let cut = trace.is_some_and(|trace| trace.get("truncated").and_then(Value::as_bool) == Some(true) || trace.get("boundaryNodes").and_then(Value::as_u64).is_some_and(|n| n > 0));
+    let cut = trace.is_some_and(|trace| {
+        trace.get("truncated").and_then(Value::as_bool) == Some(true) || trace.get("boundaryNodes").and_then(Value::as_u64).is_some_and(|n| n > 0)
+    });
     if cut {
         reasons.push((
             "EVENT_TRACE_TRUNCATED",
-            "The trace stopped at its limits and continues beyond its boundary nodes; raise maxDepth or maxNodes, or trace again from a node on the boundary".to_string(),
+            "The trace stopped at its limits and continues beyond its boundary nodes; raise maxDepth or maxNodes, or trace again from a node on the boundary"
+                .to_string(),
             None,
         ));
     } else if analysis_mode(graph) == "focused" && skipped == 0 && helper_expansion.is_none() {
