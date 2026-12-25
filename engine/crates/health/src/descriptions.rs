@@ -1,0 +1,42 @@
+//! The descriptions of the known finding codes of `hoi4.mod_health`.
+//!
+//! Generated from `descriptions` in `src/hoi4_agent_tools/reference/mod-health.ts` (packet at5-health).
+
+/// Code, title, fix and weight.
+pub const DESCRIPTIONS: &[(&str, &str, &str, u32)] = &[
+    ("REF_UNKNOWN_EFFECT", "Effects the game does not know", "Correct each name to a documented effect, or define the scripted effect; hoi4.explain_error and hoi4.reference_search name the right command.", 85),
+    ("REF_UNKNOWN_TRIGGER", "Triggers the game does not know", "Correct each name to a documented trigger, or define the scripted trigger; hoi4.explain_error and hoi4.reference_search name the right command.", 85),
+    ("LINT_UNKNOWN_MODIFIER", "Modifiers the game does not know", "Use a modifier from the game's modifiers documentation, or define it in common/modifier_definitions/.", 60),
+    ("LINT_DUPLICATE_DEFINITION", "Ids defined twice in the mod", "Keep one definition of each id: the later one wins and the other is lost.", 80),
+    ("LINT_DUPLICATE_ACROSS_LAYERS", "Ids the game or a dependency also defines", "Rename the mod copy, or replace the other file (a file of the same name or replace_path), so only one loads.", 50),
+    ("LINT_EVENT_NAMESPACE_COLLISION", "Event namespaces the game already declares", "Use a namespace of the mod own; events in a shared namespace collide by id.", 70),
+    ("LINT_INERT_MTTH", "Timers on triggered-only events, which never run", "Remove mean_time_to_happen, or is_triggered_only if the event should fire by itself.", 45),
+    ("LINT_MUTUALLY_EXCLUSIVE_NOT_RECIPROCAL", "Mutually exclusive focuses that exclude in one direction only", "List the exclusion on both focuses.", 55),
+    ("LINT_EVENT_LOC_KEY_REUSED", "Events that use one localisation key for two texts", "Give each text of the event its own key.", 35),
+    ("LINT_UNKNOWN_DLC", "has_dlc names a DLC the game does not know", "Use the DLC's exact name as the game lists it.", 50),
+    ("LINT_IDEA_UNKNOWN_KEY", "Ideas with a key the game does not read", "Remove the key. To hide an idea write it inside hidden_ideas or give it ledger = hidden.", 60),
+    ("LINT_FLAG_NEVER_SET", "Flags checked but never set", "Set the flag somewhere, or correct its name; flags built at run time from parameters are counted here too.", 25),
+    ("REF_MISSING_LOCALISATION_KEY", "Localisation keys the script uses that no file defines", "Add the keys (hoi4.localisation_write mode add), or correct their names.", 65),
+    ("REF_CASE_MISMATCH", "Names whose letter case differs from their definition", "Write each name with the letter case of its definition.", 40),
+    ("OVERRIDE_BREAKS_REFERENCE", "Overridden files that remove definitions other files use", "Keep the definitions the rest of the game uses in the mod copy, or change the files that use them.", 75),
+    ("OVERRIDE_DROPS_DEFINITION", "Overridden files that drop definitions", "Copy the dropped definitions into the mod file, or confirm the drop is intended.", 55),
+    ("OVERRIDE_DROPS_ON_ACTION_HOOK", "Overridden on_actions files that drop hooks", "Put the mod hooks in a new on_actions file instead of replacing the game one, so both load.", 65),
+    ("SCRIPT_COMMAND_WRONG_SCOPE", "Commands used in a scope they do not support", "Change scope before the command, or use the variant for this scope; hoi4.script_validate on the file shows each scope.", 80),
+    ("SCRIPT_COMMAND_WRONG_KIND", "Effects used as triggers, or triggers as effects", "Move each command to a block of its kind.", 80),
+    ("SCRIPT_SCOPE_LINK_AS_TRIGGER", "Scope links used as triggers, which the game drops", "Use is_owned_by or is_controlled_by instead of owner = X or controller = X.", 80),
+    ("SCRIPT_FLAG_TOOLTIP_UNLOCALISED", "Flag checks whose requirement tooltip shows the raw flag name", "Add a localisation key named like the flag, or wrap the check in hidden_trigger.", 30),
+    ("SCRIPT_ARGUMENT_UNKNOWN_ID", "Commands that name an idea, event, decision, focus or technology nothing defines", "Correct each id, or define it.", 60),
+    ("LOC_KEY_UNDEFINED", "Localisation keys the script uses that no language defines", "Add the keys (hoi4.localisation_write mode add), or correct their names.", 65),
+    ("LOC_KEY_MISSING_LANGUAGE", "Keys missing from a language the mod supports", "Add them (hoi4.localisation_write mode fix copies the English text), or drop the language.", 30),
+    ("LOC_KEY_DUPLICATE", "Localisation keys defined twice in one language", "Keep one definition of each key; put intended overrides under localisation/<language>/replace/.", 45),
+    ("LOC_FILE_LANGUAGE_MISMATCH", "Localisation files whose name and header name different languages", "Make the file name end in _l_<language>.yml with the matching l_<language>: header.", 70),
+    ("LOC_MISSING_LANGUAGE_HEADER", "Localisation files without a language header", "Start each file with l_<language>: on its first line, in UTF-8 with a byte order mark.", 90),
+    ("LOC_PLACEHOLDER_MISSING", "Text that refers to keys or values that do not exist", "Correct each $key$ or [scope.Get...] reference.", 40),
+    ("ASSET_TEXTURE_MISSING", "Sprites whose texture file is missing", "Add the texture file, or correct the texturefile path (letter case matters on Linux and macOS).", 70),
+    ("ASSET_TEXTURE_UNREADABLE", "Texture files the game cannot read", "Save the texture again as DDS (BC3 or uncompressed RGBA) or PNG.", 70),
+    ("ASSET_TEXTURE_FORMAT_RISKY", "Textures in BC7, which crashed the game in an in-game check", "Save these textures as BC3 or uncompressed DDS.", 75),
+    ("ASSET_FILE_MISSING", "Sounds whose audio file is missing", "Add the audio file, or correct its path.", 55),
+    ("ASSET_FLAG_MISSING", "Country flags missing in one of the three sizes", "Add the flag at 82x52, medium 41x26 and small 10x7.", 50),
+    ("ASSET_FLAG_SIZE", "Flags of the wrong size", "Resize to 82x52, medium 41x26 and small 10x7.", 40),
+    ("ASSET_REFERENCE_UNKNOWN", "Sound effects that play sounds nothing defines", "Define the sound, or correct its name.", 45),
+];

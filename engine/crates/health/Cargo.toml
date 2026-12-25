@@ -1,6 +1,6 @@
 [package]
 name = "hoi4-health"
-description = "mod_health, error_log and script_guard (packet P9)"
+description = "script_validate, script_guard, mod_health, error_log and explain_error (packet at5-health)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,12 @@ publish.workspace = true
 
 [dependencies]
 hoi4-core.workspace = true
+hoi4-engine.workspace = true
+rayon.workspace = true
+regex = "1.11"
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true
