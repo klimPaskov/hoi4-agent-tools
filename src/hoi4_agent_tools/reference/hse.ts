@@ -2,8 +2,8 @@ import catalogueFile from './hse-abilities.json' with { type: 'json' };
 
 /**
  * HOI4 Script Extender, from the list the server ships (`npm run hse:abilities` takes a newer
- * one over). The engine judges whole mods with the same file (`engine/crates/engine/src/hse.rs`);
- * this side names single commands and flags and writes the text that answers "what can it do".
+ * one over). The engine judges scripts with the same file (`engine/crates/engine/src/hse.rs` and
+ * `engine/crates/health/src/hse.rs`); this side writes the text that answers "what can it do".
  */
 
 interface Ability {
@@ -20,55 +20,12 @@ interface HseName {
   type: string;
   scope: string | null;
   ability: number;
-  anyEnding?: boolean;
 }
 
 const abilities: readonly Ability[] = catalogueFile.abilities;
 const names: readonly HseName[] = catalogueFile.names;
-const onActions: Readonly<Record<string, { from: string | null; fromFrom: string | null } | null>> =
-  catalogueFile.onActions;
-
 /** The name under which `hoi4.skill` serves the list, and the file name search hits show. */
 export const HSE_SKILL_NAME = 'script-extender';
-
-const placeholders: Readonly<Record<string, string>> = {
-  a: '\\d+',
-  b: '\\d+',
-  province: '\\d+',
-  category: '[A-Za-z].*',
-};
-const patterns = names.map((name) => ({
-  name,
-  expression: new RegExp(
-    `^${name.pattern.replace(/<([^>]+)>/gu, (_, key: string) => placeholders[key] ?? '.+')}${name.anyEnding === true ? '(?:_.+)?' : ''}$`,
-    'u',
-  ),
-}));
-
-export function findHseName(name: string): HseName | undefined {
-  return (
-    names.find((candidate) => candidate.pattern === name) ??
-    patterns.find(({ expression }) => expression.test(name))?.name
-  );
-}
-
-export function isHseTrigger(name: string): boolean {
-  return name === catalogueFile.present || abilities.some(({ trigger }) => trigger === name);
-}
-
-export const hseTriggers: readonly string[] = [
-  ...new Set([catalogueFile.present, ...abilities.map(({ trigger }) => trigger)]),
-];
-
-export const hseFlagNames: readonly string[] = names
-  .filter(({ type, pattern }) => type === 'flag' && !pattern.includes('<'))
-  .map(({ pattern }) => pattern);
-
-/** The scopes of an on_action the extender runs; ROOT is a country in all of them. */
-export function hseOnActionScopes(name: string) {
-  const found = findHseName(name);
-  return found?.type === 'on_action' ? (onActions[found.pattern] ?? undefined) : undefined;
-}
 
 function stubText(trigger: string): string {
   return `${trigger} = {\n\thidden_trigger = { always = no }\n}`;

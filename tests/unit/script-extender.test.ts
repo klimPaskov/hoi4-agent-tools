@@ -3,11 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import abilities from '../../src/hoi4_agent_tools/reference/hse-abilities.json' with { type: 'json' };
-import {
-  findHseName,
-  hseDocument,
-  hseOnActionScopes,
-} from '../../src/hoi4_agent_tools/reference/hse.js';
+import { hseDocument } from '../../src/hoi4_agent_tools/reference/hse.js';
 import { listSkills, loadSkill } from '../../src/hoi4_agent_tools/reference/skills.js';
 import { skillRequestSchema } from '../../src/hoi4_agent_tools/schemas/skill.js';
 import type { ResolvedWorkspace } from '../../src/hoi4_agent_tools/core/workspace.js';
@@ -28,27 +24,6 @@ async function mod(files: Record<string, string>): Promise<ResolvedWorkspace> {
 }
 
 describe('the script extender list', () => {
-  it('reads every name with its placeholders and nothing else', () => {
-    for (const name of [
-      'hse_on_battle_lost',
-      'hse_on_war_goal_state_annex_state',
-      'hse_on_war_goals_read',
-      'hse_border_closed_375_6521',
-      'hse_terrain_375_marsh',
-      'hse_messages_hidden_mymod',
-    ])
-      expect(findHseName(name), name).toBeDefined();
-    for (const name of ['hse_on_battle_drawn', 'hse_border_closed_a_b', 'hse_nothing'])
-      expect(findHseName(name), name).toBeUndefined();
-    expect(findHseName('hse_terrain_375_marsh')?.scope).toBe('global');
-    expect(findHseName('hse_terrain_marsh')?.scope).toBe('state');
-  });
-
-  it('knows the scopes of every on_action it lists', () => {
-    for (const { pattern } of abilities.names.filter(({ type }) => type === 'on_action'))
-      expect(hseOnActionScopes(pattern.replace(/<[^>]+>/u, 'x')), pattern).toBeDefined();
-  });
-
   it('writes one section per ability with its stub, limits and proof', () => {
     const text = hseDocument();
     for (const ability of abilities.abilities) {

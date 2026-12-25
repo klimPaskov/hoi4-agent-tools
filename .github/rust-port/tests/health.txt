@@ -3,10 +3,6 @@ tests/integration/mcp-mod-tools.test.ts
 tests/integration/mcp-script-file-check.test.ts
 tests/integration/mcp-script-guard.test.ts
 tests/integration/mcp-script-validate-closure.test.ts
-tests/unit/error-explain.test.ts
-tests/unit/idea-keys.test.ts
 tests/unit/known-mistakes.test.ts
-tests/unit/mod-health-coverage.test.ts
-tests/unit/mod-health.test.ts
-tests/unit/script-guard.test.ts
-tests/unit/script-validation.test.ts
+tests/integration/mcp-script-extender.test.ts
+tests/unit/script-extender.test.ts

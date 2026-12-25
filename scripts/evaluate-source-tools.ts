@@ -6,10 +6,12 @@ import { CoreEngine } from '../src/hoi4_agent_tools/core/engine.js';
 import { serverConfigurationSchema } from '../src/hoi4_agent_tools/core/configuration.js';
 import { WorkspaceResolver } from '../src/hoi4_agent_tools/core/workspace.js';
 import { sourceLookup } from '../src/hoi4_agent_tools/reference/source-lookup.js';
-import { ReferenceService } from '../src/hoi4_agent_tools/reference/service.js';
-import { validateScript } from '../src/hoi4_agent_tools/reference/script-validation.js';
+import { callHealthTool } from '../src/hoi4_agent_tools/reference/health-ops.js';
 import { sourceLookupRequestSchema } from '../src/hoi4_agent_tools/schemas/reference.js';
-import { scriptValidateRequestSchema } from '../src/hoi4_agent_tools/schemas/script-validation.js';
+import {
+  scriptValidateDataSchema,
+  scriptValidateRequestSchema,
+} from '../src/hoi4_agent_tools/schemas/script-validation.js';
 
 const [modRoot, gameRoot] = process.argv.slice(2);
 const gameOnly = process.argv.includes('--game-only');
@@ -115,21 +117,29 @@ try {
   const definition = nested.definitions[0]!;
   assert.equal(definition.text, 'add_political_power = -100');
   assert.equal(definition.nextLine, null);
-  const references = new ReferenceService();
   const checkInput = scriptValidateRequestSchema.parse({
     workspaceId: 'evaluation',
     source: definition.text,
     kind: 'effect',
     scope: 'country',
   });
+  const validate = async (input: typeof checkInput, signal?: AbortSignal) =>
+    scriptValidateDataSchema.parse(
+      (
+        await callHealthTool(
+          engine,
+          'hoi4.script_validate',
+          resolver.get('evaluation'),
+          input,
+          signal,
+        )
+      ).data,
+    );
   const supported = await measure('installed_command_check', (signal) =>
-    validateScript(references, resolver.get('evaluation'), checkInput, signal),
+    validate(checkInput, signal),
   );
   assert.equal(supported.valid, true);
-  const wrongScope = await validateScript(references, resolver.get('evaluation'), {
-    ...checkInput,
-    scope: 'state',
-  });
+  const wrongScope = await validate({ ...checkInput, scope: 'state' });
   assert.equal(wrongScope.valid, false);
   assert.equal(wrongScope.findings[0]?.code, 'SCRIPT_COMMAND_WRONG_SCOPE');
   const expanded = await measure('expanded_reference_lookup', (signal) =>

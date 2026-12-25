@@ -1,0 +1,1 @@
+- `hoi4.script_validate`, `hoi4.mod_health`, `hoi4.script_guard`, `hoi4.error_log` and `hoi4.explain_error` answer from the Rust engine, with the same output.
