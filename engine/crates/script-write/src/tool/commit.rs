@@ -354,43 +354,8 @@ fn write(workspace: &ToolWorkspace, spec: &Spec, prepared: &Prepared) -> WriteRe
     store.commit(&store_workspace, &created).map_err(store_error)?;
     let diff_links: Vec<Value> = stored_diffs.iter().map(|stored| serde_json::to_value(&stored.link).unwrap_or(Value::Null)).collect();
 
-    // The rewrite itself.
-    let plan = RewritePlan {
-        workspace_id: workspace.id.clone(),
-        operation_kind: spec.operation_kind.to_owned(),
-        changes: changes
-            .iter()
-            .map(|change| FileChange {
-                path: change.path.clone(),
-                before_sha256: change.before.as_deref().map(sha256_hex),
-                after: if change.delete { None } else { Some(change.after.clone()) },
-            })
-            .collect(),
-        diagnostics: Vec::new(),
-    };
-    let state = ServerState::open(Path::new(binding_text(workspace, "serverStateRoot")?), binding_text(workspace, "journalKey")?)
-        .map_err(|refusal| refusal_error(&refusal.code, &refusal.message))?;
-    let opened = Workspace::open(Path::new(&workspace.mod_root), Path::new(&workspace.cache_root), Some(Path::new(&workspace.artifact_root)))
-        .map_err(|refusal| refusal_error(&refusal.code, &refusal.message))?;
-    let binding = Binding {
-        workspace_id: workspace.id.clone(),
-        workspace_identity: workspace.workspace_identity.clone(),
-        root_fingerprint: binding_text(workspace, "rootFingerprint")?.to_owned(),
-        principal: workspace.extra.get("principal").and_then(Value::as_str).map(str::to_owned),
-    };
-    let applier = TxnApplier::new(opened, binding, state);
-    let applied = match applier.apply(&plan) {
-        Ok(applied) => applied,
-        Err(refusal) => {
-            let mut error = rewrite_failed(&refusal.code, &refusal.message, false);
-            if !refusal.diagnostics.is_empty() {
-                error.details.insert("diagnostics".into(), json!(refusal.diagnostics));
-            }
-            return Err(error);
-        }
-    };
-
-    // The evidence of the write.
+    // The evidence of the write, stored before it: a full artifact store then refuses with nothing
+    // written, as the TypeScript check after the write rolled the files back.
     let checks = vec![bytes_check, shared_index];
     let files: Vec<Value> = changes
         .iter()
@@ -435,6 +400,45 @@ fn write(workspace: &ToolWorkspace, spec: &Spec, prepared: &Prepared) -> WriteRe
         }
         Err(error) => return Err(store_error(error)),
     }
+    // The rewrite itself.
+    let plan = RewritePlan {
+        workspace_id: workspace.id.clone(),
+        operation_kind: spec.operation_kind.to_owned(),
+        changes: changes
+            .iter()
+            .map(|change| FileChange {
+                path: change.path.clone(),
+                before_sha256: change.before.as_deref().map(sha256_hex),
+                after: if change.delete { None } else { Some(change.after.clone()) },
+            })
+            .collect(),
+        diagnostics: Vec::new(),
+    };
+    let state = ServerState::open(Path::new(binding_text(workspace, "serverStateRoot")?), binding_text(workspace, "journalKey")?)
+        .map_err(|refusal| refusal_error(&refusal.code, &refusal.message))?;
+    let opened = Workspace::open(Path::new(&workspace.mod_root), Path::new(&workspace.cache_root), Some(Path::new(&workspace.artifact_root)))
+        .map_err(|refusal| refusal_error(&refusal.code, &refusal.message))?;
+    let binding = Binding {
+        workspace_id: workspace.id.clone(),
+        workspace_identity: workspace.workspace_identity.clone(),
+        root_fingerprint: binding_text(workspace, "rootFingerprint")?.to_owned(),
+        principal: workspace.extra.get("principal").and_then(Value::as_str).map(str::to_owned),
+    };
+    let opened_root = Path::new(&workspace.mod_root);
+    let applier = TxnApplier::new(opened, binding, state);
+    let applied = match applier.apply(&plan) {
+        Ok(applied) => applied,
+        Err(refusal) => {
+            // The applier rolls back what it replaced; say what the disk holds now.
+            let restored = changes.iter().all(|change| std::fs::read(opened_root.join(&change.path)).ok() == change.before);
+            let mut error = rewrite_failed(&refusal.code, &refusal.message, restored);
+            if !refusal.diagnostics.is_empty() {
+                error.details.insert("diagnostics".into(), json!(refusal.diagnostics));
+            }
+            return Err(error);
+        }
+    };
+
     artifacts.extend(diff_links);
     let mut seen = std::collections::HashSet::new();
     artifacts.retain(|link| seen.insert(link["uri"].as_str().unwrap_or_default().to_owned()));
