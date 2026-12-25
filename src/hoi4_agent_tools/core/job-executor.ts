@@ -81,6 +81,8 @@ export interface PreparedJobWrite {
 /** A validated artifact-only result from a rewrite request; no transaction is created or applied. */
 export interface PreparedJobPreview {
   readOnlyPreview: JobOutput;
+  /** The result reports files already written (an engine operation writes in one call). */
+  committed?: boolean;
 }
 
 interface ValidatedPreparedJobWrite {
@@ -149,7 +151,7 @@ export class JobOperations {
       prepare: async (input, context) => {
         const prepared = await prepare(schema.parse(input), context);
         if ('readOnlyPreview' in prepared)
-          return { readOnlyPreview: jsonObject.parse(prepared.readOnlyPreview) };
+          return { ...prepared, readOnlyPreview: jsonObject.parse(prepared.readOnlyPreview) };
         if (!('transaction' in prepared)) return { transaction: prepared };
         return {
           transaction: prepared.transaction,
@@ -331,7 +333,8 @@ export class JobExecutor {
                 );
               const prepared = await operation.prepare(initial.request.arguments, context);
               if ('readOnlyPreview' in prepared) {
-                controller.signal.throwIfAborted();
+                // Files already written stay written, so a late cancel must not report otherwise.
+                if (prepared.committed !== true) controller.signal.throwIfAborted();
                 return this.jobs.store.updateOwned(scope, id, owner.token, {
                   status: 'completed',
                   result: prepared.readOnlyPreview,
