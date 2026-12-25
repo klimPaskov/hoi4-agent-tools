@@ -1641,9 +1641,7 @@ impl Builder {
         let scripted_by_name: HashMap<&str, &str> = self.scripted_guis.iter().map(|gui| (gui.name.as_str(), gui.id.as_str())).collect();
         let mut localisation_by_key: HashMap<&str, String> = HashMap::new();
         for entry in &self.localisation {
-            if !localisation_by_key.contains_key(entry.key.as_str()) {
-                localisation_by_key.insert(entry.key.as_str(), deterministic_id("gui_loc", &json!(entry)));
-            }
+            localisation_by_key.entry(entry.key.as_str()).or_insert_with(|| deterministic_id("gui_loc", &json!(entry)));
         }
         let resolve = |found: Option<&&str>, prefix: &str, name: &str| found.map_or_else(|| format!("{prefix}:{name}"), |id| id.to_string());
         for definition in &self.scripted_localisation {

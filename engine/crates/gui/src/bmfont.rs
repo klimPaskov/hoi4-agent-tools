@@ -142,7 +142,7 @@ pub fn parse_bm_font(text: &str) -> Result<Option<BmFontMetrics>, GuiError> {
         } else if line.starts_with("page ") {
             let fields = Fields::parse(line)?;
             let id = fields.number("id").unwrap_or(pages.len() as i64);
-            if id < 0 || id >= GUI_BMFONT_MAX_PAGES as i64 {
+            if !(0..GUI_BMFONT_MAX_PAGES as i64).contains(&id) {
                 return Err(blocked(
                     "GUI_FONT_PAGE_BUDGET_BLOCKED",
                     "BMFont page id exceeds the fixed page-map ceiling",
