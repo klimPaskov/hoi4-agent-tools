@@ -257,10 +257,17 @@ fn remover(analysis: &Analysis, file: usize) -> Option<usize> {
     }
 }
 
+/// The definitions of one file a mod keeps from loading, with the file and the mod's layer.
+struct Unloaded {
+    file: usize,
+    by: usize,
+    definitions: Vec<(Kind, String)>,
+}
+
 /// Definitions only files a mod keeps from loading have: `(kind, name)` to `(file, remover)`.
 fn removed_definitions(analysis: &Analysis) -> HashMap<(Kind, String), (usize, usize)> {
     let hidden: Vec<(usize, usize)> = (0..analysis.workspace.files.len()).filter_map(|file| Some((file, remover(analysis, file)?))).collect();
-    let found: Vec<(usize, usize, Vec<(Kind, String)>)> = hidden
+    let found: Vec<Unloaded> = hidden
         .par_iter()
         .filter_map(|&(file, by)| {
             let source = &analysis.workspace.files[file];
@@ -272,11 +279,11 @@ fn removed_definitions(analysis: &Analysis) -> HashMap<(Kind, String), (usize, u
                 Grammar::Script => defs::script_definitions(&Document::parse(bytes), &path, file),
             };
             let gone = definitions.into_iter().filter(|d| !analysis.index.contains_folded(d.kind, &d.name)).map(|d| (d.kind, d.name)).collect();
-            Some((file, by, gone))
+            Some(Unloaded { file, by, definitions: gone })
         })
         .collect();
     let mut removed = HashMap::new();
-    for (file, by, definitions) in found {
+    for Unloaded { file, by, definitions } in found {
         for definition in definitions {
             removed.entry(definition).or_insert((file, by));
         }
