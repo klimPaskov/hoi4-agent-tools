@@ -22,7 +22,8 @@ const STALE_MS: u64 = 5 * HEARTBEAT_MS;
 /// A record silent for this long belongs to an ended process whose id was used again.
 const ABANDONED_MS: u64 = 24 * STALE_MS;
 const MAX_RECORDS: usize = 512;
-const LIMITS: [&str; 6] = ["maxConcurrentTools", "maxSharedTools", "jobDeadlineSeconds", "jobCancelGraceSeconds", "stdioIdleExitMinutes", "jobWorkerMaxHeapMiB"];
+const LIMITS: [&str; 6] =
+    ["maxConcurrentTools", "maxSharedTools", "jobDeadlineSeconds", "jobCancelGraceSeconds", "stdioIdleExitMinutes", "jobWorkerMaxHeapMiB"];
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis() as u64)
@@ -72,13 +73,7 @@ pub struct ServerRecord {
 }
 
 impl ServerRecord {
-    pub fn new(
-        version: Value,
-        transport: &'static str,
-        state_root: Option<&str>,
-        lifetime: Option<Arc<Mutex<StdioLifetime>>>,
-        part: Arc<AtomicU32>,
-    ) -> Self {
+    pub fn new(version: Value, transport: &'static str, state_root: Option<&str>, lifetime: Option<Arc<Mutex<StdioLifetime>>>, part: Arc<AtomicU32>) -> Self {
         Self { version, transport, started_ms: now_ms(), directory: state_root.map(|root| Path::new(root).join("servers")), lifetime, part }
     }
 
@@ -139,7 +134,8 @@ impl ServerRecord {
         let numeric = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
         for name in &names {
             // A temporary file that a failed rename left.
-            let written = name.strip_suffix(".tmp").and_then(|name| name.split_once(".json.")).filter(|(pid, _)| numeric(pid)).and_then(|(_, at)| at.parse::<u64>().ok());
+            let written =
+                name.strip_suffix(".tmp").and_then(|name| name.split_once(".json.")).filter(|(pid, _)| numeric(pid)).and_then(|(_, at)| at.parse::<u64>().ok());
             if let (Some(directory), Some(written)) = (&self.directory, written)
                 && now.saturating_sub(written) > STALE_MS
             {

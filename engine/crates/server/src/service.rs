@@ -125,7 +125,11 @@ pub fn profiles_of(name: &str) -> &'static [&'static str] {
 /// `parseProfilesEnv`: `None` when unset or blank; an error names unknown profiles.
 pub fn parse_profiles(value: Option<&str>) -> Result<Option<Vec<String>>, String> {
     let Some(value) = value.filter(|value| !value.trim().is_empty()) else { return Ok(None) };
-    let names: Vec<String> = value.split(|character: char| character == ',' || character.is_whitespace()).map(|name| name.trim().to_lowercase()).filter(|name| !name.is_empty()).collect();
+    let names: Vec<String> = value
+        .split(|character: char| character == ',' || character.is_whitespace())
+        .map(|name| name.trim().to_lowercase())
+        .filter(|name| !name.is_empty())
+        .collect();
     let unknown: Vec<&String> = names.iter().filter(|name| !PROFILES.contains(&name.as_str()) && name.as_str() != "all").collect();
     if !unknown.is_empty() {
         return Err(format!(
@@ -161,7 +165,8 @@ pub fn profile_instructions(profiles: &[&str]) -> String {
     if missing.is_empty() {
         return String::new();
     }
-    let kinds: Vec<&str> = missing.iter().map(|profile| if *profile == "map" { "world maps" } else { "focus, GUI, event, technology, probability and other editors" }).collect();
+    let kinds: Vec<&str> =
+        missing.iter().map(|profile| if *profile == "map" { "world maps" } else { "focus, GUI, event, technology, probability and other editors" }).collect();
     format!(
         " This session lists the {} tools; the {} tools ({}) need {PROFILES_ENV}={} in the client's server entry.",
         profiles.join(" and "),
@@ -308,7 +313,9 @@ impl<'a> ToolService<'a> {
         match resolved {
             Ok(id) => Ok(Some(id)),
             Err(failure)
-                if documentation && requested == CURRENT_WORKSPACE_ID && matches!(failure.code.as_str(), "WORKSPACE_CONTEXT_NOT_FOUND" | "WORKSPACE_CONTEXT_REQUIRED") =>
+                if documentation
+                    && requested == CURRENT_WORKSPACE_ID
+                    && matches!(failure.code.as_str(), "WORKSPACE_CONTEXT_NOT_FOUND" | "WORKSPACE_CONTEXT_REQUIRED") =>
             {
                 let configuration = resolver.configuration();
                 if configuration.game_root.is_none() && configuration.docs_root.is_none() {
@@ -348,8 +355,12 @@ impl<'a> ToolService<'a> {
         let resolver = self.workspaces.get();
         let raw = &resolver.configuration().raw;
         let mut out = workspace.to_tool_workspace();
-        out.extra.insert("scanLimits".to_owned(), json!({ "maxFiles": raw["scanMaxFiles"], "maxBytes": raw["scanMaxBytes"], "maxFileBytes": raw["scanMaxFileBytes"] }));
-        let artifact_limits = json!({ "maxBytes": raw["artifactMaxBytes"], "maxEntries": raw["artifactMaxEntries"], "maxSingleBytes": raw["artifactMaxSingleBytes"] });
+        out.extra.insert(
+            "scanLimits".to_owned(),
+            json!({ "maxFiles": raw["scanMaxFiles"], "maxBytes": raw["scanMaxBytes"], "maxFileBytes": raw["scanMaxFileBytes"] }),
+        );
+        let artifact_limits =
+            json!({ "maxBytes": raw["artifactMaxBytes"], "maxEntries": raw["artifactMaxEntries"], "maxSingleBytes": raw["artifactMaxSingleBytes"] });
         out.extra.insert("artifactLimits".to_owned(), artifact_limits);
         out.extra.insert("toolVersion".to_owned(), self.surface.server_info["version"].clone());
         if let Some(principal) = principal {
@@ -418,7 +429,10 @@ impl<'a> ToolService<'a> {
             if !caller.scopes.iter().any(|granted| granted == scope) {
                 let mut details = Map::new();
                 details.insert("requiredScope".to_owned(), json!(scope));
-                return Ok(error_result(&ToolError::with_details("AUTH_SCOPE_REQUIRED", format!("This operation requires the {scope} scope"), details), &requested));
+                return Ok(error_result(
+                    &ToolError::with_details("AUTH_SCOPE_REQUIRED", format!("This operation requires the {scope} scope"), details),
+                    &requested,
+                ));
             }
         }
         let workspace = match self.workspace_for(name, &parsed, call) {
@@ -432,7 +446,10 @@ impl<'a> ToolService<'a> {
             Ok(None) => None,
             Err(failure) => return Ok(error_result(&failure, &requested)),
         };
-        let workspace_id = workspace.as_ref().map_or_else(|| if DOCUMENTATION_TOOLS.contains(&name) { DOCS_WORKSPACE_ID.to_owned() } else { requested.clone() }, |workspace| workspace.id.clone());
+        let workspace_id = workspace.as_ref().map_or_else(
+            || if DOCUMENTATION_TOOLS.contains(&name) { DOCS_WORKSPACE_ID.to_owned() } else { requested.clone() },
+            |workspace| workspace.id.clone(),
+        );
         if let Some(workspace) = &workspace
             && surface.domain_tools.contains(name)
         {

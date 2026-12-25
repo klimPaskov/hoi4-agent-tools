@@ -105,7 +105,9 @@ fn dispatches_registered_operations_and_refuses_the_rest() {
     configuration.docs_root = Some(scratch.to_string_lossy().into_owned());
     let workspaces = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
     let service = ToolService::new(surface, Arc::new(registry), &workspaces);
-    let call = |name: &str, arguments: Value| service.call_tool(name, Some(&arguments), &Call { caller: &caller(), context: &service.context(None), roots: None }).unwrap();
+    let call = |name: &str, arguments: Value| {
+        service.call_tool(name, Some(&arguments), &Call { caller: &caller(), context: &service.context(None), roots: None }).unwrap()
+    };
 
     let answer = call("hoi4.reference_search", json!({ "query": "  focus  ", "workspaceId": "docs" }));
     assert_eq!(answer["structuredContent"]["data"]["query"], "focus", "{answer}");
@@ -131,7 +133,13 @@ fn an_unregistered_operation_answers_engine_unavailable() {
     configuration.docs_root = Some(scratch.to_string_lossy().into_owned());
     let workspaces = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
     let service = ToolService::new(surface, Arc::new(registry), &workspaces);
-    let answer = service.call_tool("hoi4.reference_search", Some(&json!({ "query": "focus", "workspaceId": "docs" })), &Call { caller: &caller(), context: &service.context(None), roots: None }).unwrap();
+    let answer = service
+        .call_tool(
+            "hoi4.reference_search",
+            Some(&json!({ "query": "focus", "workspaceId": "docs" })),
+            &Call { caller: &caller(), context: &service.context(None), roots: None },
+        )
+        .unwrap();
     assert_eq!(answer["structuredContent"]["code"], "ENGINE_UNAVAILABLE", "{answer}");
     assert_eq!(answer["isError"], true);
 }

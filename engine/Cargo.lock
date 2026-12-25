@@ -40,6 +40,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+<<<<<<< HEAD
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -55,6 +56,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5e764a1d40d510daf35e07be9eb06e75770908c27d411ee6c92109c9840eaaf7"
 
 [[package]]
+=======
+>>>>>>> origin/rust/port
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -468,8 +471,12 @@ name = "hoi4-reference"
 version = "0.1.0"
 dependencies = [
  "hoi4-core",
+ "hoi4-engine",
+ "hoi4-syntax",
+ "rayon",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
