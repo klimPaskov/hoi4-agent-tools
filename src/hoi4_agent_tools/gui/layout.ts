@@ -1158,9 +1158,16 @@ function bindCountrySlots(
   countryFlagProperties: Map<string, GuiPropertyValue>,
   fidelity: FidelityReport,
   diagnostics: Diagnostic[],
+  elementNames: ReadonlySet<string>,
 ): Record<string, string> {
-  const slots = countrySlots(root.name);
-  if (slots === undefined) return {};
+  const declared = countrySlots(root.name);
+  if (declared === undefined) return {};
+  const present = (names: readonly string[]) => names.filter((name) => elementNames.has(name));
+  const slots = {
+    flags: present(declared.flags),
+    portraits: present(declared.portraits),
+    ideologyIcons: present(declared.ideologyIcons),
+  };
   const state = resolveNativeCountryState(scenario, files);
   const tag = state.tag;
   if (tag === undefined) return {};
@@ -3660,6 +3667,7 @@ export async function buildGuiScene(
     countryFlagProperties,
     fidelity,
     diagnostics,
+    new Set(graph.elements.map(({ name }) => name)),
   );
   const layoutScenario = {
     ...scenario,

@@ -17,9 +17,9 @@
     "guiSourceSha256": "0949098bd6b77fdf379ed9ea87e2de8fcaafd02787f947b9426f0aadf0004c36",
     "animationStripPngSha256": "28b451b70f307084d6cb038884408991423eff6cf58a5aacafcd9ba24ccf6fa8",
     "fontAtlasPngSha256": "a4319cfd9578f9293ee04cbde3b734d7a5e1d840e518f75e6edd3900df03f05a",
-    "fullSvgSha256": "7f65687762432a101ada01f32c13aa4a83600bc0fd324e4a3c04d1d4c57ed251",
-    "fullPngSha256": "7879df6bfe04b14353ee3547ba5840d379e5865114c5dbd8c867f473f776fdc6",
-    "layoutJsonSha256": "545e9f99f82a3cd8d2f52706b690ce641b4b428e3cba7071c6991f3b1eefd9aa"
+    "fullSvgSha256": "c067a7dc388ea037929b8d2f2ae14499da72b269df65b384a9d6073052fce280",
+    "fullPngSha256": "3b7d33a92c93fe709af77ce30b12f6909451cda2b85e99f791d29df20eac9ee1",
+    "layoutJsonSha256": "99184fd1487743b8843e371c2b61c95568b26c7c9b63e916c7807134e1190e44"
   },
   "defectVariantIds": [
     "conflicting-tabs",

@@ -56,6 +56,7 @@ import {
 } from './native-state.js';
 import {
   countryLeaderPortrait,
+  countrySlots,
   countrySlotSourcePatterns,
   ideologyIconSpriteName,
 } from './country-slots.js';
@@ -1712,6 +1713,13 @@ export class ScriptedGuiStudio {
             engineKeyInventory,
             guiScrollbarTypes([...overlayLayouts, ...gameLayoutFiles]),
           );
+    // Only a window with country-bound slots reads the leader and ideology sources.
+    const windowAssetPatterns =
+      countrySlots(windowName) === undefined
+        ? additionalAssetPatterns.filter(
+            (pattern) => !/^(?:common\/(?:characters|ideologies)|gfx\/leaders)\//u.test(pattern),
+          )
+        : additionalAssetPatterns;
     const referencedPatterns = [
       ...referencedAssetPatternsForWindow(
         definitions.graph,
@@ -1721,7 +1729,7 @@ export class ScriptedGuiStudio {
         additionalTemplateNames,
         includeImmediateTooltip,
       ).filter((pattern) => !pattern.startsWith('gfx/flags/')),
-      ...additionalAssetPatterns,
+      ...windowAssetPatterns,
     ];
     await stage('Loading selected GUI assets');
     const linkedFolders = new Set<string>();
@@ -1755,7 +1763,7 @@ export class ScriptedGuiStudio {
             ...(signal === undefined ? {} : { signal }),
           });
     const slotAssets = countrySlotAssets(
-      additionalAssetPatterns,
+      windowAssetPatterns,
       exactReferenced,
       definitions.graph.sprites,
     );
