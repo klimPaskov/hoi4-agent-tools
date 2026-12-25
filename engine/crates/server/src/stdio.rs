@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
-use crate::jsonrpc::{CallerContext, McpService, classify};
+use crate::jsonrpc::classify;
 
 /// The largest frame accepted: the bounded inline tool arguments, and the largest configurable
 /// Streamable HTTP body.
@@ -30,8 +30,6 @@ pub enum StdioExit {
     FrameTooLarge,
     /// `STDIO_INVALID_UTF8`: a frame was not UTF-8. The input is abandoned.
     InvalidUtf8,
-    /// The output pipe failed.
-    OutputFailed(String),
     /// The input pipe failed.
     InputFailed(String),
 }
@@ -43,7 +41,6 @@ impl StdioExit {
             Self::EndOfInput => None,
             Self::FrameTooLarge => Some("STDIO_FRAME_TOO_LARGE"),
             Self::InvalidUtf8 => Some("STDIO_INVALID_UTF8"),
-            Self::OutputFailed(_) => Some("STDIO_OUTPUT_FAILED"),
             Self::InputFailed(_) => Some("STDIO_INPUT_FAILED"),
         }
     }
@@ -117,16 +114,6 @@ impl<R: BufRead> FrameReader<R> {
     }
 }
 
-/// Writes one message as a line. A message over [`STDIO_MAX_OUTPUT_BYTES`] is refused.
-pub fn write_message(output: &mut impl Write, message: &Value) -> Result<(), String> {
-    let mut line = serde_json::to_vec(message).map_err(|error| error.to_string())?;
-    if line.len() > STDIO_MAX_OUTPUT_BYTES {
-        return Err("Stdio output queue is full".to_owned());
-    }
-    line.push(b'\n');
-    output.write_all(&line).and_then(|()| output.flush()).map_err(|error| error.kind().to_string())
-}
-
 /// The message on stderr for a stable error code, as the TypeScript transport words it.
 pub fn error_text(code: &str) -> &'static str {
     match code {
@@ -172,7 +159,8 @@ impl Output {
             lock(lifetime).sent(message);
         }
         let mut sink = lock(&self.sink);
-        if sink.closed {
+        // A message above the ceiling is refused, as a full output queue is.
+        if sink.closed || line.len() > STDIO_MAX_OUTPUT_BYTES {
             return;
         }
         if sink.writer.write_all(line).and_then(|()| sink.writer.flush()).is_err() {
@@ -220,44 +208,6 @@ impl Output {
     pub fn recording() -> (Arc<Self>, Recording) {
         let recording = Recording::default();
         (Self::new(Box::new(recording.clone()), None), recording)
-    }
-}
-
-/// Serves one stdio client until its input ends or a frame is refused. `report` receives each
-/// stable error code (`STDIO_INVALID_MESSAGE` for a skipped line); it must log to stderr only.
-pub fn serve_stdio<R: BufRead, W: Write>(
-    input: R,
-    mut output: W,
-    service: &dyn McpService,
-    lifetime: Option<&mut StdioLifetime>,
-    report: &mut dyn FnMut(&'static str),
-) -> StdioExit {
-    let caller = CallerContext::default();
-    let mut reader = FrameReader::new(input, STDIO_MAX_FRAME_BYTES);
-    let mut lifetime = lifetime;
-    loop {
-        match reader.next_frame() {
-            Frame::Message(message) => {
-                if let Some(lifetime) = lifetime.as_deref_mut() {
-                    lifetime.received(&message);
-                }
-                if let Some(answer) = service.handle(&message, &caller) {
-                    if let Err(error) = write_message(&mut output, &answer) {
-                        return StdioExit::OutputFailed(error);
-                    }
-                    if let Some(lifetime) = lifetime.as_deref_mut() {
-                        lifetime.sent(&answer);
-                    }
-                }
-            }
-            Frame::Invalid => report("STDIO_INVALID_MESSAGE"),
-            Frame::End(exit) => {
-                if let Some(code) = exit.code() {
-                    report(code);
-                }
-                return exit;
-            }
-        }
     }
 }
 
@@ -388,31 +338,29 @@ impl StdioLifetime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jsonrpc::{CoreService, ServerInfo};
     use serde_json::json;
     use std::io::Cursor;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    fn service() -> CoreService {
-        CoreService::new(ServerInfo { name: "test".into(), version: "0".into(), website_url: None, instructions: None }, Vec::new())
-    }
-
-    fn run(input: &[u8]) -> (StdioExit, Vec<Value>, Vec<&'static str>) {
-        let mut output = Vec::new();
-        let mut codes = Vec::new();
-        let exit = serve_stdio(Cursor::new(input.to_vec()), &mut output, &service(), None, &mut |code| codes.push(code));
-        let lines = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
-        (exit, lines, codes)
+    fn run(input: &[u8]) -> (StdioExit, Vec<Value>, usize) {
+        let mut reader = FrameReader::new(Cursor::new(input.to_vec()), STDIO_MAX_FRAME_BYTES);
+        let (mut messages, mut invalid) = (Vec::new(), 0);
+        loop {
+            match reader.next_frame() {
+                Frame::Message(message) => messages.push(message),
+                Frame::Invalid => invalid += 1,
+                Frame::End(exit) => return (exit, messages, invalid),
+            }
+        }
     }
 
     #[test]
-    fn answers_requests_in_order_and_skips_invalid_lines() {
+    fn reads_messages_in_order_and_skips_invalid_lines() {
         let input = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\nnot json\n[1]\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n";
-        let (exit, lines, codes) = run(input);
+        let (exit, messages, invalid) = run(input);
         assert_eq!(exit, StdioExit::EndOfInput);
-        assert_eq!(lines.iter().map(|line| line["id"].clone()).collect::<Vec<_>>(), vec![json!(1), json!(2)]);
-        assert_eq!(codes, vec!["STDIO_INVALID_MESSAGE", "STDIO_INVALID_MESSAGE"]);
+        assert_eq!(messages.iter().filter_map(|message| message.get("id").cloned()).collect::<Vec<_>>(), vec![json!(1), json!(2)]);
+        assert_eq!(invalid, 2);
     }
 
     #[test]
@@ -431,10 +379,11 @@ mod tests {
 
     #[test]
     fn refuses_invalid_utf8_and_stops() {
-        let (exit, lines, codes) = run(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"\xff\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n");
+        let (exit, messages, invalid) = run(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"\xff\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n");
         assert_eq!(exit, StdioExit::InvalidUtf8);
-        assert!(lines.is_empty());
-        assert_eq!(codes, vec!["STDIO_INVALID_UTF8"]);
+        assert!(messages.is_empty());
+        assert_eq!(exit.code(), Some("STDIO_INVALID_UTF8"));
+        assert_eq!(invalid, 0);
     }
 
     struct FailingOutput;
@@ -449,11 +398,16 @@ mod tests {
     }
 
     #[test]
-    fn stops_when_the_output_pipe_fails() {
-        let mut codes = Vec::new();
-        let input = Cursor::new(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n".to_vec());
-        let exit = serve_stdio(input, FailingOutput, &service(), None, &mut |code| codes.push(code));
-        assert!(matches!(exit, StdioExit::OutputFailed(_)));
+    fn notes_a_broken_output_pipe_and_writes_nothing_after_the_end() {
+        let broken = Output::new(Box::new(FailingOutput), None);
+        assert!(!broken.failed());
+        broken.send(&json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
+        assert!(broken.failed());
+        let (closed, written) = Output::recording();
+        closed.close();
+        closed.send(&json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
+        assert!(written.messages().is_empty());
+        assert!(!closed.failed());
     }
 
     // Ported from tests/unit/stdio-lifetime.test.ts.

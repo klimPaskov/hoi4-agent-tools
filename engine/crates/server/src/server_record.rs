@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn times_are_written_and_read_as_javascript_writes_them() {
-        for (ms, text) in [(0, "1970-01-01T00:00:00.000Z"), (951_782_400_000, "2000-02-29T00:00:00.000Z"), (1_798_212_345_678, "2026-12-25T16:05:45.678Z")] {
+        for (ms, text) in [(0, "1970-01-01T00:00:00.000Z"), (951_782_400_000, "2000-02-29T00:00:00.000Z"), (1_798_214_745_678, "2026-12-25T16:05:45.678Z")] {
             assert_eq!(iso_time(ms), text);
             assert_eq!(parse_time(text), Some(ms));
         }
@@ -188,7 +188,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("hoi4-server-record-{}", std::process::id()));
         let servers = root.join("servers");
         fs::create_dir_all(&servers).unwrap();
-        let ended = 4_000_000_000_u32;
+        let ended = 2_000_000_000_u32;
         fs::write(servers.join(format!("{ended}.json")), json!({ "pid": ended, "updatedAt": iso_time(now_ms()), "rssBytes": 1 }).to_string()).unwrap();
         fs::write(servers.join("7.json"), "broken").unwrap();
         let lifetime = Arc::new(Mutex::new(StdioLifetime::new(0, Box::new(|_| true), 0, 5_000, now_ms())));
