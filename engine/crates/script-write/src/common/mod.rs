@@ -247,6 +247,7 @@ pub fn plan_common_write(bytes: &[u8], path: &str, input: &CommonWriteInput, new
         && input.operation != Operation::Remove
         && existing.is_empty()
         && !is_periodic_name(id)
+        && !hoi4_engine::hse::is_on_action(id)
         && !input.known_names.as_deref().unwrap_or_default().iter().any(|n| n == id)
     {
         let mut known: Vec<&str> = input.known_names.as_deref().unwrap_or_default().iter().map(String::as_str).collect();
