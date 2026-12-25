@@ -18,6 +18,7 @@ pub mod idea;
 pub mod oob;
 pub mod ops;
 pub mod source;
+pub mod tool;
 pub mod tech;
 
 use hoi4_core::ops::Registry;
@@ -25,4 +26,5 @@ use hoi4_core::ops::Registry;
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
     ops::register(registry);
+    tool::register(registry);
 }
