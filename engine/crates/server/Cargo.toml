@@ -10,8 +10,13 @@ publish.workspace = true
 
 [dependencies]
 hoi4-core.workspace = true
+hoi4-engine.workspace = true
+hoi4-syntax.workspace = true
+hoi4-txn.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# JavaScript keeps object keys in insertion order; unknown-field messages and answers follow it.
+serde_json = { workspace = true, features = ["preserve_order"] }
+fancy-regex = "0.20"
 sha2.workspace = true
 url = "2.5.4"
 getrandom = "0.3.3"

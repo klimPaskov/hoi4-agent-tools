@@ -14,6 +14,7 @@ use hoi4_engine::findings::{Finding, Severity};
 use hoi4_engine::repair;
 use hoi4_engine::{Analysis, Vocabulary, Workspace, WorkspaceOptions};
 
+mod registry;
 mod serve;
 
 const HELP: &str = "hoi4-engine: static checks for Hearts of Iron IV mods
