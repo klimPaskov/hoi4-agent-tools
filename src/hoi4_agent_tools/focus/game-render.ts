@@ -102,7 +102,7 @@ export async function renderFocusGameView(input: {
   layout: FocusLayoutResult;
   index: SymbolIndex;
   /** The scanned focus sources, for the scripted localisation a focus name calls. */
-  files: readonly ScannedFile[];
+  files?: readonly ScannedFile[];
   language: string;
   scale: number;
   maxPixels: number;
@@ -111,7 +111,7 @@ export async function renderFocusGameView(input: {
 }): Promise<FocusGameViewOutcome> {
   const positions = new Map(input.layout.nodes.map((node) => [node.id, node]));
   const titles: Record<string, FocusGameViewTitle> = {};
-  const fallbacks = scriptedTextFallbacks(input.files);
+  const fallbacks = scriptedTextFallbacks(input.files ?? []);
   const focuses = input.plan.focuses.flatMap((focus) => {
     const node = positions.get(focus.id);
     if (node === undefined) return [];
