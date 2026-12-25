@@ -189,7 +189,12 @@ async function observed(
 }
 
 function isPicture(value: unknown): value is Picture {
-  return typeof value === 'object' && value !== null && 'pixels' in value;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'pixels' in value &&
+    Buffer.isBuffer(value.pixels)
+  );
 }
 
 function shown(value: unknown): string {
