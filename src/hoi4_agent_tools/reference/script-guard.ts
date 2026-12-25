@@ -39,6 +39,8 @@ export function isRuleCode(code: string): boolean {
       'LINT_CONSTANT_NOT_READ',
       'LINT_COPY_TAG_EVENT_TARGET',
       'LINT_MODIFIERS_HIDE_GAME',
+      'LINT_STORED_TARGET_NOT_READ',
+      'LINT_BORDER_WAR_INCOMPLETE',
     ].includes(code)
   );
 }

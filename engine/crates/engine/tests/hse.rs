@@ -196,6 +196,19 @@ const CASES: &[(&str, Files, Files)] = &[
         &[("common/scripted_effects/e.txt", "my_effect = { create_dynamic_country = { copy_tag = event_target:x } }")],
         &[("common/scripted_effects/e.txt", "my_effect = { create_dynamic_country = { copy_tag = ROOT } }")],
     ),
+    (
+        "LINT_STORED_TARGET_NOT_READ",
+        &[("common/scripted_effects/e.txt", "my_effect = { add_opinion_modifier = { target = var:x modifier = m } }")],
+        &[(
+            "common/scripted_effects/e.txt",
+            "my_effect = { var:x = { PREV = { add_opinion_modifier = { target = PREV modifier = m } } } declare_war_on = { target = var:x } }",
+        )],
+    ),
+    (
+        "LINT_BORDER_WAR_INCOMPLETE",
+        &[("common/scripted_effects/e.txt", "my_effect = { cancel_border_war = { attacker = var:a } }")],
+        &[("common/scripted_effects/e.txt", "my_effect = { cancel_border_war = { attacker = var:a defender = var:d } }")],
+    ),
     ("LINT_MODIFIERS_HIDE_GAME", &[("common/modifiers/00_a.txt", "m = { }")], &[("common/modifiers/zz_a.txt", "m = { }")]),
 ];
 

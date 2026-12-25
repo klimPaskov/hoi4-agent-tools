@@ -102,6 +102,16 @@ const descriptions: Readonly<Record<string, Description>> = {
     fix: 'Pass a tag, ROOT or a variable as original_tag or copy_tag.',
     weight: 85,
   },
+  LINT_STORED_TARGET_NOT_READ: {
+    title: 'Stored countries the command does not read, so the line does nothing',
+    fix: 'Enter the stored country with var:x = { } and pass PREV as the target.',
+    weight: 80,
+  },
+  LINT_BORDER_WAR_INCOMPLETE: {
+    title: 'cancel_border_war without attacker or defender',
+    fix: 'Name both states.',
+    weight: 60,
+  },
   LINT_MODIFIERS_HIDE_GAME: {
     title: 'Modifier files that hide the modifiers of the game',
     fix: 'Rename the file so it sorts after 00_static_modifiers.txt.',

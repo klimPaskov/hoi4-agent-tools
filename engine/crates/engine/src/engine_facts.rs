@@ -1,5 +1,5 @@
 //! Lines that load and then do something else than they read, each measured in the game (1.20.3,
-//! 24 December 2026, a test mod on the bare game). Only forms a static check can name with
+//! 24 and 25 December 2026, a test mod on the bare game). Only forms a static check can name with
 //! certainty are here.
 //!
 //! | Code | Rule |
@@ -8,14 +8,23 @@
 //! | `LINT_OWNER_ID_ZERO` | `OWNER.id` and `CONTROLLER.id` as a value are always 0 |
 //! | `LINT_CONSTANT_NOT_READ` | `has_opinion` and `has_railway_level` read no `constant:` |
 //! | `LINT_COPY_TAG_EVENT_TARGET` | `create_dynamic_country` takes no event target as `original_tag` or `copy_tag` |
+//! | `LINT_STORED_TARGET_NOT_READ` | Opinion, relation and `add_to_war` targets read no `var:`; the line does nothing |
+//! | `LINT_BORDER_WAR_INCOMPLETE` | `cancel_border_war` needs `attacker` and `defender` |
 //! | `LINT_MODIFIERS_HIDE_GAME` | A file in `common/modifiers` sorted before `00_static_modifiers.txt` hides the game's modifiers |
 
 use hoi4_syntax::{Block, Document, Value};
 
 use crate::findings::Severity;
 
-pub const CODES: &[&str] =
-    &["LINT_CONSTANT_BASE_RANDOM", "LINT_OWNER_ID_ZERO", "LINT_CONSTANT_NOT_READ", "LINT_COPY_TAG_EVENT_TARGET", "LINT_MODIFIERS_HIDE_GAME"];
+pub const CODES: &[&str] = &[
+    "LINT_CONSTANT_BASE_RANDOM",
+    "LINT_OWNER_ID_ZERO",
+    "LINT_CONSTANT_NOT_READ",
+    "LINT_COPY_TAG_EVENT_TARGET",
+    "LINT_STORED_TARGET_NOT_READ",
+    "LINT_BORDER_WAR_INCOMPLETE",
+    "LINT_MODIFIERS_HIDE_GAME",
+];
 
 #[derive(Debug)]
 pub struct Fact {
@@ -66,6 +75,32 @@ impl Reader<'_> {
                             format!("the game reads `base = {value}` here as a random number; write the number or an `@` constant of the file, or move it into `factor`/`add` of a modifier"),
                         );
                     }
+                    // The commands whose country keys were measured to drop a stored country.
+                    if value.starts_with("var:")
+                        && matches!(key.as_str(), "target" | "country" | "targeted_alliance" | "enemy")
+                        && matches!(
+                            parent,
+                            "add_opinion_modifier"
+                                | "reverse_add_opinion_modifier"
+                                | "remove_opinion_modifier"
+                                | "has_opinion"
+                                | "diplomatic_relation"
+                                | "add_to_war"
+                        )
+                    {
+                        self.add(
+                            "LINT_STORED_TARGET_NOT_READ",
+                            *t,
+                            format!("`{parent}` reads no `{value}` and does nothing; enter the stored country (`{value} = {{ ... }}`) and use `PREV`"),
+                        );
+                    }
+                    if constant && key == "bonus" && parent == "add_tech_bonus" {
+                        self.add(
+                            "LINT_CONSTANT_NOT_READ",
+                            *t,
+                            "`add_tech_bonus` drops `bonus = constant:`; write the number or an `@` constant of the file".to_string(),
+                        );
+                    }
                     if constant && matches!(parent, "has_opinion" | "has_railway_level") {
                         self.add("LINT_CONSTANT_NOT_READ", *t, format!("`{parent}` reads no `constant:`; write the number or an `@` constant of the file"));
                     }
@@ -79,6 +114,9 @@ impl Reader<'_> {
                 }
                 value => {
                     if let Some(inner) = value.as_block() {
+                        if key == "cancel_border_war" && !["attacker", "defender"].iter().all(|side| inner.entries().any(|e| self.doc.key(e) == *side)) {
+                            self.add("LINT_BORDER_WAR_INCOMPLETE", entry.key, "`cancel_border_war` needs both `attacker` and `defender`".to_string());
+                        }
                         self.walk(inner, &key);
                     }
                 }

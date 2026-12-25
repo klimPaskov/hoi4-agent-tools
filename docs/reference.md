@@ -142,7 +142,7 @@ The engine check reads the mod as a whole, so `hoi4.mod_health`, `hoi4.script_gu
 
 Script validation also knows the scopes of the extender's on_actions (ROOT, FROM, FROM.FROM).
 
-Measured in game 1.20.3 and reported the same way: `base = constant:` in `ai_will_do` and `common/mtth`, `OWNER.id` or `CONTROLLER.id` as a value, `constant:` in `has_opinion` and `has_railway_level`, an event target as `copy_tag` of `create_dynamic_country`, a file in `common/modifiers` sorted before `00_static_modifiers.txt`, and `create_unit` in a country scope.
+Measured in game 1.20.3 and reported the same way: `base = constant:` in `ai_will_do` and `common/mtth`, `OWNER.id` or `CONTROLLER.id` as a value, `constant:` in `has_opinion` and `has_railway_level`, an event target as `copy_tag` of `create_dynamic_country`, a file in `common/modifiers` sorted before `00_static_modifiers.txt`, a `var:` target in opinion, relation and `add_to_war` commands, `bonus = constant:` in `add_tech_bonus`, `cancel_border_war` without attacker or defender, and `create_unit` in a country scope.
 
 The checks read the script as written. They do not see what a `$PARAM$`, variable or meta effect builds beyond the fixed start of a name, whether something else in the mod serves players without the extender, or what an insertion file under `hse/` changes.
 
