@@ -365,8 +365,12 @@ name = "hoi4-health"
 version = "0.1.0"
 dependencies = [
  "hoi4-core",
+ "hoi4-engine",
+ "rayon",
+ "regex",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

@@ -14,6 +14,7 @@ import type { Diagnostic } from '../core/diagnostics.js';
 import { globFiles } from '../core/file-glob.js';
 import { checkedLayerName, runEngineCheck } from '../core/engine-check.js';
 import { toolResult } from '../core/operation-result.js';
+import { callHealthTool, HEALTH_ENGINE_TOOLS } from './health-ops.js';
 import {
   referenceContextRequestSchema,
   referenceReadRequestSchema,
@@ -292,6 +293,21 @@ export class ReferenceToolService {
       if (target === undefined)
         throw new ServiceError(error.code, `${error.message}. ${FETCH_DOCS_FIX}`, error.details);
       return this.documentationOnly(name, parsed, target, signal);
+    }
+    // The health tools run in the Rust engine (hoi4-health): one operation per tool, no fallback.
+    if (HEALTH_ENGINE_TOOLS.has(name)) {
+      if (name === 'hoi4.script_validate' && scriptValidateRequestSchema.parse(parsed).closure === true)
+        await this.engine.resolver.refreshDescriptors(workspaceId, context.principal);
+      return toolResult(
+        await callHealthTool(
+          this.engine,
+          name,
+          this.engine.resolver.get(workspaceId, context.principal),
+          parsed,
+          signal,
+        ),
+        { compact: true },
+      );
     }
     const workspace = this.engine.resolver.get(workspaceId, context.principal);
     const data =

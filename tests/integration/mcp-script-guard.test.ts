@@ -18,45 +18,7 @@ afterEach(async () => {
   for (const action of close.splice(0).reverse()) await action();
 });
 
-/**
- * A stand-in for `hoi4-engine check`: it reports one invented effect in the file the test
- * writes, as the real engine reports `REF_UNKNOWN_EFFECT`. Any other command (the shared index
- * of ADR 0085) goes to the real engine the test setup found, or is refused without one.
- */
-const FAKE_CHECK = `import process from 'node:process';
-import { spawn } from 'node:child_process';
-const real = ${JSON.stringify(savedEngine ?? null)};
-if (process.argv[2] !== 'check' && real !== null) {
-  const child = spawn(real, process.argv.slice(2), { stdio: 'inherit', windowsHide: true });
-  child.on('exit', (code) => process.exit(code ?? 1));
-} else {
-process.stdin.resume();
-process.stdin.on('end', () => {
-  if (process.argv[2] !== 'check' || !process.argv.includes('--mod')) process.exit(64);
-  process.stdout.write(JSON.stringify({
-    schema: 'hoi4-engine-report/1',
-    engine_version: '0.1.0',
-    verdict: 'fail',
-    inputs: { layers: [
-      { kind: 'game', name: 'game', path: 'game', replace_paths: [] },
-      { kind: 'mod', name: 'Guard mod', path: 'mod', replace_paths: [] },
-    ] },
-    summary: { errors: 1, warnings: 0, infos: 0, by_code: { REF_UNKNOWN_EFFECT: 1 } },
-    stats: { elapsed_ms: 1 },
-    overrides: [],
-    findings: [{
-      code: 'REF_UNKNOWN_EFFECT', severity: 'error',
-      message: '\`add_politcal_power\` is neither a documented effect nor a scripted effect defined in any loaded file',
-      path: 'events/guard.txt', layer: 'Guard mod', line: 4, column: 13, start: 0, end: 1,
-      subject: 'add_politcal_power', context: 'event:guard.1', suggestion: 'add_political_power',
-      fingerprint: 'x', status: 'new',
-    }],
-  }));
-});
-}
-`;
-
-async function connect(engine: 'fake' | 'none') {
+async function connect(engine: 'real' | 'none') {
   const root = await mkdtemp(path.join(tmpdir(), 'hoi4-guard-mcp-'));
   close.push(() => rm(root, { recursive: true, force: true }));
   const mod = path.join(root, 'mod');
@@ -66,18 +28,20 @@ async function connect(engine: 'fake' | 'none') {
     path.join(mod, 'events', 'guard.txt'),
     'add_namespace = guard\ncountry_event = {\n  id = guard.1\n  immediate = { add_politcal_power = 10 }\n}\n',
   );
-  if (engine === 'fake') {
-    const fake = path.join(root, 'fake-engine.mjs');
-    await writeFile(fake, FAKE_CHECK);
-    process.env[ENGINE_BINARY_ENV] = fake;
-  } else {
-    process.env[ENGINE_BINARY_ENV] = path.join(root, 'no-engine-here.exe');
-  }
+  if (engine === 'none') process.env[ENGINE_BINARY_ENV] = path.join(root, 'no-engine-here.exe');
   const resolver = await WorkspaceResolver.create(
     serverConfigurationSchema.parse({
       version: 1,
       serverStateRoot: path.join(root, 'state'),
-      workspaces: [{ id: 'guard', name: 'Guard mod', root: mod }],
+      // The game's documentation is what makes a name invented.
+      workspaces: [
+        {
+          id: 'guard',
+          name: 'Guard mod',
+          root: mod,
+          gameRoot: path.resolve('engine/fixtures/game'),
+        },
+      ],
     }),
   );
   const server = createMcpServer(new CoreEngine(resolver));
@@ -94,7 +58,7 @@ async function connect(engine: 'fake' | 'none') {
 
 describe('script guard through a client', () => {
   it('reports an invented effect in the file just written, with the real name', async () => {
-    const client = await connect('fake');
+    const client = await connect('real');
     const result = await client.callTool({
       name: 'hoi4.script_guard',
       arguments: { workspaceId: 'guard' },
@@ -130,7 +94,7 @@ describe('script guard through a client', () => {
   });
 
   it('refuses a path outside the mod', async () => {
-    const client = await connect('fake');
+    const client = await connect('real');
     const result = await client.callTool({
       name: 'hoi4.script_guard',
       arguments: { workspaceId: 'guard', paths: ['../elsewhere.txt'] },
