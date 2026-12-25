@@ -19,8 +19,8 @@ use crate::parse::text::{js_number, parse_map_date};
 use crate::write::changes::{Changes, file_by_display, removal_content};
 use crate::write::source::{Replacement, ScriptSource, TableSource, line_indent};
 use crate::write::state::{
-    PatchFields, StateData, assignments_of, block_close, block_value, clone_state, commit_region, commit_state, is_level_state_building, unique_sorted,
-    unique_strings, utf16_offset, with_top_block,
+    PatchFields, assignments_of, block_close, block_value, clone_state, commit_region, commit_state, is_level_state_building, unique_sorted, unique_strings,
+    utf16_offset, with_top_block,
 };
 
 /// `jsRound`: `Math.round`, halves towards positive infinity.

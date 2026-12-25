@@ -16,7 +16,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use hoi4_artifacts::image::RenderBudget;
 use hoi4_core::canonical::{canonical_json, hash_canonical, sha256_hex};
 use hoi4_core::diagnostics::{Diagnostic, Severity, sort_diagnostics};
-use hoi4_core::files::ScannedFile;
 use serde_json::{Map, Value, json};
 
 use super::artifacts::{ArtifactPublisher, PendingArtifact, source_evidence};

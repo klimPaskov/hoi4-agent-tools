@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::edge::{js_max, js_min};
 use crate::model::MapError;
-use crate::relief::math::{js_round, to_int32};
+use crate::relief::math::to_int32;
 
 /// `WorldDrainagePoint`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -405,6 +405,7 @@ pub fn generate_world_drainage(spec: &WorldDrainageSpec) -> Result<WorldDrainage
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::relief::math::js_round;
 
     struct Island {
         width: usize,
