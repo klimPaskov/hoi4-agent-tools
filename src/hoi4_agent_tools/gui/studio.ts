@@ -59,6 +59,7 @@ import {
 import {
   compareGuiImages,
   galleryDimensions,
+  HIERARCHY_MAX_ROWS,
   renderGallerySvg,
   renderGuiScene,
   type GalleryItem,
@@ -2312,6 +2313,13 @@ export class ScriptedGuiStudio {
       ...resolutionValidation.diagnostics,
     );
     validation.checks.push(...stateValidation.checks, ...resolutionValidation.checks);
+    if (scene.elements.length > HIERARCHY_MAX_ROWS)
+      validation.diagnostics.push({
+        code: 'GUI_HIERARCHY_PICTURE_TRUNCATED',
+        severity: 'info',
+        category: 'rendering',
+        message: `The hierarchy picture draws ${HIERARCHY_MAX_ROWS - 1} of ${scene.elements.length} elements; the layout JSON lists every one`,
+      });
     addEngineKeyValidation(validation, scanned.engineKeyDiagnostics);
     const completeValidation = withGraphDiagnostics(validationGraph, validation);
 
