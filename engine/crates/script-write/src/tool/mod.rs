@@ -21,6 +21,7 @@ pub mod event;
 pub mod idea;
 pub mod loc_format;
 pub mod localisation;
+pub mod oob;
 pub mod tech;
 #[cfg(test)]
 mod tests;
@@ -205,6 +206,7 @@ pub fn plan_input(arguments: &Map<String, Value>, keys: &[&str]) -> Value {
 /// `event` and `tech` are not registered: their reports `chain` and `placement` compare the event
 /// and technology graphs, which the engine cannot do yet, so both tools stay on TypeScript.
 pub fn register(registry: &mut Registry) {
+    registry.add_fn(leak(tool_op_name("hoi4.oob_write")), |_: &OpContext, request, _| respond(oob::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.idea_write")), |_: &OpContext, request, _| respond(idea::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.character_write")), |_: &OpContext, request, _| respond(character::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.decision_write")), |_: &OpContext, request, _| respond(decision::run(request)));
