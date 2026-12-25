@@ -10,6 +10,8 @@ import {
   type SkillData,
   type SkillRequest,
 } from '../schemas/skill.js';
+import { hseDocument, HSE_SKILL_NAME } from './hse.js';
+import { usesExtender } from './service.js';
 
 // Skills are served from the mod, as HOI4 Agentic Setup installed them. Its lock records the kit
 // revision and the hash of every installed file, so a file whose bytes differ is reported as
@@ -53,6 +55,15 @@ export async function listSkills(
       main === undefined ? '' : await frontmatterDescription(workspace.modRoot, main);
     skills.push({ name, description, files: files.length, state });
   }
+  // Shipped with the server and listed for a mod that uses the extender; always loadable by name.
+  if (!inventory.skills.has(HSE_SKILL_NAME) && usesExtender(workspace))
+    skills.unshift({
+      name: HSE_SKILL_NAME,
+      description:
+        'What HOI4 Script Extender can do: exact script lines, limits, proof and fallback. Shipped with this server.',
+      files: 1,
+      state: 'shipped',
+    });
   return { kit: inventory.kit, skills: skills.slice(0, 128), drifted };
 }
 
@@ -63,6 +74,8 @@ export async function loadSkill(
 ): Promise<SkillData> {
   const inventory = await readInventory(workspace.modRoot, signal);
   const files = inventory.skills.get(request.name);
+  if (files === undefined && request.name === HSE_SKILL_NAME && request.file === 'SKILL.md')
+    return { kit: inventory.kit, skill: shippedSkill(request.offset), drifted: 0 };
   if (files === undefined)
     throw new ServiceError(
       'SKILL_NOT_FOUND',
@@ -114,6 +127,26 @@ export async function loadSkill(
         .slice(0, 64),
     },
     drifted: read.state === 'edited' ? 1 : 0,
+  };
+}
+
+function shippedSkill(offset: number): NonNullable<SkillData['skill']> {
+  const bytes = Buffer.from(hseDocument(), 'utf8');
+  if (offset > bytes.length)
+    throw new ServiceError('SKILL_OFFSET_INVALID', `offset ${offset} is past the end of the skill`);
+  const end = pageEnd(bytes, offset);
+  return {
+    name: HSE_SKILL_NAME,
+    file: 'SKILL.md',
+    path: 'SKILL.md',
+    state: 'shipped',
+    sha256: sha256Bytes(bytes),
+    pinnedSha256: null,
+    bytes: bytes.length,
+    offset,
+    nextOffset: end < bytes.length ? end : null,
+    text: bytes.subarray(offset, end).toString('utf8'),
+    otherFiles: [],
   };
 }
 
