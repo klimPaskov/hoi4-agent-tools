@@ -331,7 +331,7 @@ function iconDefinitions(document: SourceDocument, block: BlockNode): FocusIcon[
       ];
     }
     const value = firstScalar(assignment.value, 'value');
-    if (value === undefined) return [];
+    if (value === undefined) return iconChoices(document, assignment.value);
     const trigger = assignmentBlocks(assignment.value, 'trigger')[0]?.block;
     return [
       {
@@ -339,6 +339,22 @@ function iconDefinitions(document: SourceDocument, block: BlockNode): FocusIcon[
         sprite: value.value,
         ...(trigger === undefined ? {} : { trigger: rawBlock(document, trigger) }),
         sourceLocation: sourceLocation(document, assignment, value.value),
+      },
+    ];
+  });
+}
+
+/** `icon = { GFX_a = { <trigger> } GFX_b = yes }`, the other form of a dynamic icon. */
+function iconChoices(document: SourceDocument, block: BlockNode): FocusIcon[] {
+  return block.entries.flatMap((entry): FocusIcon[] => {
+    if (entry.type !== 'assignment' || entry.key.value === 'trigger') return [];
+    if (entry.value.type === 'scalar' && entry.value.value !== 'yes') return [];
+    return [
+      {
+        kind: 'dynamic',
+        sprite: entry.key.value,
+        ...(entry.value.type === 'block' ? { trigger: rawBlock(document, entry.value) } : {}),
+        sourceLocation: sourceLocation(document, entry, entry.key.value),
       },
     ];
   });

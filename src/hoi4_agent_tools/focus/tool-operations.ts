@@ -1046,14 +1046,53 @@ function gameViewDiagnostics(
         ...at,
       },
     ];
-  return gameView.report.missing.slice(0, GAME_VIEW_MISSING_DIAGNOSTICS).map((missing) => ({
-    code: 'FOCUS_GAME_VIEW_ASSET_MISSING',
-    category: 'rendering' as const,
-    severity: 'warning' as const,
-    message: `${missing.message}${missing.focusIds.length === 0 ? '' : ` (focuses: ${missing.focusIds.slice(0, 5).join(', ')}${missing.focusIds.length > 5 ? ', ...' : ''})`}`,
-    details: { kind: missing.kind, name: missing.name, focusIds: missing.focusIds.slice(0, 50) },
-    ...at,
-  }));
+  const scripted = (kind: 'scripted' | 'unresolvedCalls') =>
+    Object.entries(gameView.titles).filter(([, title]) => title[kind] !== undefined);
+  const titleDiagnostic = (
+    kind: 'scripted' | 'unresolvedCalls',
+    code: string,
+    severity: 'info' | 'warning',
+    text: string,
+  ): Diagnostic[] => {
+    const titles = scripted(kind);
+    if (titles.length === 0) return [];
+    const names = [...new Set(titles.flatMap(([, title]) => title[kind]!))];
+    return [
+      {
+        code,
+        category: 'rendering',
+        severity,
+        message: `${titles.length} focus names ${text}: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', ...' : ''}.`,
+        details: { focusIds: titles.slice(0, 50).map(([id]) => id), calls: names.slice(0, 50) },
+        ...at,
+      },
+    ];
+  };
+  const missing = gameView.report.missing
+    .slice(0, GAME_VIEW_MISSING_DIAGNOSTICS)
+    .map((missing) => ({
+      code: 'FOCUS_GAME_VIEW_ASSET_MISSING',
+      category: 'rendering' as const,
+      severity: 'warning' as const,
+      message: `${missing.message}${missing.focusIds.length === 0 ? '' : ` (focuses: ${missing.focusIds.slice(0, 5).join(', ')}${missing.focusIds.length > 5 ? ', ...' : ''})`}`,
+      details: { kind: missing.kind, name: missing.name, focusIds: missing.focusIds.slice(0, 50) },
+      ...at,
+    }));
+  return [
+    ...titleDiagnostic(
+      'unresolvedCalls',
+      'FOCUS_TITLE_SCRIPTED_UNRESOLVED',
+      'warning',
+      'call scripted localisation that cannot be resolved and are drawn as written',
+    ),
+    ...titleDiagnostic(
+      'scripted',
+      'FOCUS_TITLE_SCRIPTED_STATIC',
+      'info',
+      'show the fallback text of scripted localisation, a static choice and not observed game behaviour',
+    ),
+    ...missing,
+  ];
 }
 
 /**
@@ -1084,6 +1123,7 @@ async function renderGameViewOnly(
     plan,
     layout,
     index: snapshot.index,
+    files: snapshot.files,
     language: 'l_english',
     scale,
     maxPixels: RENDER_MAX_PIXELS,
@@ -1298,6 +1338,7 @@ export async function renderFocus(
       plan,
       layout,
       index: snapshot.index,
+      files: snapshot.files,
       language: presentation.language,
       scale: effectiveReviewScale,
       maxPixels: RENDER_MAX_PIXELS,

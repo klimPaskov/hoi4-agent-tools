@@ -791,6 +791,18 @@ export function lintFocusTree(plan: FocusTreePlan, options: FocusLintOptions = {
         ...withFocusLocation(focus),
       });
     }
+    if (
+      focus.icons.length > 0 &&
+      focus.icons.every((icon) => icon.kind === 'dynamic' && icon.trigger !== undefined)
+    ) {
+      diagnostics.push({
+        code: 'FOCUS_ICON_NO_DEFAULT',
+        severity: 'info',
+        category: 'design',
+        message: `Every icon of focus ${focus.id} has a trigger; static views show the first, ${focus.icons[0]!.sprite}`,
+        ...withFocusLocation(focus),
+      });
+    }
     for (const icon of focus.icons) {
       if (options.index === undefined || options.index.find('sprite', icon.sprite) !== undefined)
         continue;
