@@ -29,6 +29,7 @@ env:
 
 jobs:
   check:
+    if: ${{ !contains(github.event.head_commit.message, '[night]') }}
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.head.outputs.sha }}
@@ -137,3 +138,48 @@ jobs:
         with:
           name: compare
           path: .tmp/compare/
+
+  # For a commit whose message holds [night]: everything in one run, no step stops another, the
+  # result as a comment on the pull request of the branch.
+  night:
+    if: contains(github.event.head_commit.message, '[night]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      OUT: /tmp/out
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: cd engine && rustup toolchain install
+      - name: Everything
+        timeout-minutes: 330
+        run: |
+          # The shipped profile counts here, not the quick one of the other job.
+          unset ${!CARGO_PROFILE_RELEASE_@}
+          bash .github/rust-port/night.sh
+      - name: Summary
+        if: always()
+        run: |
+          node .github/rust-port/summary.mjs "$OUT" "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          cat "$OUT/comment.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: night
+          path: /tmp/out
+          retention-days: 7
+      - name: Comment on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number="$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[0].number')"
+          if test -n "$number"; then gh pr comment "$number" --body-file "$OUT/comment.md"; fi
