@@ -166,7 +166,10 @@ async function outcome(run: () => Promise<unknown>): Promise<{ value: unknown; m
 
 async function onEngine(op: string, body: Record<string, unknown>): Promise<unknown> {
   const answer = await sharedResidentEngine().request(op, body, undefined, REQUEST);
-  if (answer.ok) return answer.response.result;
+  if (answer.ok)
+    return answer.response.payload.length === 0
+      ? answer.response.result
+      : (JSON.parse(answer.response.payload.toString('utf8')) as unknown);
   if (answer.kind !== 'error') throw new Error(answer.message);
   throw new ServiceError(answer.code, answer.message, answer.details);
 }

@@ -54,7 +54,7 @@ fn root_kind(name: &str) -> RootKind {
     }
 }
 
-fn source_graph(request: &Value) -> Result<Value, GuiError> {
+fn source_graph(request: &Value) -> Result<Vec<u8>, GuiError> {
     let request = SourceGraphRequest::deserialize(request).map_err(|error| GuiError::new("invalid_request", error.to_string()))?;
     let files = request
         .files
@@ -74,12 +74,13 @@ fn source_graph(request: &Value) -> Result<Value, GuiError> {
         })
         .collect::<Result<Vec<_>, GuiError>>()?;
     let graph = build_gui_source_graph(&files, &request.additional_localisation_keys, request.maximum_localisation_candidates)?;
-    serde_json::to_value(graph).map_err(|error| GuiError::new("invalid_response", error.to_string()))
+    serde_json::to_vec(&graph).map_err(|error| GuiError::new("invalid_response", error.to_string()))
 }
 
 pub fn register(registry: &mut Registry) {
     registry.add_fn("gui.source_graph", |_, request, _| match source_graph(request) {
-        Ok(graph) => OpResponse::ok(graph),
+        // The graph goes as payload: a response line is limited to 1 MiB.
+        Ok(graph) => OpResponse::ok_with_payload(json!({}), graph),
         Err(error) => refusal(error),
     });
 }
