@@ -201,13 +201,14 @@ pub fn plan_input(arguments: &Map<String, Value>, keys: &[&str]) -> Value {
 }
 
 /// Adds the writer tool operations to the registry.
+///
+/// `event` and `tech` are not registered: their reports `chain` and `placement` compare the event
+/// and technology graphs, which the engine cannot do yet, so both tools stay on TypeScript.
 pub fn register(registry: &mut Registry) {
     registry.add_fn(leak(tool_op_name("hoi4.idea_write")), |_: &OpContext, request, _| respond(idea::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.character_write")), |_: &OpContext, request, _| respond(character::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.decision_write")), |_: &OpContext, request, _| respond(decision::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.doctrine_write")), |_: &OpContext, request, _| respond(doctrine::run(request)));
-    registry.add_fn(leak(tool_op_name("hoi4.event_write")), |_: &OpContext, request, _| respond(event::run(request)));
-    registry.add_fn(leak(tool_op_name("hoi4.tech_write")), |_: &OpContext, request, _| respond(tech::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.common_write")), |_: &OpContext, request, _| respond(common::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.localisation_write")), |_: &OpContext, request, _| respond(localisation::run(request)));
     registry.add_fn(leak(tool_op_name("hoi4.country_write")), |_: &OpContext, request, _| respond(country::run(request)));
