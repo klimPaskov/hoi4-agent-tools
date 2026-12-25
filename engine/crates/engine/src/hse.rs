@@ -472,13 +472,13 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
     let stubs: BTreeSet<&str> = analysis.parsed.iter().flat_map(|p| p.hse.stubs.iter().map(|s| s.0.as_str())).collect();
     let defined = |name: &str| analysis.index.contains(Kind::ScriptedTrigger, name) || stubs.contains(name);
     let mut graph = Graph::new(analysis);
+    // A flag script reads itself is the mod's own, however unwisely it is named; a mistyped
+    // extender flag is only ever set.
+    let read: HashSet<&str> = analysis.parsed.iter().flat_map(|p| p.hse.flags.iter().filter(|f| f.op == Op::Check).map(|f| f.name.as_str())).collect();
     // A mod that ships a stub the list lacks builds on a newer extender or its own: its names
     // that carry the feature's word are not typos to warn about.
-    let unlisted: BTreeSet<&str> = stubs
-        .iter()
-        .filter(|name| !is_listed_trigger(name))
-        .filter_map(|name| name.strip_prefix("hse_feature_")?.split('_').next())
-        .collect();
+    let unlisted: BTreeSet<&str> =
+        stubs.iter().filter(|name| !is_listed_trigger(name)).filter_map(|name| name.strip_prefix("hse_feature_")?.split('_').next()).collect();
     let unknown = |name: &str| {
         if name.split('_').any(|word| unlisted.contains(word)) { Severity::Info } else { Severity::Warning }
     };
@@ -548,7 +548,7 @@ fn judge(analysis: &Analysis) -> Vec<Report> {
                 let Some(name) = known else {
                     out.push(report(
                         "HSE_UNKNOWN_NAME",
-                        unknown(&flag.name),
+                        if read.contains(flag.name.as_str()) { Severity::Info } else { unknown(&flag.name) },
                         format!("the extender has no flag `{}`; `hse_` names belong to it, and it does nothing for this one", flag.name),
                         suggestion(&flag.name, "flag"),
                     ));
