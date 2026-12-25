@@ -75,7 +75,7 @@ fn a_trace_without_derived_edges_collapses_helpers_lazily() {
     let lazy = trace.edges.iter().find(|e| e.id.starts_with("edge:lazy-helper-projection:")).expect("a lazy edge");
     assert_eq!((lazy.from.as_str(), lazy.to.as_str()), ("option:unit.1:a", "event:unit.2"));
     assert_eq!(lazy.helper_stack, vec!["unit_followup".to_string()]);
-    assert_eq!(lazy.metadata["structuralEdgeIds"], json!(["edge:helper", "edge:helper-event"]));
+    assert_eq!(lazy.metadata["structuralEdgeIds"], crate::val::json!(["edge:helper", "edge:helper-event"]));
     assert!(lazy.derived);
 }
 
@@ -173,7 +173,7 @@ fn reachable_follows_the_direction() {
 fn operations_are_registered_and_refuse_a_malformed_request() {
     let mut registry = Registry::new();
     crate::register(&mut registry);
-    assert_eq!(registry.names(), vec!["event.components", "event.fragments", "event.graph", "event.path", "event.reachable", "event.trace"]);
+    assert_eq!(registry.names(), vec!["event.components", "event.fragments", "event.graph", "event.inspect", "event.path", "event.reachable", "event.trace"]);
     let bad = registry.dispatch("event.path", &OpContext::default(), &json!({ "graph": 1 }), &[]).unwrap();
     assert_eq!(bad.result.unwrap_err()["code"], "invalid_request");
     let request = json!({
@@ -214,7 +214,7 @@ fn fragments_are_read_by_path_and_a_changed_file_is_refused() {
     let (path, sha, size) = fixture_file("fresh.txt", ONE_EVENT);
     let fresh = json!({ "files": [path_entry(&path, &sha, size)], "context": {} });
     let answer = registry.dispatch("event.fragments", &OpContext::default(), &fresh, &[]).unwrap();
-    let fragments: Vec<Value> = serde_json::from_slice(&answer.payload).expect("fragments in the payload");
+    let fragments: Vec<crate::val::Value> = serde_json::from_slice(&answer.payload).expect("fragments in the payload");
     assert_eq!(fragments.len(), 1);
     assert!(fragments[0]["nodes"].as_array().unwrap().iter().any(|node| node["kind"] == "event" && node["eventId"] == "p.1"));
 
@@ -259,7 +259,7 @@ fn the_graph_is_built_from_files_read_by_path() {
     let answer = registry.dispatch("event.graph", &OpContext::default(), &request, &[]).unwrap();
     let header = answer.result.unwrap();
     assert!(header["timingsMs"]["analysis"].is_u64());
-    let graph: Value = serde_json::from_slice(&answer.payload).expect("the graph in the payload");
+    let graph: crate::val::Value = serde_json::from_slice(&answer.payload).expect("the graph in the payload");
     assert_eq!(graph["statistics"]["eventCount"], 1);
     let stale = json!({
         "analyze": { "files": [path_entry(&path, &"0".repeat(64), size)], "context": {} },
@@ -267,4 +267,14 @@ fn the_graph_is_built_from_files_read_by_path() {
     });
     let refused = registry.dispatch("event.graph", &OpContext::default(), &stale, &[]).unwrap();
     assert_eq!(refused.result.unwrap_err()["code"], "EVENT_SOURCE_STALE");
+}
+
+#[test]
+fn an_answer_over_the_response_limit_is_refused_instead_of_sent() {
+    let value = crate::val::json!({ "text": "x".repeat(200) });
+    let refused = crate::ops::payload_response_for_test(&value, 100).result.unwrap_err();
+    assert_eq!(refused["code"], "EVENT_RESULT_TOO_LARGE");
+    let sent = crate::ops::payload_response_for_test(&value, 10_000);
+    assert!(sent.result.is_ok());
+    assert!(!sent.payload.is_empty());
 }

@@ -117,6 +117,23 @@ Started inside a mod folder, the server needs no configuration file.
 For remote or shared use, `hoi4-agent-tools-http` serves the same tools over HTTP with tokens or OAuth.
 See the [configuration reference](docs/configuration.md) and the [HTTP guide](docs/http.md).
 
+## Part of the Agentic HOI4 Modding workflow
+
+Agent Tools comes with [HOI4 Agentic Setup](https://github.com/hoopsmc/HOI4-Mod-Setup) and the [Agentic HOI4 Modding](https://github.com/hoopsmc/Agentic-HOI4-Modding) kit. Two newer tools work beside it:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3><a href="https://github.com/hoopsmc/hoi4-script-extender">HOI4 Script Extender</a></h3>
+      Lets mods react to battles, close borders and change the ground with ordinary script. Windows, open beta 1.20.3.
+    </td>
+    <td width="50%" valign="top">
+      <h3><a href="https://github.com/hoopsmc/hoi4-blender-tools">HOI4 Blender Tools</a></h3>
+      Open, edit, check and export the game's models and animations in Blender.
+    </td>
+  </tr>
+</table>
+
 ## Documentation
 
 - [Setup](docs/setup.md) and [configuration](docs/configuration.md)

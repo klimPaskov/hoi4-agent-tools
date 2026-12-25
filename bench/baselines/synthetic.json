@@ -1,5 +1,9 @@
 {
   "cases": {
+    "synthetic.asset.flag-audit-empty": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.compat.unknown-other-mod": {
       "inline": true,
       "passed": true
@@ -13,6 +17,10 @@
       "passed": true
     },
     "synthetic.error_log.mod-entries": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.event.render-overview": {
       "inline": true,
       "passed": true
     },
@@ -44,6 +52,10 @@
       "inline": true,
       "passed": true
     },
+    "synthetic.guard.events": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.gui.inspect": {
       "inline": true,
       "passed": true
@@ -52,7 +64,31 @@
       "inline": true,
       "passed": true
     },
+    "synthetic.idea.characters-audit": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.impact.helper-consumers": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.impact.mechanic-conservation": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.impact.package-complete": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.impact.scenario-package-case": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.job.cancel-finished": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.job.inspect-finished": {
       "inline": true,
       "passed": true
     },
@@ -68,6 +104,10 @@
       "inline": true,
       "passed": true
     },
+    "synthetic.map.inspect-provinces": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.mod_health.log-first": {
       "inline": true,
       "passed": true
@@ -80,11 +120,107 @@
       "inline": true,
       "passed": true
     },
+    "synthetic.probability.decision-weight": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.probability.sweep-steps": {
       "inline": true,
       "passed": true
     },
+    "synthetic.reference.context": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.reference.read": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.render.focus": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.render.gui-window": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.character-write-add-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.character-write-create-file-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.character-write-remove-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.character-write-unknown-id": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.common-on-action-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.country-add-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.decision-write-add-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.decision-write-create-file-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.decision-write-remove-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.decision-write-unknown-category": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.doctrine-write-add-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.doctrine-write-create-file-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.doctrine-write-kind-required": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.doctrine-write-remove-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.event-write-add-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.event-write-create-file-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.event-write-remove-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.event-write-undeclared-namespace": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.focus-compact": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.gui-helpers": {
       "inline": true,
       "passed": true
     },
@@ -97,86 +233,6 @@
       "passed": true
     },
     "synthetic.rewrite.idea-write-create-file-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.character-write-add-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.character-write-remove-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.character-write-create-file-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.character-write-unknown-id": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.event-write-add-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.event-write-remove-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.event-write-create-file-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.event-write-undeclared-namespace": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.decision-write-add-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.decision-write-remove-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.decision-write-create-file-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.decision-write-unknown-category": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.tech-write-add-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.tech-write-move-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.tech-write-remove-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.tech-write-unknown-id": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.doctrine-write-add-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.doctrine-write-remove-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.doctrine-write-create-file-preview": {
-      "inline": true,
-      "passed": true
-    },
-    "synthetic.rewrite.doctrine-write-kind-required": {
       "inline": true,
       "passed": true
     },
@@ -196,6 +252,30 @@
       "inline": true,
       "passed": true
     },
+    "synthetic.rewrite.map-world-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.tech-write-add-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.tech-write-move-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.tech-write-remove-preview": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.rewrite.tech-write-unknown-id": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.skill.list": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.source_lookup.description-example": {
       "inline": true,
       "passed": true
@@ -212,11 +292,23 @@
       "inline": true,
       "passed": true
     },
+    "synthetic.system.on-actions-audit": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.technology.explain": {
       "inline": true,
       "passed": true
     },
+    "synthetic.technology.render-folder": {
+      "inline": true,
+      "passed": true
+    },
     "synthetic.technology.unknown-id": {
+      "inline": true,
+      "passed": true
+    },
+    "synthetic.unit.variant-audit-empty": {
       "inline": true,
       "passed": true
     },
@@ -238,7 +330,11 @@
     }
   },
   "corpora": {
-    "synthetic": "|||"
+    "synthetic": "|||",
+    "synthetic_focus_copy": "|||",
+    "synthetic_gui_copy": "|||",
+    "synthetic_new_world": "|||",
+    "synthetic_world": "|||"
   },
   "suite": "synthetic"
 }

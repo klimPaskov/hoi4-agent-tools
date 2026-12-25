@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths: ['engine/**', '.github/workflows/engine.yml']
   pull_request:
+    branches: [main]
     paths: ['engine/**', '.github/workflows/engine.yml']
   workflow_dispatch:
 

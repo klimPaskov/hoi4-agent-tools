@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
     # Prose-only changes skip the matrix. docs/tools.md is generated from the tool definitions and
     # checked by a test, so it still runs it. Later patterns override earlier ones.
     paths:

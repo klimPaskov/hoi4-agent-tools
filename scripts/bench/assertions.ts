@@ -75,7 +75,7 @@ function contains(container: unknown, expected: unknown): boolean {
 }
 
 function describe(value: unknown): string {
-  const text = JSON.stringify(value);
+  const text = JSON.stringify(value) ?? 'undefined';
   return text.length > 160 ? `${text.slice(0, 157)}...` : text;
 }
 
