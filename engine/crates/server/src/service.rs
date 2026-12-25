@@ -12,10 +12,10 @@
 //! own answers, exported by `scripts/export-node-surface.ts` into `fixtures/node-surface.json`.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use hoi4_core::ops::{OpContext, OpDispatch, Registry};
-use hoi4_core::tool::tool_op_name;
+use hoi4_core::ops::{OpContext, OpDispatch, OpResponse, Registry};
+use hoi4_core::tool::{ToolWorkspace, tool_op_name};
 use serde_json::{Map, Value, json};
 
 use crate::arguments::{invalid_arguments_error, normalize_tool_arguments};
@@ -23,7 +23,7 @@ use crate::jsonrpc::{CallerContext, INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_F
 use crate::protocol::negotiate;
 use crate::resources::read_artifact;
 use crate::shaping::{ToolError, ToolImage, error_result, tool_result};
-use crate::workspace::{CURRENT_WORKSPACE_ID, Workspaces};
+use crate::workspace::{CURRENT_WORKSPACE_ID, ResolvedWorkspace, Workspaces};
 use crate::zod::{SchemaTable, THROWN, Validator};
 
 /// The version of the server is the one of the npm package it ships in.
@@ -209,6 +209,8 @@ pub struct ToolService<'a> {
     registry: Arc<Registry>,
     workspaces: &'a Workspaces,
     profiles: Vec<&'static str>,
+    /// The workspaces whose interrupted rewrites were looked for.
+    recovered: Mutex<BTreeSet<String>>,
 }
 
 /// The folders the client has open, asked for when a call names no workspace.
@@ -236,7 +238,7 @@ pub enum CheckedArguments {
 impl<'a> ToolService<'a> {
     pub fn new(surface: &'a Surface, registry: Arc<Registry>, workspaces: &'a Workspaces) -> Self {
         let profiles = resolve_profiles(workspaces.configuration().profiles.as_deref());
-        Self { surface, registry, workspaces, profiles }
+        Self { surface, registry, workspaces, profiles, recovered: Mutex::new(BTreeSet::new()) }
     }
 
     pub fn surface(&self) -> &'a Surface {
@@ -340,6 +342,54 @@ impl<'a> ToolService<'a> {
         }
     }
 
+    /// The workspace as an operation reads it: the resolved one, the scan limits, the package
+    /// version for provenance, and, for a tool that writes, the binding of the rewrite journal.
+    fn operation_workspace(&self, workspace: &ResolvedWorkspace, writes: bool, principal: Option<&str>) -> ToolWorkspace {
+        let resolver = self.workspaces.get();
+        let raw = &resolver.configuration().raw;
+        let mut out = workspace.to_tool_workspace();
+        out.extra.insert("scanLimits".to_owned(), json!({ "maxFiles": raw["scanMaxFiles"], "maxBytes": raw["scanMaxBytes"], "maxFileBytes": raw["scanMaxFileBytes"] }));
+        out.extra.insert("toolVersion".to_owned(), self.surface.server_info["version"].clone());
+        if let Some(principal) = principal {
+            out.extra.insert("principal".to_owned(), json!(principal));
+        }
+        if writes && let (Some(state), Some(key)) = (resolver.server_state_root(), resolver.journal_key()) {
+            // `transactionRootFingerprint`.
+            out.extra.insert("rootFingerprint".to_owned(), json!(workspace.workspace_identity));
+            out.extra.insert("serverStateRoot".to_owned(), json!(state.to_string_lossy()));
+            out.extra.insert("journalKey".to_owned(), json!(key));
+        }
+        out
+    }
+
+    /// `CoreEngine.ensureRecovered`: an interrupted rewrite of a workspace is repaired before its
+    /// first use. A failure goes to stderr and refuses rewrites only, which check again.
+    fn recover_once(&self, workspace: &ResolvedWorkspace) {
+        let resolver = self.workspaces.get();
+        let (Some(state), Some(key)) = (resolver.server_state_root(), resolver.journal_key()) else { return };
+        // Held during the recovery, so that a second call waits for it.
+        let mut recovered = self.recovered.lock().unwrap_or_else(PoisonError::into_inner);
+        if !recovered.insert(workspace.id.clone()) || !workspace.cache_root.join("transactions").is_dir() {
+            return;
+        }
+        let request = json!({
+            "workspaceId": workspace.id,
+            "workspaceIdentity": workspace.workspace_identity,
+            "rootFingerprint": workspace.workspace_identity,
+            "serverStateRoot": state.to_string_lossy(),
+            "journalKey": key,
+            "modRoot": workspace.mod_root.to_string_lossy(),
+            "cacheRoot": workspace.cache_root.to_string_lossy(),
+            "artifactRoot": workspace.artifact_root.to_string_lossy(),
+        });
+        if let Some(OpResponse { result: Err(failure), .. }) = self.registry.dispatch("txn.recover", &OpContext::default(), &request, &[]) {
+            eprintln!(
+                "{}",
+                json!({ "level": "error", "event": "transaction_recovery_blocked", "workspaceId": workspace.id, "code": failure["code"], "message": failure["message"] })
+            );
+        }
+    }
+
     /// `tools/call` for a tool the surface lists: an answer with `isError` for every refusal. A
     /// check that throws while the arguments are validated (a GUI input budget) fails the request
     /// as Node's does: `Err` holds the JSON-RPC internal error message.
@@ -355,7 +405,7 @@ impl<'a> ToolService<'a> {
         {
             return Ok(error_result(&failure, ""));
         }
-        let parsed = match self.check_arguments(name, arguments) {
+        let mut parsed = match self.check_arguments(name, arguments) {
             CheckedArguments::Accepted(parsed) => parsed,
             CheckedArguments::Refused(answer) => return Ok(answer),
             CheckedArguments::Thrown(message) => return Err(message),
@@ -371,13 +421,22 @@ impl<'a> ToolService<'a> {
         }
         let workspace = match self.workspace_for(name, &parsed, call) {
             Ok(Some(id)) => match resolver.get(&id, caller.principal.as_deref()) {
-                Ok(workspace) => Some(workspace.to_tool_workspace()),
+                Ok(workspace) => {
+                    self.recover_once(workspace);
+                    Some(self.operation_workspace(workspace, surface.mutation_tools.contains(name), caller.principal.as_deref()))
+                }
                 Err(failure) => return Ok(error_result(&failure, &requested)),
             },
             Ok(None) => None,
             Err(failure) => return Ok(error_result(&failure, &requested)),
         };
         let workspace_id = workspace.as_ref().map_or_else(|| if DOCUMENTATION_TOOLS.contains(&name) { DOCS_WORKSPACE_ID.to_owned() } else { requested.clone() }, |workspace| workspace.id.clone());
+        if let Some(workspace) = &workspace
+            && surface.domain_tools.contains(name)
+        {
+            // `OperationTaskService.submit`: an operation sees the workspace the name stood for.
+            parsed["workspaceId"] = json!(workspace.id);
+        }
         let operation = tool_op_name(name);
         let mut request = json!({ "arguments": parsed, "configuration": self.workspaces.get().configuration().to_value() });
         if let Some(workspace) = &workspace {

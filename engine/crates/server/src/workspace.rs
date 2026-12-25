@@ -672,9 +672,9 @@ pub fn with_working_folder_mod(
 // ---------------------------------------------------------------------------------------------
 // Server state
 
-/// `ServerState.create`: the private state root and its journal key, created when missing. The
-/// key stays on disk; the crates that authenticate journals read it there.
-pub fn create_server_state(requested: &Path) -> Result<PathBuf, ToolError> {
+/// `ServerState.create`: the private state root and its journal key, created when missing.
+/// Answers the canonical root and the key in hex.
+fn create_server_state(requested: &Path) -> Result<(PathBuf, String), ToolError> {
     if !requested.is_absolute() {
         return Err(error("SERVER_STATE_ROOT_INVALID", "Server state root must be absolute"));
     }
@@ -710,7 +710,7 @@ pub fn create_server_state(requested: &Path) -> Result<PathBuf, ToolError> {
     }
     let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
     hoi4_txn::ServerState::open(&canonical, &hex).map_err(|refusal| error(&refusal.code, refusal.message))?;
-    Ok(canonical)
+    Ok((canonical, hex))
 }
 
 #[cfg(unix)]
@@ -1011,6 +1011,8 @@ pub struct Resolver {
     mod_roots: Vec<PathBuf>,
     workspace_storage_root: Option<PathBuf>,
     server_state_root: Option<PathBuf>,
+    /// The key of the rewrite journals, in hex; it goes only to operations that write.
+    journal_key: Option<String>,
     default_workspace: Option<String>,
     startup_error: Mutex<Option<ToolError>>,
     ready: bool,
@@ -1042,6 +1044,7 @@ impl Resolver {
             mod_roots: Vec::new(),
             workspace_storage_root: None,
             server_state_root: None,
+            journal_key: None,
             default_workspace: None,
             startup_error: Mutex::new(None),
             ready: false,
@@ -1111,7 +1114,9 @@ impl Resolver {
                     }
                 }
             }
-            resolver.server_state_root = Some(create_server_state(Path::new(configuration.server_state_root.as_deref().unwrap_or_default()))?);
+            let (root, key) = create_server_state(Path::new(configuration.server_state_root.as_deref().unwrap_or_default()))?;
+            resolver.server_state_root = Some(root);
+            resolver.journal_key = Some(key);
         }
         Ok(resolver)
     }
@@ -1169,6 +1174,11 @@ impl Resolver {
     /// The canonical server state root, when one is configured.
     pub fn server_state_root(&self) -> Option<&Path> {
         self.server_state_root.as_deref()
+    }
+
+    /// The key of the rewrite journals, when a server state root is configured.
+    pub(crate) fn journal_key(&self) -> Option<&str> {
+        self.journal_key.as_deref()
     }
 
     pub fn startup_error(&self) -> Option<ToolError> {

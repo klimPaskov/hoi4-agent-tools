@@ -244,7 +244,9 @@ impl<'a> Front<'a> {
             self.answer(&id, ToolService::unknown_tool(name));
             return;
         }
-        if NODE_PART_TOOLS.contains(&name) {
+        // A request key binds a call to a stored job, so that a repeated call returns its result.
+        let keyed = arguments.is_some_and(|arguments| arguments.get("requestKey").is_some());
+        if keyed || NODE_PART_TOOLS.contains(&name) {
             match self.service.check_arguments(name, arguments) {
                 // The workspaces come first: when they cannot load, the call says so instead.
                 CheckedArguments::Refused(answer) if self.service.workspaces().get().startup_error().is_none() => self.answer(&id, answer),
@@ -458,7 +460,18 @@ mod tests {
         .unwrap();
         let workspaces = Workspaces::from(Resolver::create(configuration, &std::env::temp_dir()).unwrap());
         let mut registry = Registry::new();
-        registry.add_fn("tool.focus_inspect", |_, request, _| OpResponse::error("SEEN", request["workspace"]["id"].as_str().unwrap_or("none")));
+        registry.add_fn("tool.focus_inspect", |_, request, _| {
+            assert_eq!(request["arguments"]["workspaceId"], "second", "the operation sees the resolved workspace");
+            assert!(request["workspace"].get("journalKey").is_none(), "only a writer gets the journal key");
+            assert_eq!(request["workspace"]["scanLimits"]["maxFiles"], 100_000);
+            OpResponse::error("SEEN", request["workspace"]["id"].as_str().unwrap_or("none"))
+        });
+        registry.add_fn("tool.idea_write", |_, request, _| {
+            let workspace = &request["workspace"];
+            assert_eq!(workspace["rootFingerprint"], workspace["workspaceIdentity"]);
+            assert_eq!(workspace["journalKey"].as_str().map(str::len), Some(64));
+            OpResponse::error("SEEN", "bound")
+        });
         let (output, written) = Output::recording();
         let service = ToolService::new(Surface::embedded(), Arc::new(registry), &workspaces);
         let front = Front::new(service, NodePart::new(None, Arc::clone(&output)), output);
@@ -478,6 +491,10 @@ mod tests {
         });
         let answer = written.messages().into_iter().find(|message| message["id"] == 1).unwrap();
         assert_eq!(answer["result"]["structuredContent"]["blockers"][0]["message"], "second", "{answer}");
+        let write = json!({ "name": "hoi4.idea_write", "arguments": { "workspaceId": "first", "operation": "remove", "id": "x" } });
+        front.run(&json!(2), &write, &never);
+        let answer = written.messages().into_iter().find(|message| message["id"] == 2).unwrap();
+        assert_eq!(answer["result"]["structuredContent"]["blockers"][0]["message"], "bound", "{answer}");
         std::fs::remove_dir_all(&scratch).ok();
     }
 }
