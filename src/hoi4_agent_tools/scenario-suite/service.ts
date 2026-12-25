@@ -139,9 +139,9 @@ function caseAssertions(assertions: ScenarioSuite['cases'][number]['assertions']
   });
 }
 
-function typedOperations(engine: CoreEngine): JobOperations {
+function typedOperations(engine: CoreEngine, onNode: boolean): JobOperations {
   const operations = new JobOperations();
-  registerAnalysisJobs(operations, engine);
+  registerAnalysisJobs(operations, engine, onNode);
   registerEventJobs(operations, engine);
   registerTechnologyJobs(operations, engine);
   registerProbabilityJobs(operations, engine);
@@ -159,6 +159,15 @@ export class ScenarioAnalyzer {
   constructor(private readonly engine: CoreEngine) {}
 
   async test(input: ScenarioServiceInput) {
+    return this.run(input, false);
+  }
+
+  /** The TypeScript side of the comparison: the nested analyses run in Node too. */
+  async testOnNode(input: ScenarioServiceInput) {
+    return this.run(input, true);
+  }
+
+  private async run(input: ScenarioServiceInput, onNode: boolean) {
     const workspace = this.engine.resolver.get(input.workspaceId, input.principal);
     if (input.refresh) this.engine.invalidate(input.workspaceId);
     const snapshot = await this.engine.scan(input.workspaceId, {}, input.principal, input.signal);
@@ -199,7 +208,7 @@ export class ScenarioAnalyzer {
       );
     const start = resumed?.nextIndex ?? 0;
     const end = Math.min(suite.cases.length, start + input.maxCases);
-    const operations = typedOperations(this.engine);
+    const operations = typedOperations(this.engine, onNode);
     const packageAnalyzer = new PackageAnalyzer(this.engine);
     const caseResults = [];
     let completedHash =
@@ -236,14 +245,17 @@ export class ScenarioAnalyzer {
                   ? 'failed'
                   : 'unresolved';
           } else if (item.domain === 'package') {
-            const checked = await packageAnalyzer.check({
+            const request = {
               workspaceId: input.workspaceId,
               manifest: item.manifest,
               expectedRevision: snapshot.revision,
               ...(input.principal === undefined ? {} : { principal: input.principal }),
               ...(input.signal === undefined ? {} : { signal: input.signal }),
               refresh: false,
-            });
+            };
+            const checked = await (onNode
+              ? packageAnalyzer.checkOnNode(request)
+              : packageAnalyzer.check(request));
             output = checked;
             executionStatus = checked.data.complete ? 'completed' : 'failed';
           } else {
