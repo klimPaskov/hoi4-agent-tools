@@ -82,7 +82,6 @@ fn visit(block: &Block<'_>, loops: &[String], fixed: Option<&str>, events: &Hash
                     code: "SCRIPT_EVENT_POPUP_REPEATED".into(),
                     command: key.to_string(),
                     offset: entry.key.start,
-                    end: entry.end(),
                     message: format!("{id} is sent to {fixed} once per member of {loop_names}, so that player receives one window per iteration; fire it once outside the loop or mark it hidden"),
                     status: None,
                 });
@@ -91,7 +90,6 @@ fn visit(block: &Block<'_>, loops: &[String], fixed: Option<&str>, events: &Hash
                     code: "SCRIPT_EVENT_POPUP_REPEATED".into(),
                     command: key.to_string(),
                     offset: entry.key.start,
-                    end: entry.end(),
                     message: format!("{id} is a major event fired once per member of {loop_names}, so every player receives one window per iteration; fire it once outside the loop"),
                     status: None,
                 });

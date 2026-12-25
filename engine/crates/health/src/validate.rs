@@ -492,10 +492,10 @@ fn script_roots<'e, 'a>(relative: &str, root: &'e Block<'a>) -> (&'static str, V
         for entry in &top {
             if entry.key.value == "shared_focus" {
                 focuses.push(entry);
-            } else if entry.key.value == "focus_tree" {
-                if let Some(tree) = block_of(entry) {
-                    focuses.extend(assignments(tree).filter(|child| child.key.value == "focus"));
-                }
+            } else if entry.key.value == "focus_tree"
+                && let Some(tree) = block_of(entry)
+            {
+                focuses.extend(assignments(tree).filter(|child| child.key.value == "focus"));
             }
         }
         for focus in focuses {

@@ -70,7 +70,7 @@ pub fn real_path(path: &Path) -> std::io::Result<PathBuf> {
 fn reference_text(bytes: &[u8]) -> Result<String, ToolError> {
     if bytes.len() >= 2 && ((bytes[0] == 0xff && bytes[1] == 0xfe) || (bytes[0] == 0xfe && bytes[1] == 0xff)) {
         let payload = &bytes[2..];
-        if payload.len() % 2 != 0 {
+        if !payload.len().is_multiple_of(2) {
             return Err(ToolError::new("REFERENCE_ENCODING_INVALID", "UTF-16 reference text has an incomplete code unit"));
         }
         let little = bytes[0] == 0xff;
@@ -484,7 +484,8 @@ mod tests {
         let headings: Vec<&str> = sections.iter().map(|s| s.heading.as_str()).collect();
         assert_eq!(headings, ["effects documentation", "add_stability", "set_flag"]);
         assert_eq!(sections[1].start_line, 2);
-        assert_eq!(sections[1].end_line, 6);
+        // The line break at the end opens a seventh, empty line, as in TypeScript.
+        assert_eq!(sections[1].end_line, 7);
     }
 
     #[test]

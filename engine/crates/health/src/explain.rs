@@ -124,8 +124,8 @@ pub struct Helpers {
 /// The scripted effect and trigger names of every layer (`explainError` of `operations.ts`).
 pub fn scripted_helpers(view: &View, config: &Config) -> ToolResult<Helpers> {
     let patterns = Patterns::compile(&["common/scripted_effects/**/*.txt".to_string(), "common/scripted_triggers/**/*.txt".to_string()])
-        .map_err(|e| ToolError::new(&e.code, e.message))?;
-    let index = SymbolIndex::build(view.roots.clone(), &patterns, config.limits).map_err(|e| ToolError::new(&e.code, e.message))?;
+        .map_err(|e| ToolError::new(e.code, e.message))?;
+    let index = SymbolIndex::build(view.roots.clone(), &patterns, config.limits).map_err(|e| ToolError::new(e.code, e.message))?;
     let mut helpers = Helpers::default();
     for symbol in &index.symbols {
         match symbol.kind {

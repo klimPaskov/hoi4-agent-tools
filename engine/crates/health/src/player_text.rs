@@ -34,7 +34,6 @@ pub struct TextFinding {
     pub code: String,
     pub command: String,
     pub offset: u32,
-    pub end: u32,
     pub message: String,
     /// `error` or `warning` where the check decides; `None` leaves it to the caller.
     pub status: Option<&'static str>,
@@ -117,7 +116,6 @@ impl Collector {
             code: code.to_string(),
             command: node.key.value.to_string(),
             offset: node.key.start,
-            end: node.end(),
             message: slice_units(&message, 500),
             status: None,
         });

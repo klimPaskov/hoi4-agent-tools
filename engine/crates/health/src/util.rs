@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn near_names_are_nearest_first_then_alphabetical() {
         let found = nearest_names("add_stability", ["add_stabilty", "add_stabilityy", "xxxxxxxxxxxxx", "add_stability"], 5, 100);
-        assert_eq!(found, ["add_stabilty", "add_stabilityy"]);
+        assert_eq!(found, ["add_stabilityy", "add_stabilty"]);
     }
 
     #[test]

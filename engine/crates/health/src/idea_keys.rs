@@ -61,7 +61,6 @@ pub fn idea_key_findings(root: &Block<'_>) -> Vec<TextFinding> {
                         code: "SCRIPT_IDEA_KEY_UNKNOWN".into(),
                         command: key.to_string(),
                         offset: entry.key.start,
-                        end: entry.end(),
                         message: if hidden {
                             format!("`hidden` is not a key of an idea ({idea_name}); the game stops reading the file at it (\"Unexpected token: hidden\") and skips the idea. Write the idea inside `hidden_ideas = {{ ... }}` or give it `ledger = hidden`.")
                         } else {

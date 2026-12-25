@@ -462,7 +462,6 @@ pub fn known_mistake_findings(family: &str, root: &Block<'_>, text: &str, contex
                     code: format!("KNOWN_MISTAKE_{}", rule.id.to_uppercase()),
                     command: found.node.key.value.to_string(),
                     offset: found.node.key.start,
-                    end: found.node.end(),
                     message: slice_units(&message, 500),
                     status: None,
                 },

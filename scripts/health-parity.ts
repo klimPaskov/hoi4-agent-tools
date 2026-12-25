@@ -14,8 +14,8 @@ import { readErrorLog } from '../src/hoi4_agent_tools/reference/error-log.js';
 import { explainErrors } from '../src/hoi4_agent_tools/reference/error-explain.js';
 import { callHealthTool } from '../src/hoi4_agent_tools/reference/health-ops.js';
 import { ReferenceToolService } from '../src/hoi4_agent_tools/reference/operations.js';
+import { errorLogRequestSchema } from '../src/hoi4_agent_tools/schemas/mod-tools.js';
 import {
-  errorLogRequestSchema,
   explainErrorRequestSchema,
   modHealthRequestSchema,
   scriptGuardRequestSchema,
@@ -103,7 +103,7 @@ function firstDifference(left: unknown, right: unknown, at = ''): string | undef
     typeof right === 'object' &&
     Array.isArray(left) === Array.isArray(right)
   ) {
-    const keys = new Set([...Object.keys(left as object), ...Object.keys(right as object)]);
+    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
     for (const key of keys) {
       const found = firstDifference(
         (left as Record<string, unknown>)[key],
@@ -113,7 +113,7 @@ function firstDifference(left: unknown, right: unknown, at = ''): string | undef
       if (found !== undefined) return found;
     }
   }
-  return `${at}: ${JSON.stringify(left)?.slice(0, 200)} <> ${JSON.stringify(right)?.slice(0, 200)}`;
+  return `${at}: ${JSON.stringify(left).slice(0, 200)} <> ${JSON.stringify(right).slice(0, 200)}`;
 }
 
 interface Outcome {
@@ -176,7 +176,7 @@ interface Row {
   equal: boolean;
   node?: Outcome;
   rust?: Outcome;
-  difference?: string;
+  difference?: string | undefined;
 }
 
 const SNIPPETS: Array<{ source: string; kind?: 'effect' | 'trigger'; scope: string }> = [
