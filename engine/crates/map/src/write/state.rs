@@ -132,7 +132,8 @@ pub fn render_buildings(data: &StateData, indent: &str, newline: &str) -> Result
         rows.push(format!("{indent}\t{k} = {}", number_text(v)?));
     }
     for (province, buildings) in &data.province_buildings {
-        let inner = sorted_entries(buildings).into_iter().map(|(k, v)| Ok(format!("{indent}\t\t{k} = {}", number_text(v)?))).collect::<Result<Vec<_>, MapError>>()?;
+        let inner =
+            sorted_entries(buildings).into_iter().map(|(k, v)| Ok(format!("{indent}\t\t{k} = {}", number_text(v)?))).collect::<Result<Vec<_>, MapError>>()?;
         rows.push(format!("{indent}\t{province} = {{{newline}{}{newline}{indent}\t}}", inner.join(newline)));
     }
     Ok(if rows.is_empty() { "{ }".to_string() } else { format!("{{{newline}{}{newline}{indent}}}", rows.join(newline)) })
@@ -256,7 +257,10 @@ pub fn patch_state(source: &ScriptSource, data: &StateData, fields: PatchFields,
         let mut replacements: Vec<Replacement> = extra.to_vec();
         let mut insertions: Vec<String> = Vec::new();
         let state_indent = line_indent(text, assignment.key.start as usize);
-        let scalar = |key: &str, value: String, replacements: &mut Vec<Replacement>, insertions: &mut Vec<String>| match assignments_of(block, key).next().and_then(scalar_span) {
+        let scalar = |key: &str, value: String, replacements: &mut Vec<Replacement>, insertions: &mut Vec<String>| match assignments_of(block, key)
+            .next()
+            .and_then(scalar_span)
+        {
             Some((start, end)) => replacements.push(Replacement::new(start, end, value)),
             None => insertions.push(format!("{key} = {value}")),
         };
@@ -395,7 +399,13 @@ pub fn patch_region(source: &ScriptSource, provinces: &[i64], id: Option<i64>, n
 
 /// `assertDatedStateHistorySafe`: refuses a patch of a field a dated history block also sets,
 /// when that block applies at the earliest bookmark (or province membership moves).
-pub fn assert_dated_history_safe(index: &MapIndex, state: &StateRecord, source: &ScriptSource, fields: PatchFields, operation_id: &str) -> Result<(), MapError> {
+pub fn assert_dated_history_safe(
+    index: &MapIndex,
+    state: &StateRecord,
+    source: &ScriptSource,
+    fields: PatchFields,
+    operation_id: &str,
+) -> Result<(), MapError> {
     let earliest = index.earliest_bookmark.as_ref();
     with_top_block(source, &["state"], |_, block| {
         let Some(history) = block.child_blocks("history").next() else { return Ok(()) };

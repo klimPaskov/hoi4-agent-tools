@@ -31,15 +31,13 @@ use serde_json::{Map, Value, json};
 
 use super::labels::{OcrEngine, ReferenceLabel, ReferenceLabelResult, extract_reference_labels};
 use super::sheets::{
-    Affine, Frame, PictureInfo, REFERENCE_SHEETS_SOURCE_MAX_BYTES, ReferenceSheetsDocument, Sampling, SheetCoverage,
-    SheetIssue, WarpOptions, WarpPicture, WarpedSheets, parse_reference_sheets_document, register_sheets, sheet_affine,
-    sheet_working_size, warp_sheets,
+    Affine, Frame, PictureInfo, REFERENCE_SHEETS_SOURCE_MAX_BYTES, ReferenceSheetsDocument, Sampling, SheetCoverage, SheetIssue, WarpOptions, WarpPicture,
+    WarpedSheets, parse_reference_sheets_document, register_sheets, sheet_affine, sheet_working_size, warp_sheets,
 };
 use super::world::{
-    PaletteMatch, RawReferenceImage, ReferenceAnnotation, ReferenceBounds, ReferenceFit, ReferenceImageInput,
-    ReferenceMode, ReferencePaletteEntry, ReferencePoint, ReferenceWorldLayers, ReferenceWorldOptions,
-    ReferenceWorldRaster, RgbColor, WORKING_IMAGE_PIXEL_LIMIT, decode_reference_image_limited, encode_png_rgb,
-    extract_reference_world, js_round, resize_rgb_lanczos3,
+    PaletteMatch, RawReferenceImage, ReferenceAnnotation, ReferenceBounds, ReferenceFit, ReferenceImageInput, ReferenceMode, ReferencePaletteEntry,
+    ReferencePoint, ReferenceWorldLayers, ReferenceWorldOptions, ReferenceWorldRaster, RgbColor, WORKING_IMAGE_PIXEL_LIMIT, decode_reference_image_limited,
+    encode_png_rgb, extract_reference_world, js_round, resize_rgb_lanczos3,
 };
 use crate::model::MapError;
 
@@ -93,11 +91,7 @@ pub struct JsonSource {
 /// resolver. The workspace id, the principal and the abort signal belong to the implementation.
 pub trait ReferenceSourceReader {
     /// `readReferenceImageSource(resolver, workspaceId, relativePath, principal, signal, working)`.
-    fn read_image(
-        &self,
-        relative_path: &str,
-        working: Option<&ReferenceWorkingSize<'_>>,
-    ) -> Result<ReferenceImageSource, MapError>;
+    fn read_image(&self, relative_path: &str, working: Option<&ReferenceWorkingSize<'_>>) -> Result<ReferenceImageSource, MapError>;
 
     /// `readWorkspaceJsonSource(resolver, workspaceId, relativePath, maxBytes, codes, principal, signal)`.
     fn read_json(&self, relative_path: &str, max_bytes: usize, codes: &JsonSourceCodes) -> Result<JsonSource, MapError>;
@@ -278,27 +272,21 @@ pub struct LoadedReferenceWorld {
 const PREVIEW_MAX_SIDE: usize = 3_072;
 
 /// `extractReferenceWorld` as the bridge calls it.
-pub type ExtractWorldFn<'f> = dyn Fn(ReferenceImageInput<'_>, &ReferenceWorldOptions, &ReferenceWorldLayers<'_>) -> Result<ReferenceWorldRaster, MapError>
-    + 'f;
+pub type ExtractWorldFn<'f> = dyn Fn(ReferenceImageInput<'_>, &ReferenceWorldOptions, &ReferenceWorldLayers<'_>) -> Result<ReferenceWorldRaster, MapError> + 'f;
 /// `extractReferenceLabels` as the bridge calls it (the OCR engine already bound).
 pub type ExtractLabelsFn<'f> = dyn Fn(&[u8]) -> Result<ReferenceLabelResult, MapError> + 'f;
 
 static NAME_EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)(?-u:\b)(?:map|world|sea|ocean|bay|strait|channel|flow|belt|signature|north|south|east|west|compass)(?-u:\b)",
-    )
-    .expect("the name filter is a valid pattern")
+    Regex::new(r"(?i)(?-u:\b)(?:map|world|sea|ocean|bay|strait|channel|flow|belt|signature|north|south|east|west|compass)(?-u:\b)")
+        .expect("the name filter is a valid pattern")
 });
 static LABEL_EXCLUDED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:map|world|signature|compass|north|south|east|west|flow|belt)(?-u:\b)")
-        .expect("the label filter is a valid pattern")
+    Regex::new(r"(?i)(?-u:\b)(?:map|world|signature|compass|north|south|east|west|flow|belt)(?-u:\b)").expect("the label filter is a valid pattern")
 });
-static SEA_LABEL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:sea|ocean|bay|strait|channel)(?-u:\b)").expect("the sea filter is a valid pattern")
-});
-static MOUNTAIN_LABEL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?-u:\b)(?:mountain|mountains|range)(?-u:\b)").expect("the mountain filter is a valid pattern")
-});
+static SEA_LABEL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)(?:sea|ocean|bay|strait|channel)(?-u:\b)").expect("the sea filter is a valid pattern"));
+static MOUNTAIN_LABEL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)(?:mountain|mountains|range)(?-u:\b)").expect("the mountain filter is a valid pattern"));
 
 fn sheets_invalid(issues: &[SheetIssue]) -> MapError {
     let path = |issue: &SheetIssue| issue.path.join(".");
@@ -387,10 +375,7 @@ pub fn prepare_reference_world_with(
     extract: &ExtractWorldFn<'_>,
     labels_of: &ExtractLabelsFn<'_>,
 ) -> Result<LoadedReferenceWorld, MapError> {
-    let reference = operation
-        .reference
-        .as_ref()
-        .ok_or_else(|| MapError::plain("MAP_REFERENCE_REQUIRED", "Reference preparation requires imagePath"))?;
+    let reference = operation.reference.as_ref().ok_or_else(|| MapError::plain("MAP_REFERENCE_REQUIRED", "Reference preparation requires imagePath"))?;
 
     // loadSheetsDocument: inline sheets, or a workspace file parsed against the schema.
     let mut sheets_evidence: Option<ReferenceSourceEvidence> = None;
@@ -427,10 +412,7 @@ pub fn prepare_reference_world_with(
         ));
     }
     if frame && (operation.width.is_none() || operation.height.is_none()) {
-        return Err(MapError::plain(
-            "MAP_REFERENCE_FRAME_SIZE_REQUIRED",
-            "A reference fitted to the frame needs explicit width and height",
-        ));
+        return Err(MapError::plain("MAP_REFERENCE_FRAME_SIZE_REQUIRED", "A reference fitted to the frame needs explicit width and height"));
     }
     // A frame-fitted picture keeps the frame's resolution instead of the default 3,072-pixel
     // working copy; an exact palette is never resampled between colours.
@@ -484,11 +466,7 @@ pub fn prepare_reference_world_with(
                 check_abort: Some(&check as &dyn Fn() -> Result<(), MapError>),
             },
         )?;
-        picture = Some(RawReferenceImage {
-            data: std::mem::take(&mut result.rgb),
-            width: result.width as usize,
-            height: result.height as usize,
-        });
+        picture = Some(RawReferenceImage { data: std::mem::take(&mut result.rgb), width: result.width as usize, height: result.height as usize });
         warped = Some(result);
     }
     if frame && !sheeted {
@@ -541,11 +519,7 @@ pub fn prepare_reference_world_with(
         Some(picture) => Some(preview_png(picture)?),
     };
     // Text recognition masks labels out of heuristic classification; an exact palette has none.
-    let text = if exact {
-        ReferenceLabelResult::default()
-    } else {
-        labels_of(preview_bytes.as_deref().unwrap_or(&images[main].bytes))?
-    };
+    let text = if exact { ReferenceLabelResult::default() } else { labels_of(preview_bytes.as_deref().unwrap_or(&images[main].bytes))? };
     reader.check_cancelled()?;
     let ignore_count = reference.ignore_masks.as_ref().map_or(0, Vec::len);
     let text_masks: Vec<Vec<ReferencePoint>> = text
@@ -565,8 +539,7 @@ pub fn prepare_reference_world_with(
             ]
         })
         .collect();
-    let uncovered: Option<Vec<u8>> =
-        warped.as_ref().map(|warped| warped.owner.iter().map(|&owner| u8::from(owner == 255)).collect());
+    let uncovered: Option<Vec<u8>> = warped.as_ref().map(|warped| warped.owner.iter().map(|&owner| u8::from(owner == 255)).collect());
     let mut ignore_masks: Vec<Vec<ReferencePoint>> = reference.ignore_masks.clone().unwrap_or_default();
     ignore_masks.extend(text_masks.iter().cloned());
     let options = ReferenceWorldOptions {
@@ -602,10 +575,7 @@ pub fn prepare_reference_world_with(
             .to_string(),
     );
     if !text_masks.is_empty() {
-        warnings.push(
-            "Recognized text bounds are excluded from terrain classification; nearby coastlines may need review."
-                .to_string(),
-        );
+        warnings.push("Recognized text bounds are excluded from terrain classification; nearby coastlines may need review.".to_string());
     }
     let reference_bounds = surface.reference_bounds;
     let to_target = |x: f64, y: f64| -> (f64, f64) {
@@ -626,11 +596,7 @@ pub fn prepare_reference_world_with(
                 let px = cx + dx;
                 let py = cy + dy;
                 let distance = dx * dx + dy * dy;
-                if px < 0
-                    || py < 0
-                    || px >= surface.width as i64
-                    || py >= surface.height as i64
-                    || surface.kind[py as usize * surface.width + px as usize] != 1
+                if px < 0 || py < 0 || px >= surface.width as i64 || py >= surface.height as i64 || surface.kind[py as usize * surface.width + px as usize] != 1
                 {
                     continue;
                 }
@@ -656,8 +622,7 @@ pub fn prepare_reference_world_with(
     // An explicit review is authoritative, including an empty list. OCR still helps mask ink,
     // but must not reintroduce discarded or uncertain names outside the supplied label set.
     // Names are never read from a registered drawing: its labels are the owner's to review.
-    let automatic_text: Vec<&ReferenceLabel> =
-        if reference.labels.is_none() && !sheeted { text.labels.iter().collect() } else { Vec::new() };
+    let automatic_text: Vec<&ReferenceLabel> = if reference.labels.is_none() && !sheeted { text.labels.iter().collect() } else { Vec::new() };
     let labels: Vec<NamedPoint> = automatic_text
         .iter()
         .filter(|label| !NAME_EXCLUDED.is_match(&label.text))
@@ -667,12 +632,8 @@ pub fn prepare_reference_world_with(
             nearest_land(x, y).map(|(px, py)| NamedPoint { name: label.text.clone(), x: px as f64, y: py as f64 })
         })
         .collect();
-    let reviewed_countries: Vec<&PreparedLabel> =
-        reviewed_labels.iter().filter(|label| label.kind == ReferenceLabelKind::Country).collect();
-    let mut country_names: Vec<NamedPoint> = reviewed_countries
-        .iter()
-        .map(|label| NamedPoint { name: label.name.clone(), x: label.x, y: label.y })
-        .collect();
+    let reviewed_countries: Vec<&PreparedLabel> = reviewed_labels.iter().filter(|label| label.kind == ReferenceLabelKind::Country).collect();
+    let mut country_names: Vec<NamedPoint> = reviewed_countries.iter().map(|label| NamedPoint { name: label.name.clone(), x: label.x, y: label.y }).collect();
     country_names.extend(labels.into_iter().filter(|label| !near_reviewed(label.x, label.y)));
     let defaults = ["Aster", "Brum", "Corvel", "Doran", "Evin", "Faron", "Galen", "Haven"];
     let political_region_at = |x: f64, y: f64| -> Option<u16> {
@@ -730,16 +691,11 @@ pub fn prepare_reference_world_with(
                     countries[index].name = label.name.clone();
                     used.insert(label.name.clone());
                 } else {
-                    warnings.push(format!(
-                        "Political region {region_id} had no reliable name label within its borders; {} was retained.",
-                        countries[index].name
-                    ));
+                    warnings
+                        .push(format!("Political region {region_id} had no reliable name label within its borders; {} was retained.", countries[index].name));
                 }
             }
-            warnings.push(
-                "Flat political colors define inferred countries; text within each region is an uncertain country-name candidate."
-                    .to_string(),
-            );
+            warnings.push("Flat political colors define inferred countries; text within each region is an uncertain country-name candidate.".to_string());
         }
         None => {
             let count = if reviewed_countries.is_empty() {
@@ -750,18 +706,12 @@ pub fn prepare_reference_world_with(
             countries = (0..count)
                 .map(|index| ReferenceCountry {
                     tag: generated_tag(index),
-                    name: country_names
-                        .get(index)
-                        .map(|label| label.name.clone())
-                        .unwrap_or_else(|| defaults.get(index).copied().unwrap_or("").to_string()),
+                    name: country_names.get(index).map(|label| label.name.clone()).unwrap_or_else(|| defaults.get(index).copied().unwrap_or("").to_string()),
                     color: None,
                     extra: Map::new(),
                 })
                 .collect();
-            warnings.push(
-                "Political borders were not reliably encoded; generated countries and ownership use deterministic defaults."
-                    .to_string(),
-            );
+            warnings.push("Political borders were not reliably encoded; generated countries and ownership use deterministic defaults.".to_string());
         }
     }
     let automatic_labels: Vec<PreparedLabel> = automatic_text
@@ -808,10 +758,7 @@ pub fn prepare_reference_world_with(
     for city in city_inputs {
         if let Some(tag) = &city.country_tag {
             if !countries.iter().any(|country| &country.tag == tag) {
-                return Err(MapError::plain(
-                    "MAP_REFERENCE_CITY_COUNTRY_INVALID",
-                    "City countryTag must name a generated country",
-                ));
+                return Err(MapError::plain("MAP_REFERENCE_CITY_COUNTRY_INVALID", "City countryTag must name a generated country"));
             }
         }
         match nearest_land(city.x, city.y) {
@@ -898,11 +845,7 @@ mod tests {
     }
 
     impl ReferenceSourceReader for MemoryReader {
-        fn read_image(
-            &self,
-            relative_path: &str,
-            working: Option<&ReferenceWorkingSize<'_>>,
-        ) -> Result<ReferenceImageSource, MapError> {
+        fn read_image(&self, relative_path: &str, working: Option<&ReferenceWorkingSize<'_>>) -> Result<ReferenceImageSource, MapError> {
             let bytes = self.files.get(relative_path).ok_or_else(|| MapError::plain("SOURCE_NOT_FOUND", "missing"))?;
             let decoded = decode_reference_image(bytes)?;
             let (working_width, working_height) = match working {
@@ -1002,11 +945,7 @@ mod tests {
         CreateWorldReferenceOperation { reference: Some(reference), width: None, height: None, seed: None, countries: None }
     }
 
-    fn prepare(
-        operation: &CreateWorldReferenceOperation,
-        labels: ReferenceLabelResult,
-        spy: &Spy,
-    ) -> Result<LoadedReferenceWorld, MapError> {
+    fn prepare(operation: &CreateWorldReferenceOperation, labels: ReferenceLabelResult, spy: &Spy) -> Result<LoadedReferenceWorld, MapError> {
         let extract = |_: ReferenceImageInput<'_>, options: &ReferenceWorldOptions, _: &ReferenceWorldLayers<'_>| -> Result<ReferenceWorldRaster, MapError> {
             spy.calls.borrow_mut().push("world");
             spy.options.borrow_mut().push(options.clone());
@@ -1040,19 +979,10 @@ mod tests {
         assert_eq!(options[0].ignore_masks.as_ref().unwrap().len(), 3);
         // The labels are read before the world is extracted.
         assert_eq!(*spy.calls.borrow(), vec!["labels", "world"]);
-        let countries: Vec<(&str, &str)> =
-            loaded.prepared.countries.iter().map(|c| (c.tag.as_str(), c.name.as_str())).collect();
+        let countries: Vec<(&str, &str)> = loaded.prepared.countries.iter().map(|c| (c.tag.as_str(), c.name.as_str())).collect();
         assert_eq!(countries, vec![("X01", "Aster"), ("X02", "Brum")]);
-        assert_eq!(
-            loaded.prepared.cities,
-            vec![city("Aster", 96.0, 128.0, Some("X01")), city("Brum", 160.0, 128.0, Some("X02"))]
-        );
-        assert!(loaded.prepared.labels.contains(&PreparedLabel {
-            name: "Azure Sea".to_string(),
-            x: 64.0,
-            y: 128.0,
-            kind: ReferenceLabelKind::Sea
-        }));
+        assert_eq!(loaded.prepared.cities, vec![city("Aster", 96.0, 128.0, Some("X01")), city("Brum", 160.0, 128.0, Some("X02"))]);
+        assert!(loaded.prepared.labels.contains(&PreparedLabel { name: "Azure Sea".to_string(), x: 64.0, y: 128.0, kind: ReferenceLabelKind::Sea }));
         assert!(loaded.prepared.diagnostics.contains(&"Synthetic OCR uncertainty.".to_string()));
         assert_eq!(loaded.images.len(), 1);
         assert!(loaded.documents.is_empty());
@@ -1065,18 +995,12 @@ mod tests {
         let spy = Spy::default();
         let mut input = reference();
         input.cities = Some(vec![ReferenceCityInput { name: "Port".to_string(), x: 0.5, y: 0.5, country_tag: Some("AAA".to_string()) }]);
-        input.labels =
-            Some(vec![ReferenceLabelInput { name: "Reviewed State".to_string(), x: 0.25, y: 0.5, kind: ReferenceLabelKind::State }]);
+        input.labels = Some(vec![ReferenceLabelInput { name: "Reviewed State".to_string(), x: 0.25, y: 0.5, kind: ReferenceLabelKind::State }]);
         let mut op = operation(input);
         op.countries = Some(ReferenceCountries::List(vec![country("AAA", "Aster", None), country("BBB", "Brum", None)]));
         let loaded = prepare(&op, default_labels(), &spy).unwrap();
         assert_eq!(loaded.prepared.cities, vec![city("Port", 128.0, 128.0, Some("AAA"))]);
-        assert!(loaded.prepared.labels.contains(&PreparedLabel {
-            name: "Reviewed State".to_string(),
-            x: 96.0,
-            y: 128.0,
-            kind: ReferenceLabelKind::State
-        }));
+        assert!(loaded.prepared.labels.contains(&PreparedLabel { name: "Reviewed State".to_string(), x: 96.0, y: 128.0, kind: ReferenceLabelKind::State }));
         assert!(!loaded.prepared.labels.iter().any(|label| label.name == "Aster"));
         assert_eq!(loaded.prepared.labels.len(), 1);
         assert!(!loaded.prepared.labels.iter().any(|label| label.name == "Brum" || label.name == "Azure Sea"));
@@ -1102,15 +1026,10 @@ mod tests {
         let loaded = prepare(&operation(reference()), labels, &spy).unwrap();
         assert_eq!(
             loaded.prepared.countries,
-            vec![
-                country("X01", "Region 1", Some(RgbColor { r: 150, g: 100, b: 50 })),
-                country("X02", "Corvel", Some(RgbColor { r: 50, g: 150, b: 100 })),
-            ]
+            vec![country("X01", "Region 1", Some(RgbColor { r: 150, g: 100, b: 50 })), country("X02", "Corvel", Some(RgbColor { r: 50, g: 150, b: 100 })),]
         );
         assert_eq!(loaded.prepared.cities, vec![city("Corvel", 160.0, 128.0, Some("X02"))]);
-        assert!(loaded.prepared.diagnostics.contains(
-            &"Political region 1 had no reliable name label within its borders; Region 1 was retained.".to_string()
-        ));
+        assert!(loaded.prepared.diagnostics.contains(&"Political region 1 had no reliable name label within its borders; Region 1 was retained.".to_string()));
     }
 
     #[test]
@@ -1122,18 +1041,14 @@ mod tests {
             country("BBB", "Brum", Some(RgbColor { r: 150, g: 100, b: 50 })),
         ]));
         let loaded = prepare(&op, default_labels(), &spy).unwrap();
-        assert_eq!(
-            loaded.prepared.cities,
-            vec![city("Aster", 96.0, 128.0, Some("BBB")), city("Brum", 160.0, 128.0, Some("AAA"))]
-        );
+        assert_eq!(loaded.prepared.cities, vec![city("Aster", 96.0, 128.0, Some("BBB")), city("Brum", 160.0, 128.0, Some("AAA"))]);
     }
 
     #[test]
     fn keeps_explicit_city_tags_intact_for_downstream_political_conflict_validation() {
         let spy = Spy::default();
         let mut input = reference();
-        input.cities =
-            Some(vec![ReferenceCityInput { name: "Contradictory anchor".to_string(), x: 0.75, y: 0.5, country_tag: Some("AAA".to_string()) }]);
+        input.cities = Some(vec![ReferenceCityInput { name: "Contradictory anchor".to_string(), x: 0.75, y: 0.5, country_tag: Some("AAA".to_string()) }]);
         let mut op = operation(input);
         op.countries = Some(ReferenceCountries::List(vec![
             country("AAA", "Aster", Some(RgbColor { r: 150, g: 100, b: 50 })),
@@ -1147,10 +1062,7 @@ mod tests {
     fn does_not_infer_political_capital_tags_for_countries_without_a_matching_color() {
         let spy = Spy::default();
         let mut op = operation(reference());
-        op.countries = Some(ReferenceCountries::List(vec![
-            country("AAA", "Aster", None),
-            country("BBB", "Brum", Some(RgbColor { r: 255, g: 255, b: 255 })),
-        ]));
+        op.countries = Some(ReferenceCountries::List(vec![country("AAA", "Aster", None), country("BBB", "Brum", Some(RgbColor { r: 255, g: 255, b: 255 }))]));
         let loaded = prepare(&op, default_labels(), &spy).unwrap();
         assert_eq!(loaded.prepared.cities, vec![city("Aster", 96.0, 128.0, None), city("Brum", 160.0, 128.0, None)]);
     }
@@ -1187,12 +1099,7 @@ mod tests {
         let loaded = prepare(&operation(input), default_labels(), &spy).unwrap();
         assert_eq!(loaded.prepared.countries[0].name, "Reviewed Country");
         assert!(loaded.prepared.cities.is_empty());
-        assert!(loaded.prepared.labels.contains(&PreparedLabel {
-            name: "Reviewed State".to_string(),
-            kind: ReferenceLabelKind::State,
-            x: 160.0,
-            y: 128.0
-        }));
+        assert!(loaded.prepared.labels.contains(&PreparedLabel { name: "Reviewed State".to_string(), kind: ReferenceLabelKind::State, x: 160.0, y: 128.0 }));
     }
 
     #[test]
@@ -1203,10 +1110,7 @@ mod tests {
         assert_eq!(prepare(&op, default_labels(), &spy).err().unwrap().code, "MAP_REFERENCE_REQUIRED");
         let mut input = reference();
         input.fit = Some(ReferenceInputFit::Frame);
-        assert_eq!(
-            prepare(&operation(input), default_labels(), &spy).err().unwrap().code,
-            "MAP_REFERENCE_FRAME_SIZE_REQUIRED"
-        );
+        assert_eq!(prepare(&operation(input), default_labels(), &spy).err().unwrap().code, "MAP_REFERENCE_FRAME_SIZE_REQUIRED");
     }
 
     // ---- map-reference-exact.test.ts: "imports an exact layout at the frame size ..." ----
@@ -1248,13 +1152,7 @@ mod tests {
             input.palette = Some(palette.clone());
             input.palette_match = Some(PaletteMatch::Exact);
             input.fit = Some(ReferenceInputFit::Frame);
-            CreateWorldReferenceOperation {
-                reference: Some(input),
-                width: Some(512),
-                height: Some(256),
-                seed: None,
-                countries: None,
-            }
+            CreateWorldReferenceOperation { reference: Some(input), width: Some(512), height: Some(256), seed: None, countries: None }
         };
         let labels = |_: &[u8]| -> Result<ReferenceLabelResult, MapError> { panic!("an exact palette reads no text") };
         let loaded = prepare_reference_world_with(&reader, &framed("reference/layout.png"), &extract_reference_world, &labels).unwrap();
@@ -1262,8 +1160,7 @@ mod tests {
         assert_eq!((surface.width, surface.height), (512, 256));
         assert_eq!(surface.reference_bounds, ReferenceBounds { x: 0, y: 0, width: 512, height: 256 });
         assert_eq!(surface.kind[40 * 512 + 120], 1);
-        let failure =
-            prepare_reference_world_with(&reader, &framed("reference/square.png"), &extract_reference_world, &labels).err().unwrap();
+        let failure = prepare_reference_world_with(&reader, &framed("reference/square.png"), &extract_reference_world, &labels).err().unwrap();
         assert_eq!(failure.code, "MAP_REFERENCE_FRAME_ASPECT");
         assert_eq!(failure.details["sourceWidth"], json!(256));
         assert_eq!(failure.details["width"], json!(512));

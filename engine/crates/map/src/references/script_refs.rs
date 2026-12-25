@@ -184,9 +184,7 @@ fn is_line_terminator(c: char) -> bool {
 /// `mapReferenceScriptFile`: `SCRIPT_FILE` of the TypeScript.
 pub fn map_reference_script_file(relative_path: &str) -> bool {
     let path = slashed(relative_path);
-    SCRIPT_FOLDERS
-        .iter()
-        .any(|folder| strip_ci(&path, folder).is_some_and(|rest| txt_tail(rest, is_line_terminator)))
+    SCRIPT_FOLDERS.iter().any(|folder| strip_ci(&path, folder).is_some_and(|rest| txt_tail(rest, is_line_terminator)))
 }
 
 /// `CONTINENT_SCRIPT_FILE`.
@@ -384,16 +382,7 @@ fn visit_assignment(script: &Script<'_>, ctx: &mut Context<'_>, entry: &Assignme
     match &entry.value {
         Node::Block(block) => {
             if !weighted && is_number(key) && !ctx.ai_areas {
-                push(
-                    script,
-                    ctx,
-                    MapReferenceEntity::State,
-                    number_of(key),
-                    key.to_string(),
-                    MapReferenceForm::Scope,
-                    (entry.key.start, entry.key.end),
-                    whole,
-                );
+                push(script, ctx, MapReferenceEntity::State, number_of(key), key.to_string(), MapReferenceForm::Scope, (entry.key.start, entry.key.end), whole);
             }
             let list_entity = if ctx.ai_areas && key == "strategic_regions" { Some(MapReferenceEntity::StrategicRegion) } else { None };
             let listed = list_entity.or(if state_list_block(key) { Some(MapReferenceEntity::State) } else { None });
@@ -402,16 +391,7 @@ fn visit_assignment(script: &Script<'_>, ctx: &mut Context<'_>, entry: &Assignme
                     if let Entry::Scalar(scalar) = item
                         && is_number(&scalar.value)
                     {
-                        push(
-                            script,
-                            ctx,
-                            listed,
-                            number_of(&scalar.value),
-                            key.to_string(),
-                            MapReferenceForm::List,
-                            (scalar.start, scalar.end),
-                            whole,
-                        );
+                        push(script, ctx, listed, number_of(&scalar.value), key.to_string(), MapReferenceForm::List, (scalar.start, scalar.end), whole);
                     }
                 }
             }
@@ -475,10 +455,7 @@ fn active_files<F: Borrow<ScannedFile>>(files: &[F], accept: &dyn Fn(&str) -> bo
 /// `collectMapScriptReferences`: every numbered map reference in the active (unshadowed) script
 /// files given. `accept` picks the script files read; `None` takes the folders of
 /// [`MAP_REFERENCE_SCRIPT_PATTERNS`] ([`map_reference_script_file`]).
-pub fn collect_map_script_references<F: Borrow<ScannedFile>>(
-    files: &[F],
-    accept: Option<&dyn Fn(&str) -> bool>,
-) -> CollectedMapReferences {
+pub fn collect_map_script_references<F: Borrow<ScannedFile>>(files: &[F], accept: Option<&dyn Fn(&str) -> bool>) -> CollectedMapReferences {
     let accept: &dyn Fn(&str) -> bool = accept.unwrap_or(&map_reference_script_file);
     let mut collected = CollectedMapReferences::default();
     for index in active_files(files, accept) {
@@ -715,11 +692,10 @@ fn mentions_mapped_number(bytes: &[u8], keys: &[String]) -> bool {
     other_keys.iter().any(|key| {
         let needle = key.as_bytes();
         !needle.is_empty()
-            && bytes.windows(needle.len()).enumerate().any(|(at, window)| {
-                window == needle
-                    && (at == 0 || !word(bytes[at - 1]))
-                    && bytes.get(at + needle.len()).is_none_or(|&next| !word(next))
-            })
+            && bytes
+                .windows(needle.len())
+                .enumerate()
+                .any(|(at, window)| window == needle && (at == 0 || !word(bytes[at - 1])) && bytes.get(at + needle.len()).is_none_or(|&next| !word(next)))
     })
 }
 
@@ -755,10 +731,8 @@ pub fn plan_reference_remap(
         // The expression `(?:)` matches almost every file, but nothing maps, so nothing is selected.
         return Ok(plan);
     }
-    let candidates: Vec<&ScannedFile> = files
-        .iter()
-        .filter(|file| map_reference_script_file(&file.relative_path) && mentions_mapped_number(&file.bytes, &keys))
-        .collect();
+    let candidates: Vec<&ScannedFile> =
+        files.iter().filter(|file| map_reference_script_file(&file.relative_path) && mentions_mapped_number(&file.bytes, &keys)).collect();
     let collected = collect_map_script_references(&candidates, None);
     let references = &collected.references;
     let selected: Vec<usize> = (0..references.len())
@@ -866,12 +840,7 @@ pub fn plan_reference_remap(
             .iter()
             .map(|&i| {
                 let r = file_references[i];
-                ReplacementLike {
-                    start: r.node.start,
-                    end: r.node.end,
-                    text: first_target(r.id),
-                    description: format!("Remap {} {}", r.entity.as_str(), r.id),
-                }
+                ReplacementLike { start: r.node.start, end: r.node.end, text: first_target(r.id), description: format!("Remap {} {}", r.entity.as_str(), r.id) }
             })
             .collect();
         plan.rewritten += points.len();
@@ -885,12 +854,7 @@ pub fn plan_reference_remap(
                 start: r.node.end,
                 end: r.node.end,
                 text: extra.iter().map(|target| format!(" {target}")).collect::<String>(),
-                description: format!(
-                    "Add {} {} beside {}",
-                    r.entity.as_str(),
-                    extra.iter().map(i64::to_string).collect::<Vec<_>>().join(", "),
-                    r.id
-                ),
+                description: format!("Add {} {} beside {}", r.entity.as_str(), extra.iter().map(i64::to_string).collect::<Vec<_>>().join(", "), r.id),
             });
             plan.duplicated += extra.len();
         }
@@ -915,16 +879,10 @@ pub fn plan_reference_remap(
             let reference = file_references[ref_at];
             let assignment = reference.assignment;
             let targets: &[i64] = targets_of(reference.id).map(Vec::as_slice).unwrap_or(&[]);
-            let inner_points: Vec<usize> = points
-                .iter()
-                .copied()
-                .filter(|&p| p != ref_at && within(file_references[p].node, assignment))
-                .collect();
+            let inner_points: Vec<usize> = points.iter().copied().filter(|&p| p != ref_at && within(file_references[p].node, assignment)).collect();
             for &target in targets.iter().skip(1) {
-                let mut substitutions: Vec<(Span, String)> = inner_points
-                    .iter()
-                    .map(|&p| (file_references[p].node, first_target(file_references[p].id)))
-                    .collect();
+                let mut substitutions: Vec<(Span, String)> =
+                    inner_points.iter().map(|&p| (file_references[p].node, first_target(file_references[p].id))).collect();
                 substitutions.push((reference.node, target.to_string()));
                 substitutions.sort_by_key(|(node, _)| node.start);
                 let mut pieces = String::new();
@@ -946,11 +904,7 @@ pub fn plan_reference_remap(
         }
         let document = RemapDocument { path: &file.display_path, bytes: &file.bytes, text, newline };
         let content = replace(&document, &replacements)?;
-        plan.files.push(RemappedFile {
-            relative_path: file.relative_path.clone(),
-            content,
-            overrides_read_only: !owned_root(file.root_kind),
-        });
+        plan.files.push(RemappedFile { relative_path: file.relative_path.clone(), content, overrides_read_only: !owned_root(file.root_kind) });
     }
     Ok(plan)
 }
@@ -958,11 +912,8 @@ pub fn plan_reference_remap(
 /// `declaredCountryTags`: country tags declared in `common/country_tags`, or `None` when none
 /// were scanned.
 pub fn declared_country_tags<F: Borrow<ScannedFile>>(files: &[F]) -> Option<HashSet<String>> {
-    let tag_files: Vec<&ScannedFile> = files
-        .iter()
-        .map(|file| -> &ScannedFile { file.borrow() })
-        .filter(|file| file.shadowed_by.is_none() && country_tag_file(&file.relative_path))
-        .collect();
+    let tag_files: Vec<&ScannedFile> =
+        files.iter().map(|file| -> &ScannedFile { file.borrow() }).filter(|file| file.shadowed_by.is_none() && country_tag_file(&file.relative_path)).collect();
     if tag_files.is_empty() {
         return None;
     }
@@ -1141,8 +1092,7 @@ pub fn map_script_consistency(index: &MapIndex) -> ScriptConsistency {
 
 /// Folders whose scripts may name a continent: triggers and effects anywhere in `common`, events
 /// and country history, the AI areas, and the portrait pools.
-pub const CONTINENT_REFERENCE_SCRIPT_PATTERNS: [&str; 4] =
-    ["common/**/*.txt", "events/**/*.txt", "history/countries/**/*.txt", "portraits/**/*.txt"];
+pub const CONTINENT_REFERENCE_SCRIPT_PATTERNS: [&str; 4] = ["common/**/*.txt", "events/**/*.txt", "history/countries/**/*.txt", "portraits/**/*.txt"];
 
 /// How a script names a continent: `is_on_continent = europe`, `continent = europe` (the state
 /// set of `any_state_in` and its effects), an AI area's `continents = { europe }`, or a portrait
@@ -1519,10 +1469,7 @@ mod tests {
         assert!(events.contains("prioritize = { 1 9 2 }"));
         assert_eq!(plan.duplicated, 1);
         assert!(text_of(&plan, "history/countries/AAA - Aster.txt").contains("capital = 1"));
-        assert_eq!(
-            plan.unchanged,
-            [UnchangedReference { relative_path: "history/countries/AAA - Aster.txt".into(), line: 1, key: "capital".into(), id: 1 }]
-        );
+        assert_eq!(plan.unchanged, [UnchangedReference { relative_path: "history/countries/AAA - Aster.txt".into(), line: 1, key: "capital".into(), id: 1 }]);
     }
 
     #[test]
@@ -1561,7 +1508,8 @@ mod tests {
     fn refuses_nested_multi_target_references_and_unparsable_scripts() {
         let nested = "x = {\n\t1 = {\n\t\t2 = { add_core_of = ROOT }\n\t}\n}\n";
         let files = [mod_file("events/nested.txt", nested)];
-        let error = remap(&files, &request(MapReferenceEntity::State, vec![(1, Some(vec![1, 5])), (2, Some(vec![2, 6]))], ReadOnlySources::Refuse)).unwrap_err();
+        let error =
+            remap(&files, &request(MapReferenceEntity::State, vec![(1, Some(vec![1, 5])), (2, Some(vec![2, 6]))], ReadOnlySources::Refuse)).unwrap_err();
         assert_eq!(error.code, "MAP_REFERENCE_REMAP_NESTED");
         let broken = [mod_file("events/broken.txt", "country_event = { id = broken.1 option = {\n\ttransfer_state = 2\n")];
         let error = remap(&broken, &request(MapReferenceEntity::State, vec![(2, Some(vec![3]))], ReadOnlySources::Refuse)).unwrap_err();
@@ -1657,7 +1605,12 @@ mod tests {
     #[test]
     fn warns_about_each_script_reference_to_a_dropped_continent_by_file_and_line() {
         let files = vec![
-            scanned("common/scripted_triggers/probe_triggers.txt", "probe_in_europe = {\n\tcapital_scope = { is_on_continent = europe }\n}\n", RootKind::Game, 0),
+            scanned(
+                "common/scripted_triggers/probe_triggers.txt",
+                "probe_in_europe = {\n\tcapital_scope = { is_on_continent = europe }\n}\n",
+                RootKind::Game,
+                0,
+            ),
             scanned("common/ai_areas/default.txt", "areas = {\n\tafrica = {\n\t\tcontinents = { africa }\n\t}\n}\n", RootKind::Game, 0),
             scanned("portraits/00_portraits.txt", "continent = {\n\tname = europe\n\tarmy = { male = { } }\n}\n", RootKind::Game, 0),
             mod_file(

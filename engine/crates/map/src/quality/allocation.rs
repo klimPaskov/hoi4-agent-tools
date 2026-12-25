@@ -85,7 +85,13 @@ pub fn root_evidence(records: &[(i64, &ScannedFile)]) -> Vec<RootEvidence> {
     }
     let mut groups: Vec<RootEvidence> = order
         .into_iter()
-        .map(|(_, g)| RootEvidence { root_kind: g.root_kind.to_string(), load_order: g.load_order, source_count: g.source_paths.len(), sample_path: g.sample_path, maximum_id: g.maximum_id })
+        .map(|(_, g)| RootEvidence {
+            root_kind: g.root_kind.to_string(),
+            load_order: g.load_order,
+            source_count: g.source_paths.len(),
+            sample_path: g.sample_path,
+            maximum_id: g.maximum_id,
+        })
         .collect();
     groups.sort_by(|l, r| l.load_order.cmp(&r.load_order).then_with(|| compare_code_units(&l.root_kind, &r.root_kind)));
     groups
@@ -240,7 +246,8 @@ pub fn allocate_province(index: &MapIndex, requested: Option<i64>) -> Result<(i6
             return Err(MapError::plain("MAP_PROVINCE_ID_INVALID", "Explicit province ID must be a nonnegative integer"));
         }
         if across.iter().any(|(existing, _, _)| *existing == requested) {
-            let mut sources: Vec<&str> = across.iter().filter(|(existing, _, _)| *existing == requested).map(|(_, _, file)| index.files[*file].display_path.as_str()).collect();
+            let mut sources: Vec<&str> =
+                across.iter().filter(|(existing, _, _)| *existing == requested).map(|(_, _, file)| index.files[*file].display_path.as_str()).collect();
             sources.sort_by(|a, b| compare_code_units(a, b));
             return Err(MapError::new(
                 if index.definition(requested).is_some() { "MAP_PROVINCE_ID_COLLISION" } else { "MAP_DEPENDENCY_PROVINCE_ID_CONFLICT" },

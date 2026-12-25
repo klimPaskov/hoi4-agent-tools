@@ -21,8 +21,8 @@ use hoi4_core::ops::{OpContext, Registry};
 
 pub mod allocation;
 pub mod border;
-pub mod inspect;
 pub mod input;
+pub mod inspect;
 pub mod lands;
 pub mod ops;
 pub mod paint;

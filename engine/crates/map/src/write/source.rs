@@ -189,17 +189,8 @@ impl ScriptSource {
     pub fn from_bytes(bytes: &[u8], path: &str) -> ScriptSource {
         let (text, _) = reader::decode(bytes);
         let text = text.into_owned();
-        let blocking = with_script(bytes, path, |script| {
-            script.diagnostics().into_iter().filter(|d| d.severity.blocks()).map(|d| d.code).collect::<Vec<_>>()
-        });
-        ScriptSource {
-            path: path.to_string(),
-            bytes: bytes.to_vec(),
-            newline: detect_newline(&text),
-            encoding: detect_encoding(bytes),
-            text,
-            blocking,
-        }
+        let blocking = with_script(bytes, path, |script| script.diagnostics().into_iter().filter(|d| d.severity.blocks()).map(|d| d.code).collect::<Vec<_>>());
+        ScriptSource { path: path.to_string(), bytes: bytes.to_vec(), newline: detect_newline(&text), encoding: detect_encoding(bytes), text, blocking }
     }
 
     /// `applyReplacements`: the source with `replacements`, in its own encoding. No replacement

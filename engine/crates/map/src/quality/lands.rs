@@ -319,7 +319,10 @@ fn scan_raster(input: &NaturalLandsInput, options: &ResolvedNaturalLandsOptions)
     let province_ids = input.province_ids;
     let count = input.province_kinds.len();
     if province_ids.len() != width * height {
-        return Err(input_invalid("The province raster does not match its dimensions".into(), json!({ "width": width, "height": height, "length": province_ids.len() })));
+        return Err(input_invalid(
+            "The province raster does not match its dimensions".into(),
+            json!({ "width": width, "height": height, "length": province_ids.len() }),
+        ));
     }
     if count > MAX_PROVINCES + 1 {
         return Err(input_invalid(format!("Natural lands support province ids up to {MAX_PROVINCES}"), json!({ "provinces": count })));
@@ -328,7 +331,10 @@ fn scan_raster(input: &NaturalLandsInput, options: &ResolvedNaturalLandsOptions)
         if let Some(plane) = plane
             && (plane.width() != width || plane.height() != height)
         {
-            return Err(input_invalid(format!("The {name} plane must match the province raster size"), json!({ "plane": name, "width": plane.width(), "height": plane.height() })));
+            return Err(input_invalid(
+                format!("The {name} plane must match the province raster size"),
+                json!({ "plane": name, "width": plane.width(), "height": plane.height() }),
+            ));
         }
     }
     let mut land = vec![0u8; count];
@@ -783,7 +789,13 @@ fn connected_components(
 /// Splits every piece that holds both ends of an impassable border (joined around the end of the
 /// line) between the two ends: each province goes to the end it is fewer steps from within the
 /// piece, the lower end on a tie, until no piece holds both ends of one.
-fn separate_impassable(components: Vec<Vec<usize>>, adjacency: &Adjacency, pairs: &PairTable, joined: &dyn Fn(usize) -> bool, component_of: &mut [i32]) -> Vec<Vec<usize>> {
+fn separate_impassable(
+    components: Vec<Vec<usize>>,
+    adjacency: &Adjacency,
+    pairs: &PairTable,
+    joined: &dyn Fn(usize) -> bool,
+    component_of: &mut [i32],
+) -> Vec<Vec<usize>> {
     let impassable: Vec<usize> = (0..pairs.count()).filter(|&i| pairs.flags[i] & PAIR_IMPASSABLE != 0).collect();
     if impassable.is_empty() {
         return components;
@@ -1037,7 +1049,15 @@ pub fn compute_natural_lands(input: &NaturalLandsInput, options: &NaturalLandsOp
         let length = u64::from(pairs.length[i]);
         let flags = pairs.flags[i];
         for (from, to) in [(x as usize, y as usize), (y as usize, x as usize)] {
-            let line = lines[from].entry(to).or_insert_with(|| NaturalLandLine { land: ids[to].clone(), length: 0, river: 0, crest: 0, terrain: 0, impassable: 0, divide: 0 });
+            let line = lines[from].entry(to).or_insert_with(|| NaturalLandLine {
+                land: ids[to].clone(),
+                length: 0,
+                river: 0,
+                crest: 0,
+                terrain: 0,
+                impassable: 0,
+                divide: 0,
+            });
             line.length += length;
             if flags & PAIR_RIVER != 0 {
                 line.river += length;
@@ -1327,7 +1347,8 @@ mod tests {
 
     #[test]
     fn terrain_classes_are_lower_cased_and_sorted() {
-        let options = NaturalLandsOptions { terrain_classes: vec![("Dunes".into(), "desert".into()), ("alpine".into(), "upland".into())], ..Default::default() };
+        let options =
+            NaturalLandsOptions { terrain_classes: vec![("Dunes".into(), "desert".into()), ("alpine".into(), "upland".into())], ..Default::default() };
         let resolved = resolve_natural_lands_options(&options).unwrap();
         assert_eq!(resolved.terrain_classes.keys().cloned().collect::<Vec<_>>(), vec!["alpine", "dunes"]);
     }

@@ -236,15 +236,7 @@ pub fn parse_reference_label_tsv(tsv: &str, width: f64, height: f64) -> Referenc
         let text = if fields.len() > 11 { fields[11..].join(" ") } else { String::new() };
         // A row with fewer than 12 fields has no text and is refused with the others.
         let number = |at: usize| fields.get(at).map_or(f64::NAN, |field| js_number(field));
-        words.push(WordBox {
-            text,
-            confidence: number(10),
-            left: number(6),
-            top: number(7),
-            width: number(8),
-            height: number(9),
-            line: key,
-        });
+        words.push(WordBox { text, confidence: number(10), left: number(6), top: number(7), width: number(8), height: number(9), line: key });
     }
     reference_labels_from_words(&words, width, height)
 }
@@ -291,7 +283,9 @@ pub fn reference_labels_from_words(input: &[WordBox], width: f64, height: f64) -
         if uncertain_lines.contains(&key) {
             continue;
         }
-        words.sort_by(|a, b| a.left.partial_cmp(&b.left).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.top.partial_cmp(&b.top).unwrap_or(std::cmp::Ordering::Equal)));
+        words.sort_by(|a, b| {
+            a.left.partial_cmp(&b.left).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.top.partial_cmp(&b.top).unwrap_or(std::cmp::Ordering::Equal))
+        });
         let mut groups: Vec<Vec<WordBox>> = Vec::new();
         for word in words {
             let starts_new = match groups.last().and_then(|group| group.last()) {
@@ -379,11 +373,7 @@ fn unavailable() -> MapError {
 }
 
 fn timed_out() -> MapError {
-    MapError::new(
-        "MAP_REFERENCE_OCR_TIMEOUT",
-        "Offline reference text recognition exceeded its time limit; retry the request.",
-        json!({ "retryable": true }),
-    )
+    MapError::new("MAP_REFERENCE_OCR_TIMEOUT", "Offline reference text recognition exceeded its time limit; retry the request.", json!({ "retryable": true }))
 }
 
 fn warned(warning: &str) -> ReferenceLabelResult {
@@ -502,7 +492,13 @@ mod tests {
     #[test]
     fn suppresses_uncertain_malformed_numeric_and_out_of_bounds_text_with_warnings() {
         let result = parse_reference_label_tsv(
-            &tsv(&[word("Guess", 20.0, 100, 1), word("123", 98.0, 100, 1), word("Outside", 98.0, 980, 1), word("NaN", f64::NAN, 100, 1), word("<script>", 99.0, 100, 1)]),
+            &tsv(&[
+                word("Guess", 20.0, 100, 1),
+                word("123", 98.0, 100, 1),
+                word("Outside", 98.0, 980, 1),
+                word("NaN", f64::NAN, 100, 1),
+                word("<script>", 99.0, 100, 1),
+            ]),
             1000.0,
             500.0,
         );
@@ -717,7 +713,8 @@ mod tests {
     #[test]
     fn turns_engine_words_into_labels_through_the_same_validation() {
         let _serial = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let box_of = |text: &str, left: f64, line: &str| WordBox { text: text.into(), confidence: 95.0, left, top: 10.0, width: 12.0, height: 6.0, line: line.into() };
+        let box_of =
+            |text: &str, left: f64, line: &str| WordBox { text: text.into(), confidence: 95.0, left, top: 10.0, width: 12.0, height: 6.0, line: line.into() };
         let words = vec![box_of("Brindle", 4.0, "1:1:1:1"), box_of("Bay", 20.0, "1:1:1:1"), box_of("<x>", 4.0, "1:1:1:2")];
         let result = extract_reference_labels(&white_png(), Arc::new(Scripted::new(Behaviour::Words(words)))).unwrap();
         assert_eq!(result.labels.len(), 1);

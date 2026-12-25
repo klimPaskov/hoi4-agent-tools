@@ -99,7 +99,9 @@ pub fn border_targets_for_layer(layer: &str) -> BorderTargets {
     match layer {
         "province" => BorderTargets { min_enrichment: enrichment, ..Default::default() },
         "state" => BorderTargets { min_enrichment: enrichment, max_straightness: Some(0.25), min_natural_share: None },
-        "region" | "country" => BorderTargets { min_enrichment: enrichment, max_straightness: Some(BorderQualityTargets::MAX_STRAIGHTNESS), min_natural_share: None },
+        "region" | "country" => {
+            BorderTargets { min_enrichment: enrichment, max_straightness: Some(BorderQualityTargets::MAX_STRAIGHTNESS), min_natural_share: None }
+        }
         _ => BorderTargets { min_enrichment: enrichment, ..Default::default() },
     }
 }
@@ -228,7 +230,11 @@ impl BorderQualityOptions {
 /// One 8-bit plane of the map size, read a row at a time so large maps are never copied.
 #[derive(Debug)]
 pub enum BorderPlane<'a> {
-    Bytes { width: usize, height: usize, bytes: Cow<'a, [u8]> },
+    Bytes {
+        width: usize,
+        height: usize,
+        bytes: Cow<'a, [u8]>,
+    },
     /// An 8-bit indexed BMP read in place; the palette index is the plane value.
     Bmp(BmpImage),
 }
@@ -250,7 +256,11 @@ impl<'a> BorderPlane<'a> {
     /// `borderPlaneFromBmp`.
     pub fn from_bmp(image: BmpImage) -> Result<Self, MapError> {
         if image.bits_per_pixel != 8 {
-            return Err(MapError::new("MAP_BORDER_PLANE_INVALID", "Border quality planes need an 8-bit indexed bitmap", json!({ "bitsPerPixel": image.bits_per_pixel })));
+            return Err(MapError::new(
+                "MAP_BORDER_PLANE_INVALID",
+                "Border quality planes need an 8-bit indexed bitmap",
+                json!({ "bitsPerPixel": image.bits_per_pixel }),
+            ));
         }
         Ok(Self::Bmp(image))
     }
@@ -611,7 +621,8 @@ struct FeatureRows<'i, 'a> {
 impl<'i, 'a> FeatureRows<'i, 'a> {
     fn new(input: &'i BorderQualityInput<'a>, options: &'i ResolvedOptions) -> Self {
         let planes = &input.features;
-        let active = [planes.rivers.is_some(), planes.heights.is_some(), input.province_kinds.contains(&KIND_LAKE), planes.terrain.is_some(), planes.extra.is_some()];
+        let active =
+            [planes.rivers.is_some(), planes.heights.is_some(), input.province_kinds.contains(&KIND_LAKE), planes.terrain.is_some(), planes.extra.is_some()];
         let radius = [options.river_radius, options.slope_radius, options.lake_radius, options.terrain_radius, options.extra_radius];
         let width = input.width;
         let ring = |feature: usize| active[feature].then(|| RowRing::new(2 * radius[feature] + 3, width));
@@ -821,7 +832,11 @@ fn validate_input(input: &BorderQualityInput) -> Result<(), MapError> {
         ));
     }
     if input.layers.len() > MAX_LAYERS {
-        return Err(MapError::new("MAP_BORDER_QUALITY_INPUT_INVALID", "Too many border layers", json!({ "layers": input.layers.len(), "maximum": MAX_LAYERS })));
+        return Err(MapError::new(
+            "MAP_BORDER_QUALITY_INPUT_INVALID",
+            "Too many border layers",
+            json!({ "layers": input.layers.len(), "maximum": MAX_LAYERS }),
+        ));
     }
     let mut names = std::collections::HashSet::new();
     for layer in &input.layers {
@@ -1097,11 +1112,7 @@ fn select_edges(table: &BorderEdgeTable, labels: &[i32]) -> SelectedEdges {
 fn pair_key_of(table: &BorderEdgeTable, selection: &SelectedEdges, pixel: usize, direction: i32) -> i64 {
     let width = table.width;
     let x = pixel % width;
-    let other = if direction == 0 {
-        if x == width - 1 { pixel - (width - 1) } else { pixel + 1 }
-    } else {
-        pixel + width
-    };
+    let other = if direction == 0 { if x == width - 1 { pixel - (width - 1) } else { pixel + 1 } } else { pixel + width };
     if other >= table.province_ids.len() {
         return -1;
     }
@@ -1407,11 +1418,7 @@ fn trace_chains(table: &BorderEdgeTable, selection: &SelectedEdges, visit: &mut 
 }
 
 fn run_order(left: &RunCandidate, right: &RunCandidate) -> std::cmp::Ordering {
-    right
-        .edges
-        .cmp(&left.edges)
-        .then_with(|| left.chain.keys[left.first].cmp(&right.chain.keys[right.first]))
-        .then_with(|| left.last.cmp(&right.last))
+    right.edges.cmp(&left.edges).then_with(|| left.chain.keys[left.first].cmp(&right.chain.keys[right.first])).then_with(|| left.last.cmp(&right.last))
 }
 
 fn trim_runs(accumulators: &mut LayerAccumulators, keep: usize) {
@@ -1422,9 +1429,8 @@ fn trim_runs(accumulators: &mut LayerAccumulators, keep: usize) {
 fn analyse_chain(table: &BorderEdgeTable, chain: Chain, accumulators: &mut LayerAccumulators, run_limit: usize) {
     let options = &table.options;
     let segments = chain.keys.len();
-    let natural: Vec<u8> = (0..segments)
-        .map(|at| u8::from(index_of_key(table, chain.keys[at]).is_some_and(|index| table.features[index] & BORDER_NATURAL_MASK != 0)))
-        .collect();
+    let natural: Vec<u8> =
+        (0..segments).map(|at| u8::from(index_of_key(table, chain.keys[at]).is_some_and(|index| table.features[index] & BORDER_NATURAL_MASK != 0))).collect();
     accumulators.total_chain_edges += segments;
     let kept = simplify_polyline(&chain.xs, &chain.ys, options.simplify_tolerance);
     for at in 1..kept.len() {
@@ -1532,7 +1538,11 @@ fn evaluate_layer(table: &BorderEdgeTable, layer: &BorderLayerInput, paint: &mut
     let border_edges = selection.count();
     let barrier_base = if table.land_pairs == 0 { 0.0 } else { table.barrier_pairs as f64 / table.land_pairs as f64 };
     let natural_base = if table.land_pairs == 0 { 0.0 } else { table.natural_pairs as f64 / table.land_pairs as f64 };
-    let no_features = !table.inputs.heights && !table.inputs.rivers && !table.inputs.terrain && !table.inputs.extra && table.pairs_by_feature[BorderFeature::LakeShore.at()] == 0;
+    let no_features = !table.inputs.heights
+        && !table.inputs.rivers
+        && !table.inputs.terrain
+        && !table.inputs.extra
+        && table.pairs_by_feature[BorderFeature::LakeShore.at()] == 0;
     let status = if border_edges == 0 {
         BorderLayerStatus::NoBorders
     } else if border_edges < options.min_border_edges {
@@ -1724,7 +1734,11 @@ pub fn border_quality_diagnostics(report: &BorderQualityReport, targets: Option<
         diagnostics.push(map_diagnostic(
             "MAP_BORDER_INPUT_MISSING",
             Severity::Info,
-            format!("Border naturalness was measured without the {} bitmap{}; those features are not counted", missing.join(", "), if missing.len() > 1 { "s" } else { "" }),
+            format!(
+                "Border naturalness was measured without the {} bitmap{}; those features are not counted",
+                missing.join(", "),
+                if missing.len() > 1 { "s" } else { "" }
+            ),
             json!({ "missing": missing }),
         ));
     }
@@ -1800,7 +1814,13 @@ mod tests {
         let mut ids = vec![0i32; 48];
         for y in 0..6 {
             for x in 0..8 {
-                ids[y * 8 + x] = if x < 4 { 1 } else if y >= 4 && x >= 6 { 3 } else { 2 };
+                ids[y * 8 + x] = if x < 4 {
+                    1
+                } else if y >= 4 && x >= 6 {
+                    3
+                } else {
+                    2
+                };
             }
         }
         ids

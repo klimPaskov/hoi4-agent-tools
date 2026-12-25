@@ -94,8 +94,7 @@ impl ReferenceTerrain {
 }
 
 /// `Object.keys(REFERENCE_TERRAIN)`, in index order.
-pub const REFERENCE_TERRAIN_NAMES: [&str; 9] =
-    ["plains", "forest", "desert", "mountain", "snow", "volcano", "hills", "marsh", "jungle"];
+pub const REFERENCE_TERRAIN_NAMES: [&str; 9] = ["plains", "forest", "desert", "mountain", "snow", "volcano", "hills", "marsh", "jungle"];
 
 const TERRAIN_ELEVATION: [f64; 9] = [0.045, 0.055, 0.035, 0.44, 0.045, 0.35, 0.18, 0.025, 0.06];
 const TERRAIN_MOISTURE: [f64; 9] = [0.45, 0.8, 0.06, 0.35, 0.25, 0.05, 0.4, 0.96, 0.92];
@@ -277,9 +276,7 @@ fn unit_range(value: f64) -> bool {
 }
 
 fn points_valid(points: &[ReferencePoint], minimum: usize, maximum: usize) -> bool {
-    points.len() >= minimum
-        && points.len() <= maximum
-        && points.iter().all(|point| unit_range(point.x) && unit_range(point.y))
+    points.len() >= minimum && points.len() <= maximum && points.iter().all(|point| unit_range(point.x) && unit_range(point.y))
 }
 
 impl ReferenceWorldOptions {
@@ -289,15 +286,9 @@ impl ReferenceWorldOptions {
             && self.height.is_none_or(|v| (1..=4096).contains(&v))
             && (0..=0xffff_ffff).contains(&self.seed)
             && self.crop.is_none_or(|c| c.width > 0 && c.height > 0)
-            && self.ignore_masks.as_ref().is_none_or(|masks| {
-                masks.len() <= 256 && masks.iter().all(|polygon| points_valid(polygon, 3, 2048))
-            })
-            && self.annotations.as_ref().is_none_or(|items| {
-                items.len() <= 512 && items.iter().all(|item| points_valid(&item.polygon, 3, 2048))
-            })
-            && self.river_annotations.as_ref().is_none_or(|rivers| {
-                rivers.len() <= 512 && rivers.iter().all(|path| points_valid(path, 2, 8192))
-            })
+            && self.ignore_masks.as_ref().is_none_or(|masks| masks.len() <= 256 && masks.iter().all(|polygon| points_valid(polygon, 3, 2048)))
+            && self.annotations.as_ref().is_none_or(|items| items.len() <= 512 && items.iter().all(|item| points_valid(&item.polygon, 3, 2048)))
+            && self.river_annotations.as_ref().is_none_or(|rivers| rivers.len() <= 512 && rivers.iter().all(|path| points_valid(path, 2, 8192)))
             && self.palette.as_ref().is_none_or(|palette| palette.len() <= 128)
             && self.coast_detail.is_none_or(unit_range);
         if ok { Ok(()) } else { Err(options_invalid()) }
@@ -305,8 +296,7 @@ impl ReferenceWorldOptions {
 
     /// Parse and validate options given as JSON (the camelCase wire shape).
     pub fn from_json(value: &Value) -> Result<Self, MapError> {
-        let options: ReferenceWorldOptions =
-            serde_json::from_value(value.clone()).map_err(|_| options_invalid())?;
+        let options: ReferenceWorldOptions = serde_json::from_value(value.clone()).map_err(|_| options_invalid())?;
         options.validate()?;
         Ok(options)
     }
@@ -381,11 +371,7 @@ fn not_single_frame() -> MapError {
 }
 
 fn webp_animated(bytes: &[u8]) -> bool {
-    bytes.len() > 20
-        && &bytes[0..4] == b"RIFF"
-        && &bytes[8..12] == b"WEBP"
-        && &bytes[12..16] == b"VP8X"
-        && bytes[20] & 0x02 != 0
+    bytes.len() > 20 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" && &bytes[12..16] == b"VP8X" && bytes[20] & 0x02 != 0
 }
 
 /// True when the TIFF's first image file directory links to a second one (`pages > 1`).
@@ -442,10 +428,7 @@ pub fn decode_reference_image(bytes: &[u8]) -> Result<RawReferenceImage, MapErro
 pub fn decode_reference_image_limited(bytes: &[u8], pixel_limit: usize) -> Result<RawReferenceImage, MapError> {
     let guessed = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| cannot_decode())?;
     let format = guessed.format().ok_or_else(cannot_decode)?;
-    if !matches!(
-        format,
-        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Tiff | ImageFormat::Bmp | ImageFormat::Gif
-    ) {
+    if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Tiff | ImageFormat::Bmp | ImageFormat::Gif) {
         return Err(not_single_frame());
     }
     let (width, height) = guessed.into_dimensions().map_err(|_| cannot_decode())?;
@@ -508,14 +491,7 @@ fn decode<'a>(input: ReferenceImageInput<'a>) -> Result<Cow<'a, RawReferenceImag
 // ---------------------------------------------------------------------------------------------
 
 /// `sharp(raw).extract(crop).resize(width, height, { kernel: nearest }).raw()` (fit `cover`).
-pub fn resize_rgb_nearest_cover(
-    source: &[u8],
-    source_width: usize,
-    source_height: usize,
-    crop: ReferenceBounds,
-    width: usize,
-    height: usize,
-) -> Vec<u8> {
+pub fn resize_rgb_nearest_cover(source: &[u8], source_width: usize, source_height: usize, crop: ReferenceBounds, width: usize, height: usize) -> Vec<u8> {
     let horizontal = crop.width as f64 / width as f64;
     let vertical = crop.height as f64 / height as f64;
     // Cover: both axes use the smaller shrink; the larger result is cropped centred.
@@ -524,9 +500,7 @@ pub fn resize_rgb_nearest_cover(
     let resized_height = (js_round(crop.height as f64 / shrink) as usize).max(height);
     let left = (resized_width - width).div_ceil(2);
     let top = (resized_height - height).div_ceil(2);
-    let columns: Vec<usize> = (0..width)
-        .map(|x| (((x + left) as f64 + 0.5) * shrink).floor().min(crop.width as f64 - 1.0) as usize + crop.x)
-        .collect();
+    let columns: Vec<usize> = (0..width).map(|x| (((x + left) as f64 + 0.5) * shrink).floor().min(crop.width as f64 - 1.0) as usize + crop.x).collect();
     let mut out = vec![0_u8; width * height * 3];
     for y in 0..height {
         let row = ((((y + top) as f64 + 0.5) * shrink).floor().min(crop.height as f64 - 1.0)) as usize + crop.y;
@@ -561,8 +535,7 @@ fn lanczos_taps(source: usize, target: usize) -> Vec<(isize, Vec<f32>)> {
             let centre = (out as f64 + 0.5) * scale;
             let first = (centre - support).floor() as isize;
             let last = (centre + support).ceil() as isize;
-            let mut weights: Vec<f64> =
-                (first..=last).map(|i| lanczos3(((i as f64 + 0.5) - centre) / filter_scale)).collect();
+            let mut weights: Vec<f64> = (first..=last).map(|i| lanczos3(((i as f64 + 0.5) - centre) / filter_scale)).collect();
             let sum: f64 = weights.iter().sum();
             if sum != 0.0 {
                 for weight in &mut weights {
@@ -896,21 +869,13 @@ fn mode_for(data: &[u8]) -> ReferenceMode {
     }
     let samples_f = samples as f64;
     if (colorful as f64) / samples_f < 0.04 {
-        return if (white as f64) / samples_f > 0.65 && (ink as f64) / samples_f < 0.25 {
-            ReferenceMode::Sketch
-        } else {
-            ReferenceMode::Grayscale
-        };
+        return if (white as f64) / samples_f > 0.65 && (ink as f64) / samples_f < 0.25 { ReferenceMode::Sketch } else { ReferenceMode::Grayscale };
     }
     let mut counts: Vec<usize> = histogram.values().copied().collect();
     counts.sort_by(|a, b| b.cmp(a));
     let largest: usize = counts.iter().take(8).sum();
     // Flat maps are the only source from which political colors can be inferred by default.
-    if (largest as f64) / samples_f > 0.83 && histogram.len() > 2 {
-        ReferenceMode::Political
-    } else {
-        ReferenceMode::Illustrated
-    }
+    if (largest as f64) / samples_f > 0.83 && histogram.len() > 2 { ReferenceMode::Political } else { ReferenceMode::Illustrated }
 }
 
 fn grayscale_codes(data: &[u8], width: usize, height: usize, mode: ReferenceMode) -> Vec<u8> {
@@ -1020,10 +985,7 @@ pub fn extract_reference_world(
     let exact = input.palette_match == Some(PaletteMatch::Exact);
     let palette: &[ReferencePaletteEntry] = input.palette.as_deref().unwrap_or(&[]);
     if exact && palette.is_empty() {
-        return Err(MapError::plain(
-            "MAP_REFERENCE_PALETTE_REQUIRED",
-            "Exact palette matching needs a palette that lists every colour of the picture",
-        ));
+        return Err(MapError::plain("MAP_REFERENCE_PALETTE_REQUIRED", "Exact palette matching needs a palette that lists every colour of the picture"));
     }
     let stretch = input.fit == Some(ReferenceFit::Stretch);
     let scale = if stretch { 1.0 } else { f64::min(width as f64 / crop.width as f64, height as f64 / crop.height as f64) };
@@ -1051,10 +1013,7 @@ pub fn extract_reference_world(
     let mut diagnostics: Vec<String> = vec![if exact {
         "Reference interpretation matches every pixel to the exact palette; no visual heuristics are applied.".to_string()
     } else {
-        format!(
-            "Reference interpretation uses {} visual heuristics; illustrated labels and ambiguous biomes may need semantic overrides.",
-            mode.as_str()
-        )
+        format!("Reference interpretation uses {} visual heuristics; illustrated labels and ambiguous biomes may need semantic overrides.", mode.as_str())
     }];
     let mut codes = vec![0_u8; width * height];
     // Unknown-colour samples name the source pixel, so the picture can be repainted there.
@@ -1097,13 +1056,9 @@ pub fn extract_reference_world(
     };
     let ignore_masks: &[Vec<ReferencePoint>] = input.ignore_masks.as_deref().unwrap_or(&[]);
     let annotations: &[ReferenceAnnotation] = input.annotations.as_deref().unwrap_or(&[]);
-    let polygon_edges: usize = ignore_masks.iter().map(Vec::len).sum::<usize>()
-        + annotations.iter().map(|annotation| annotation.polygon.len()).sum::<usize>();
+    let polygon_edges: usize = ignore_masks.iter().map(Vec::len).sum::<usize>() + annotations.iter().map(|annotation| annotation.polygon.len()).sum::<usize>();
     if polygon_edges * height > 50_000_000 {
-        return Err(MapError::plain(
-            "MAP_REFERENCE_MASK_WORK_BLOCKED",
-            "Reference polygon controls exceed the bounded scanline work budget",
-        ));
+        return Err(MapError::plain("MAP_REFERENCE_MASK_WORK_BLOCKED", "Reference polygon controls exceed the bounded scanline work budget"));
     }
     for mask in ignore_masks {
         let points: Vec<ReferencePoint> = mask.iter().map(&transform).collect();
@@ -1124,8 +1079,7 @@ pub fn extract_reference_world(
         }
     }
     fill_unknown(&mut codes, width, height)?;
-    let mut protected_features: Option<Vec<u8>> =
-        if !annotations.is_empty() || uncovered.is_some() { Some(vec![0_u8; codes.len()]) } else { None };
+    let mut protected_features: Option<Vec<u8>> = if !annotations.is_empty() || uncovered.is_some() { Some(vec![0_u8; codes.len()]) } else { None };
     if let (Some(protected), Some(mask)) = (protected_features.as_mut(), uncovered) {
         for pixel in 0..codes.len() {
             if mask[pixel] != 0 {
@@ -1160,17 +1114,10 @@ pub fn extract_reference_world(
     }
     let mut rivers: Vec<Vec<ReferencePoint>> = Vec::new();
     for points in river_annotations {
-        let local: Vec<ReferencePoint> = points
-            .iter()
-            .map(&transform)
-            .map(|point| ReferencePoint { x: point.x - bounds.x as f64, y: point.y - bounds.y as f64 })
-            .collect();
+        let local: Vec<ReferencePoint> =
+            points.iter().map(&transform).map(|point| ReferencePoint { x: point.x - bounds.x as f64, y: point.y - bounds.y as f64 }).collect();
         for path in clip_river(&local, bounds.width, bounds.height) {
-            rivers.push(
-                path.iter()
-                    .map(|point| ReferencePoint { x: point.x + bounds.x as f64, y: point.y + bounds.y as f64 })
-                    .collect(),
-            );
+            rivers.push(path.iter().map(|point| ReferencePoint { x: point.x + bounds.x as f64, y: point.y + bounds.y as f64 }).collect());
         }
     }
     trace_coastal_rivers(&mut kind, width, height, &mut rivers, &mut diagnostics)?;
@@ -1226,14 +1173,7 @@ pub fn extract_reference_world(
 }
 
 /// Remove isolated pencil/paper biome noise without changing any land/water cell or reviewed mask.
-fn smooth_illustrated_terrain(
-    terrain: &mut [u8],
-    kind: &[u8],
-    width: usize,
-    height: usize,
-    protected_features: Option<&[u8]>,
-    diagnostics: &mut Vec<String>,
-) {
+fn smooth_illustrated_terrain(terrain: &mut [u8], kind: &[u8], width: usize, height: usize, protected_features: Option<&[u8]>, diagnostics: &mut Vec<String>) {
     let mut votes = [0_u8; 9];
     let mut changed = 0_usize;
     for _pass in 0..2 {
@@ -1264,20 +1204,12 @@ fn smooth_illustrated_terrain(
         }
     }
     if changed > 0 {
-        diagnostics.push(format!(
-            "Smoothed {changed} isolated illustrated biome samples; coastlines and explicit semantic masks were preserved."
-        ));
+        diagnostics.push(format!("Smoothed {changed} isolated illustrated biome samples; coastlines and explicit semantic masks were preserved."));
     }
 }
 
 /// Discard unannotated speckles smaller than a playable province at the target resolution.
-fn clean_small_components(
-    kind: &mut [u8],
-    width: usize,
-    height: usize,
-    protected_features: Option<&[u8]>,
-    diagnostics: &mut Vec<String>,
-) -> usize {
+fn clean_small_components(kind: &mut [u8], width: usize, height: usize, protected_features: Option<&[u8]>, diagnostics: &mut Vec<String>) -> usize {
     let short = width.min(height) as f64;
     let minimum = f64::max(1.0, js_round(32.0 * (short / 2048.0).powi(2))) as usize;
     if minimum <= 1 {
@@ -1398,11 +1330,7 @@ fn mask_ocean_text(codes: &mut [u8], data: &[u8], width: usize, bounds: Referenc
         }
         let height = max_y - min_y + 1;
         let box_area = (max_x - min_x + 1) * height;
-        if tail < 5
-            || (tail as f64) > f64::max(256.0, total as f64 * 0.005)
-            || (tail as f64) / (box_area as f64) > 0.72
-            || height < 4
-        {
+        if tail < 5 || (tail as f64) > f64::max(256.0, total as f64 * 0.005) || (tail as f64) / (box_area as f64) > 0.72 || height < 4 {
             continue;
         }
         let padding = ((js_round(height as f64 / 5.0)) as i64).max(1);
@@ -1439,10 +1367,7 @@ fn mask_ocean_text(codes: &mut [u8], data: &[u8], width: usize, bounds: Referenc
             .iter()
             .filter(|other| {
                 let other_height = (other.max_y - other.min_y + 1) as f64;
-                let gap = f64::max(
-                    0.0,
-                    f64::max(candidate.min_x as f64 - other.max_x as f64, other.min_x as f64 - candidate.max_x as f64),
-                );
+                let gap = f64::max(0.0, f64::max(candidate.min_x as f64 - other.max_x as f64, other.min_x as f64 - candidate.max_x as f64));
                 ((other.min_y + other.max_y) as f64 / 2.0 - center).abs() <= height * 0.3
                     && other_height >= height * 0.6
                     && other_height <= height * 1.6
@@ -1462,9 +1387,7 @@ fn mask_ocean_text(codes: &mut [u8], data: &[u8], width: usize, bounds: Referenc
         }
     }
     if removed > 0 {
-        diagnostics.push(format!(
-            "Masked {removed} aligned dark lettering-like components surrounded by ocean; isolated dark islands are retained."
-        ));
+        diagnostics.push(format!("Masked {removed} aligned dark lettering-like components surrounded by ocean; isolated dark islands are retained."));
     }
 }
 
@@ -1550,15 +1473,7 @@ fn normalize_elevation(result: &mut ReferenceWorldRaster, seed: i32, explicit: b
 }
 
 /// Sliding-window, land-only separable blur: water cannot darken adjacent terrestrial relief.
-fn blur_elevation(
-    source: &[f32],
-    target: &mut [f32],
-    kind: &[u8],
-    width: usize,
-    height: usize,
-    radius: usize,
-    vertical: bool,
-) {
+fn blur_elevation(source: &[f32], target: &mut [f32], kind: &[u8], width: usize, height: usize, radius: usize, vertical: bool) {
     let lines = if vertical { width } else { height };
     let length = if vertical { height } else { width };
     let stride = if vertical { width } else { 1 };
@@ -1650,30 +1565,12 @@ fn clip_river(points: &[ReferencePoint], width: usize, height: usize) -> Vec<Vec
 }
 
 /// Remove light paper hatching surrounded by blue water; broad white snow remains land.
-fn clean_water_texture(
-    codes: &mut [u8],
-    data: &[u8],
-    width: usize,
-    bounds: ReferenceBounds,
-    detail: f64,
-    diagnostics: &mut Vec<String>,
-) {
+fn clean_water_texture(codes: &mut [u8], data: &[u8], width: usize, bounds: ReferenceBounds, detail: f64, diagnostics: &mut Vec<String>) {
     let mut cleaned = 0_usize;
-    let radius = f64::max(
-        2.0,
-        f64::min(24.0, js_round((bounds.width.min(bounds.height) as f64 / 240.0) * (2.0 - detail))),
-    ) as i64;
+    let radius = f64::max(2.0, f64::min(24.0, js_round((bounds.width.min(bounds.height) as f64 / 240.0) * (2.0 - detail)))) as i64;
     let mut replacements: Vec<usize> = Vec::new();
-    let offsets: [(i64, i64); 8] = [
-        (-radius, 0),
-        (radius, 0),
-        (0, -radius),
-        (0, radius),
-        (-radius, -radius),
-        (radius, -radius),
-        (-radius, radius),
-        (radius, radius),
-    ];
+    let offsets: [(i64, i64); 8] =
+        [(-radius, 0), (radius, 0), (0, -radius), (0, radius), (-radius, -radius), (radius, -radius), (-radius, radius), (radius, radius)];
     for y in 0..bounds.height {
         for x in 0..bounds.width {
             let pixel = (y + bounds.y) * width + x + bounds.x;
@@ -1772,10 +1669,7 @@ fn trace_coastal_rivers(
     }
     let mut candidates = vec![0_u8; count];
     for pixel in 0..count {
-        if kind[pixel] == 0
-            && core_distance[pixel] != 65535
-            && usize::from(core_distance[pixel]) > stroke * 3
-            && usize::from(distance_to_land[pixel]) <= stroke
+        if kind[pixel] == 0 && core_distance[pixel] != 65535 && usize::from(core_distance[pixel]) > stroke * 3 && usize::from(distance_to_land[pixel]) <= stroke
         {
             candidates[pixel] = 1;
         }
@@ -1838,10 +1732,7 @@ fn trace_coastal_rivers(
 /// Geodesic ordering follows bends rather than sorting river pixels by a coordinate.
 fn connected_path(pixels: &[u32], width: usize, height: usize) -> Result<Vec<ReferencePoint>, MapError> {
     if pixels.len() > 262_144 {
-        return Err(MapError::plain(
-            "MAP_REFERENCE_RIVER_COMPLEXITY",
-            "Visible river component exceeds the bounded trace budget",
-        ));
+        return Err(MapError::plain("MAP_REFERENCE_RIVER_COMPLEXITY", "Visible river component exceeds the bounded trace budget"));
     }
     let available: HashSet<u32> = pixels.iter().copied().collect();
     let mut parents: HashMap<u32, i64> = HashMap::new();
@@ -1872,10 +1763,7 @@ fn connected_path(pixels: &[u32], width: usize, height: usize) -> Result<Vec<Ref
         pixel = parents.get(&(pixel as u32)).copied().unwrap_or(-1);
     }
     if path.len() > 16_384 {
-        return Err(MapError::plain(
-            "MAP_REFERENCE_RIVER_COMPLEXITY",
-            "Visible river path exceeds the bounded trace length; use a smaller reference output",
-        ));
+        return Err(MapError::plain("MAP_REFERENCE_RIVER_COMPLEXITY", "Visible river path exceeds the bounded trace length; use a smaller reference output"));
     }
     Ok(path)
 }
@@ -1949,10 +1837,7 @@ fn normalize_water(
             lake_count += 1;
         }
     }
-    diagnostics.push(format!(
-        "Detected {lake_count} enclosed water bodies and {} visible or annotated river paths.",
-        rivers.len()
-    ));
+    diagnostics.push(format!("Detected {lake_count} enclosed water bodies and {} visible or annotated river paths.", rivers.len()));
     Ok(())
 }
 
@@ -2006,8 +1891,7 @@ fn infer_countries(result: &mut ReferenceWorldRaster, data: &[u8], mode: Referen
     let mut entries: Vec<(u32, (RgbColor, usize))> = bins.into_iter().collect();
     entries.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(a.0.cmp(&b.0)));
     let threshold = f64::max(4.0, land as f64 * 0.015);
-    let colors: Vec<RgbColor> =
-        entries.into_iter().filter(|entry| (entry.1.1 as f64) >= threshold).map(|entry| entry.1.0).collect();
+    let colors: Vec<RgbColor> = entries.into_iter().filter(|entry| (entry.1.1 as f64) >= threshold).map(|entry| entry.1.0).collect();
     let mut distinct: Vec<RgbColor> = Vec::new();
     for color in colors {
         if distinct.iter().all(|known| distance(color, *known) > 40 * 40) && distinct.len() < 32 {
@@ -2018,19 +1902,14 @@ fn infer_countries(result: &mut ReferenceWorldRaster, data: &[u8], mode: Referen
         distinct = vec![RgbColor { r: 90, g: 145, b: 95 }];
         result.diagnostics.push("Political borders could not be inferred confidently; land uses one provisional country.".to_string());
     } else {
-        result.diagnostics.push(format!(
-            "Inferred {} provisional countries from flat political colors; names require labels or supplied countries.",
-            distinct.len()
-        ));
+        result
+            .diagnostics
+            .push(format!("Inferred {} provisional countries from flat political colors; names require labels or supplied countries.", distinct.len()));
     }
     result.inferred_countries = distinct
         .iter()
         .enumerate()
-        .map(|(index, color)| InferredCountry {
-            id: (index + 1) as u16,
-            name: format!("Reference country {}", index + 1),
-            color: *color,
-        })
+        .map(|(index, color)| InferredCountry { id: (index + 1) as u16, name: format!("Reference country {}", index + 1), color: *color })
         .collect();
     for y in 0..result.height {
         for x in 0..width {
@@ -2067,18 +1946,11 @@ fn apply_layers(
         Height,
         Political,
     }
-    for (layer, bytes) in [
-        (Layer::Terrain, layers.terrain_image),
-        (Layer::Height, layers.height_image),
-        (Layer::Political, layers.political_image),
-    ] {
+    for (layer, bytes) in [(Layer::Terrain, layers.terrain_image), (Layer::Height, layers.height_image), (Layer::Political, layers.political_image)] {
         let Some(bytes) = bytes else { continue };
         let source = decode(ReferenceImageInput::Encoded(bytes))?;
         if source.width != result.source_width || source.height != result.source_height {
-            return Err(MapError::plain(
-                "MAP_REFERENCE_LAYER_ALIGNMENT",
-                "Reference layers must have the same decoded dimensions",
-            ));
+            return Err(MapError::plain("MAP_REFERENCE_LAYER_ALIGNMENT", "Reference layers must have the same decoded dimensions"));
         }
         let bounds = result.reference_bounds;
         let data = resize_rgb_nearest_cover(&source.data, source.width, source.height, crop, bounds.width, bounds.height);
@@ -2094,8 +1966,7 @@ fn apply_layers(
                 }
                 let color = pixel_color(&data, y * bounds.width + x);
                 if layer == Layer::Height {
-                    result.elevation[pixel] =
-                        ((u32::from(color.r) + u32::from(color.g) + u32::from(color.b)) as f64 / 765.0) as f32;
+                    result.elevation[pixel] = ((u32::from(color.r) + u32::from(color.g) + u32::from(color.b)) as f64 / 765.0) as f32;
                 } else {
                     let code = classify(color, ReferenceMode::Illustrated, palette);
                     if code >= 3 {
@@ -2148,11 +2019,7 @@ mod tests {
         extract_reference_world(ReferenceImageInput::Encoded(bytes), options, &ReferenceWorldLayers::default())
     }
 
-    fn extract_with(
-        bytes: &[u8],
-        options: &ReferenceWorldOptions,
-        layers: &ReferenceWorldLayers<'_>,
-    ) -> Result<ReferenceWorldRaster, MapError> {
+    fn extract_with(bytes: &[u8], options: &ReferenceWorldOptions, layers: &ReferenceWorldLayers<'_>) -> Result<ReferenceWorldRaster, MapError> {
         extract_reference_world(ReferenceImageInput::Encoded(bytes), options, layers)
     }
 
@@ -2180,13 +2047,7 @@ mod tests {
         });
         let result = extract(
             &image,
-            &ReferenceWorldOptions {
-                width: Some(1024),
-                height: Some(1024),
-                seed: 1,
-                mode: Some(ReferenceMode::Illustrated),
-                ..Default::default()
-            },
+            &ReferenceWorldOptions { width: Some(1024), height: Some(1024), seed: 1, mode: Some(ReferenceMode::Illustrated), ..Default::default() },
         )
         .unwrap();
         assert_eq!(result.kind[500 * 1024 + 500], 1);
@@ -2275,16 +2136,7 @@ mod tests {
 
     #[test]
     fn extracts_biome_semantics_and_enclosed_lakes_without_polygonizing_the_coast() {
-        let colors: [Color; 8] = [
-            [180, 210, 145],
-            [40, 115, 50],
-            [225, 190, 80],
-            [120, 125, 125],
-            [245, 245, 245],
-            [20, 20, 20],
-            [140, 95, 65],
-            [25, 70, 35],
-        ];
+        let colors: [Color; 8] = [[180, 210, 145], [40, 115, 50], [225, 190, 80], [120, 125, 125], [245, 245, 245], [20, 20, 20], [140, 95, 65], [25, 70, 35]];
         let image = raster(40, 32, |x, y| {
             if x < 3 || x > 36 || y < 3 || y > 28 {
                 return SEA;
@@ -2334,11 +2186,7 @@ mod tests {
     #[test]
     fn floods_the_paper_outside_an_enclosed_sketch_coast_and_warns_about_visual_inference() {
         let image = raster(40, 32, |x, y| {
-            if ((x == 8 || x == 31) && (7..=24).contains(&y)) || ((y == 7 || y == 24) && (8..=31).contains(&x)) {
-                [0, 0, 0]
-            } else {
-                [255, 255, 255]
-            }
+            if ((x == 8 || x == 31) && (7..=24).contains(&y)) || ((y == 7 || y == 24) && (8..=31).contains(&x)) { [0, 0, 0] } else { [255, 255, 255] }
         });
         let result = extract(&image, &ReferenceWorldOptions { mode: Some(ReferenceMode::Auto), ..options() }).unwrap();
         assert_eq!(result.kind[at(1, 1)], 0);
@@ -2405,9 +2253,8 @@ mod tests {
 
     #[test]
     fn retains_a_small_island_and_inlet_repairs_only_diagonal_crossings_and_is_deterministic() {
-        let image = raster(40, 32, |x, y| {
-            if ((10..=25).contains(&x) && (7..=25).contains(&y) && !(x == 15 && y <= 14)) || (x == 5 && y == 12) { LAND } else { SEA }
-        });
+        let image =
+            raster(40, 32, |x, y| if ((10..=25).contains(&x) && (7..=25).contains(&y) && !(x == 15 && y <= 14)) || (x == 5 && y == 12) { LAND } else { SEA });
         let first = extract(&image, &options()).unwrap();
         let second = extract(&image, &options()).unwrap();
         assert_eq!(first, second);
@@ -2478,11 +2325,7 @@ mod tests {
         assert!(joined(&result).contains("diagonal"));
         let cropped = extract(
             &image,
-            &ReferenceWorldOptions {
-                crop: Some(ReferenceBounds { x: 10, y: 0, width: 20, height: 32 }),
-                river_annotations: Some(river),
-                ..options()
-            },
+            &ReferenceWorldOptions { crop: Some(ReferenceBounds { x: 10, y: 0, width: 20, height: 32 }), river_annotations: Some(river), ..options() },
         )
         .unwrap();
         assert_eq!(cropped.rivers[0][0].x, 0.0);
@@ -2495,12 +2338,8 @@ mod tests {
         let terrain = raster(40, 32, |_, _| [225, 190, 80]);
         let heights = raster(40, 32, |_, _| [128, 128, 128]);
         let political = raster(40, 32, |x, _| if x < 20 { [230, 155, 70] } else { [170, 75, 175] });
-        let layers = ReferenceWorldLayers {
-            terrain_image: Some(&terrain),
-            height_image: Some(&heights),
-            political_image: Some(&political),
-            ..Default::default()
-        };
+        let layers =
+            ReferenceWorldLayers { terrain_image: Some(&terrain), height_image: Some(&heights), political_image: Some(&political), ..Default::default() };
         let result = extract_with(&image, &options(), &layers).unwrap();
         assert_eq!(result.terrain[at(10, 10)], ReferenceTerrain::Desert.index());
         assert!((f64::from(result.elevation[at(10, 10)]) - 128.0 / 255.0).abs() < 0.005);
@@ -2552,8 +2391,7 @@ mod tests {
         }
         assert!(largest < 0.065);
         // Broad low plains have no alternating per-pixel height jitter.
-        let slopes: Vec<f32> =
-            (0..12).map(|index| result.elevation[pixel(24 + index, 40)] - result.elevation[pixel(23 + index, 40)]).collect();
+        let slopes: Vec<f32> = (0..12).map(|index| result.elevation[pixel(24 + index, 40)] - result.elevation[pixel(23 + index, 40)]).collect();
         let maximum = slopes.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let minimum = slopes.iter().copied().fold(f32::INFINITY, f32::min);
         assert!(maximum - minimum < 0.001);
@@ -2661,14 +2499,9 @@ mod tests {
         assert_eq!(result.kind[30 * width + 82], 1);
         assert!(joined(&result).contains("lettering-like"));
         let block = raster(40, 32, |x, y| if (10..=20).contains(&x) && (10..=15).contains(&y) { [0, 0, 0] } else { SEA });
-        let masked = extract(
-            &block,
-            &ReferenceWorldOptions {
-                ignore_masks: Some(vec![rectangle([(0.2, 0.25), (0.6, 0.25), (0.6, 0.6), (0.2, 0.6)])]),
-                ..options()
-            },
-        )
-        .unwrap();
+        let masked =
+            extract(&block, &ReferenceWorldOptions { ignore_masks: Some(vec![rectangle([(0.2, 0.25), (0.6, 0.25), (0.6, 0.6), (0.2, 0.6)])]), ..options() })
+                .unwrap();
         assert_eq!(masked.kind[at(15, 12)], 0);
     }
 
@@ -2682,21 +2515,13 @@ mod tests {
         );
         assert_eq!(extract(&image, &ReferenceWorldOptions { seed: -1, ..options() }).unwrap_err().code, "MAP_REFERENCE_OPTIONS_INVALID");
         assert_eq!(
-            extract(&image, &ReferenceWorldOptions { crop: Some(ReferenceBounds { x: 35, y: 0, width: 10, height: 8 }), ..options() })
-                .unwrap_err()
-                .code,
+            extract(&image, &ReferenceWorldOptions { crop: Some(ReferenceBounds { x: 35, y: 0, width: 10, height: 8 }), ..options() }).unwrap_err().code,
             "MAP_REFERENCE_CROP_INVALID"
         );
         assert_eq!(
-            extract(
-                &image,
-                &ReferenceWorldOptions {
-                    ignore_masks: Some(vec![rectangle([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])]),
-                    ..options()
-                }
-            )
-            .unwrap_err()
-            .code,
+            extract(&image, &ReferenceWorldOptions { ignore_masks: Some(vec![rectangle([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])]), ..options() })
+                .unwrap_err()
+                .code,
             "MAP_REFERENCE_EMPTY"
         );
         assert_eq!(extract(&vec![0_u8; 64 * 1024 * 1024 + 1], &options()).unwrap_err().code, "MAP_REFERENCE_IMAGE_BLOCKED");
@@ -2802,18 +2627,9 @@ mod tests {
     #[test]
     fn exact_refuses_a_match_without_a_palette_or_with_a_colour_given_two_kinds() {
         let bytes = raster(16, 8, |_, _| EXACT_SEA);
-        let bare = ReferenceWorldOptions {
-            width: Some(16),
-            height: Some(8),
-            seed: 1,
-            palette_match: Some(PaletteMatch::Exact),
-            ..Default::default()
-        };
+        let bare = ReferenceWorldOptions { width: Some(16), height: Some(8), seed: 1, palette_match: Some(PaletteMatch::Exact), ..Default::default() };
         assert_eq!(extract(&bytes, &bare).unwrap_err().code, "MAP_REFERENCE_PALETTE_REQUIRED");
-        let conflicting = ReferenceWorldOptions {
-            palette: Some(vec![exact_palette()[0], entry(ReferenceSemantic::Lake, EXACT_SEA)]),
-            ..bare
-        };
+        let conflicting = ReferenceWorldOptions { palette: Some(vec![exact_palette()[0], entry(ReferenceSemantic::Lake, EXACT_SEA)]), ..bare };
         assert_eq!(extract(&bytes, &conflicting).unwrap_err().code, "MAP_REFERENCE_PALETTE_CONFLICT");
     }
 
@@ -2908,10 +2724,7 @@ mod tests {
         assert!(ReferenceWorldOptions::from_json(&json!({ "seed": 1, "coastDetail": 1.5 })).is_err());
         assert!(ReferenceWorldOptions::from_json(&json!({ "seed": 1, "extra": true })).is_err());
         assert!(ReferenceWorldOptions::from_json(&json!({ "seed": 1, "ignoreMasks": [[{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }]] })).is_err());
-        assert_eq!(
-            ReferenceWorldOptions::from_json(&json!({ "seed": 1, "width": 0 })).unwrap_err().message,
-            "Reference image options are invalid"
-        );
+        assert_eq!(ReferenceWorldOptions::from_json(&json!({ "seed": 1, "width": 0 })).unwrap_err().message, "Reference image options are invalid");
     }
 
     #[test]

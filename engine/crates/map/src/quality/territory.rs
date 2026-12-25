@@ -16,8 +16,8 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::border::{
-    BorderLayerReport, BorderLayerStatus, BorderQualityOptions, BorderQualityReport, BorderTargetCheck, BorderTargets, border_quality_diagnostics, border_targets_for_layer, check_border_targets,
-    describe_failures, js_string, measure_border_naturalness,
+    BorderLayerReport, BorderLayerStatus, BorderQualityOptions, BorderQualityReport, BorderTargetCheck, BorderTargets, border_quality_diagnostics,
+    border_targets_for_layer, check_border_targets, describe_failures, js_string, measure_border_naturalness,
 };
 use super::input::{BorderQualityScope, PixelBox, SkippedInput, border_quality_input_from_index};
 use crate::model::{MapError, MapIndex};
@@ -173,7 +173,12 @@ fn evaluate_requests(final_index: &MapIndex, asked: &[&TerritoryQualityRequest])
             for request in asked {
                 let text = format!("Border quality could not be measured ({}): {}", error.code, error.message);
                 if request.mode == QualityMode::Enforce {
-                    blockers.push(QualityBlocker { code: "MAP_BORDER_QUALITY_UNAVAILABLE".into(), message: text.clone(), operation_id: request.operation_id.clone(), details: None });
+                    blockers.push(QualityBlocker {
+                        code: "MAP_BORDER_QUALITY_UNAVAILABLE".into(),
+                        message: text.clone(),
+                        operation_id: request.operation_id.clone(),
+                        details: None,
+                    });
                 }
                 diagnostics.push(map_diagnostic(
                     "MAP_BORDER_QUALITY_UNAVAILABLE",
@@ -190,8 +195,10 @@ fn evaluate_requests(final_index: &MapIndex, asked: &[&TerritoryQualityRequest])
     let mut blockers: Vec<QualityBlocker> = Vec::new();
     let mut operations: Vec<OperationQuality> = Vec::new();
     let layer_reports: BTreeMap<&str, &BorderLayerReport> = report.layers.iter().map(|layer| (layer.layer.as_str(), layer)).collect();
-    let inputs_missing: Vec<Diagnostic> =
-        border_quality_diagnostics(&BorderQualityReport { layers: Vec::new(), ..report.clone() }, None).into_iter().filter(|d| d.code == "MAP_BORDER_INPUT_MISSING").collect();
+    let inputs_missing: Vec<Diagnostic> = border_quality_diagnostics(&BorderQualityReport { layers: Vec::new(), ..report.clone() }, None)
+        .into_iter()
+        .filter(|d| d.code == "MAP_BORDER_INPUT_MISSING")
+        .collect();
     for request in asked {
         let mut verdicts: Vec<LayerVerdict> = Vec::new();
         for layer in &request.layers {
@@ -205,7 +212,10 @@ fn evaluate_requests(final_index: &MapIndex, asked: &[&TerritoryQualityRequest])
                 let worst = layer_report.worst_runs.first();
                 let longest = match worst {
                     None => "no long artificial run".to_string(),
-                    Some(run) => format!("the longest artificial run is {} pixels between {} and {} near ({}, {})", run.edges, run.sides[0], run.sides[1], run.from.x, run.from.y),
+                    Some(run) => format!(
+                        "the longest artificial run is {} pixels between {} and {} near ({}, {})",
+                        run.edges, run.sides[0], run.sides[1], run.from.x, run.from.y
+                    ),
                 };
                 let message = format!(
                     "The {layer} borders look artificial: {}. Natural share {}; {longest}. Move seeds or blocked/forced land, or lower the targets with borderTargets, or use borderQuality \"report\".",
@@ -214,7 +224,12 @@ fn evaluate_requests(final_index: &MapIndex, asked: &[&TerritoryQualityRequest])
                 );
                 let code = if request.kind == "create_world" { "MAP_WORLD_BORDER_ARTIFICIAL" } else { "MAP_TERRITORY_BORDER_ARTIFICIAL" };
                 let details = json!({ "layer": layer, "failures": check.failures, "worstRun": worst });
-                blockers.push(QualityBlocker { code: code.into(), message: message.clone(), operation_id: request.operation_id.clone(), details: Some(details.clone()) });
+                blockers.push(QualityBlocker {
+                    code: code.into(),
+                    message: message.clone(),
+                    operation_id: request.operation_id.clone(),
+                    details: Some(details.clone()),
+                });
                 diagnostics.push(map_diagnostic(code, Severity::Blocker, message, &request.operation_id, Some(details)));
                 continue;
             }
@@ -302,7 +317,8 @@ fn evaluate_requests(final_index: &MapIndex, asked: &[&TerritoryQualityRequest])
 /// `map-territory-report.json`. `reports` are the operations' reports, each with its
 /// `operationId`.
 pub fn territory_artifact_content(reports: &[Value], quality: Option<&TerritoryQuality>) -> Value {
-    let by_operation: BTreeMap<&str, &OperationQuality> = quality.map(|q| q.operations.iter().map(|o| (o.operation_id.as_str(), o)).collect()).unwrap_or_default();
+    let by_operation: BTreeMap<&str, &OperationQuality> =
+        quality.map(|q| q.operations.iter().map(|o| (o.operation_id.as_str(), o)).collect()).unwrap_or_default();
     let reports: Vec<Value> = reports
         .iter()
         .map(|report| {

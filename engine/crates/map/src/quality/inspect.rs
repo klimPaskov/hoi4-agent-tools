@@ -92,10 +92,14 @@ pub fn inspect_natural_lands(index: &MapIndex, land_options: Option<&Value>) -> 
                 diagnostics: Vec::new(),
             })
         }
-        Err(error) if matches!(error.code.as_str(), "MAP_NATURAL_LANDS_RASTER_MISSING" | "MAP_NATURAL_LANDS_INPUT_INVALID" | "MAP_BORDER_QUALITY_RASTER_MISSING") => Ok(NaturalLandsInspect {
-            diagnostics: vec![unavailable("MAP_NATURAL_LANDS_UNAVAILABLE", format!("Natural lands could not be computed: {}", error.message), &error)],
-            ..Default::default()
-        }),
+        Err(error)
+            if matches!(error.code.as_str(), "MAP_NATURAL_LANDS_RASTER_MISSING" | "MAP_NATURAL_LANDS_INPUT_INVALID" | "MAP_BORDER_QUALITY_RASTER_MISSING") =>
+        {
+            Ok(NaturalLandsInspect {
+                diagnostics: vec![unavailable("MAP_NATURAL_LANDS_UNAVAILABLE", format!("Natural lands could not be computed: {}", error.message), &error)],
+                ..Default::default()
+            })
+        }
         Err(error) => Err(error),
     }
 }

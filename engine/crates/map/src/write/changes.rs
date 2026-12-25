@@ -87,7 +87,12 @@ impl Changes {
             .map(|change| {
                 let mut operation_ids: Vec<String> = change.operation_ids.iter().cloned().collect();
                 operation_ids.sort_by(|a, b| compare_code_units(a, b));
-                ProposedChange { relative_path: change.relative_path.clone(), content: change.content.clone(), operation_ids, media_type: change.media_type.clone() }
+                ProposedChange {
+                    relative_path: change.relative_path.clone(),
+                    content: change.content.clone(),
+                    operation_ids,
+                    media_type: change.media_type.clone(),
+                }
             })
             .collect();
         out.sort_by(|a, b| compare_code_units(&a.relative_path, &b.relative_path));
@@ -136,7 +141,8 @@ pub fn index_with_proposed_changes(base: &MapIndex, changes: &[ProposedChange], 
         .iter()
         .filter(|file| {
             let normalized = normalize_relative(&file.relative_path);
-            !(file.root_kind == RootKind::Mod && by_path.contains(&normalized)) && !(file.root_kind != RootKind::Mod && replaced.iter().any(|root| posix_dirname(&normalized) == root))
+            !(file.root_kind == RootKind::Mod && by_path.contains(&normalized))
+                && !(file.root_kind != RootKind::Mod && replaced.iter().any(|root| posix_dirname(&normalized) == root))
         })
         .cloned()
         .collect();
@@ -181,10 +187,9 @@ pub fn find_active_file<'a>(index: &'a MapIndex, relative_path: &str) -> Result<
 /// one comment line, so the lower file stays shadowed.
 pub fn removal_content(index: &MapIndex, file: &ScannedFile, label: &str) -> Option<Vec<u8>> {
     let normalized = normalize_relative(&file.relative_path);
-    let lower_exists = index
-        .files
-        .iter()
-        .any(|candidate| normalize_relative(&candidate.relative_path) == normalized && candidate.display_path != file.display_path && candidate.load_order < file.load_order);
+    let lower_exists = index.files.iter().any(|candidate| {
+        normalize_relative(&candidate.relative_path) == normalized && candidate.display_path != file.display_path && candidate.load_order < file.load_order
+    });
     if file.root_kind == RootKind::Mod && !lower_exists {
         None
     } else {

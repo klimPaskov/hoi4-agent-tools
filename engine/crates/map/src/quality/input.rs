@@ -9,8 +9,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::border::{
-    BorderFeaturePlanes, BorderLayerInput, BorderPlane, BorderQualityInput, BorderQualityOptions, BorderQualityReport, BorderQualityResult, BorderTerrainPlane, KIND_LAKE, KIND_LAND, KIND_SEA,
-    KIND_UNKNOWN, LabelNames, measure_border_naturalness,
+    BorderFeaturePlanes, BorderLayerInput, BorderPlane, BorderQualityInput, BorderQualityOptions, BorderQualityReport, BorderQualityResult, BorderTerrainPlane,
+    KIND_LAKE, KIND_LAND, KIND_SEA, KIND_UNKNOWN, LabelNames, measure_border_naturalness,
 };
 use crate::model::{MapError, MapIndex, normalized_path};
 use crate::parse::bmp::BmpImage;

@@ -109,9 +109,7 @@ fn tuple<const N: usize>(value: &Value, read: fn(&Value) -> Option<f64>) -> Opti
 /// `/^[A-Za-z][A-Za-z0-9_-]{0,63}$/u`.
 fn sheet_id_ok(id: &str) -> bool {
     let bytes = id.as_bytes();
-    (1..=64).contains(&bytes.len())
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1..].iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+    (1..=64).contains(&bytes.len()) && bytes[0].is_ascii_alphabetic() && bytes[1..].iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
 }
 
 fn unknown_keys(object: &Map<String, Value>, allowed: &[&str], path: &[String], issues: &mut Issues) {
@@ -161,10 +159,7 @@ fn read_sheet(value: &Value, path: &[String], issues: &mut Issues) -> Option<Ref
                     None => issues.add(&child(path, "clip"), "Invalid input: expected points of two numbers from 0 to 1"),
                 }
             }
-            _ => issues.add(
-                &child(path, "clip"),
-                format!("Invalid input: expected an array of 3 to {REFERENCE_SHEET_CLIP_MAX_VERTICES} points"),
-            ),
+            _ => issues.add(&child(path, "clip"), format!("Invalid input: expected an array of 3 to {REFERENCE_SHEET_CLIP_MAX_VERTICES} points")),
         }
     }
     let pair = |key: &str, read: fn(&Value) -> Option<f64>, issues: &mut Issues| -> Option<[f64; 2]> {
@@ -239,7 +234,9 @@ pub fn parse_reference_sheets_document(value: &Value) -> Result<ReferenceSheetsD
                 let mut sha256 = None;
                 if let Some(raw) = fields.get("sha256") {
                     match raw.as_str() {
-                        Some(text) if text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) => sha256 = Some(text.to_string()),
+                        Some(text) if text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) => {
+                            sha256 = Some(text.to_string())
+                        }
                         _ => issues.add(&child(&path, "sha256"), "Invalid string: must match pattern /^[a-f0-9]{64}$/"),
                     }
                 }
@@ -458,12 +455,8 @@ pub fn register_sheets(document: &ReferenceSheetsDocument, frame: Frame, picture
             ));
         };
         let [left, top, right, bottom] = sheet.box_;
-        let corners = [
-            apply_affine(forward, left, top),
-            apply_affine(forward, right, top),
-            apply_affine(forward, left, bottom),
-            apply_affine(forward, right, bottom),
-        ];
+        let corners =
+            [apply_affine(forward, left, top), apply_affine(forward, right, top), apply_affine(forward, left, bottom), apply_affine(forward, right, bottom)];
         let min_x = corners.iter().map(|c| c[0]).fold(f64::INFINITY, f64::min);
         let max_x = corners.iter().map(|c| c[0]).fold(f64::NEG_INFINITY, f64::max);
         let min_y = corners.iter().map(|c| c[1]).fold(f64::INFINITY, f64::min);
@@ -839,7 +832,8 @@ mod tests {
         let error = warp(&picture, 60, 40, &register_sheets(&tie, frame, PICTURE).unwrap(), frame, SheetFill::Sea).unwrap_err();
         assert_eq!(error.code, "MAP_REFERENCE_SHEETS_OVERLAP_ORDER");
         assert!(error.details["pixels"].as_u64().unwrap() > 0);
-        let error = warp(&picture, 60, 40, &register_sheets(&document_with(json!({ "fill": "error" })), frame, PICTURE).unwrap(), frame, SheetFill::Error).unwrap_err();
+        let error =
+            warp(&picture, 60, 40, &register_sheets(&document_with(json!({ "fill": "error" })), frame, PICTURE).unwrap(), frame, SheetFill::Error).unwrap_err();
         assert_eq!(error.code, "MAP_REFERENCE_SHEETS_UNCOVERED");
         let outside = document_with(json!({
             "sheets": [{ "id": "A", "box": [0, 0, 1, 1], "anchor": [0, 0], "target": [1.5, 0], "scale": [1, 1], "order": 0 }]

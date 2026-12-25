@@ -27,9 +27,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::sheets::SheetCoverage;
-use super::world::{
-    ReferenceWorldRaster, REFERENCE_TERRAIN_NAMES, decode_reference_image, encode_png_rgb, js_round, resize_rgb_lanczos3,
-};
+use super::world::{REFERENCE_TERRAIN_NAMES, ReferenceWorldRaster, decode_reference_image, encode_png_rgb, js_round, resize_rgb_lanczos3};
 use crate::model::MapError;
 use crate::relief::geography::{GeoPoint, ResolvedGeography, ResolvedRiverEnd};
 use crate::relief::land::{KindRasterOptions, rasterize_geography_kind};
@@ -44,8 +42,7 @@ pub struct ImportAgreementThresholds {
 }
 
 /// Conservative defaults: block only on a gross mismatch, warn on any visible one.
-pub const DEFAULT_IMPORT_AGREEMENT: ImportAgreementThresholds =
-    ImportAgreementThresholds { min_land_iou: 0.85, warn_land_iou: 0.95 };
+pub const DEFAULT_IMPORT_AGREEMENT: ImportAgreementThresholds = ImportAgreementThresholds { min_land_iou: 0.85, warn_land_iou: 0.95 };
 
 const CELL: usize = 128;
 const WORST_CELLS: usize = 12;
@@ -257,10 +254,7 @@ fn measure_agreement(
         .collect();
     // Stable, as `Array.prototype.sort` is: the worst first, then top to bottom, left to right.
     worst_cells.sort_by(|left, right| {
-        (right.drawing_only + right.model_only)
-            .cmp(&(left.drawing_only + left.model_only))
-            .then(left.y.cmp(&right.y))
-            .then(left.x.cmp(&right.x))
+        (right.drawing_only + right.model_only).cmp(&(left.drawing_only + left.model_only)).then(left.y.cmp(&right.y)).then(left.x.cmp(&right.x))
     });
     worst_cells.truncate(WORST_CELLS);
     let mut features: Vec<ImportFeatureIssue> = Vec::new();
@@ -377,9 +371,7 @@ pub fn build_import_report(input: &ImportReportInput<'_>) -> ImportReportOutput 
             uncovered_px: registration.uncovered,
         }),
         classes: ImportClasses { sea_px: sea, lake_px: lake, land_px: land, terrain_px },
-        agreement: input
-            .geography
-            .map(|geography| measure_agreement(surface, geography, input.sites, input.seed, thresholds)),
+        agreement: input.geography.map(|geography| measure_agreement(surface, geography, input.sites, input.seed, thresholds)),
     };
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     if let Some(registration) = input.registration {
@@ -389,10 +381,7 @@ pub fn build_import_report(input: &ImportReportInput<'_>) -> ImportReportOutput 
                     "MAP_REFERENCE_SHEET_HIDDEN",
                     Severity::Warning,
                     operation_id,
-                    format!(
-                        "Sheet {} supplies no world pixel: higher-order sheets cover it or it lies outside the frame",
-                        sheet.id
-                    ),
+                    format!("Sheet {} supplies no world pixel: higher-order sheets cover it or it lies outside the frame", sheet.id),
                     json!({ "sheetId": sheet.id, "hiddenPx": sheet.hidden }),
                 ));
             }
@@ -441,17 +430,8 @@ pub fn build_import_report(input: &ImportReportInput<'_>) -> ImportReportOutput 
     ImportReportOutput { report, diagnostics }
 }
 
-const CLASS_COLOURS: [[u8; 3]; 9] = [
-    [150, 200, 90],
-    [40, 120, 50],
-    [220, 205, 120],
-    [140, 120, 110],
-    [235, 240, 245],
-    [150, 40, 30],
-    [150, 120, 70],
-    [80, 130, 110],
-    [30, 90, 40],
-];
+const CLASS_COLOURS: [[u8; 3]; 9] =
+    [[150, 200, 90], [40, 120, 50], [220, 205, 120], [140, 120, 110], [235, 240, 245], [150, 40, 30], [150, 120, 70], [80, 130, 110], [30, 90, 40]];
 
 /// The input object of `renderImportImages`.
 #[derive(Clone, Copy)]
@@ -494,14 +474,12 @@ pub fn render_import_images(input: &RenderImportInput<'_>) -> Result<ImportImage
         None => None,
         Some(bytes) => {
             // `sharp(png).resize(outWidth, outHeight, { fit: 'fill' }).removeAlpha().raw()`.
-            let picture = decode_reference_image(bytes).map_err(|_| {
-                MapError::plain("MAP_REFERENCE_IMAGE_BLOCKED", "The registered reference picture cannot be decoded")
-            })?;
+            let picture = decode_reference_image(bytes)
+                .map_err(|_| MapError::plain("MAP_REFERENCE_IMAGE_BLOCKED", "The registered reference picture cannot be decoded"))?;
             Some(resize_rgb_lanczos3(&picture.data, picture.width, picture.height, out_width, out_height))
         }
     };
-    let model: Option<Vec<u8>> =
-        input.geography.map(|geography| rasterize_geography_kind(geography, &KindRasterOptions { width, height, seed: input.seed }));
+    let model: Option<Vec<u8>> = input.geography.map(|geography| rasterize_geography_kind(geography, &KindRasterOptions { width, height, seed: input.seed }));
     let step = f64::max(1.0, (1.0 / scale).ceil()) as usize;
     for oy in 0..out_height {
         for ox in 0..out_width {
@@ -533,10 +511,7 @@ pub fn render_import_images(input: &RenderImportInput<'_>) -> Result<ImportImage
             }
         }
     }
-    Ok(ImportImages {
-        classes: encode_png_rgb(&classes, out_width, out_height, true)?,
-        alignment: encode_png_rgb(&alignment, out_width, out_height, true)?,
-    })
+    Ok(ImportImages { classes: encode_png_rgb(&classes, out_width, out_height, true)?, alignment: encode_png_rgb(&alignment, out_width, out_height, true)? })
 }
 
 /// One imported reference, prepared for its evidence artifacts.
@@ -562,11 +537,7 @@ pub struct ArtifactWriteSpec {
     pub provenance: Value,
 }
 
-pub fn build_import_artifacts(
-    prepared: &PreparedImport,
-    ordinal: usize,
-    tool_version: &str,
-) -> Result<Vec<ArtifactWriteSpec>, MapError> {
+pub fn build_import_artifacts(prepared: &PreparedImport, ordinal: usize, tool_version: &str) -> Result<Vec<ArtifactWriteSpec>, MapError> {
     let suffix = if ordinal == 0 { String::new() } else { format!("-{}", ordinal + 1) };
     let images = render_import_images(&RenderImportInput {
         surface: &prepared.surface,
@@ -709,10 +680,7 @@ mod tests {
         assert_eq!(ids, vec!["crater", "drowned"]);
         assert_eq!(agreement.feature_count, 2);
         let summary: Vec<(&str, Severity)> = built.diagnostics.iter().map(|d| (d.code.as_str(), d.severity)).collect();
-        assert_eq!(
-            summary,
-            vec![("MAP_IMPORT_SOURCES_DISAGREE", Severity::Error), ("MAP_IMPORT_FEATURE_SURFACE", Severity::Warning)]
-        );
+        assert_eq!(summary, vec![("MAP_IMPORT_SOURCES_DISAGREE", Severity::Error), ("MAP_IMPORT_FEATURE_SURFACE", Severity::Warning)]);
         assert!(built.diagnostics[0].message.contains("intersection over union 0 (block below 0.85, warn below 0.95)"));
         assert_eq!(built.diagnostics[0].operation_id.as_deref(), Some("world"));
     }
@@ -721,12 +689,8 @@ mod tests {
     fn lenient_thresholds_report_an_agreement_note() {
         let surface = surface(256, 128);
         let geography = empty_geography(256, 128);
-        let built = build_import_report(&input(
-            &surface,
-            Some(&geography),
-            &[],
-            ImportThresholdOverrides { min_land_iou: Some(0.0), warn_land_iou: Some(0.0) },
-        ));
+        let built =
+            build_import_report(&input(&surface, Some(&geography), &[], ImportThresholdOverrides { min_land_iou: Some(0.0), warn_land_iou: Some(0.0) }));
         assert_eq!(built.diagnostics[0].code, "MAP_IMPORT_SOURCES_AGREEMENT");
         assert_eq!(built.diagnostics[0].severity, Severity::Info);
         assert_eq!(built.diagnostics.len(), 1);
@@ -748,14 +712,9 @@ mod tests {
         let surface = surface(256, 128);
         let geography = empty_geography(256, 128);
         let registered = encode_png_rgb(&vec![100_u8; 256 * 128 * 3], 256, 128, false).unwrap();
-        let images = render_import_images(&RenderImportInput {
-            surface: &surface,
-            registered: Some(&registered),
-            geography: Some(&geography),
-            seed: 1.0,
-            max_side: 64,
-        })
-        .unwrap();
+        let images =
+            render_import_images(&RenderImportInput { surface: &surface, registered: Some(&registered), geography: Some(&geography), seed: 1.0, max_side: 64 })
+                .unwrap();
         let classes = decode_reference_image(&images.classes).unwrap();
         let alignment = decode_reference_image(&images.alignment).unwrap();
         assert_eq!((classes.width, classes.height), (64, 32));
@@ -782,15 +741,7 @@ mod tests {
         };
         let writes = build_import_artifacts(&prepared, 0, "5.0.0").unwrap();
         let names: Vec<&str> = writes.iter().map(|write| write.name.as_str()).collect();
-        assert_eq!(
-            names,
-            vec![
-                "map-import-report.json",
-                "map-import-classes.png",
-                "map-import-alignment.png",
-                "map-import-registration.png"
-            ]
-        );
+        assert_eq!(names, vec!["map-import-report.json", "map-import-classes.png", "map-import-alignment.png", "map-import-registration.png"]);
         assert_eq!(writes[0].mime_type, "application/json");
         assert_eq!(writes[1].mime_type, "image/png");
         let text = String::from_utf8(writes[0].content.clone()).unwrap();

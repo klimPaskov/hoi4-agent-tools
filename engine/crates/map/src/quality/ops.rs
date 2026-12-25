@@ -6,8 +6,8 @@
 //! answers with a JSON payload (`{format:'json'}` in the header). The tool operations of the map
 //! crate call the functions of [`super::inspect`] directly instead.
 
-use hoi4_core::ops::OpResponse;
 use hoi4_core::canonical::sha256_hex;
+use hoi4_core::ops::OpResponse;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -109,7 +109,10 @@ pub fn border_quality_op(request: &Value, payload: &[u8]) -> Result<Value, MapEr
 
 /// The overlay painted on a black canvas of the map size: the pixel count and its hash.
 fn overlay_summary(index: &MapIndex) -> Result<Value, MapError> {
-    let raster = index.raster.as_ref().ok_or_else(|| MapError::plain("MAP_BORDER_QUALITY_RASTER_MISSING", "Border quality needs a valid province bitmap and definitions"))?;
+    let raster = index
+        .raster
+        .as_ref()
+        .ok_or_else(|| MapError::plain("MAP_BORDER_QUALITY_RASTER_MISSING", "Border quality needs a valid province bitmap and definitions"))?;
     let (width, height) = (raster.width() as usize, raster.height() as usize);
     let mut canvas = vec![0u8; width * height * 3];
     let mut painted = 0u64;
@@ -157,7 +160,8 @@ pub fn payload_response(result: Result<Value, MapError>) -> OpResponse {
 /// `enforce`), `layers`, `enforced`, and optional `overrides` and `scope`.
 fn territory_request_from_value(value: &Value) -> Result<TerritoryQualityRequest, MapError> {
     let text = |key: &str| value[key].as_str().map(str::to_string).ok_or_else(|| invalid(format!("a territory quality request needs {key}")));
-    let list = |key: &str| value[key].as_array().map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()).unwrap_or_default();
+    let list =
+        |key: &str| value[key].as_array().map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()).unwrap_or_default();
     let mode = match value["mode"].as_str() {
         Some("report") => QualityMode::Report,
         Some("enforce") => QualityMode::Enforce,
