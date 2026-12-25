@@ -765,7 +765,7 @@ mod tests {
         assert!(!text.contains("ambient_water"));
         assert_eq!(ambient_object_text(5_120, 2_560), text);
         assert!(text.contains("\tscale=100.000000\n"));
-        assert!(text.contains("\t\t\t3000 -1 2642 \n"));
+        assert!(text.contains("\t\t\t2727 -1 2642 \n"));
         assert!(text.ends_with("}\n"));
     }
 

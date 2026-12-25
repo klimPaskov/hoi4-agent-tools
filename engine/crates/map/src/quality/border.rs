@@ -1874,7 +1874,9 @@ mod tests {
         let result = measure_border_naturalness(&input, &options).unwrap();
         let layer = &result.report.layers[0];
         assert_eq!(layer.status, BorderLayerStatus::Ok);
-        assert_eq!(layer.barrier.alignment, Some(1.0));
+        // Six river edges on x = 3|4 and, of the four seam edges x = 7|0, only the one in row 3
+        // that the lake shore (radius 1) reaches: 7 of 10.
+        assert_eq!(layer.barrier.alignment, Some(0.7));
         assert!(result.report.inputs.rivers);
     }
 

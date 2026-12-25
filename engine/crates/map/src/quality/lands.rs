@@ -1330,7 +1330,9 @@ mod tests {
         let result = compute_natural_lands(&input, &options).unwrap();
         assert_eq!(result.lands.len(), 2);
         assert_eq!(result.lands[0].provinces, vec![1, 2]);
-        assert_eq!(result.lands[0].lines[0].impassable, result.lands[0].lines[0].length);
+        // The line to the other land is the impassable 2|3 border and the open seam 4|1.
+        assert_eq!(result.lands[0].lines[0].impassable, 3);
+        assert_eq!(result.lands[0].lines[0].length, 6);
     }
 
     #[test]

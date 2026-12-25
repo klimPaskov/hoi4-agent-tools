@@ -1703,11 +1703,12 @@ mod tests {
     }
 
     #[test]
-    fn ts_json_dump_reads_with_ignored_kinds_and_tagged_ends() {
+    fn ts_json_dump_reads_with_every_kind_and_tagged_ends() {
         let text = r#"{
             "frame": {"width": 64, "height": 32}, "hash": "h",
             "seas": [], "lands": [], "regions": [], "ranges": [], "passes": [], "volcanoes": [],
-            "plateaus": [], "lakes": [], "biomes": [], "straits": [{"id": "s"}], "sites": [],
+            "plateaus": [], "lakes": [], "biomes": [], "straits": [{"id": "s", "kind": "strait", "tags": [], "between": [{"type": "land", "id": "a"},
+              {"type": "point", "x": 0.5, "y": 0.5}], "ends": "declared", "rule": "open", "width": 0.01}], "sites": [],
             "roads": [], "places": [],
             "rivers": [{"id": "r", "kind": "river", "tags": [], "source": {"type": "point", "x": 0.1, "y": 0.2},
               "mouth": {"type": "sea", "id": "ocean"}, "via": [{"x": 0.3, "y": 0.3}], "size": 2, "delta": false,
