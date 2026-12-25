@@ -458,6 +458,8 @@ export interface GuiTextureFrame {
   format: string;
   supported: boolean;
   reason?: string;
+  /** How a frame width that is not a whole number of pixels was rounded. */
+  rounding?: string;
 }
 
 export type GuiSpriteRenderMode =

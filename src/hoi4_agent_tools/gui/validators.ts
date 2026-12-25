@@ -1521,12 +1521,13 @@ async function validateGuiAnimationsInto(
         `${sprite.name}: ${sprite.texturePath} is ${raster.format}, which the preview draws. ${risk}`,
       );
     const safeFrameCount = Math.max(1, sprite.frameCount);
+    // The game draws a static strip with a fractional frame width, so it is only a warning.
     if (raster.width % safeFrameCount !== 0)
       add(
         sprite.frameAnimated
           ? 'GUI_ANIMATION_SHEET_DIMENSION_INVALID'
           : 'GUI_SPRITE_SHEET_DIMENSION_INVALID',
-        'error',
+        sprite.frameAnimated ? 'error' : 'warning',
         `${sprite.name} sheet width ${raster.width} is not divisible by noOfFrames ${sprite.frameCount}.`,
       );
     const frameWidth = raster.width / safeFrameCount;

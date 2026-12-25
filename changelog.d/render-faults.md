@@ -2,3 +2,4 @@
 - `hoi4.gui_render` fills a grid or list that the game populates at run time with N copies of its entry: a scenario row with `entryContainer` accepts `repeat: N` (issue 393).
 - `hoi4.gui_render` draws `pieChartType` elements, placed by the top centre of the circle as the game does, from `values["<element>.shares"]` or as an even placeholder split with `GUI_PIE_CHART_PLACEHOLDER` (issue 257).
 - `hoi4.gui_render` draws a plain sprite on a button at its frame size instead of stretching it to the button `size`, which stays the click area in the layout result; a `corneredTileSpriteType` still takes the size (issue 255).
+- `hoi4.gui_render` draws a sprite whose strip does not divide into whole frames, such as 175 px with two frames, with whole-pixel frames and the rounding stated as `sprite_frame_rounding`; for a sprite that is not animated the sheet size is now a warning, not an error (issue 247).

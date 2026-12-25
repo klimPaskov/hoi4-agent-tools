@@ -2336,6 +2336,14 @@ async function layoutElement(
           : undefined;
       if (width === 0 && inferWidth) width = (spriteSize?.width ?? sprite.width) * scale;
       if (height === 0 && inferHeight) height = (spriteSize?.height ?? sprite.height) * scale;
+      if (sprite.rounding !== undefined)
+        addFidelity(
+          fidelity,
+          'approximated',
+          'sprite_frame_rounding',
+          `${spriteDefinition.name}: ${sprite.rounding}`,
+          definition,
+        );
       addFidelity(
         fidelity,
         partialAppearance.length === 0 ? 'modelled' : 'approximated',

@@ -805,7 +805,10 @@ export class GuiAssetCatalog {
         ...(raster.reason === undefined ? {} : { reason: raster.reason }),
       };
     }
-    if (raster.width % frameCount !== 0) {
+    // The game draws strips that do not divide into whole frames, such as the base game's
+    // 175 px sheet with two frames. Its rounding has no capture, so it is stated on the frame.
+    const frameWidth = Math.floor(raster.width / frameCount);
+    if (frameWidth === 0) {
       return {
         spriteName: sprite.name,
         texturePath,
@@ -815,10 +818,14 @@ export class GuiAssetCatalog {
         height: raster.height,
         format: raster.format,
         supported: false,
-        reason: `Horizontal frame strip width ${raster.width} is not divisible by noOfFrames ${frameCount}.`,
+        reason: `Horizontal frame strip width ${raster.width} is narrower than noOfFrames ${frameCount}.`,
       };
     }
-    const frameWidth = raster.width / frameCount;
+    const left = Math.floor((frame * raster.width) / frameCount);
+    const rounding =
+      raster.width % frameCount === 0
+        ? undefined
+        : `Frame width ${raster.width}/${frameCount} px is drawn as ${frameWidth} px from x=${left}.`;
     this.budget.reserveRasterOperation(
       `gui-sprite-frame:${operationKey}`,
       `GUI sprite frame rasterization ${sprite.name}`,
@@ -833,7 +840,7 @@ export class GuiAssetCatalog {
       raw: { width: raster.width, height: raster.height, channels: 4 },
       limitInputPixels: RENDER_MAX_DECODED_PIXELS,
     })
-      .extract({ left: frame * frameWidth, top: 0, width: frameWidth, height: raster.height })
+      .extract({ left, top: 0, width: frameWidth, height: raster.height })
       .png({ compressionLevel: 9, adaptiveFiltering: false, palette: false })
       .toBuffer();
     return {
@@ -846,6 +853,7 @@ export class GuiAssetCatalog {
       dataUri: `data:image/png;base64,${png.toString('base64')}`,
       format: raster.format,
       supported: true,
+      ...(rounding === undefined ? {} : { rounding }),
     };
   }
 
