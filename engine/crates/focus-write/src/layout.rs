@@ -19,6 +19,9 @@ use crate::geometry::*;
 use crate::limits::*;
 use crate::model::*;
 
+/// A focus with its place.
+type Placed = (usize, i64, i64);
+
 const DEFAULT_LANE_SPACING: i64 = 8;
 const DEFAULT_NODE_SPACING: i64 = 2;
 const LONG_CONNECTOR_HORIZONTAL_SPAN: i64 = 8;
@@ -1355,8 +1358,6 @@ impl<'a> Ctx<'a> {
     }
 
     fn visible_overlap_diagnostics(&mut self) -> Res<()> {
-        /// A focus with its place.
-        type Placed = (usize, i64, i64);
         let mut nodes: Vec<Placed> = self.placed_nodes().iter().map(|(id, n)| (*id, n.x, n.y)).collect();
         nodes.sort_by(|a, b| compare_code_units(self.id(a.0), self.id(b.0)));
         let mut cells: HashMap<(i64, i64), Vec<Placed>> = HashMap::new();
