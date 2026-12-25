@@ -25,7 +25,6 @@ pub struct Rule {
     pub id: String,
     pub status: String,
     pub severity: String,
-    pub surfaces: Vec<String>,
     pub title: String,
     pub mistake: String,
     pub symptom: String,
@@ -240,10 +239,10 @@ fn detect<'b, 'a>(id: &str, root: &'b Block<'a>, text: &str, family: &str, conte
             // Namespaces match in any letter case.
             let mut declared: HashSet<String> = context.event_namespaces.iter().map(|n| n.to_lowercase()).collect();
             for node in assignments(root) {
-                if node.key.value == "add_namespace" {
-                    if let Some(value) = scalar_of(node) {
-                        declared.insert(value.to_lowercase());
-                    }
+                if node.key.value == "add_namespace"
+                    && let Some(value) = scalar_of(node)
+                {
+                    declared.insert(value.to_lowercase());
                 }
             }
             events_of(root)
@@ -327,10 +326,10 @@ fn temp_variable_scope_prefix<'b, 'a>(root: &'b Block<'a>) -> Vec<Hit<'b, 'a>> {
                         (Some(_), Value::Scalar(value)) => record(&value.value),
                         _ => {}
                     }
-                    if let Value::Scalar(value) = &entry.value {
-                        if value.value.contains('.') {
-                            state.names.push((entry, value.value.to_string()));
-                        }
+                    if let Value::Scalar(value) = &entry.value
+                        && value.value.contains('.')
+                    {
+                        state.names.push((entry, value.value.to_string()));
                     }
                     if let Value::Block(inner) = &entry.value {
                         visit(inner, state);
@@ -451,10 +450,10 @@ pub fn known_mistake_findings(family: &str, root: &Block<'_>, text: &str, contex
     let mut findings = Vec::new();
     for rule in active_known_mistakes() {
         let Some(families) = rule_families(&rule.id) else { continue };
-        if let Some(families) = families {
-            if !families.contains(&family) {
-                continue;
-            }
+        if let Some(families) = families
+            && !families.contains(&family)
+        {
+            continue;
         }
         for found in detect(&rule.id, root, text, family, context) {
             let message = format!("{}. {} Fix: {}", found.message.as_deref().unwrap_or(&rule.title), rule.symptom, rule.fix);
@@ -472,11 +471,6 @@ pub fn known_mistake_findings(family: &str, root: &Block<'_>, text: &str, contex
         }
     }
     findings
-}
-
-/// The rule ids that have a detector.
-pub fn detector_ids() -> Vec<&'static str> {
-    rules().iter().map(|rule| rule.id.as_str()).filter(|id| rule_families(id).is_some()).collect()
 }
 
 #[cfg(test)]

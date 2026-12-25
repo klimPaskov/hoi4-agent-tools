@@ -193,7 +193,7 @@ pub fn source_layer_of(view: &View, relative_path: &str) -> LayerFound {
             continue;
         }
         let path = Path::new(&candidate);
-        if fs::metadata(path).map(|m| m.is_file()).unwrap_or(false) {
+        if fs::metadata(path).is_ok_and(|m| m.is_file()) {
             return LayerFound { layer, root: Some(root.to_string()), modified: mtime_ms(path) };
         }
     }
@@ -228,10 +228,10 @@ pub fn locate_log_source(message: &str, roots: &[String]) -> Option<Located> {
     // Paths under any mod folder are made relative to that mod.
     static MOD_MATCH: OnceLock<Regex> = OnceLock::new();
     let mod_match = MOD_MATCH.get_or_init(|| jsre::must(r"/mod/[^/]+/(.+)$", false));
-    if is_absolute(&raw) {
-        if let Some(caps) = mod_match.captures(&normalized) {
-            normalized = caps[1].to_string();
-        }
+    if is_absolute(&raw)
+        && let Some(caps) = mod_match.captures(&normalized)
+    {
+        normalized = caps[1].to_string();
     }
     // A bare path can pick up the words before it ("... in events/a.txt"): start at its folder.
     if !is_absolute(&normalized) {
@@ -412,12 +412,12 @@ pub fn mod_changed_after(mod_root: &str, log_modified: f64) -> Option<Stale> {
             if checked > MOD_CHANGE_FILE_LIMIT {
                 break 'walk;
             }
-            if let Some(modified) = mtime_ms(&entry.path()) {
-                if modified > log_modified {
-                    let full = slashes(&entry.path().to_string_lossy());
-                    let relative = full.strip_prefix(&root_prefix).unwrap_or(&full).to_string();
-                    changed.push((relative, modified));
-                }
+            if let Some(modified) = mtime_ms(&entry.path())
+                && modified > log_modified
+            {
+                let full = slashes(&entry.path().to_string_lossy());
+                let relative = full.strip_prefix(&root_prefix).unwrap_or(&full).to_string();
+                changed.push((relative, modified));
             }
         }
     }
@@ -508,10 +508,10 @@ pub fn descriptor_name(mod_root: &str) -> Option<String> {
     let document = source.parse();
     let mut name = None;
     for entry in document.root.assignments() {
-        if entry.key.value.to_lowercase() == "name" {
-            if let reader::Value::Scalar(value) = &entry.value {
-                name = Some(slice_units(&value.value, 256));
-            }
+        if entry.key.value.to_lowercase() == "name"
+            && let reader::Value::Scalar(value) = &entry.value
+        {
+            name = Some(slice_units(&value.value, 256));
         }
     }
     name
@@ -557,11 +557,11 @@ pub fn read_error_log(view: &View, input: &ErrorLogArgs, configured_user_root: O
     let mut found: Option<(std::path::PathBuf, u64, f64)> = None;
     for root in user_data_candidates(view, configured_user_root) {
         let file = Path::new(&root).join("logs").join("error.log");
-        if let Ok(metadata) = fs::metadata(&file) {
-            if metadata.is_file() {
-                found = Some((file.clone(), metadata.len(), mtime_ms(&file).unwrap_or(0.0)));
-                break;
-            }
+        if let Ok(metadata) = fs::metadata(&file)
+            && metadata.is_file()
+        {
+            found = Some((file.clone(), metadata.len(), mtime_ms(&file).unwrap_or(0.0)));
+            break;
         }
     }
     let Some((file, size, modified)) = found else {
@@ -720,7 +720,7 @@ pub fn read_error_log(view: &View, input: &ErrorLogArgs, configured_user_root: O
             json!({ "category": category, "entries": entries, "distinct": distinct, "hint": category_hint(category) })
         })
         .collect();
-    categories.sort_by(|a, b| b["entries"].as_u64().cmp(&a["entries"].as_u64()));
+    categories.sort_by_key(|category| std::cmp::Reverse(category["entries"].as_u64()));
     let mut pattern_rows: Vec<(&String, &PatternTotals)> = pattern_order.iter().map(|p| (p, &patterns[p])).filter(|(_, t)| t.distinct > 1).collect();
     pattern_rows.sort_by(|a, b| b.1.distinct.cmp(&a.1.distinct).then(b.1.entries.cmp(&a.1.entries)));
     let pattern_values: Vec<Value> = pattern_rows

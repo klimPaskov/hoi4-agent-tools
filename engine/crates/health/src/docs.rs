@@ -44,7 +44,6 @@ pub struct Section {
 pub struct Inventory {
     pub sections: Vec<Section>,
     pub files: usize,
-    pub unavailable: bool,
     pub skipped: usize,
 }
 
@@ -362,7 +361,7 @@ pub fn inventory(view: &View, kind: &'static str) -> ToolResult<Inventory> {
             "User-provided game script documentation",
         ),
     };
-    let mut inventory = Inventory { unavailable: true, ..Inventory::default() };
+    let mut inventory = Inventory::default();
     let Some(root) = root else { return Ok(inventory) };
     let Ok(canonical) = real_path(Path::new(&root)) else { return Ok(inventory) };
     let canonical_text = canonical.to_string_lossy().to_string();
@@ -377,7 +376,6 @@ pub fn inventory(view: &View, kind: &'static str) -> ToolResult<Inventory> {
     {
         return Err(ToolError::new("REFERENCE_ROOT_ESCAPE", "Reference root resolves outside its configured workspace"));
     }
-    inventory.unavailable = false;
     let names = glob_files(&canonical, patterns);
     let mut bytes = 0u64;
     for name in &names {

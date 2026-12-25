@@ -25,11 +25,6 @@ impl ToolError {
         ToolError { code: code.to_string(), message: message.into(), details: None }
     }
 
-    pub fn with_details(mut self, details: Value) -> Self {
-        self.details = Some(details);
-        self
-    }
-
     pub fn into_response(self) -> OpResponse {
         let mut error = json!({ "code": self.code, "message": self.message });
         if let Some(details) = self.details {

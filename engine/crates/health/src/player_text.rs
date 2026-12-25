@@ -142,19 +142,19 @@ impl Collector {
         }
         for name in scripted_tokens(&text.value, context) {
             for branch_key in context.scripted_localisation.get(name).map_or(&[][..], Vec::as_slice) {
-                if let Some(branch) = context.localisation.get(branch_key) {
-                    if branch.value.contains(COLOUR_CODE) {
-                        self.add(
-                            node,
-                            "SCRIPT_NEWS_TEXT_COLOUR_CODE",
-                            format!(
-                                "{key} ({}) shows [{name}], whose branch {branch_key} ({}) uses a colour code in news or report event text",
-                                where_(text),
-                                where_(branch)
-                            ),
-                        );
-                        return;
-                    }
+                if let Some(branch) = context.localisation.get(branch_key)
+                    && branch.value.contains(COLOUR_CODE)
+                {
+                    self.add(
+                        node,
+                        "SCRIPT_NEWS_TEXT_COLOUR_CODE",
+                        format!(
+                            "{key} ({}) shows [{name}], whose branch {branch_key} ({}) uses a colour code in news or report event text",
+                            where_(text),
+                            where_(branch)
+                        ),
+                    );
+                    return;
                 }
             }
         }
@@ -185,10 +185,10 @@ pub fn player_text_findings(family: &str, root: &Block<'_>, context: &PlayerText
                         let empty = Block::default();
                         let inner = block_of(field).unwrap_or(&empty);
                         for name in assignments(inner) {
-                            if name.key.value == "name" {
-                                if let Some(value) = scalar_of(name) {
-                                    out.check_text(context, value, name, colour_free);
-                                }
+                            if name.key.value == "name"
+                                && let Some(value) = scalar_of(name)
+                            {
+                                out.check_text(context, value, name, colour_free);
                             }
                         }
                     }
@@ -211,18 +211,17 @@ pub fn player_text_findings(family: &str, root: &Block<'_>, context: &PlayerText
             }
             if FLAG_TRIGGERS.contains(&key) {
                 let flag = scalar_of(entry).map(str::to_string).or_else(|| {
-                    block_of(entry).and_then(|b| {
-                        assignments(b).filter(|child| child.key.value == "flag").map(|child| scalar_of(child).map(str::to_string)).next().flatten()
-                    })
+                    block_of(entry).and_then(|b| assignments(b).find(|child| child.key.value == "flag").and_then(|child| scalar_of(child).map(str::to_string)))
                 });
-                if let Some(flag) = flag {
-                    if flag_name().is_match(&flag) && !context.localisation.contains_key(&flag) {
-                        out.add(
-                            entry,
-                            "SCRIPT_FLAG_TOOLTIP_UNLOCALISED",
-                            format!("{flag} has no localisation key, so the requirement tooltip shows the raw flag name; localise it or wrap the check in hidden_trigger with a custom_trigger_tooltip"),
-                        );
-                    }
+                if let Some(flag) = flag
+                    && flag_name().is_match(&flag)
+                    && !context.localisation.contains_key(&flag)
+                {
+                    out.add(
+                        entry,
+                        "SCRIPT_FLAG_TOOLTIP_UNLOCALISED",
+                        format!("{flag} has no localisation key, so the requirement tooltip shows the raw flag name; localise it or wrap the check in hidden_trigger with a custom_trigger_tooltip"),
+                    );
                 }
                 continue;
             }
@@ -238,10 +237,10 @@ pub fn player_text_findings(family: &str, root: &Block<'_>, context: &PlayerText
             out.check_text(context, &format!("{id}_desc"), definition, false);
         }
         for field in assignments(body) {
-            if let Some(block) = block_of(field) {
-                if requirement_blocks.contains(&field.key.value.as_ref()) {
-                    visit_trigger(out, context, block);
-                }
+            if let Some(block) = block_of(field)
+                && requirement_blocks.contains(&field.key.value.as_ref())
+            {
+                visit_trigger(out, context, block);
             }
         }
     };

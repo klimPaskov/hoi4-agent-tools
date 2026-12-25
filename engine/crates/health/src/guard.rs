@@ -66,7 +66,7 @@ pub fn guarded_files(mod_root: &str, paths: Option<&[String]>, since_minutes: u6
                     format!("Pass paths inside the mod, such as events/my_events.txt, not {requested}"),
                 ));
             }
-            if !fs::metadata(Path::new(&absolute)).map(|m| m.is_file()).unwrap_or(false) {
+            if !fs::metadata(Path::new(&absolute)).is_ok_and(|m| m.is_file()) {
                 return Err(ToolError::new(
                     "SCRIPT_GUARD_FILE_NOT_FOUND",
                     format!("The mod has no file {relative}. The guard checks only the mod's own files, not those of the game or a dependency"),
@@ -83,10 +83,10 @@ pub fn guarded_files(mod_root: &str, paths: Option<&[String]>, since_minutes: u6
     let all = glob_files(Path::new(mod_root), &SCRIPT_PATTERNS);
     let mut changed: Vec<(String, f64)> = Vec::new();
     for file in all {
-        if let Some(modified) = mtime_ms(&Path::new(mod_root).join(&file)) {
-            if modified >= since {
-                changed.push((file, modified));
-            }
+        if let Some(modified) = mtime_ms(&Path::new(mod_root).join(&file))
+            && modified >= since
+        {
+            changed.push((file, modified));
         }
     }
     changed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));

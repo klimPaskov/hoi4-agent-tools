@@ -190,10 +190,11 @@ fn listed_in(body: &str) -> Option<String> {
         let at = if start == 0 && body.starts_with("Supported ") { Some(0) } else { body[start..].find("\nSupported ").map(|i| start + i + 1) };
         let at = at?;
         let rest = &body[at + "Supported ".len()..];
-        if !rest.starts_with("Scopes") && !rest.starts_with("Targets") {
-            if let Some(found) = listed_names().captures(rest) {
-                return Some(found[1].to_string());
-            }
+        if !rest.starts_with("Scopes")
+            && !rest.starts_with("Targets")
+            && let Some(found) = listed_names().captures(rest)
+        {
+            return Some(found[1].to_string());
         }
         start = at + 1;
         if start >= body.len() {
@@ -237,12 +238,13 @@ fn read_docs(view: &View, source: &'static str) -> ToolResult<DocCatalogs> {
         }
         scopes.sort_by(|a, b| compare_code_units(a, b));
         let kind = if matched[1].starts_with("effect") { Kind::Effect } else { Kind::Trigger };
-        if kind == Kind::Trigger && usage_line().is_match(&body) {
-            if let Some(listed) = listed_in(&body) {
-                for name in listed.split(|c: char| c == ',' || is_js_space(c)).filter(|n| !n.is_empty()) {
-                    if implicit_seen.insert(name.to_string()) {
-                        catalogs.implicit.push((name.to_string(), section.heading.clone()));
-                    }
+        if kind == Kind::Trigger
+            && usage_line().is_match(&body)
+            && let Some(listed) = listed_in(&body)
+        {
+            for name in listed.split(|c: char| c == ',' || is_js_space(c)).filter(|n| !n.is_empty()) {
+                if implicit_seen.insert(name.to_string()) {
+                    catalogs.implicit.push((name.to_string(), section.heading.clone()));
                 }
             }
         }
@@ -696,10 +698,10 @@ impl<'c, 'd> Walker<'c, 'd> {
                             }
                         }
                         Entry::Assignment(child) => {
-                            if let Node::Scalar(scalar) = &child.value {
-                                if let Some((_, target)) = rule.fields.iter().find(|(name, _)| *name == child.key.value) {
-                                    values.push((child, scalar.value.to_string(), *target));
-                                }
+                            if let Node::Scalar(scalar) = &child.value
+                                && let Some((_, target)) = rule.fields.iter().find(|(name, _)| *name == child.key.value)
+                            {
+                                values.push((child, scalar.value.to_string(), *target));
                             }
                         }
                         Entry::Block(_) => {}
@@ -806,17 +808,17 @@ impl<'c, 'd> Walker<'c, 'd> {
             }
             let name: String = if BOOLEAN_COMMANDS.contains(&raw) { raw.to_lowercase() } else { raw.to_string() };
             // FROM and FROM.FROM of an extender on_action are fixed by the extender.
-            if let (Some(from), Node::Block(block)) = (self.root_from, &entry.value) {
-                if raw.eq_ignore_ascii_case("from") || raw.eq_ignore_ascii_case("from.from") {
-                    let linked = if raw.contains('.') { from.from_from.as_deref() } else { from.from.as_deref() };
-                    if linked.is_none() {
-                        let message = format!("The extender sets no {} for this on_action", raw.to_uppercase());
-                        self.report(entry, kind, scope, "SCRIPT_HSE_FROM_UNSET", "warning", message, Vec::new(), None);
-                    }
-                    let inner = block_entries(block);
-                    self.walk(&inner, kind, linked.unwrap_or(UNKNOWN_SCOPE), Some(scope));
-                    continue;
+            if let (Some(from), Node::Block(block)) = (self.root_from, &entry.value)
+                && (raw.eq_ignore_ascii_case("from") || raw.eq_ignore_ascii_case("from.from"))
+            {
+                let linked = if raw.contains('.') { from.from_from.as_deref() } else { from.from.as_deref() };
+                if linked.is_none() {
+                    let message = format!("The extender sets no {} for this on_action", raw.to_uppercase());
+                    self.report(entry, kind, scope, "SCRIPT_HSE_FROM_UNSET", "warning", message, Vec::new(), None);
                 }
+                let inner = block_entries(block);
+                self.walk(&inner, kind, linked.unwrap_or(UNKNOWN_SCOPE), Some(scope));
+                continue;
             }
             let explicit: Option<String> = match raw {
                 "ROOT" => Some(self.root_scope.clone()),
@@ -835,13 +837,13 @@ impl<'c, 'd> Walker<'c, 'd> {
                 Node::Block(block) => Some(block),
                 Node::Scalar(_) => None,
             };
-            if let Some(block) = block_value {
-                if explicit.is_some() || fixed.is_some() {
-                    let inner = block_entries(block);
-                    let next = explicit.clone().unwrap_or_else(|| fixed.unwrap_or(UNKNOWN_SCOPE).to_string());
-                    self.walk(&inner, kind, &next, Some(scope));
-                    continue;
-                }
+            if let Some(block) = block_value
+                && (explicit.is_some() || fixed.is_some())
+            {
+                let inner = block_entries(block);
+                let next = explicit.clone().unwrap_or_else(|| fixed.unwrap_or(UNKNOWN_SCOPE).to_string());
+                self.walk(&inner, kind, &next, Some(scope));
+                continue;
             }
             // `owner = ROOT` or `owner = GER` is not a trigger: the game drops it at load.
             let lower = raw.to_lowercase();
@@ -895,14 +897,14 @@ impl<'c, 'd> Walker<'c, 'd> {
                 }
             }
             let signature = self.catalog(kind).get(&name).cloned();
-            if signature.is_none() {
-                if let Some(file) = self.file {
-                    let helpers = if kind == Kind::Effect { &file.derived.effects } else { &file.derived.triggers };
-                    if helpers.contains(&name) {
-                        // A scripted helper of the mod; its own file is checked separately.
-                        self.checked_commands += 1;
-                        continue;
-                    }
+            if signature.is_none()
+                && let Some(file) = self.file
+            {
+                let helpers = if kind == Kind::Effect { &file.derived.effects } else { &file.derived.triggers };
+                if helpers.contains(&name) {
+                    // A scripted helper of the mod; its own file is checked separately.
+                    self.checked_commands += 1;
+                    continue;
                 }
             }
             // Only a scalar comparison (`num_owned_states > 1`) misuses a dynamic variable.
@@ -1210,25 +1212,22 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         }
     }
     let known_mistakes_checked = file_mode && family != "snippet" && family != "unsupported";
-    if known_mistakes_checked {
-        if let Some(file) = check.file {
-            let context =
-                KnownMistakeContext { event_namespaces: file.derived.event_namespaces.clone(), mod_scripted_helpers: file.derived.mod_helpers.clone() };
-            for found in known_mistake_findings(family, &document.root, &text.text, &context) {
-                let (line, column) = walker.line_column(found.finding.offset);
-                walker.findings.push(Finding {
-                    code: found.finding.code.clone(),
-                    status: if found.rule.severity == "error" { "error" } else { "warning" },
-                    command: slice_units(&found.finding.command, 256),
-                    kind: "definition",
-                    scope: UNKNOWN_SCOPE.to_string(),
-                    line,
-                    column,
-                    message: slice_units(&found.finding.message, 500),
-                    suggestions: Vec::new(),
-                    reference: None,
-                });
-            }
+    if known_mistakes_checked && let Some(file) = check.file {
+        let context = KnownMistakeContext { event_namespaces: file.derived.event_namespaces.clone(), mod_scripted_helpers: file.derived.mod_helpers.clone() };
+        for found in known_mistake_findings(family, &document.root, &text.text, &context) {
+            let (line, column) = walker.line_column(found.finding.offset);
+            walker.findings.push(Finding {
+                code: found.finding.code.clone(),
+                status: if found.rule.severity == "error" { "error" } else { "warning" },
+                command: slice_units(&found.finding.command, 256),
+                kind: "definition",
+                scope: UNKNOWN_SCOPE.to_string(),
+                line,
+                column,
+                message: slice_units(&found.finding.message, 500),
+                suggestions: Vec::new(),
+                reference: None,
+            });
         }
     }
     let rules = check.file.and_then(|f| f.rules.as_deref());

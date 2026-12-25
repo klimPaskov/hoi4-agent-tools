@@ -333,12 +333,9 @@ fn explain_part(part: &LogPart, view: &View, documented: Option<&DocumentedNames
         roots.push(game.clone());
     }
     roots.retain(|r| !r.is_empty());
-    let located = if let Some(file) = group("file") {
-        locate_log_source(&format!("file: \"{file}\""), &roots)
-    } else if let Some(file) = &part.file {
-        locate_log_source(&format!("file: \"{file}\""), &roots)
-    } else {
-        locate_log_source(&part.message, &roots)
+    let located = match group("file").or_else(|| part.file.clone()) {
+        Some(file) => locate_log_source(&format!("file: \"{file}\""), &roots),
+        None => locate_log_source(&part.message, &roots),
     };
     let line = group("line")
         .and_then(|l| l.parse::<f64>().ok())
