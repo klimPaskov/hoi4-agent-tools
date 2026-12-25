@@ -80,7 +80,13 @@ export function parseServerSpec(label: string, text: string): ServerSpec {
   }
   const [command, ...args] = words;
   if (command === undefined || command === '') throw new Error(`--server ${label}: empty command`);
-  return { label, command, args, description: text, ...(Object.keys(env).length > 0 ? { env } : {}) };
+  return {
+    label,
+    command,
+    args,
+    description: text,
+    ...(Object.keys(env).length > 0 ? { env } : {}),
+  };
 }
 
 /** Why a spec cannot start, or undefined when its program exists (a bare name is looked up on PATH). */
@@ -125,8 +131,7 @@ async function listProcesses(): Promise<ProcessRow[]> {
       { maxBuffer: 32 * 1024 * 1024, windowsHide: true },
     );
     const parsed = JSON.parse(stdout) as
-      | Array<Record<string, number | null>>
-      | Record<string, number | null>;
+      Array<Record<string, number | null>> | Record<string, number | null>;
     return (Array.isArray(parsed) ? parsed : [parsed]).map((row) => ({
       pid: Number(row.ProcessId),
       ppid: Number(row.ParentProcessId),

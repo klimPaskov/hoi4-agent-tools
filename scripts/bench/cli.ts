@@ -11,12 +11,7 @@ import { BENCH_ROOT, loadCorpora, runSuite } from './runner.js';
 import { baselineSchema, type Baseline } from './schema.js';
 import { capEngineMemory } from './engine-memory-cap.js';
 import { compareMarkdown, type ServerRuns } from './compare-servers.js';
-import {
-  packageServerSpec,
-  parseServerSpec,
-  specUnavailable,
-  type ServerSpec,
-} from './server.js';
+import { packageServerSpec, parseServerSpec, specUnavailable, type ServerSpec } from './server.js';
 
 // Every engine this script starts runs under a hard memory cap (HOI4_PARITY_ENGINE_MAX_MB).
 capEngineMemory({ label: 'bench/cli' });
@@ -185,7 +180,8 @@ if (values.compare) {
   const unavailable = await Promise.all(specs.map((spec) => specUnavailable(spec)));
   for (const [index, reason] of unavailable.entries())
     if (reason !== undefined) results[index]!.unavailable = reason;
-  const compareOut = values.out ?? path.resolve(BENCH_ROOT, '..', '.tmp', 'bench', `compare-${stamp}`);
+  const compareOut =
+    values.out ?? path.resolve(BENCH_ROOT, '..', '.tmp', 'bench', `compare-${stamp}`);
   await mkdir(compareOut, { recursive: true });
   for (let round = 0; round < runs; round++)
     for (const [index, spec] of specs.entries()) {
@@ -207,7 +203,8 @@ if (values.compare) {
         results[index]!.runs.push(run);
       } catch (error) {
         // A server that cannot start is a result for that server, so the other one still reports.
-        results[index]!.unavailable = `it did not start: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
+        results[index]!.unavailable =
+          `it did not start: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
       } finally {
         await rm(folder, { recursive: true, force: true, maxRetries: 10 });
       }
