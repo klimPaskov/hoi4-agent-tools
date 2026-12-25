@@ -4,6 +4,7 @@
 //! header and in this crate's `PROVENANCE.md`. Only this crate's packet edits `crates/gui/`.
 
 pub mod animation_manifest;
+pub mod bmfont;
 pub mod budget;
 pub mod engine_keys;
 pub mod error;
@@ -11,6 +12,7 @@ pub mod font_catalog;
 pub mod inspection_artifact;
 pub mod jsfmt;
 pub mod limits;
+pub mod native_state;
 pub mod ops;
 pub mod raster;
 pub mod renderer;
