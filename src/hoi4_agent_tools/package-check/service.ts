@@ -120,7 +120,7 @@ export class PackageAnalyzer {
     const workspace = this.engine.resolver.get(workspaceId, principal);
     if (refresh) this.engine.invalidate(workspaceId);
     const config = this.engine.resolver.config();
-    return callToolOperation({
+    return callToolOperation<Awaited<ReturnType<PackageAnalyzer['checkOnNode']>>['data']>({
       op: 'tool.package_check',
       workspace,
       arguments: JSON.parse(JSON.stringify(rest)) as Record<string, unknown>,

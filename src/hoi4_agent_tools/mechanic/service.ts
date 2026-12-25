@@ -117,7 +117,7 @@ export class MechanicAnalyzer {
     const workspace = this.engine.resolver.get(workspaceId, principal);
     if (refresh) this.engine.invalidate(workspaceId);
     const config = this.engine.resolver.config();
-    return callToolOperation({
+    return callToolOperation<Awaited<ReturnType<MechanicAnalyzer['testOnNode']>>['data']>({
       op: 'tool.mechanic_test',
       workspace,
       arguments: JSON.parse(JSON.stringify(rest)) as Record<string, unknown>,

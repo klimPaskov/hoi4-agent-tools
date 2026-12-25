@@ -30,7 +30,7 @@ export class ImpactAnalyzer {
     const workspace = this.engine.resolver.get(workspaceId, principal);
     if (refresh) this.engine.invalidate(workspaceId);
     const config = this.engine.resolver.config();
-    return callToolOperation({
+    return callToolOperation<Awaited<ReturnType<ImpactAnalyzer['inspectOnNode']>>['data']>({
       op: 'tool.impact_inspect',
       workspace,
       arguments: JSON.parse(JSON.stringify(rest)) as Record<string, unknown>,
