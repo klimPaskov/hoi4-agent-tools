@@ -10,6 +10,7 @@ export default tseslint.config(
       'fixtures/generated/**',
       '.tmp/**',
       'eslint.config.js',
+      '.github/**',
     ],
   },
   eslint.configs.recommended,

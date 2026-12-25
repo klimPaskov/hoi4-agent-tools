@@ -17,6 +17,7 @@ import {
   type CorpusPin,
   type LocatedCorpus,
 } from './corpus.js';
+import { addFiller, touchFiller } from './filler.js';
 import {
   CallFailure,
   launchBenchServer,
@@ -123,6 +124,10 @@ export interface RunOptions {
   filter?: string[];
   /** Only the cases with exactly these ids, for example the rerun of slow cases. */
   ids?: string[];
+  /** Only the cases of these tools (`hoi4.` included). */
+  tools?: string[];
+  /** Adds this many files to the main synthetic mod, and changes one before each repeated call. */
+  filler?: number;
   /** The server to drive; this checkout's TypeScript server when absent. */
   server?: ServerSpec;
   /** Calls a case at least this many times (a warm sample), whatever the case file says. */
@@ -236,6 +241,8 @@ interface CallContext {
   repeat: number;
   forceWarm: boolean;
   dumpDirectory?: string;
+  /** Changes one file of the workspace before a repeated call. */
+  change?: () => Promise<void>;
 }
 
 async function waitForJob(server: BenchServer, taskId: string): Promise<void> {
@@ -350,6 +357,7 @@ async function runCall(
       Math.max(benchCase.repeat, context.repeat),
     );
     for (let attempt = 0; attempt < times; attempt++) {
+      if (firstCallMs !== undefined) await context.change?.();
       result = await server.call(benchCase.tool, benchCase.id, args);
       milliseconds.push(result.milliseconds);
       firstCallMs ??= result.milliseconds;
@@ -615,7 +623,8 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
       corpora.some(({ id }) => id === benchCase.corpus) &&
       (options.filter === undefined ||
         options.filter.some((part) => benchCase.id.includes(part))) &&
-      (options.ids === undefined || options.ids.includes(benchCase.id)),
+      (options.ids === undefined || options.ids.includes(benchCase.id)) &&
+      (options.tools === undefined || options.tools.includes(benchCase.tool)),
   );
   const located: LocatedCorpus[] = [];
   const workspaces: Array<Record<string, unknown>> = [];
@@ -637,6 +646,10 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
     }
     if (corpus.kind === 'synthetic') {
       const built = await prepareSynthetic(options.temporaryRoot);
+      if (options.filler !== undefined) {
+        log(`adding ${options.filler} files`);
+        await addFiller(built.mod, options.filler);
+      }
       workspaces.push({
         id: corpus.id,
         name: corpus.name,
@@ -730,10 +743,13 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
       extra,
     );
     const callTimeoutMs = options.callTimeoutMs ?? 600_000;
+    let round = 0;
+    const largeMod = options.filler === undefined ? undefined : roots.get('synthetic');
     const context: CallContext = {
       repeat: options.repeat ?? 1,
       forceWarm: options.forceWarm === true,
       ...(options.dumpDirectory === undefined ? {} : { dumpDirectory: options.dumpDirectory }),
+      ...(largeMod === undefined ? {} : { change: () => touchFiller(largeMod, ++round) }),
     };
     const start = async (): Promise<BenchServer> =>
       launchBenchServer(spec, config, { callTimeoutMs });
