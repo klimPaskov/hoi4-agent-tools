@@ -311,7 +311,11 @@ try {
           workspaces.push({
             corpus: corpus.id,
             label: `synthetic/${entry.name}`,
-            root: path.join(fixtures, entry.name, 'workspace'),
+            root: path.join(
+              fixtures,
+              entry.name,
+              entry.name === 'map' ? path.join('roots', 'mod') : 'workspace',
+            ),
           });
       workspaces.push({
         corpus: corpus.id,
