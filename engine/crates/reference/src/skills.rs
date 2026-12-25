@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use hoi4_core::tool::{ToolRequest, ToolWorkspace};
 use serde_json::{Map, Value, json};
 
+use crate::hse;
 use crate::paths::{canonical, relative};
 use crate::util::{
     ToolError, ToolOutcome, arg_bool, arg_str, arg_u64, arguments, envelope, locale_compare_en, set_check, sha256_hex, truncate_utf16, utf16_len, workspace_of,
@@ -320,13 +321,22 @@ fn list_skills(mod_root: &Path) -> Result<Value, ToolError> {
         };
         skills.push(json!({ "name": name, "description": description, "files": files.len(), "state": state.as_str() }));
     }
+    // Shipped with the server and listed for a mod that uses the extender; always loadable by name.
+    if !inventory.skills.contains_key(hse::SKILL_NAME) && hse::uses_extender(mod_root) {
+        let description = "What HOI4 Script Extender can do: exact script lines, limits, proof and fallback. Shipped with this server.";
+        skills.insert(0, json!({ "name": hse::SKILL_NAME, "description": description, "files": 1, "state": "shipped" }));
+    }
     skills.truncate(128);
     Ok(json!({ "kit": inventory.kit, "skills": skills, "drifted": drifted }))
 }
 
 fn load_skill(mod_root: &Path, name: &str, file: &str, offset: usize, accept_local_edits: bool) -> Result<Value, ToolError> {
     let inventory = read_inventory(mod_root)?;
-    let Some(files) = inventory.skills.get(name) else {
+    let files = inventory.skills.get(name);
+    if files.is_none() && name == hse::SKILL_NAME && file == "SKILL.md" {
+        return Ok(json!({ "kit": inventory.kit, "skill": shipped_skill(offset)?, "drifted": 0 }));
+    }
+    let Some(files) = files else {
         return Err(
             ToolError::new("SKILL_NOT_FOUND", format!("The mod has no skill named {name}; call hoi4.skill without a name to list them")).with("name", name)
         );
@@ -379,6 +389,27 @@ fn load_skill(mod_root: &Path, name: &str, file: &str, offset: usize, accept_loc
             "otherFiles": other_files,
         },
         "drifted": if read.state == SkillState::Edited { 1 } else { 0 },
+    }))
+}
+
+fn shipped_skill(offset: usize) -> Result<Value, ToolError> {
+    let bytes = hse::document().as_bytes();
+    if offset > bytes.len() {
+        return Err(ToolError::new("SKILL_OFFSET_INVALID", format!("offset {offset} is past the end of the skill")));
+    }
+    let end = page_end(bytes, offset);
+    Ok(json!({
+        "name": hse::SKILL_NAME,
+        "file": "SKILL.md",
+        "path": "SKILL.md",
+        "state": "shipped",
+        "sha256": sha256_hex(bytes),
+        "pinnedSha256": null,
+        "bytes": bytes.len(),
+        "offset": offset,
+        "nextOffset": if end < bytes.len() { Value::from(end) } else { Value::Null },
+        "text": String::from_utf8_lossy(&bytes[offset..end]),
+        "otherFiles": [],
     }))
 }
 

@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 
 use crate::docs_pack;
 use crate::game_text::{GameText, command_texts, read_game_text};
+use crate::hse;
 use crate::known_mistakes::active_known_mistakes;
 use crate::lines::read_bounded_json_lines;
 use crate::paths::{canonical, is_within, relative};
@@ -412,6 +413,23 @@ fn sectionize(root: &SourceRoot, canonical_root: &Path, file_path: &Path, conten
     sections
 }
 
+/// The shipped list of the extender, searched and read like a page of documentation.
+fn extender_sections() -> &'static [Arc<IndexedSection>] {
+    static SECTIONS: LazyLock<Vec<Arc<IndexedSection>>> = LazyLock::new(|| {
+        let text = hse::document();
+        let file = std::env::current_dir().unwrap_or_default().join(format!("{}.md", hse::SKILL_NAME));
+        let folder = file.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+        let root = SourceRoot {
+            kind: Source::ScriptDoc,
+            root: folder.clone(),
+            authority: "HOI4 Script Extender abilities, shipped with this server",
+            authority_root: folder.clone(),
+        };
+        sectionize(&root, &folder, &file, text, &sha256_hex(text.as_bytes()))
+    });
+    &SECTIONS
+}
+
 // ---------------------------------------------------------------------------------------------
 // Roots and files
 
@@ -769,7 +787,8 @@ type PhraseCards = HashMap<String, HashMap<String, u32>>;
 /// The terms of `command-phrases.json`: plain-word phrasings of each documented command.
 fn phrase_cards() -> &'static PhraseCards {
     static CARDS: LazyLock<PhraseCards> = LazyLock::new(|| {
-        let file: Value = serde_json::from_str(include_str!("../data/command-phrases.json")).expect("command-phrases.json is valid JSON");
+        let file: Value =
+            serde_json::from_str(include_str!("../../../../src/hoi4_agent_tools/reference/command-phrases.json")).expect("command-phrases.json is valid JSON");
         let mut cards = HashMap::new();
         for (name, phrases) in file.as_object().into_iter().flatten() {
             let mut card: HashMap<String, u32> = HashMap::new();
@@ -947,6 +966,12 @@ fn finish(workspace: &ToolWorkspace, target: &Target, data: Value) -> Map<String
     result
 }
 
+/// `/\bhse\b|\bhse_|extender/iu`, with the ASCII word boundary of JavaScript.
+fn about_extender(query: &str) -> bool {
+    static ABOUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?-u:\b)hse(?-u:\b)|(?-u:\b)hse_|extender").expect("a valid pattern"));
+    ABOUT.is_match(query)
+}
+
 pub fn reference_search(request: &ToolRequest) -> ToolOutcome {
     let workspace = workspace_of(request)?;
     let args = arguments(request)?;
@@ -955,7 +980,14 @@ pub fn reference_search(request: &ToolRequest) -> ToolOutcome {
     let limit = arg_u64(args, "limit", 10) as usize;
     let sources = parse_sources(args);
     let inventory = inventory(&target, sources.as_deref())?;
-    let ranking = rank(&inventory.sections, query, &game_text_of(&target));
+    // The extender's list joins when the words or the mod are about it, so no other search changes.
+    let extender =
+        sources.as_ref().is_none_or(|sources| sources.contains(&Source::ScriptDoc)) && (about_extender(query) || hse::uses_extender(&target.mod_root));
+    let mut sections = inventory.sections.clone();
+    if extender {
+        sections.extend_from_slice(extender_sections());
+    }
+    let ranking = rank(&sections, query, &game_text_of(&target));
     let mut results: Vec<Value> = ranking
         .ranked
         .iter()
@@ -1001,9 +1033,14 @@ pub fn reference_read(request: &ToolRequest) -> ToolOutcome {
             }
         }
     }
-    let selection = source.map(|source| vec![source]);
-    let inventory = inventory(&target, selection.as_deref())?;
-    let matching: Vec<&Arc<IndexedSection>> = inventory.sections.iter().filter(|section| section.id.starts_with(id)).collect();
+    let own: Vec<Arc<IndexedSection>> = extender_sections().iter().filter(|section| section.id.starts_with(id)).cloned().collect();
+    let sections = if own.is_empty() {
+        let selection = source.map(|source| vec![source]);
+        inventory(&target, selection.as_deref())?.sections
+    } else {
+        own
+    };
+    let matching: Vec<&Arc<IndexedSection>> = sections.iter().filter(|section| section.id.starts_with(id)).collect();
     let Some(section) = matching.first() else {
         return Err(ToolError::new("REFERENCE_SECTION_UNKNOWN", "Reference section is not in this workspace"));
     };

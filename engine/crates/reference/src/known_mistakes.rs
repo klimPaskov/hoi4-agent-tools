@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 
 static RULES: LazyLock<Vec<Value>> = LazyLock::new(|| {
-    let file: Value = serde_json::from_str(include_str!("../data/known-mistakes.json")).expect("known-mistakes.json is valid JSON");
+    let file: Value =
+        serde_json::from_str(include_str!("../../../../src/hoi4_agent_tools/reference/known-mistakes.json")).expect("known-mistakes.json is valid JSON");
     file["rules"].as_array().cloned().unwrap_or_default()
 });
 

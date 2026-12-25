@@ -17,4 +17,5 @@ Sources this crate adapts, one row per adapted file. Every tool is an engine ope
 | `src/scan.rs`                 | `src/hoi4_agent_tools/reference/mod-index.ts` (`modIndexEngineRequest`), `core/engine.ts` (`defaultPatterns`)                                | b55a8aad   |
 | `src/clausewitz.rs`           | `src/hoi4_agent_tools/core/source/lexer.ts`, `parser.ts`                                                                                     | b55a8aad   |
 | `src/inspect.rs`              | `src/hoi4_agent_tools/localisation/inspect.ts`, `ideas/inspect.ts`, `system/inspect.ts`, `reference/operations.ts` (result codes and checks) | b55a8aad   |
+| `src/hse.rs`                  | `src/hoi4_agent_tools/reference/hse.ts`, `reference/service.ts` (`usesExtender`)                                                             | 163c7048   |
 | `src/util.rs`, `src/paths.rs` | New in the all-Rust port (envelope, JavaScript string and number rules, `node:path` rules)                                                   | n/a        |

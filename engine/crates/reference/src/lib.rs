@@ -9,6 +9,7 @@ pub mod clausewitz;
 pub mod compat;
 pub mod docs_pack;
 pub mod game_text;
+pub mod hse;
 pub mod inspect;
 pub mod known_mistakes;
 pub mod lines;

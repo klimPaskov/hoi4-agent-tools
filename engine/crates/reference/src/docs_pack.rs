@@ -29,8 +29,9 @@ pub struct Manifest {
     files: Vec<PackFile>,
 }
 
-pub static MANIFEST: LazyLock<Manifest> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/docs-pack.json")).expect("docs-pack.json is a valid manifest"));
+pub static MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../src/hoi4_agent_tools/reference/docs-pack.json")).expect("docs-pack.json is a valid manifest")
+});
 
 /// The pack's subfolder that holds the pages, which the reference tools read as the wiki.
 pub const WIKI_FOLDER: &str = "hoi4_wiki";
