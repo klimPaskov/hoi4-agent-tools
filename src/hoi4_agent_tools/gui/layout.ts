@@ -1229,6 +1229,18 @@ function bindCountrySlots(
   return values;
 }
 
+const MAX_ROW_REPEATS = 100;
+
+/** `repeat: N` on a scenario row stands for N equal entries of a run-time grid or list. */
+function repeatedRow<T extends Readonly<Record<string, string | number | boolean>>>(row: T): T[] {
+  const repeat = row.repeat;
+  if (typeof repeat !== 'number' || !Number.isFinite(repeat)) return [row];
+  return Array.from(
+    { length: Math.max(0, Math.min(MAX_ROW_REPEATS, Math.trunc(repeat))) },
+    () => row,
+  );
+}
+
 class GuiSceneWorkBudget {
   private work = 0;
   private elements = 0;
@@ -2983,6 +2995,7 @@ async function layoutElement(
     scenario.lists[`${definition.name}${legacyRowSuffix(instanceSuffix)}`] ??
     scenario.lists[definition.name] ??
     scenario.lists[definition.id];
+  rows = rows?.flatMap(repeatedRow);
   if (state === 'empty-list') rows = [];
   if (state === 'full-list' && rows === undefined)
     rows = Array.from({ length: 12 }, (_unused, index) => ({ index }));
