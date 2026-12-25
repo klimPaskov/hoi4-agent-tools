@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { globFiles } from '../core/file-glob.js';
@@ -27,6 +27,7 @@ import {
   type PreparedSource,
 } from '../core/scanner.js';
 import { decodeSource } from '../core/source/encoding.js';
+import { hseDocument, HSE_SKILL_NAME } from './hse.js';
 import commandPhrases from './command-phrases.json' with { type: 'json' };
 import { activeKnownMistakes } from './known-mistakes.js';
 import { readBoundedJsonLines } from './lines.js';
@@ -379,6 +380,37 @@ function sectionize(
     ),
     ...rows.map((row) => section(row.heading, row.start, row.start + 1)),
   ];
+}
+
+/** A mod that ships the extender's presence stub or changes files through it. */
+export function usesExtender(workspace: Pick<ReferenceTarget, 'modRoot'>): boolean {
+  return (
+    existsSync(path.join(workspace.modRoot, 'common', 'scripted_triggers', 'hse_present.txt')) ||
+    isDirectory(path.join(workspace.modRoot, 'hse'))
+  );
+}
+
+let extender: IndexedSection[] | undefined;
+
+/** The shipped list of the extender, searched and read like a page of documentation. */
+function extenderSections(): IndexedSection[] {
+  if (extender === undefined) {
+    const text = hseDocument();
+    const file = path.resolve(`${HSE_SKILL_NAME}.md`);
+    extender = sectionize(
+      {
+        kind: 'script_doc',
+        root: path.dirname(file),
+        patterns: [],
+        authority: 'HOI4 Script Extender abilities, shipped with this server',
+      },
+      path.dirname(file),
+      file,
+      text,
+      sha256Bytes(Buffer.from(text, 'utf8')),
+    );
+  }
+  return extender;
 }
 
 /** The kit's HOI4 wiki folder, and the name it had before the kit renamed it. */
@@ -812,8 +844,12 @@ export class ReferenceService {
     present: (section: IndexedSection) => Hit,
   ) {
     const inventory = await this.inventory(workspace, signal, input.sources);
+    // The extender's list joins when the words or the mod are about it, so no other search changes.
+    const extender =
+      (input.sources === undefined || input.sources.includes('script_doc')) &&
+      (/\bhse\b|\bhse_|extender/iu.test(input.query) || usesExtender(workspace));
     const { ranked: matches, describe } = this.rank(
-      inventory.sections,
+      extender ? [...inventory.sections, ...extenderSections()] : inventory.sections,
       input.query,
       await this.gameText(workspace),
     );
@@ -952,12 +988,13 @@ export class ReferenceService {
         }
       }
     }
-    const inventory = await this.inventory(
-      workspace,
-      signal,
-      source === undefined ? undefined : [source],
-    );
-    const matching = inventory.sections.filter(({ id }) => id.startsWith(input.id));
+    const own = extenderSections().filter(({ id }) => id.startsWith(input.id));
+    const sections =
+      own.length > 0
+        ? own
+        : (await this.inventory(workspace, signal, source === undefined ? undefined : [source]))
+            .sections;
+    const matching = sections.filter(({ id }) => id.startsWith(input.id));
     const section = matching[0];
     if (section === undefined)
       throw new ServiceError(
