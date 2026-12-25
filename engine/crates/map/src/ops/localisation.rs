@@ -114,7 +114,7 @@ pub fn safe_relative_path(index: &MapIndex, requested: &str) -> Result<String, M
 
 /// `escapedLocalisationValue`.
 pub fn escaped_value(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"").replace("\r\n", "\\n").replace('\r', "\\n").replace('\n', "\\n")
+    value.replace('\\', "\\\\").replace('"', "\\\"").replace("\r\n", "\\n").replace(['\r', '\n'], "\\n")
 }
 
 /// `localisationEntryLine`: the entry's line with its quoted value replaced.

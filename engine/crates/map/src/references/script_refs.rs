@@ -706,6 +706,9 @@ fn lowered_prefix_match(path: &str, prefixes: &[String]) -> bool {
     }
 }
 
+/// Applies replacements to a document and returns the new file bytes.
+type ReplaceDocument<'a> = dyn FnMut(&RemapDocument<'_>, &[ReplacementLike]) -> Result<Vec<u8>, MapError> + 'a;
+
 /// `planReferenceRemap`: rewrite the references of one entity kind after a map change. Each
 /// mapped number is replaced; a reference mapped to several targets keeps its first target and
 /// gains a copy of its whole assignment for each further target (so `64 = { add_core_of = ROOT }`
@@ -713,11 +716,7 @@ fn lowered_prefix_match(path: &str, prefixes: &[String]) -> bool {
 ///
 /// `replace` applies the replacements to a document and returns the new file bytes
 /// (`applyReplacements`); its errors pass through.
-pub fn plan_reference_remap(
-    files: &[ScannedFile],
-    request: &ReferenceRemapRequest,
-    replace: &mut dyn FnMut(&RemapDocument<'_>, &[ReplacementLike]) -> Result<Vec<u8>, MapError>,
-) -> Result<ReferenceRemapPlan, MapError> {
+pub fn plan_reference_remap(files: &[ScannedFile], request: &ReferenceRemapRequest, replace: &mut ReplaceDocument<'_>) -> Result<ReferenceRemapPlan, MapError> {
     // The TypeScript `Map` keeps the last entry of a repeated `from`.
     let mut mapping: HashMap<i64, Option<Vec<i64>>> = HashMap::new();
     for entry in &request.mapping {

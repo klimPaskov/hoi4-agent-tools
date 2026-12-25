@@ -233,8 +233,7 @@ impl WorldOutputSources {
         let manifest_text = sources
             .iter()
             .filter(|file| file.root_kind == RootKind::Mod)
-            .filter(|file| file.relative_path.replace('\\', "/").to_lowercase() == manifest_key)
-            .next_back()
+            .rfind(|file| file.relative_path.replace('\\', "/").to_lowercase() == manifest_key)
             .map(|file| String::from_utf8_lossy(&file.bytes).into_owned());
         Self { files, manifest_text }
     }

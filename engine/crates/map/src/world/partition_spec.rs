@@ -225,9 +225,7 @@ mod tests {
         let kind = vec![1u8; total];
         let mut elevation = vec![0.1f32; total];
         let mut moisture = vec![0.52f32; total];
-        for x in 0..width {
-            elevation[x] = 0.99;
-        }
+        elevation[..width].fill(0.99);
         let equator = (height / 2) * width;
         for x in 0..width {
             moisture[equator + x] = 0.7;

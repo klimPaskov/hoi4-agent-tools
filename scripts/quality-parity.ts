@@ -101,7 +101,12 @@ for (const op of OPS)
 
 /** A JSON value as the engine sends it: no undefined, the same numbers. */
 function plain(value: unknown): unknown {
-  return JSON.parse(canonicalJson(value) as string);
+  return JSON.parse(canonicalJson(value));
+}
+
+/** The start of a value's JSON; a missing value has none. */
+function shown(value: unknown): string {
+  return ((JSON.stringify(value) as string | undefined) ?? 'undefined').slice(0, 120);
 }
 
 /** Every differing leaf of two JSON values, as `path: left | right`. */
@@ -131,9 +136,7 @@ function differences(left: unknown, right: unknown, at = '$', found: string[] = 
       );
     return found;
   }
-  found.push(
-    `${at}: ${JSON.stringify(left)?.slice(0, 120)} | ${JSON.stringify(right)?.slice(0, 120)}`,
-  );
+  found.push(`${at}: ${shown(left)} | ${shown(right)}`);
   return found;
 }
 
@@ -144,6 +147,11 @@ interface CaseResult {
   differing: number;
   samples: string[];
   note?: string;
+}
+
+/** One allocation as the engine answers it. */
+interface EngineAllocation {
+  error?: { code: string; message: string };
 }
 
 function errorShape(error: unknown): { error: { code: string; message: string } } {
@@ -238,7 +246,7 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     op: string,
     extra: Record<string, unknown>,
     typeScript: () => Promise<unknown>,
-    engineAnswer: (answer: any) => unknown = (answer) => answer,
+    engineAnswer: (answer: unknown) => unknown = (answer) => answer,
   ) => {
     const [left, typeScriptMs] = await timed(() => typeScript().catch(errorShape));
     const [right, engineMs] = await timed(() =>
@@ -283,7 +291,7 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     ['border quality, bad option', undefined, { sampleStride: -1 }],
   ];
   if (owners[0] !== undefined)
-    qualityCases.push(['border quality, owner scope', { owners: [owners[0] as string] }, {}]);
+    qualityCases.push(['border quality, owner scope', { owners: [owners[0]] }, {}]);
   if (index.states[0] !== undefined)
     qualityCases.push(['border quality, state scope', { stateIds: [index.states[0].id] }, {}]);
   qualityCases.push(['border quality, empty scope', { owners: ['ZZZ'] }, {}]);
@@ -300,7 +308,7 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     'map.border_quality',
     { overlay: true },
     () => typeScriptOverlay(index),
-    (answer) => answer.overlay,
+    (answer) => (answer as { overlay: unknown }).overlay,
   );
 
   const landCases: [string, NaturalLandsOptions][] = [
@@ -357,7 +365,7 @@ async function runCorpus(index: MapWorkspaceIndex): Promise<CaseResult[]> {
     }),
     (answer) => ({
       // The engine answers an error with the code and message; the details travel beside them.
-      answers: answer.answers.map((entry: any) =>
+      answers: (answer as { answers: EngineAllocation[] }).answers.map((entry) =>
         entry.error === undefined
           ? entry
           : { error: { code: entry.error.code, message: entry.error.message } },

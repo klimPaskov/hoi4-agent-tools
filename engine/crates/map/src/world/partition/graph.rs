@@ -252,7 +252,7 @@ pub fn province_edge_costs(graph: &ProvinceGraph, options: &EdgeCostOptions) -> 
     let width = graph.width as f64;
     let mut cost = vec![0f32; graph.to.len()];
     for a in 0..graph.count {
-        for e in graph.offsets[a] as usize..graph.offsets[a + 1] as usize {
+        for (e, slot) in cost.iter_mut().enumerate().take(graph.offsets[a + 1] as usize).skip(graph.offsets[a] as usize) {
             let b = graph.to[e] as usize;
             let mut dx = f64::from(graph.center_x[a]) - f64::from(graph.center_x[b]);
             if dx > width / 2.0 {
@@ -262,7 +262,7 @@ pub fn province_edge_costs(graph: &ProvinceGraph, options: &EdgeCostOptions) -> 
             }
             let dy = f64::from(graph.center_y[a]) - f64::from(graph.center_y[b]);
             let distance = (dx * dx + dy * dy).sqrt();
-            cost[e] = (distance * (1.0 + beta * f64::from(graph.barrier[e])) * if graph.kind[a] == graph.kind[b] { 1.0 } else { water }) as f32;
+            *slot = (distance * (1.0 + beta * f64::from(graph.barrier[e])) * if graph.kind[a] == graph.kind[b] { 1.0 } else { water }) as f32;
         }
     }
     cost

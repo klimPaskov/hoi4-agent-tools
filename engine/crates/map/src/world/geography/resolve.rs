@@ -630,8 +630,8 @@ fn build_area(feature_id: &str, polygons: &[GeographyRingInput], holes: &[Geogra
                 json!({ "featureId": feature_id, "hole": index + 1 }),
             );
         }
-        for other in index + 1..hole_rings.len() {
-            if overlap(hole, &hole_rings[other]) {
+        for (other, ring) in hole_rings.iter().enumerate().skip(index + 1) {
+            if overlap(hole, ring) {
                 sink.add(
                     "MAP_GEOGRAPHY_POLYGONS_OVERLAP",
                     Severity::Error,
@@ -1855,8 +1855,8 @@ pub fn resolve_geography(model: &GeographyModelInput, options: &GeographyResolve
     }
 
     // Lakes: outflow, containing land.
-    for index in 0..lakes.len() {
-        let lake_id = lakes[index].id.clone();
+    for lake in &mut lakes {
+        let lake_id = lake.id.clone();
         let outflow = lake_inputs.iter().find(|candidate| candidate.base.id == lake_id).and_then(|input| input.outflow.clone());
         if let Some(outflow) = &outflow
             && !ref_error(&kinds, &mut sink, &lake_id, "outflow", outflow, K::River)
@@ -1881,7 +1881,7 @@ pub fn resolve_geography(model: &GeographyModelInput, options: &GeographyResolve
             }
         }
         let mut outside = 0usize;
-        for ring in &lakes[index].area.outers {
+        for ring in &lake.area.outers {
             for v in 0..ring.xs.len() {
                 if !lands.iter().any(|land| resolved_area_contains(&land.area, ring.xs[v], ring.ys[v])) {
                     outside += 1;
@@ -1896,10 +1896,10 @@ pub fn resolve_geography(model: &GeographyModelInput, options: &GeographyResolve
                 json!({ "featureId": lake_id, "vertices": outside }),
             );
         }
-        let interior = lakes[index].area.interior;
+        let interior = lake.area.interior;
         let land_id = lands.iter().find(|land| resolved_area_contains(&land.area, interior.x, interior.y)).map(|land| land.id.clone());
-        lakes[index].land_id = land_id;
-        let pixels = lakes[index].area.area_fraction * frame.width as f64 * frame.height as f64;
+        lake.land_id = land_id;
+        let pixels = lake.area.area_fraction * frame.width as f64 * frame.height as f64;
         if pixels < 60.0 {
             sink.add(
                 "MAP_GEOGRAPHY_LAKE_TOO_SMALL",

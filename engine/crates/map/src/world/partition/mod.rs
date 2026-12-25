@@ -129,7 +129,7 @@ pub fn partition_world(input: WorldPartitionInput) -> Result<WorldPartition, Map
             .into_iter()
             .map(|value| value as u8)
             .collect();
-    for id in 0..count {
+    for (id, ground) in province_ground[..count].iter_mut().enumerate() {
         if provinces.kind[id] == PARTITION_KIND.sea {
             let mut shelf = false;
             for e in graph.offsets[id]..graph.offsets[id + 1] {
@@ -137,7 +137,7 @@ pub fn partition_world(input: WorldPartitionInput) -> Result<WorldPartition, Map
                     shelf = true;
                 }
             }
-            province_ground[id] = u8::from(!shelf);
+            *ground = u8::from(!shelf);
         }
     }
     Ok(WorldPartition {

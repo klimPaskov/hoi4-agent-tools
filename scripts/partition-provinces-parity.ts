@@ -197,7 +197,7 @@ function refusal(
     action();
   } catch (error) {
     if (error instanceof ServiceError)
-      return { code: error.code, message: error.message, details: plain(error.details ?? null) };
+      return { code: error.code, message: error.message, details: plain(error.details) };
     throw error;
   }
   return null;

@@ -123,11 +123,14 @@ impl PartialOrd for Text {
     }
 }
 
+/// The key and position of each item that bears one name.
+type Members = Vec<(i64, (f64, f64))>;
+
 /// `uniqueNames`: names shared by several items get a compass qualifier by position, then
 /// numerals for items still tied. Returns `(key, name)` in the order the TypeScript sets them.
 pub fn unique_names(bases: &[NameBase]) -> Vec<(i64, String)> {
     let mut out = Vec::new();
-    let mut groups: BTreeMap<Text, Vec<(i64, (f64, f64))>> = BTreeMap::new();
+    let mut groups: BTreeMap<Text, Members> = BTreeMap::new();
     for base in bases {
         groups.entry(Text(base.name.clone())).or_default().push((base.key, base.at));
     }

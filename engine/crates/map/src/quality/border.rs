@@ -641,11 +641,6 @@ impl<'i, 'a> FeatureRows<'i, 'a> {
         }
     }
 
-    fn is_land(&self, offset: usize) -> bool {
-        let id = self.input.province_ids[offset];
-        id >= 0 && self.input.province_kinds[id as usize] == KIND_LAND
-    }
-
     fn ensure_height(&mut self, y: i64) {
         let ring = self.height_rows.as_mut().expect("the slope feature is active");
         let slot = ring.slot(y);
@@ -1175,8 +1170,8 @@ fn measure_straightness(table: &BorderEdgeTable, selection: &SelectedEdges) -> S
     }
     let mut fill: Vec<i32> = cell_start[..(cells_x * cells_y) as usize].to_vec();
     let mut cell_edges = vec![0i32; count];
-    for n in 0..count {
-        let cell = cell_of[n] as usize;
+    for (n, &cell) in cell_of[..count].iter().enumerate() {
+        let cell = cell as usize;
         cell_edges[fill[cell] as usize] = n as i32;
         fill[cell] += 1;
     }
@@ -1470,8 +1465,8 @@ fn analyse_chain(table: &BorderEdgeTable, chain: Chain, accumulators: &mut Layer
             }
         }
     };
-    for at in 0..segments {
-        if natural[at] == 0 {
+    for (at, &flag) in natural[..segments].iter().enumerate() {
+        if flag == 0 {
             if start.is_none() {
                 start = Some(at);
             }

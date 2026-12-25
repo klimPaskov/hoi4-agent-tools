@@ -99,7 +99,7 @@ fn validate(spec: &WorldDrainageSpec) -> Result<(), MapError> {
 /// Four cardinal directions, with opposite directions paired. No wrapping across map edges.
 fn neighbor(pixel: usize, direction: u8, width: usize, height: usize) -> Option<usize> {
     match direction {
-        1 => (pixel % width > 0).then(|| pixel - 1),
+        1 => (!pixel.is_multiple_of(width)).then(|| pixel - 1),
         2 => (pixel % width < width - 1).then(|| pixel + 1),
         3 => (pixel >= width).then(|| pixel - width),
         _ => (pixel < width * (height - 1)).then(|| pixel + width),

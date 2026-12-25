@@ -778,7 +778,7 @@ function geographyModel(): GeographyModelInput {
     smoothDiagonalContacts(world.kind, width, height);
     repairSeamCorners(world.kind, width, height);
     const planes = modelPlanes(width, height);
-    let fields = partitionFieldsFromBitmaps({
+    const fields = partitionFieldsFromBitmaps({
       width,
       height,
       kind: world.kind,
@@ -802,7 +802,6 @@ function geographyModel(): GeographyModelInput {
       seed: spec.seed,
       ...(pins.length === 0 ? {} : { pins }),
     });
-    fields = partition.fields;
     const land: number[] = [];
     const sea: number[] = [];
     partition.provinces.kind.forEach((value, id) => {

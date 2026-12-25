@@ -645,9 +645,7 @@ mod tests {
     #[test]
     fn builds_every_plane_from_the_bitmaps_a_map_has_and_defaults_the_ones_it_lacks() {
         let mut kind = land();
-        for x in 0..W {
-            kind[x] = 0;
-        }
+        kind[..W].fill(0);
         let plain = partition_fields_from_bitmaps(&PartitionBitmapInput { width: W, height: H, kind: &kind, ..Default::default() });
         assert!(plain.river_distance.iter().all(|v| *v == 255));
         assert!(plain.slope.iter().all(|v| *v == 0));

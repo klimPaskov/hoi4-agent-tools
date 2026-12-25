@@ -105,12 +105,10 @@ fn contiguous(ids: &[i64], start: i64) -> bool {
     let mut sorted: Vec<i64> = ids.to_vec();
     sorted.sort_unstable();
     sorted.dedup();
-    let mut expected = start;
-    for id in sorted {
+    for (expected, id) in (start..).zip(sorted) {
         if id != expected {
             return false;
         }
-        expected += 1;
     }
     true
 }
@@ -242,7 +240,7 @@ pub fn allocate_province(index: &MapIndex, requested: Option<i64>) -> Result<(i6
     let mut id = highest + 1;
     let mut id_strategy = "maximum-active-id-plus-one-across-roots";
     if let Some(requested) = requested {
-        if requested < 0 || requested > MAX_ID {
+        if !(0..=MAX_ID).contains(&requested) {
             return Err(MapError::plain("MAP_PROVINCE_ID_INVALID", "Explicit province ID must be a nonnegative integer"));
         }
         if across.iter().any(|(existing, _, _)| *existing == requested) {

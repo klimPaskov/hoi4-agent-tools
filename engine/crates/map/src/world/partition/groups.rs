@@ -288,7 +288,7 @@ pub fn cluster_provinces(members: &[usize], graph: &ProvinceGraph, options: &Clu
     };
     let mut dense: HashMap<usize, usize> = HashMap::new();
     let mut result: OrderedMap<usize, usize> = OrderedMap::default();
-    for i in 0..n {
+    for (i, &member) in sorted[..n].iter().enumerate() {
         let r = root(i);
         let id = match dense.get(&r) {
             Some(&id) => id,
@@ -298,7 +298,7 @@ pub fn cluster_provinces(members: &[usize], graph: &ProvinceGraph, options: &Clu
                 id
             }
         };
-        result.set(sorted[i], id);
+        result.set(member, id);
     }
     result
 }

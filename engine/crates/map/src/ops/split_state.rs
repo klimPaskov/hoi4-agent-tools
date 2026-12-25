@@ -81,12 +81,10 @@ pub fn root_evidence(records: &[(i64, &ScannedFile)]) -> Vec<Value> {
 
 /// `contiguous`.
 pub fn contiguous(ids: &BTreeSet<i64>, start: i64) -> bool {
-    let mut expected = start;
-    for &id in ids {
+    for (expected, &id) in (start..).zip(ids.iter()) {
         if id != expected {
             return false;
         }
-        expected += 1;
     }
     true
 }
@@ -176,13 +174,11 @@ fn number_map(value: Option<&Value>) -> BTreeMap<String, f64> {
     value.and_then(Value::as_object).map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_f64().unwrap_or(f64::NAN))).collect()).unwrap_or_default()
 }
 
+/// What stays with the source and what goes to the destination.
+type SplitMaps = (BTreeMap<String, f64>, BTreeMap<String, f64>);
+
 /// `splitMap`.
-fn split_map(
-    total: &BTreeMap<String, f64>,
-    ratio: f64,
-    policy: &Value,
-    is_level: impl Fn(&str) -> bool,
-) -> Result<(BTreeMap<String, f64>, BTreeMap<String, f64>), MapError> {
+fn split_map(total: &BTreeMap<String, f64>, ratio: f64, policy: &Value, is_level: impl Fn(&str) -> bool) -> Result<SplitMaps, MapError> {
     match split_of(policy) {
         Split::Retain => Ok((total.clone(), BTreeMap::new())),
         Split::Proportional => Ok(split_map_proportional(total, ratio, is_level)),
@@ -223,7 +219,7 @@ fn split_tags(value: &[String], policy: &Value) -> (Vec<String>, Vec<String>) {
 /// `requireSplitPolicy`: the policy object, or the default of `create_state`.
 fn require_split_policy(op: &Op) -> Result<Value, MapError> {
     let requested = op.raw.get("distribution");
-    let automatic = matches!(requested, None) || requested.and_then(Value::as_str) == Some("proportional");
+    let automatic = requested.is_none() || requested.and_then(Value::as_str) == Some("proportional");
     if op.kind == "create_state" && automatic {
         let proportional = json!({ "method": "proportional-by-land-pixels" });
         let copy = json!({ "method": "copy-source" });

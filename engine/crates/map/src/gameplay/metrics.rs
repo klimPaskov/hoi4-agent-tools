@@ -173,5 +173,5 @@ pub fn fertility_of(metrics: &ProvinceMetrics, province: usize, terrain: &str) -
     if high > 0.0 {
         value -= f64::min(0.3, high / 300.0);
     }
-    f64::max(0.0, f64::min(1.0, value))
+    value.clamp(0.0, 1.0)
 }

@@ -68,7 +68,7 @@ fn border_quality_reports_every_layer_and_is_deterministic() {
     let index = index(true);
     let first = inspect_border_quality(&index, None).unwrap();
     let second = inspect_border_quality(&index, None).unwrap();
-    let report = first.report.expect("the map is measured");
+    let report = first.report.clone().expect("the map is measured");
     assert_eq!(report, second.report.unwrap());
     let layers: Vec<&str> = report["layers"].as_array().unwrap().iter().map(|l| l["layer"].as_str().unwrap()).collect();
     assert_eq!(layers, ["province", "state", "country"]);
@@ -92,7 +92,7 @@ fn a_scope_that_matches_nothing_is_refused_not_measured_as_empty() {
     assert_eq!(measured.diagnostics[0].code, "MAP_BORDER_QUALITY_UNAVAILABLE");
     assert_eq!(measured.diagnostics[0].details.as_ref().unwrap()["reason"], json!("MAP_BORDER_QUALITY_SCOPE_EMPTY"));
     let inside = inspect_border_quality(&index, Some(&json!({ "owners": ["AAA"] }))).unwrap();
-    assert_eq!(inside.report.unwrap()["scopePixels"].as_u64().is_some(), true);
+    assert!(inside.report.unwrap()["scopePixels"].as_u64().is_some());
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn a_map_without_a_province_bitmap_cannot_be_measured() {
 fn natural_lands_follow_the_terrain_and_refuse_bad_options() {
     let index = index(true);
     let lands = inspect_natural_lands(&index, Some(&json!({ "minProvinces": 2 }))).unwrap();
-    let result = lands.result.expect("the lands are computed");
+    let result = lands.result.clone().expect("the lands are computed");
     assert_eq!(result["landProvinces"], json!(8));
     let ids: Vec<&str> = result["lands"].as_array().unwrap().iter().map(|l| l["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["L1", "L3"]);

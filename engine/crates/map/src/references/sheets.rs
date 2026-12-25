@@ -531,6 +531,7 @@ fn inside_sheet(sheet: &RegisteredSheet, x: f64, y: f64) -> bool {
 /// colours of an indexed picture; `Bilinear` blends neighbours for drawings. Refuses when two
 /// sheets of equal order both cover a world pixel, and when `fill` is `Error` and a world pixel has
 /// no sheet.
+#[allow(clippy::manual_clamp)] // NaN stays 0, as in TypeScript
 pub fn warp_sheets(picture: WarpPicture<'_>, sheets: &[RegisteredSheet], frame: Frame, options: &WarpOptions<'_>) -> Result<WarpedSheets, MapError> {
     let (width, height) = (frame.width as usize, frame.height as usize);
     if sheets.len() > usize::from(NONE) {

@@ -163,7 +163,7 @@ const resolveCases = resolveInputs.map(({ input, width, height }) => {
       input,
       width,
       height,
-      result: resolveEdge(input ?? undefined, width, height) as EdgeSpec,
+      result: resolveEdge(input ?? undefined, width, height),
     };
   } catch (error) {
     const e = error as { code: string; message: string; details?: unknown };
@@ -908,7 +908,6 @@ const centerOf = (id: number) =>
     (id % raster.columns) * RASTER.cellW + RASTER.cellW / 2 + (id % 5) * 0.1,
     Math.floor(id / raster.columns) * RASTER.cellH + RASTER.cellH / 2 + (id % 3) * 0.3,
   );
-let kept = { ok: 0, refused: 0 };
 const realmOut = realmLists.flatMap((realms, index) => {
   const problems = checkRealmPoints(realms, {
     width: raster.width,
@@ -917,7 +916,6 @@ const realmOut = realmLists.flatMap((realms, index) => {
   });
   const pointsError = problems.length > 0 ? jsonError(realmPointsError(problems)) : null;
   const base = { index, realms, problems, pointsError };
-  let outcome: Record<string, unknown>;
   try {
     const rules = resolveRealmRules(realms, {
       width: raster.width,

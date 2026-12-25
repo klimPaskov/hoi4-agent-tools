@@ -171,9 +171,9 @@ impl Rgb {
                 let pixel = &source[(y * source_width + x) * 4..][..4];
                 let alpha = u32::from(pixel[3]);
                 let target = ((top + y) * self.width + left + x) * 3;
-                for channel in 0..3 {
+                for (channel, &over) in pixel[..3].iter().enumerate() {
                     let below = u32::from(self.data[target + channel]);
-                    self.data[target + channel] = ((u32::from(pixel[channel]) * alpha + below * (255 - alpha) + 127) / 255) as u8;
+                    self.data[target + channel] = ((u32::from(over) * alpha + below * (255 - alpha) + 127) / 255) as u8;
                 }
             }
         }
@@ -424,7 +424,7 @@ pub fn build_world_preview_artifacts(input: &WorldPreviewInput, budget: &mut Ren
             let shade = if land {
                 let here = heights.at(source_x as f64, source_y as f64);
                 let behind = heights.at(source_x.saturating_sub(2) as f64, source_y.saturating_sub(2) as f64);
-                f64::max(0.72, f64::min(1.2, 1.0 + (here - behind) * 0.035))
+                (1.0 + (here - behind) * 0.035).clamp(0.72, 1.2)
             } else {
                 1.0
             };

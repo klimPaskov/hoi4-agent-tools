@@ -418,13 +418,7 @@ pub fn build_step_field(fields: &PartitionFields, barrier: &[u8], tuning: &Resol
 // Planned areas
 
 fn smoothstep(t: f64) -> f64 {
-    let c = if t < 0.0 {
-        0.0
-    } else if t > 1.0 {
-        1.0
-    } else {
-        t
-    };
+    let c = t.clamp(0.0, 1.0);
     c * c * (3.0 - 2.0 * c)
 }
 
@@ -793,8 +787,8 @@ fn split_across_lines(fields: &PartitionFields, labels: &mut [i32], min_pixels: 
             piece[p] = -2 - from as i32;
         }
         // Assigned after the scan, so the first ring does not depend on the scan order.
-        for index in 0..tail {
-            let p = queue[index] as usize;
+        for &queued in &queue[..tail] {
+            let p = queued as usize;
             let from = (-2 - piece[p]) as usize;
             piece[p] = piece[from];
             labels[p] = labels[from];

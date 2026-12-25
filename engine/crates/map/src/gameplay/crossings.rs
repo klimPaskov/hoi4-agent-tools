@@ -767,7 +767,7 @@ fn scan_range<'a>(range: &'a ResolvedRange, input: &CrossingInput<'a>) -> Result
         half_width_px = half_width_px.max(half * w);
     }
     // A wall is straight and the partition cuts along it; a ridge crest may wander off the path.
-    let band = if range.profile == RangeProfile::Wall { 6.0 } else { f64::max(6.0, f64::min(40.0, 0.4 * half_width_px)) };
+    let band = if range.profile == RangeProfile::Wall { 6.0 } else { (0.4 * half_width_px).clamp(6.0, 40.0) };
     let mut index: HashMap<usize, usize> = HashMap::new();
     let mut hits: Vec<(usize, PairHit)> = Vec::new();
     let length_px = f64::max(1.0, range.path.length * w);

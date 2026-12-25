@@ -299,9 +299,9 @@ pub fn apply_edge_policy(
     let mut wall = if edge.mode == EdgeMode::Wall { Some(vec![0_u8; kind.len()]) } else { None };
     let mut cleared_land = 0_usize;
     let mut filled_water = 0_usize;
-    for y in 0..height {
-        for x in 0..width {
-            let limit_x = f64::from(rows[y]);
+    for (y, &row) in rows[..height].iter().enumerate() {
+        for (x, &column) in columns[..width].iter().enumerate() {
+            let limit_x = f64::from(row);
             let side = (x as f64) < limit_x || x as f64 >= width as f64 - limit_x;
             if let Some(wall) = wall.as_mut()
                 && side
@@ -315,7 +315,7 @@ pub fn apply_edge_policy(
                 }
                 continue;
             }
-            let column = f64::from(columns[x]);
+            let column = f64::from(column);
             let clear = (wall.is_none() && side) || (y as f64) < column || y as f64 >= height as f64 - column;
             if !clear {
                 continue;
@@ -804,7 +804,7 @@ mod tests {
         }
         let edge = spec(EdgeMode::Wall, 0.0, 0.0, 16.0);
         // Desert land beyond the west wall, except one stray forest row.
-        let land_kind = |pixel: usize| (pixel % 8 == 1).then(|| if pixel == 30 * 8 + 1 { WallTerrainKind::Forest } else { WallTerrainKind::Desert });
+        let land_kind = |pixel: usize| (pixel % 8 == 1).then_some(if pixel == 30 * 8 + 1 { WallTerrainKind::Forest } else { WallTerrainKind::Desert });
         let (west, east) = wall_row_kinds(&edge, 8, 64, &wall, &land_kind);
         assert!(west.iter().all(|&kind| kind == WallTerrainKind::Desert));
         assert_eq!(east.len(), 64);

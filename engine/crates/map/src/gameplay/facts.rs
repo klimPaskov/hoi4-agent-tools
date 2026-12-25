@@ -69,10 +69,10 @@ pub fn province_modes(
             let value = raster[gy * grid.width + gx];
             let province = view.pixel[y * width + x] as usize;
             x += stride;
-            if let Some(only) = only {
-                if !only(province) {
-                    continue;
-                }
+            if let Some(only) = only
+                && !only(province)
+            {
+                continue;
             }
             samples[province] += 1;
             if value == 0 {

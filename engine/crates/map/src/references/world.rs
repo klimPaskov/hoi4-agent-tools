@@ -1104,7 +1104,7 @@ pub fn extract_reference_world(
             terrain[pixel] = ReferenceTerrain::Mountain.index();
             impassable.get_or_insert_with(|| vec![0_u8; codes.len()])[pixel] = 1;
         } else {
-            terrain[pixel] = if code < 3 { 0 } else { code - 3 };
+            terrain[pixel] = code.saturating_sub(3);
         }
     }
     let river_annotations: &[Vec<ReferencePoint>] = input.river_annotations.as_deref().unwrap_or(&[]);
@@ -2034,7 +2034,7 @@ mod tests {
     #[test]
     fn cleans_water_flecks_detached_by_diagonal_coast_repairs_without_changing_broad_water() {
         let image = raster(1024, 1024, |x, y| {
-            if x < 150 || x > 850 || y < 150 || y > 850 {
+            if !(150..=850).contains(&x) || !(150..=850).contains(&y) {
                 return SEA;
             }
             if (x == 500 && y == 500) || (x == 501 && y == 501) {
@@ -2091,7 +2091,7 @@ mod tests {
     #[test]
     fn removes_isolated_paper_speckles_from_illustrated_biomes_without_changing_coastlines_or_explicit_terrain() {
         let image = raster(40, 32, |x, y| {
-            if x < 5 || x > 34 || y < 5 || y > 26 {
+            if !(5..=34).contains(&x) || !(5..=26).contains(&y) {
                 return SEA;
             }
             if (x == 15 || x == 25) && y == 15 { [250, 250, 250] } else { [40, 115, 50] }
@@ -2119,7 +2119,7 @@ mod tests {
         let mut data = vec![255_u8; 40 * 32 * 4];
         for y in 0..32 {
             for x in 0..40 {
-                if x < 8 || x > 31 || y < 7 || y > 24 {
+                if !(8..=31).contains(&x) || !(7..=24).contains(&y) {
                     data[(y * 40 + x) * 4 + 3] = 0;
                 }
             }
@@ -2138,7 +2138,7 @@ mod tests {
     fn extracts_biome_semantics_and_enclosed_lakes_without_polygonizing_the_coast() {
         let colors: [Color; 8] = [[180, 210, 145], [40, 115, 50], [225, 190, 80], [120, 125, 125], [245, 245, 245], [20, 20, 20], [140, 95, 65], [25, 70, 35]];
         let image = raster(40, 32, |x, y| {
-            if x < 3 || x > 36 || y < 3 || y > 28 {
+            if !(3..=36).contains(&x) || !(3..=28).contains(&y) {
                 return SEA;
             }
             if (28..=31).contains(&x) && (22..=25).contains(&y) {
@@ -2168,7 +2168,7 @@ mod tests {
     #[test]
     fn infers_provisional_political_countries_from_one_flat_color_image() {
         let image = raster(40, 32, |x, y| {
-            if x < 3 || x > 36 || y < 3 || y > 28 {
+            if !(3..=36).contains(&x) || !(3..=28).contains(&y) {
                 SEA
             } else if x < 20 {
                 [230, 155, 70]
@@ -2211,7 +2211,7 @@ mod tests {
     #[test]
     fn traces_a_visible_winding_river_that_joins_the_sea_while_preserving_a_narrow_strait() {
         let image = raster(40, 32, |x, y| {
-            if x < 4 || x > 35 || y < 3 || y > 28 {
+            if !(4..=35).contains(&x) || !(3..=28).contains(&y) {
                 return SEA;
             }
             if (y == 12 && (4..=20).contains(&x)) || (x == 20 && (12..=21).contains(&y)) {
@@ -2353,7 +2353,7 @@ mod tests {
     fn creates_coherent_subtle_relief_low_snow_plains_and_continuous_land_sea_coastal_gradients() {
         let (width, height) = (128_usize, 96_usize);
         let image = raster(width, height, |x, y| {
-            if x < 10 || x > 117 || y < 10 || y > 85 {
+            if !(10..=117).contains(&x) || !(10..=85).contains(&y) {
                 return SEA;
             }
             if (50..=78).contains(&x) && (28..=70).contains(&y) {
@@ -2448,7 +2448,7 @@ mod tests {
     #[test]
     fn preserves_explicit_interior_heights_and_reports_shoreline_only_normalization() {
         let (width, height) = (80_usize, 64_usize);
-        let image = raster(width, height, |x, y| if x < 6 || x > 73 || y < 6 || y > 57 { SEA } else { LAND });
+        let image = raster(width, height, |x, y| if !(6..=73).contains(&x) || !(6..=57).contains(&y) { SEA } else { LAND });
         let height_layer = raster(width, height, |_, _| [192, 192, 192]);
         let result = extract_with(
             &image,
@@ -2557,13 +2557,13 @@ mod tests {
         move |x, y| {
             let u = x as f64 / unit;
             let v = y as f64 / unit;
-            if u < 8.0 || u >= 56.0 || v < 4.0 || v >= 28.0 {
+            if !(8.0..56.0).contains(&u) || !(4.0..28.0).contains(&v) {
                 return EXACT_SEA;
             }
-            if x as f64 >= 32.0 * unit && (x as f64) < 32.0 * unit + 2.0 && v >= 6.0 && v < 22.0 {
+            if x as f64 >= 32.0 * unit && (x as f64) < 32.0 * unit + 2.0 && (6.0..22.0).contains(&v) {
                 return EXACT_SEA;
             }
-            if u >= 20.0 && u < 26.0 && v >= 10.0 && v < 16.0 {
+            if (20.0..26.0).contains(&u) && (10.0..16.0).contains(&v) {
                 return LAKE;
             }
             if u < 32.0 { PLAINS } else { FOREST }

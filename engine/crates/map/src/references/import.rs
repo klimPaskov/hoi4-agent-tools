@@ -286,27 +286,27 @@ fn measure_agreement(
         }
     }
     for river in &geography.rivers {
-        if let ResolvedRiverEnd::Point { x, y } = &river.source {
-            if surface_at(surface, *x, *y) != Some(1) {
-                features.push(ImportFeatureIssue {
-                    id: river.id.clone(),
-                    kind: "river".to_string(),
-                    issue: "source in the drawing\u{2019}s water".to_string(),
-                    x: *x,
-                    y: *y,
-                });
-            }
+        if let ResolvedRiverEnd::Point { x, y } = &river.source
+            && surface_at(surface, *x, *y) != Some(1)
+        {
+            features.push(ImportFeatureIssue {
+                id: river.id.clone(),
+                kind: "river".to_string(),
+                issue: "source in the drawing\u{2019}s water".to_string(),
+                x: *x,
+                y: *y,
+            });
         }
-        if let ResolvedRiverEnd::Point { x, y } = &river.mouth {
-            if !near_surface(surface, *x, *y, is_water) {
-                features.push(ImportFeatureIssue {
-                    id: river.id.clone(),
-                    kind: "river".to_string(),
-                    issue: "mouth on the drawing\u{2019}s land".to_string(),
-                    x: *x,
-                    y: *y,
-                });
-            }
+        if let ResolvedRiverEnd::Point { x, y } = &river.mouth
+            && !near_surface(surface, *x, *y, is_water)
+        {
+            features.push(ImportFeatureIssue {
+                id: river.id.clone(),
+                kind: "river".to_string(),
+                issue: "mouth on the drawing\u{2019}s land".to_string(),
+                x: *x,
+                y: *y,
+            });
         }
     }
     features.sort_by(|left, right| compare_code_units(&left.id, &right.id));
@@ -501,10 +501,10 @@ pub fn render_import_images(input: &RenderImportInput<'_>) -> Result<ImportImage
             for channel in 0..3 {
                 alignment[target + channel] = js_round(f64::from(base[channel]) * 0.6) as u8;
             }
-            if let Some(model) = &model {
-                if coast_at(model, width, height, x, y, step) {
-                    alignment[target..target + 3].copy_from_slice(&[255, 220, 0]);
-                }
+            if let Some(model) = &model
+                && coast_at(model, width, height, x, y, step)
+            {
+                alignment[target..target + 3].copy_from_slice(&[255, 220, 0]);
             }
             if coast_at(&surface.kind, width, height, x, y, step) {
                 alignment[target..target + 3].copy_from_slice(&[255, 40, 40]);

@@ -1121,9 +1121,9 @@ mod tests {
             .flat_map(|pixel| {
                 let (x, y) = (pixel % width, pixel / width);
                 let (u, v) = (x as f64 / unit, y as f64 / unit);
-                if u < 8.0 || u >= 56.0 || v < 4.0 || v >= 28.0 {
+                if !(8.0..56.0).contains(&u) || !(4.0..28.0).contains(&v) {
                     [20, 60, 200]
-                } else if u >= 20.0 && u < 26.0 && v >= 10.0 && v < 16.0 {
+                } else if (20.0..26.0).contains(&u) && (10.0..16.0).contains(&v) {
                     [40, 170, 240]
                 } else if u < 32.0 {
                     [130, 205, 60]
