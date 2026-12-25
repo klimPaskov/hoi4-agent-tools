@@ -114,7 +114,7 @@ for (const group of source.groups)
       if (verb !== null) scope = verb[1] as FlagScope;
       const whole = [...text.matchAll(/\bhse_(?:<[^>]+>|[a-z0-9_])+/gu)].map(([name]) => name);
       for (const name of whole) add((previous = name));
-      if (whole.length === 0 && /^(?:\.\.\.|_)/u.test(text) && !(anyEnding && text[0] === '_'))
+      if (whole.length === 0 && /^(?:\.\.\.|_)/u.test(text) && !(anyEnding && text.startsWith('_')))
         add((previous = expand(text, previous)));
     }
     // A name the script cell leaves to the notes, such as the report after the war goal states.

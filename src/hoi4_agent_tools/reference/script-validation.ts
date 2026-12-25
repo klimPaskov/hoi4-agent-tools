@@ -506,21 +506,11 @@ export async function validateScript(
     const value =
       entry.value.type === 'scalar'
         ? entry.value
-        : entry.value.type === 'block'
-          ? entry.value.entries.find(
-              (child) => child.type === 'assignment' && child.key.value === 'flag',
-            )
-          : undefined;
-    const flag =
-      value === undefined
-        ? undefined
-        : value.type === 'assignment'
-          ? value.value.type === 'scalar'
-            ? value.value.value
-            : undefined
-          : value.type === 'scalar'
-            ? value.value
-            : undefined;
+        : entry.value.entries.find(
+            (child): child is AssignmentNode =>
+              child.type === 'assignment' && child.key.value === 'flag',
+          )?.value;
+    const flag = value?.type === 'scalar' ? value.value : undefined;
     if (flag === undefined || !flag.startsWith('hse_') || /[[$@?^]/u.test(flag)) return;
     const known = findHseName(flag);
     if (known?.type !== 'flag') {
