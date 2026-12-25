@@ -193,7 +193,11 @@ fn a_lock_held_by_a_live_process_ends_in_a_busy_error_when_the_wait_runs_out() {
     let host = sha256_hex(hoi4_os::hostname().unwrap_or_default().to_lowercase().as_bytes());
     let slots = root.path().join("jobs").join("request-capacity").join(&host[..16]).join("0");
     std::fs::create_dir_all(&slots).unwrap();
-    std::fs::write(slots.join(format!("{}-00000000-0000-4000-8000-000000000001.lease", std::process::id())), b"").unwrap();
+    let lease = slots.join(format!("{}-00000000-0000-4000-8000-000000000001.lease", std::process::id()));
+    std::fs::write(&lease, b"").unwrap();
+    // As old as the clock of this test, or the store takes it for the lease of a crashed holder.
+    let now = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_800_000_000_000);
+    std::fs::File::options().write(true).open(&lease).unwrap().set_modified(now).unwrap();
     let error = store.submit(&scope(None), &request(Some("second"), false), &none()).unwrap_err();
     assert_eq!(error.code, "JOB_STORE_BUSY");
 }

@@ -64,7 +64,7 @@ pub fn js_number(value: f64) -> String {
     } else if -6 < n && n <= 0 {
         format!("0.{}{digits}", "0".repeat((-n) as usize))
     } else {
-        let sign = if n - 1 >= 0 { '+' } else { '-' };
+        let sign = if n > 0 { '+' } else { '-' };
         let exponent_text = (n - 1).abs();
         if k == 1 { format!("{digits}e{sign}{exponent_text}") } else { format!("{}.{}e{sign}{exponent_text}", &digits[..1], &digits[1..]) }
     };

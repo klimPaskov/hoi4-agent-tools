@@ -64,7 +64,7 @@ impl JobService {
         let scope = self.scope(workspace_id, principal)?;
         let record = self.store.get(&scope, id, cancel)?;
         if job_retention_expired(&record, self.store.clock().now_ms()) && !record.request.mutation {
-            self.store.remove_terminal(&scope, id, &cancel.map(Clone::clone).unwrap_or_default())?;
+            self.store.remove_terminal(&scope, id, &cancel.cloned().unwrap_or_default())?;
             return Err(JobError::new("JOB_NOT_FOUND", "The retained job result has expired in the authorized scope"));
         }
         Ok(record)

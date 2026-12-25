@@ -270,7 +270,7 @@ mod tests {
             assert_eq!(parse_iso(&iso_from_ms(ms)), Some(ms));
         }
         assert_eq!(parse_iso("2026-12-10T10:00:00Z"), parse_iso("2026-12-10T10:00:00.000Z"));
-        assert_eq!(parse_iso("2026-12-10T10:00:00.5Z"), parse_iso("2026-12-10T10:00:00.500Z").map(|v| v));
+        assert_eq!(parse_iso("2026-12-10T10:00:00.5Z"), parse_iso("2026-12-10T10:00:00.500Z"));
         assert_eq!(parse_iso("2026-12-10T10:00:00+01:00"), None);
         assert_eq!(parse_iso("2026-02-30T10:00:00Z"), None);
         assert_eq!(parse_iso("not a time"), None);

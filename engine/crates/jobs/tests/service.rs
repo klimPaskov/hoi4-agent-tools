@@ -152,7 +152,10 @@ fn an_interrupted_rewrite_with_a_bound_transaction_must_be_reconciled() {
     let owner = current_job_owner();
     fixture.jobs.store().claim(&scope, &job.id, &owner, &none()).unwrap();
     let bind = JobUpdate {
-        transaction: Some(hoi4_jobs::record::TransactionBinding { transaction_id: "tx_1".into(), plan_hash: "b".repeat(64) }),
+        transaction: Some(hoi4_jobs::record::TransactionBinding {
+            transaction_id: "txn_00000000-0000-4000-8000-000000000001".into(),
+            plan_hash: "b".repeat(64),
+        }),
         ..JobUpdate::default()
     };
     fixture.jobs.store().update_owned(&scope, &job.id, &owner.token, &bind, &none()).unwrap();

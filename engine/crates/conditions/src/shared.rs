@@ -173,7 +173,7 @@ impl<'a> Shared<'a> {
             unparsed.into_iter().filter_map(|(key, file)| slots.get(&key).map(|slot| (key, slot.text, file))).collect()
         };
         if !ready.is_empty() {
-            let parsed: Vec<SourceDocument<'a>> = self.pool.install(|| ready.par_iter().map(|(_, text, file)| parse_document(*text, file)).collect());
+            let parsed: Vec<SourceDocument<'a>> = self.pool.install(|| ready.par_iter().map(|(_, text, file)| parse_document(text, file)).collect());
             for ((key, text, _), document) in ready.into_iter().zip(parsed) {
                 self.insert_document(&key, text, document);
             }

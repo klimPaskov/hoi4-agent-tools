@@ -137,7 +137,7 @@ fn inline_ranking(result: &Value) -> Vec<Value> {
                     return probability;
                 }
                 let weight = |candidate: &Value| candidate.get("rawValue").and_then(|raw| member_number(raw, "value")).unwrap_or(f64::NEG_INFINITY);
-                let by_weight = diff_order(weight(*right) - weight(*left));
+                let by_weight = diff_order(weight(right) - weight(left));
                 if by_weight != Ordering::Equal {
                     return by_weight;
                 }

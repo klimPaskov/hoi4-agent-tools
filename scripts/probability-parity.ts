@@ -202,7 +202,7 @@ function recordInventory(tally: Tally, expected: Json, actual: Json): void {
   for (const [index, entry] of expectedAdapters.entries()) {
     const { candidateCatalog: expectedCatalog, ...expectedEntry } = entry;
     const other = actualAdapters.at(index);
-    const { candidateCatalog: actualCatalog = [], ...actualEntry } = other ?? { candidateCatalog: [] };
+    const { candidateCatalog: actualCatalog, ...actualEntry } = other ?? { candidateCatalog: [] };
     record(tally, `inventory:${String(entry.adapterId)}`, expectedEntry, actualEntry);
     recordList(tally, `inventory:${String(entry.adapterId)}:catalog`, expectedCatalog, actualCatalog);
   }

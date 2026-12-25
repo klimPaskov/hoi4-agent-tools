@@ -988,7 +988,10 @@ mod tests {
     #[test]
     fn never_stops_a_rewrite_and_reports_a_worker_that_vanished() {
         let fixture = fixture();
-        let (record, _) = fixture.jobs.submit("ws", &request("hoi4.event_write", true), None, &CancelToken::new()).unwrap();
+        let (record, _) = fixture
+            .jobs
+            .submit("ws", &JobRequest { request_key: Some("rewrite".into()), ..request("hoi4.event_write", true) }, None, &CancelToken::new())
+            .unwrap();
         let killed = Arc::new(Mutex::new(Vec::new()));
         let (pid, killed_for_worker) = (fixture.helper.id(), killed.clone());
         let launcher = launcher_of(move || {

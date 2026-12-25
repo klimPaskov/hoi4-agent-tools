@@ -533,7 +533,7 @@ impl<'a> Analyzer<'a> {
             unresolved_all.extend(items.iter().cloned());
         }
         let unresolved = deduplicate_unresolved(unresolved_all);
-        let cache_key = metadata_cache_key(&metadata);
+        let cache_key = metadata_cache_key(metadata);
         let analysis_id = format!("probability-{}", cache_key.chars().take(24).collect::<String>());
         let requested_metrics: Option<Vec<String>> = field(metadata, "requestedMetrics").and_then(Value::as_array).map(|metrics| strings(metrics));
         let options = DiagnosticOptions {

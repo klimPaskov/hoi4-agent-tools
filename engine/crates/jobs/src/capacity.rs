@@ -175,16 +175,16 @@ impl SharedRequestCapacity {
         let clock = self.options.clock.clone();
         loop {
             cancel.check()?;
-            for index in 0..self.capacity {
+            for (index, pending) in pending_since.iter_mut().enumerate() {
                 let slot = root.join(index.to_string());
                 match (self.make_directory)(&slot) {
-                    Ok(()) => pending_since[index] = None,
+                    Ok(()) => *pending = None,
                     Err(error) => {
                         // Windows can keep a delete-pending directory after rmdir returns, and
                         // then reports a sharing error rather than "exists". The bound is elapsed
                         // time. No work is admitted until a later mkdir succeeds.
                         if is_sharing_violation(&error, self.options.windows) {
-                            let since = *pending_since[index].get_or_insert_with(|| clock.now_ms());
+                            let since = *pending.get_or_insert_with(|| clock.now_ms());
                             if clock.now_ms() - since >= self.options.delete_pending_limit_ms {
                                 let code = if error.kind() == io::ErrorKind::PermissionDenied { "EPERM" } else { "EBUSY" };
                                 return Err(JobError::new(
@@ -198,7 +198,7 @@ impl SharedRequestCapacity {
                         if error.kind() != io::ErrorKind::AlreadyExists {
                             return Err(JobError::io("an execution capacity slot cannot be created", &error));
                         }
-                        pending_since[index] = None;
+                        *pending = None;
                         self.reap(&slot)?;
                         continue;
                     }

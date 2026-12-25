@@ -34,6 +34,12 @@ fn fixture() -> Fixture {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("ts-4.22");
     let root = tempfile::tempdir().unwrap();
     copy_dir(&source, root.path());
+    // A checkout does not keep the private mode the server gives this key.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(root.path().join("journal-hmac.key"), std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
     let meta: Value = serde_json::from_str(&std::fs::read_to_string(root.path().join("ids.json")).unwrap()).unwrap();
     let scope: JobScope = serde_json::from_value(meta["scope"].clone()).unwrap();
     let tool_version = meta["toolVersion"].as_str().unwrap().to_owned();

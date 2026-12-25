@@ -58,12 +58,15 @@ pub struct TransactionExecution {
     pub artifacts: Vec<Value>,
 }
 
+/// A callback of an apply, told which transaction it is about.
+pub type TransactionHook<'a> = &'a mut dyn FnMut(&TransactionInfo) -> JobResult<()>;
+
 /// Callbacks of one apply.
 pub struct ExecuteHooks<'a> {
     /// Runs once the transaction is planned and before any source is touched.
-    pub before_apply: &'a mut dyn FnMut(&TransactionInfo) -> JobResult<()>,
+    pub before_apply: TransactionHook<'a>,
     /// Runs once the edit is durably written, before the after-edit check ends.
-    pub after_write: Option<&'a mut dyn FnMut(&TransactionInfo) -> JobResult<()>>,
+    pub after_write: Option<TransactionHook<'a>>,
     /// How long to wait for another rewrite that holds the workspace lock.
     pub lock_wait_ms: Option<u64>,
 }

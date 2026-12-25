@@ -81,7 +81,7 @@ impl JobExecutionContext {
 
 /// What a rewrite prepared: a transaction to apply, or a validated artifact-only preview.
 pub enum PreparedWrite {
-    Write { transaction: TransactionInfo, recipe: Option<JobOutput> },
+    Write { transaction: Box<TransactionInfo>, recipe: Option<JobOutput> },
     Preview(JobOutput),
 }
 
