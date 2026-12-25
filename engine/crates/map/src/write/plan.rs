@@ -646,7 +646,7 @@ mod plan_tests {
     }
 
     #[test]
-    fn merges_states_and_refuses_the_hole_it_would_leave() {
+    fn merges_states_and_closes_the_hole_it_would_leave() {
         let base = index();
         // Merging state 2 into 1 removes id 2, the highest, so no hole is left.
         let plan = plan_map_operations(&base, &[json!({ "id": "m", "kind": "merge_states", "sourceStateIds": [2], "targetStateId": 1 })]).unwrap();
@@ -654,8 +654,10 @@ mod plan_tests {
         let merged = content(&plan, "history/states/1.txt").unwrap();
         assert!(merged.contains("manpower = 150") && merged.contains("add_core_of = BBB") && merged.contains("\t\t1 2 3\n"), "{merged}");
         assert!(plan.changes.iter().any(|c| c.relative_path == "history/states/2.txt" && c.content.is_none()));
-        // Merging state 1 into 2 leaves id 1 empty below id 2: refused until renumbering lands.
+        // Merging state 1 into 2 leaves id 1 empty below id 2: the highest state moves into it.
         let plan = plan_map_operations(&base, &[json!({ "id": "m", "kind": "merge_states", "sourceStateIds": [1], "targetStateId": 2 })]).unwrap();
-        assert_eq!(plan.blockers[0].code, "MAP_TOOL_PART_NOT_PORTED");
+        assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+        assert!(plan.diagnostics.iter().any(|d| d.code == "MAP_STATE_IDS_COMPACTED"));
+        assert_eq!(plan.final_index.states.iter().map(|s| s.id).collect::<Vec<_>>(), [1]);
     }
 }
