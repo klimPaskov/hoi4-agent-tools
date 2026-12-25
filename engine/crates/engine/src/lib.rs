@@ -27,11 +27,8 @@ pub mod overrides;
 pub mod repair;
 pub mod report;
 pub mod roundtrip;
-<<<<<<< HEAD
 pub mod snapshot;
-=======
 pub mod source_cache;
->>>>>>> origin/rust/port
 pub mod source_lookup;
 pub mod sprite_audit;
 pub mod sprite_trace;
