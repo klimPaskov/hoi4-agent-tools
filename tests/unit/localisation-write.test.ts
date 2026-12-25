@@ -9,7 +9,19 @@ import {
   toolResult,
 } from '../../src/hoi4_agent_tools/core/operation-result.js';
 import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js';
+import { summarizePlan } from '../../src/hoi4_agent_tools/localisation/write-operations.js';
 import {
+  appendEntries,
+  classifyLine,
+  decodeLocBytes,
+  encodeLocDocument,
+  escapeLocText,
+  newLocDocument,
+  repairValue,
+} from '../../src/hoi4_agent_tools/localisation/write-format.js';
+import { documentDiff } from '../../src/hoi4_agent_tools/localisation/write-diff.js';
+import {
+  normalizeLocalisationPath,
   planAdd,
   planFix,
   type LocalisationPlan,
@@ -66,6 +78,83 @@ function after(plan: LocalisationPlan, file: string): string {
   if (planned === undefined) throw new Error(`${file} is not planned`);
   return planned.after.toString('utf8');
 }
+
+describe('localisation line format', () => {
+  it('reads entries with and without a version number and keeps comments', () => {
+    expect(classifyLine(' a.b-c:0 "Text" # note')).toMatchObject({
+      kind: 'entry',
+      entry: { key: 'a.b-c', version: '0', value: 'Text', tail: ' # note' },
+    });
+    expect(classifyLine(' k: "He said \\"hi\\""')).toMatchObject({
+      kind: 'entry',
+      entry: { value: 'He said \\"hi\\"' },
+    });
+    expect(classifyLine(' k: "He said "hi" now"')).toMatchObject({ kind: 'entry' });
+    expect(classifyLine('l_english:')).toEqual({ kind: 'header', language: 'english' });
+    expect(classifyLine('  # comment')).toEqual({ kind: 'blank' });
+    expect(classifyLine(' k: "open')).toMatchObject({ kind: 'broken' });
+  });
+
+  it('escapes a bare quote and leaves an existing escape alone', () => {
+    expect(escapeLocText('Say "no" and \\"yes\\" and \\n')).toBe(
+      'Say \\"no\\" and \\"yes\\" and \\n',
+    );
+  });
+
+  it('adds a missing closing quote before a trailing comment', () => {
+    const broken = classifyLine(' k: "Open text  # note');
+    if (broken.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(broken, ' next: "x"')).toEqual({
+      fixed: true,
+      content: ' k: "Open text"  # note',
+    });
+  });
+
+  it('does not guess when the value may continue or holds another quote', () => {
+    const open = classifyLine(' k: "first part');
+    if (open.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(open, 'second part of the same value"')).toMatchObject({ fixed: false });
+    const inner = classifyLine(' k: "a "b" c');
+    if (inner.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(inner, undefined)).toMatchObject({ fixed: false });
+    const noOpen = classifyLine(' k: no quotes');
+    if (noOpen.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(noOpen, undefined)).toMatchObject({ fixed: false });
+    const twice = classifyLine(' k: \u201ca\u201d # \u201cb\u201d');
+    if (twice.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(twice, undefined)).toMatchObject({ fixed: false });
+  });
+
+  it('turns typographic delimiters into ASCII quotes', () => {
+    const typographic = classifyLine(' k: \u201cHello\u201d');
+    if (typographic.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(typographic, undefined)).toEqual({ fixed: true, content: ' k: "Hello"' });
+    const mixed = classifyLine(' k: "Hello\u201d  ');
+    if (mixed.kind !== 'broken') throw new Error('expected a broken line');
+    expect(repairValue(mixed, undefined)).toEqual({ fixed: true, content: ' k: "Hello"  ' });
+  });
+
+  it('builds a new file with a BOM, a header and one leading space', () => {
+    const document = newLocDocument();
+    appendEntries(document, 'english', [' a: "A"']);
+    expect(encodeLocDocument(document)).toEqual(bom('l_english:\n a: "A"\n'));
+  });
+
+  it('keeps CRLF and a missing final newline when it appends', () => {
+    const decoded = decodeLocBytes(bom('l_english:\r\n a: "A"'))!;
+    const lines = appendEntries(decoded, 'english', [' b: "B"', ' c: "C"']);
+    expect(lines).toEqual([3, 4]);
+    expect(encodeLocDocument(decoded)).toEqual(bom('l_english:\r\n a: "A"\r\n b: "B"\r\n c: "C"'));
+  });
+
+  it('puts new entries under the right header of a two-language file', () => {
+    const decoded = decodeLocBytes(bom('l_english:\n a: "A"\nl_german:\n a: "AA"\n'))!;
+    appendEntries(decoded, 'english', [' b: "B"']);
+    expect(encodeLocDocument(decoded).toString('utf8')).toBe(
+      '\ufeffl_english:\n a: "A"\n b: "B"\nl_german:\n a: "AA"\n',
+    );
+  });
+});
 
 describe('hoi4.localisation_write mode add', () => {
   it('creates the mod file with the style most game files use', async () => {
@@ -202,6 +291,9 @@ describe('hoi4.localisation_write mode add', () => {
     await expect(add('localisation/english/notes.txt')).rejects.toMatchObject({
       code: 'LOCALISATION_PATH_INVALID',
     });
+    expect(normalizeLocalisationPath('localisation\\english\\a_l_english.yml', 'file')).toBe(
+      'localisation/english/a_l_english.yml',
+    );
   });
 
   it('rejects the same paths at the schema', () => {
@@ -385,6 +477,34 @@ describe('hoi4.localisation_write mode fix', () => {
   });
 });
 
+describe('localisation diffs', () => {
+  it('shows a changed line with context and marks a BOM', () => {
+    const decoded = decodeLocBytes(
+      Buffer.from('l_english:\n a: "A"\n b: "B"\n c: "C"\n d: "D"\n'),
+    )!;
+    decoded.target = 'utf8-bom';
+    decoded.lines[3]!.content = ' c: "CC"';
+    const { diff, truncated } = documentDiff(decoded, 'localisation/english/x_l_english.yml', 5000);
+    expect(truncated).toBe(false);
+    expect(diff).toContain('+[BOM]l_english:');
+    expect(diff).toContain('- c: "C"');
+    expect(diff).toContain('+ c: "CC"');
+  });
+
+  it('cuts a long diff at a line boundary and says so', () => {
+    const decoded = newLocDocument();
+    appendEntries(
+      decoded,
+      'english',
+      Array.from({ length: 500 }, (_unused, index) => ` key_${index}: "Text ${index}"`),
+    );
+    const { diff, truncated } = documentDiff(decoded, 'localisation/english/n_l_english.yml', 1000);
+    expect(truncated).toBe(true);
+    expect(Buffer.byteLength(diff)).toBeLessThan(1300);
+    expect(diff).toContain('diff truncated');
+  });
+});
+
 describe('localisation write result size', () => {
   it('keeps a result for many files and findings under the wire budget', async () => {
     const files: Record<string, string> = {};
@@ -403,7 +523,7 @@ describe('localisation write result size', () => {
     );
     expect(plan.files).toHaveLength(60);
     expect(plan.unfixable).toHaveLength(0);
-    const { data } = plan;
+    const data = summarizePlan('fix', plan, false);
     expect(data.files).toHaveLength(10);
     expect(data.counts).toMatchObject({ filesChanged: 60, filesOmitted: 50, quotesFixed: 2400 });
     const result = emptyServiceResult('fixture', data);

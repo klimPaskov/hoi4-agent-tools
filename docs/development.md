@@ -17,7 +17,7 @@ npm run build
 npm run inspector
 ```
 
-Tools on the shared Rust engine (`hoi4.mod_index`, `hoi4.localisation_inspect`, `hoi4.localisation_write`, `hoi4.idea_inspect`, `hoi4.system_inspect`, `hoi4.unit_inspect`, `hoi4.asset_inspect`) need a `hoi4-engine` binary in the tests. Build it once with `cargo build -p hoi4-engine-cli` in `engine/`; the test setup uses that build (in `CARGO_TARGET_DIR` or `engine/target`) unless `HOI4_ENGINE` names another binary.
+Tools on the shared Rust engine (`hoi4.mod_index`, `hoi4.localisation_inspect`, `hoi4.idea_inspect`, `hoi4.system_inspect`, `hoi4.unit_inspect`, `hoi4.asset_inspect`) need a `hoi4-engine` binary in the tests. Build it once with `cargo build -p hoi4-engine-cli` in `engine/`; the test setup uses that build (in `CARGO_TARGET_DIR` or `engine/target`) unless `HOI4_ENGINE` names another binary.
 
 Keep changes focused and include tests for behavior changes. CI fixtures must be synthetic and project-owned; never commit installed-game or third-party-mod content. Public tool or schema changes require compatibility review and a versioned release.
 

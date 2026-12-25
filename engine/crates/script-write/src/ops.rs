@@ -196,5 +196,4 @@ pub fn register(registry: &mut Registry) {
     registry.add_fn("character_write.plan", character_plan);
     registry.add_fn("idea_write.plan", idea_plan);
     registry.add_fn("idea_write.categories", idea_categories);
-    registry.add_fn("localisation_write.plan", crate::localisation::plan_op);
 }

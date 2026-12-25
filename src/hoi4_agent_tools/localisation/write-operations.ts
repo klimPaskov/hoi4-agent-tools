@@ -12,12 +12,14 @@ import {
   type LocalisationWriteData,
   type LocalisationWriteRequest,
 } from '../schemas/localisation-write.js';
+import { documentDiff } from './write-diff.js';
 import {
   planAdd,
   planFix,
   type ChangeKind,
   type LocalisationPlan,
   type PlanOptions,
+  type PlannedFile,
 } from './write-plan.js';
 
 export interface LocalisationOperationContext {
@@ -25,8 +27,16 @@ export interface LocalisationOperationContext {
   principal?: string;
   signal?: AbortSignal;
   progress?(completed: number, total: number, message: string): Promise<void>;
+  /** Replaces the engine query for keys the script uses and no language defines (tests). */
+  undefinedKeys?: PlanOptions['undefinedKeys'];
 }
 
+const SHOWN_FILES = 10;
+const SHOWN_CHANGES = 6;
+const SHOWN_LISTED = 15;
+const DIFF_BUDGET_TOTAL = 10_000;
+/** The whole result must stay under the 32 KiB wire budget with its envelope. */
+const DATA_BUDGET_BYTES = 22_000;
 const MAX_INLINE_ARTIFACTS = 2;
 const MAX_INLINE_PATHS = 64;
 const MAX_CONSULTED_DEPENDENCIES = 8_000;
@@ -35,14 +45,80 @@ export async function computeLocalisationPlan(
   engine: CoreEngine,
   input: LocalisationWriteRequest,
   context: LocalisationOperationContext,
-  applied = false,
 ): Promise<LocalisationPlan> {
   const options: PlanOptions = {
     workspace: engine.resolver.get(context.workspaceId, context.principal),
     ...(context.signal === undefined ? {} : { signal: context.signal }),
-    applied,
+    ...(context.undefinedKeys === undefined ? {} : { undefinedKeys: context.undefinedKeys }),
   };
   return input.mode === 'add' ? planAdd(options, input) : planFix(options, input);
+}
+
+function summarizeFile(
+  file: PlannedFile,
+  diffBudget: number,
+): LocalisationWriteData['files'][number] {
+  const { diff, truncated } = documentDiff(file.document, file.path, diffBudget);
+  const shown = file.changes.slice(0, SHOWN_CHANGES);
+  return {
+    path: file.path,
+    action: file.action,
+    diff,
+    diffTruncated: truncated,
+    changes: shown.map(({ kind, key, line }) => ({
+      kind,
+      ...(key === undefined ? {} : { key }),
+      ...(line === undefined ? {} : { line }),
+    })),
+    changesOmitted: file.changes.length - shown.length,
+  };
+}
+
+/** The tool's data, bounded so the whole result stays under the wire budget. */
+export function summarizePlan(
+  mode: 'add' | 'fix',
+  plan: LocalisationPlan,
+  applied: boolean,
+): LocalisationWriteData {
+  const shownFiles = plan.files.slice(0, SHOWN_FILES);
+  let budget = Math.floor(DIFF_BUDGET_TOTAL / Math.max(1, shownFiles.length));
+  const build = (diffBudget: number): LocalisationWriteData => ({
+    mode,
+    applied,
+    files: shownFiles.map((file) => summarizeFile(file, diffBudget)),
+    skipped: plan.skipped.slice(0, SHOWN_LISTED).map(({ key, reason }) => ({
+      key,
+      reason: reason.slice(0, 300),
+    })),
+    unfixable: plan.unfixable.slice(0, SHOWN_LISTED).map((item) => ({
+      kind: item.kind,
+      ...(item.path === undefined ? {} : { path: item.path.slice(0, 1024) }),
+      ...(item.key === undefined ? {} : { key: item.key }),
+      reason: item.reason.slice(0, 300),
+    })),
+    notes: plan.notes.slice(0, 10).map((note) => note.slice(0, 400)),
+    counts: {
+      filesChanged: plan.files.length,
+      filesCreated: plan.files.filter(({ action }) => action === 'create').length,
+      filesOmitted: plan.files.length - shownFiles.length,
+      keysAdded: plan.counts.keysAdded,
+      keysReplaced: plan.counts.keysReplaced,
+      keysOverridden: plan.counts.keysOverridden,
+      keysSkipped: plan.skipped.length,
+      skippedOmitted: Math.max(0, plan.skipped.length - SHOWN_LISTED),
+      bomsAdded: plan.counts.bomsAdded,
+      quotesFixed: plan.counts.quotesFixed,
+      keysCopied: plan.counts.keysCopied,
+      unfixable: plan.unfixable.length,
+      unfixableOmitted: Math.max(0, plan.unfixable.length - SHOWN_LISTED),
+    },
+  });
+  let data = build(budget);
+  for (let round = 0; round < 5 && JSON.stringify(data).length > DATA_BUDGET_BYTES; round += 1) {
+    budget = Math.floor(budget / 2);
+    data = build(budget);
+  }
+  return localisationWriteDataSchema.parse(data);
 }
 
 function inlineDiagnostics(diagnostics: readonly Diagnostic[]): Diagnostic[] {
@@ -85,7 +161,7 @@ export async function previewLocalisationWrite(
   const plan = await computeLocalisationPlan(engine, input, context);
   const result = resultFor(
     context.workspaceId,
-    plan.data,
+    summarizePlan(input.mode, plan, false),
     plan.files.map(({ path }) => path),
     'preview',
   );
@@ -108,8 +184,8 @@ export async function prepareLocalisationWrite(
   | { transaction: TransactionManifest; recipe: LocalisationRecipe }
 > {
   await context.progress?.(0, 3, "Reading the mod's localisation");
-  const plan = await computeLocalisationPlan(engine, input, context, true);
-  const { data } = plan;
+  const plan = await computeLocalisationPlan(engine, input, context);
+  const data = summarizePlan(input.mode, plan, true);
   const paths = plan.files.map(({ path }) => path);
   if (plan.files.length === 0)
     return {

@@ -1,1 +1,0 @@
-- `hoi4.localisation_write` now plans on the Rust engine (`localisation_write.plan`): the engine reads the localisation of the mod and the layers below it, edits line by line, and builds the diff and the answer. Input and output stay the same. The tool now needs the engine binary for every call. A UTF-16 file with an unpaired surrogate is now reported as unclear encoding.
