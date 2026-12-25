@@ -175,7 +175,20 @@ fn reads_scanned_files_by_path_and_refuses_a_stale_one() {
 fn answers_the_registered_operations() {
     let mut registry = Registry::new();
     hoi4_map::register(&mut registry);
-    assert_eq!(registry.names(), ["map.add_landmass", "map.index", "map.validate", "tool.map_inspect"]);
+    assert_eq!(
+        registry.names(),
+        [
+            "map.add_landmass",
+            "map.allocate",
+            "map.border_quality",
+            "map.index",
+            "map.natural_lands",
+            "map.plan_operations",
+            "map.territory_quality",
+            "map.validate",
+            "tool.map_inspect"
+        ]
+    );
     let files = map_files();
     let (body, payload) = request(&files);
     let answer = validated(&registry, &body, &payload);
