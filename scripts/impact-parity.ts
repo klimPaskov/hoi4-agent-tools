@@ -113,7 +113,8 @@ function record(tally: Tally, label: string, expected: unknown, actual: unknown)
   tally.compared += 1;
   if (canonicalJson(comparable(expected)) === canonicalJson(comparable(actual))) return;
   tally.differing += 1;
-  if (tally.examples.length < 3) tally.examples.push({ label, typescript: expected, engine: actual });
+  if (tally.examples.length < 3)
+    tally.examples.push({ label, typescript: expected, engine: actual });
 }
 
 async function settle<T>(call: () => Promise<T>): Promise<{ ok: T } | { error: unknown }> {
@@ -135,7 +136,7 @@ function watchEngineMemory(): { stop: () => number } {
       [
         '-NoProfile',
         '-Command',
-        "(Get-Process -Name hoi4-engine -ErrorAction SilentlyContinue | Measure-Object -Property PrivateMemorySize64 -Maximum).Maximum",
+        '(Get-Process -Name hoi4-engine -ErrorAction SilentlyContinue | Measure-Object -Property PrivateMemorySize64 -Maximum).Maximum',
       ],
       (error, stdout) => {
         const bytes = Number(stdout.trim());
@@ -212,7 +213,13 @@ try {
     }
     const memory = watchEngineMemory();
     for (const sample of samples.slice(0, sampleCount)) {
-      const input = { workspaceId: 'parity', symbols: [sample], changedFiles: [], scenarioSuites: [], refresh: false };
+      const input = {
+        workspaceId: 'parity',
+        symbols: [sample],
+        changedFiles: [],
+        scenarioSuites: [],
+        refresh: false,
+      };
       let started = performance.now();
       const expected = await settle(() => impact.inspectOnNode(input));
       tallies.impact.nodeMs += performance.now() - started;
@@ -225,12 +232,15 @@ try {
     for (const [label, input] of [
       ['unknown symbol', { symbols: [{ kind: 'focus' as const, id: 'parity_missing_focus' }] }],
       ['unknown changed file', { symbols: [], changedFiles: ['mod:common/missing_parity.txt'] }],
-      [
-        'stale revision',
-        { symbols: [samples[0]!], expectedRevision: 'f'.repeat(64) },
-      ],
+      ['stale revision', { symbols: [samples[0]!], expectedRevision: 'f'.repeat(64) }],
     ] as const) {
-      const request = { workspaceId: 'parity', changedFiles: [], scenarioSuites: [], refresh: false, ...input };
+      const request = {
+        workspaceId: 'parity',
+        changedFiles: [],
+        scenarioSuites: [],
+        refresh: false,
+        ...input,
+      };
       const expected = await settle(() => impact.inspectOnNode(request));
       const actual = await settle(() => impact.inspect(request));
       record(tallies.impactErrors, label, expected, actual);
@@ -287,8 +297,18 @@ try {
         refresh: false,
         test: {
           id: `parity-${id}`,
-          scenario: { schemaVersion: '1.0' as const, id: 'parity', state: { political_power: 100 } },
-          steps: [{ kind: 'effect' as const, source: { kind: 'scripted_effect' as const, id }, repeat: 1 }],
+          scenario: {
+            schemaVersion: '1.0' as const,
+            id: 'parity',
+            state: { political_power: 100 },
+          },
+          steps: [
+            {
+              kind: 'effect' as const,
+              source: { kind: 'scripted_effect' as const, id },
+              repeat: 1,
+            },
+          ],
           assertions: [
             {
               id: 'pp',
