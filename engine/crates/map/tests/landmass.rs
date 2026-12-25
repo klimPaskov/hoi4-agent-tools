@@ -278,6 +278,35 @@ fn refusal(result: Result<Answer, Value>) -> String {
 
 const CENTER: (f64, f64) = (0.70, 0.5);
 
+/// The island's province terrain, by name, at a latitude of the desert belt.
+fn island_terrain(look: &str) -> BTreeMap<String, usize> {
+    let base = world();
+    let mut operation = operation(&island_geography((0.70, 0.31), 0.08), 1);
+    operation["look"] = json!(look);
+    operation["provinces"] = json!({ "landProvincePixels": 150 });
+    let answer = run(&base, operation).unwrap();
+    let index = MapIndex::build(after(&base, &answer), SourceRoots::default()).unwrap();
+    let last = base_last_id(&base);
+    let mut counts = BTreeMap::new();
+    for definition in index.definitions.iter().filter(|d| d.id > last && d.kind == "land") {
+        *counts.entry(definition.terrain.clone()).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn base_last_id(base: &[ScannedFile]) -> i64 {
+    MapIndex::build(base.to_vec(), SourceRoots::default()).unwrap().definitions.iter().map(|d| d.id).max().unwrap()
+}
+
+#[test]
+fn a_temperate_island_is_not_desert_and_an_arid_one_is() {
+    let fertile = island_terrain("fertile");
+    assert!(!fertile.contains_key("desert"), "{fertile:?}");
+    assert!(["plains", "forest", "jungle"].iter().filter(|&&kind| fertile.contains_key(kind)).count() >= 2, "{fertile:?}");
+    let arid = island_terrain("arid");
+    assert!(arid.contains_key("desert"), "{arid:?}");
+}
+
 #[test]
 fn adds_an_island_without_new_errors_or_region_changes() {
     let base = world();
