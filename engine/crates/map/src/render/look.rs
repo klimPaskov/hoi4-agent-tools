@@ -1010,6 +1010,16 @@ fn optional<T>(label: &str, path: &Option<String>, missing: &mut Vec<String>, lo
 
 /// Renders the request to a PNG.
 pub fn render(request: &LookRequest) -> Result<(Vec<u8>, LookReport), String> {
+    let ids_bytes = fs::read(&request.ids_file).map_err(|e| format!("cannot read {}: {e}", request.ids_file))?;
+    let prov: Vec<i32> = ids_bytes.chunks_exact(4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    if ids_bytes.len() != prov.len() * 4 {
+        return Err(format!("the province ids hold {} bytes, not whole numbers", ids_bytes.len()));
+    }
+    render_ids(request, &prov)
+}
+
+/// [`render`] with the province ids already in memory; `ids_file` is not read.
+pub fn render_ids(request: &LookRequest, prov: &[i32]) -> Result<(Vec<u8>, LookReport), String> {
     let r = request.region;
     if r.width == 0 || r.height == 0 || request.out_width == 0 || request.out_height == 0 {
         return Err("the look render needs a box and an output size above zero".to_string());
@@ -1019,11 +1029,9 @@ pub fn render(request: &LookRequest) -> Result<(Vec<u8>, LookReport), String> {
     }
     let margin = i64::from(request.margin);
     let (gw, gh) = (r.width as usize + 2 * margin as usize, r.height as usize + 2 * margin as usize);
-    let ids_bytes = fs::read(&request.ids_file).map_err(|e| format!("cannot read {}: {e}", request.ids_file))?;
-    if ids_bytes.len() != gw * gh * 4 {
-        return Err(format!("the province ids hold {} bytes, expected {}", ids_bytes.len(), gw * gh * 4));
+    if prov.len() != gw * gh {
+        return Err(format!("the province ids hold {} bytes, expected {}", prov.len() * 4, gw * gh * 4));
     }
-    let prov: Vec<i32> = ids_bytes.chunks_exact(4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let max_id = request.provinces.iter().map(|p| p[0]).max().unwrap_or(0).max(0) as usize;
     let mut table: Vec<Option<[i64; 5]>> = vec![None; max_id + 1];
     for p in &request.provinces {
@@ -1142,7 +1150,7 @@ pub fn render(request: &LookRequest) -> Result<(Vec<u8>, LookReport), String> {
         margin,
         gw,
         gh,
-        prov,
+        prov: prov.to_vec(),
         kind,
         state,
         owner,

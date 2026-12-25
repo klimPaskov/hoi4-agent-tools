@@ -78,3 +78,4 @@ tests/unit/map-world-provinces.test.ts
 tests/unit/map-world-realms.test.ts
 tests/unit/map-world-seam.test.ts
 tests/unit/map-world-snow.test.ts
+tests/integration/map-parity.test.ts

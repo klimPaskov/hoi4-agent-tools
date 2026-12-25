@@ -11,6 +11,8 @@
 //!
 //! - `map.index`: the map index of the files in the request, as counts and records.
 //! - `map.validate`: the full validation of those files, with the stated-baseline fingerprint.
+//! - `map.plan_operations`: the plan of `hoi4.map_rewrite` operations on those files (changed
+//!   files, findings, blockers), writing nothing.
 //! - `map.add_landmass` (T4): an island with relief in open sea, as a rewrite plan ([`landmass`]).
 //!
 //! Both take the scanned files from the caller: `files` lists each file's display path, relative
@@ -27,16 +29,20 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub mod baseline;
+pub mod gameplay;
 pub mod landmass;
 pub mod model;
 pub mod ops;
 pub mod parse;
 pub mod positions;
 pub mod quality;
+pub mod references;
 pub mod relief;
 pub mod render;
 pub mod supply;
+pub mod tool;
 pub mod validate;
+pub mod world;
 pub mod write;
 
 use model::{MapError, MapIndex, SourceRoots};
@@ -101,6 +107,9 @@ struct MapRequest {
     /// `crossings`: only the crossing checks, every finding as reported (`validateCrossings`).
     #[serde(default)]
     only: Option<String>,
+    /// `map.plan_operations`: the operations of a rewrite request.
+    #[serde(default)]
+    operations: Vec<Value>,
 }
 
 pub(crate) fn invalid(message: impl Into<String>) -> MapError {
@@ -224,6 +233,38 @@ pub fn validate_op(request: &Value, payload: &[u8]) -> Result<Value, MapError> {
     Ok(answer)
 }
 
+/// `map.plan_operations`: `planMapOperations` on the request's files. Each changed file is named
+/// with the SHA-256 and size of its new bytes; a text file carries its text too.
+pub fn plan_operations_op(request: &Value, payload: &[u8]) -> Result<Value, MapError> {
+    let request = parse_request(request)?;
+    let (files, _) = files_of(&request, payload)?;
+    let index = MapIndex::build(files, request.source_roots.clone().unwrap_or_default())?;
+    let plan = write::plan::plan_map_operations(&index, &request.operations)?;
+    let changes: Vec<Value> = plan
+        .changes
+        .iter()
+        .map(|change| {
+            let content = change.content.as_deref();
+            let text = content.filter(|_| change.media_type.starts_with("text/")).map(String::from_utf8_lossy);
+            json!({
+                "relativePath": change.relative_path,
+                "mediaType": change.media_type,
+                "operationIds": change.operation_ids,
+                "sha256": content.map(hoi4_core::canonical::sha256_hex),
+                "size": content.map(<[u8]>::len),
+                "text": text,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "changes": changes,
+        "diagnostics": plan.diagnostics,
+        "blockers": plan.blockers,
+        "allocations": plan.allocations,
+        "expectedChangedBounds": plan.expected_changed_bounds,
+    }))
+}
+
 /// `map.validate` over the wire: the answer rides in the payload (`{format:'json'}` in the
 /// header), so a large finding list never meets the header limit.
 fn validate_response(request: &Value, payload: &[u8]) -> OpResponse {
@@ -244,8 +285,14 @@ fn respond(result: Result<Value, MapError>) -> OpResponse {
 pub fn register(registry: &mut Registry) {
     registry.add_fn("map.index", |_: &OpContext, request, payload| respond(index_op(request, payload)));
     registry.add_fn("map.validate", |_: &OpContext, request, payload| validate_response(request, payload));
+    registry.add_fn("map.plan_operations", |_: &OpContext, request, payload| match plan_operations_op(request, payload) {
+        Ok(answer) => OpResponse::ok_with_payload(json!({ "format": "json" }), serde_json::to_vec(&answer).unwrap_or_default()),
+        Err(error) => OpResponse { result: Err(error.to_json()), payload: Vec::new() },
+    });
     registry.add_fn("map.add_landmass", |_: &OpContext, request, payload| match landmass::add_landmass_op(request, payload) {
         Ok((header, bytes)) => OpResponse::ok_with_payload(header, bytes),
         Err(error) => OpResponse { result: Err(error.to_json()), payload: Vec::new() },
     });
+    quality::register(registry);
+    tool::register(registry);
 }

@@ -476,7 +476,11 @@ fn refuses_the_province_id_limit() {
 #[test]
 fn refuses_what_the_relief_cannot_represent() {
     let mut op = operation(&island_geography(CENTER, 0.08), 1);
-    op["geography"]["straits"] = json!([{ "id": "gap" }]);
+    // The caller sends resolved features, so the strait is a whole one.
+    op["geography"]["straits"] = json!([{
+        "id": "gap", "kind": "strait", "tags": [], "between": [{ "type": "land", "id": "a" }, { "type": "land", "id": "b" }],
+        "ends": "declared", "rule": "open", "width": 0.01
+    }]);
     assert_eq!(refusal(run(&world(), op)), "MAP_LANDMASS_UNREPRESENTABLE");
     // A lake on the island's coast.
     let mut geography = island_geography(CENTER, 0.08);

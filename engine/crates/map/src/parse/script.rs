@@ -94,16 +94,31 @@ pub fn scalar_list<'b>(block: Option<&'b Block<'_>>) -> Vec<&'b str> {
     block.map_or_else(Vec::new, |b| b.scalars().map(|s| s.value.as_ref()).collect())
 }
 
-/// The keys of a localisation file (`language:key`) and its findings, as `parseLocalisation`
-/// gives them.
-pub fn localisation(bytes: &[u8], path: &str) -> (Vec<String>, Vec<Diagnostic>) {
+/// One entry of a localisation file, as `parseLocalisation` gives it.
+#[derive(Clone, Debug)]
+pub struct LocalisationValue {
+    pub language: String,
+    pub key: String,
+    pub value: String,
+    pub line: u32,
+}
+
+/// The entries of a localisation file and its findings, as `parseLocalisation` gives them.
+pub fn localisation_entries(bytes: &[u8], path: &str) -> (Vec<LocalisationValue>, Vec<Diagnostic>) {
     let bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
     let (text, _) = reader::decode(bytes);
     let parsed = reader::parse_localisation_detailed(&text, bytes.len(), bom);
     let positions = Positions::new(&text);
-    let keys = parsed.entries.iter().map(|e| format!("{}:{}", e.language, e.key)).collect();
     let diagnostics = parsed.diagnostics.retained().iter().map(|d| convert(&positions, path, d)).collect();
-    (keys, diagnostics)
+    let entries = parsed.entries.into_iter().map(|e| LocalisationValue { language: e.language, key: e.key, value: e.value, line: e.line }).collect();
+    (entries, diagnostics)
+}
+
+/// The keys of a localisation file (`language:key`) and its findings, as `parseLocalisation`
+/// gives them.
+pub fn localisation(bytes: &[u8], path: &str) -> (Vec<String>, Vec<Diagnostic>) {
+    let (entries, diagnostics) = localisation_entries(bytes, path);
+    (entries.iter().map(|e| format!("{}:{}", e.language, e.key)).collect(), diagnostics)
 }
 
 /// A diagnostic with an optional location and details.
