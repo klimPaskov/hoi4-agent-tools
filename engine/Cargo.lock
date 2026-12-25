@@ -316,6 +316,7 @@ dependencies = [
  "hoi4-engine",
  "hoi4-focus-layout",
  "hoi4-preview",
+ "hoi4-script-write",
  "hoi4-syntax",
  "hoi4-txn",
  "serde",

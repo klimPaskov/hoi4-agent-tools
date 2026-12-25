@@ -15,6 +15,7 @@ Sources this crate adapts, one row per adapted file (ADR 0091). All sources are 
 | `src/lint.rs`                         | `focus/lint.ts`                                                                     | b55a8aad |
 | `src/compiler.rs`                     | `focus/compiler.ts`                                                                 | b55a8aad |
 | `src/drift.rs`                        | `focus/drift.ts`                                                                    | b55a8aad |
+| `src/source_update.rs`                | `focus/source-update.ts`                                                            | b55a8aad |
 | `src/scenario.rs`                     | `focus/scenario.ts`                                                                 | b55a8aad |
 | `src/engine_layout.rs`                | `focus/engine-layout.ts`                                                            | b55a8aad |
 | `src/tool/support.rs`                 | `focus/tool-support.ts`, `core/domain-scan-patterns.ts` (`focusDomainScanPatterns`) | b55a8aad |
@@ -24,4 +25,4 @@ Sources this crate adapts, one row per adapted file (ADR 0091). All sources are 
 | `src/quality/*.rs`                    | `focus/quality/*.ts` (all but `schematic.ts` and `inline-images.ts`)                | b55a8aad |
 | `data/focus-quality-calibration.json` | `focus/quality/focus-quality-calibration.json` (byte-identical copy)                | b55a8aad |
 
-Not yet ported: `compact.ts`, `source-update.ts`, icon decoding of `presentation.ts`, `render.ts`, `continuous-render.ts`, `game-render.ts`, `game-view-output.ts`, `job-operations.ts`, `service.ts`, the render and rewrite parts of `tool-operations.ts`, `quality/schematic.ts`, `quality/inline-images.ts`.
+Not yet ported: `compact.ts`, icon decoding of `presentation.ts`, `render.ts`, `continuous-render.ts`, `game-render.ts`, `game-view-output.ts`, `job-operations.ts`, `service.ts`, the render and rewrite parts of `tool-operations.ts`, `quality/schematic.ts`, `quality/inline-images.ts`.

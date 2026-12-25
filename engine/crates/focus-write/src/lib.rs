@@ -19,6 +19,7 @@ pub mod native_effects;
 pub mod planning;
 pub mod quality;
 pub mod scenario;
+pub mod source_update;
 pub mod tool;
 
 use hoi4_core::ops::Registry;
