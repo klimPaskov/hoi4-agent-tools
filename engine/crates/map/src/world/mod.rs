@@ -8,12 +8,11 @@
 //! [`drainage`], `world-realms.ts` is [`realms`], `world-partition.ts` is [`partition_spec`],
 //! `world-outputs.ts` is [`outputs`], `world-preview.ts` is [`preview`], `world-preview-style.ts`
 //! is [`preview_style`], `partition*.ts` is [`partition`], `geography/` is [`geography`], and
-//! `world.ts` is [`spec`] (its types) and [`generate`] (its code).
+//! `world.ts` is [`spec`] (its types); its code is not written yet.
 
 pub mod drainage;
 pub mod edge;
 pub mod external_stub;
-pub mod generate;
 pub mod geography;
 pub mod outputs;
 pub mod partition;

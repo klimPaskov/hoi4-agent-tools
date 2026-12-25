@@ -5,8 +5,9 @@
 //! (ported first, for relief) and are re-exported here under their TS-faithful snake_case names, so
 //! callers name `world::geography::ResolvedGeography`, `RasterGrid`, `scan_area_strip` and so on.
 
+// `preview.rs` is not declared: the overlay and report of `preview.ts` are only half written and
+// only `create_world` needs them.
 pub mod preparation;
-pub mod preview;
 pub mod resolve;
 pub mod schema;
 

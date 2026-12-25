@@ -22,8 +22,15 @@ use crate::relief::geography::{GeoPoint, ResolvedGeography, ResolvedPolyline};
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum ResolvedStraitEnd {
     #[serde(rename_all = "camelCase")]
-    Point { x: f64, y: f64, #[serde(default)] land_id: Option<String> },
-    Land { id: String },
+    Point {
+        x: f64,
+        y: f64,
+        #[serde(default)]
+        land_id: Option<String>,
+    },
+    Land {
+        id: String,
+    },
 }
 
 /// `ResolvedStrait.rule` and `AdjacencyRule.access`.

@@ -20,10 +20,7 @@ pub const FACT_GRID_WIDTH: usize = 1_024;
 /// `factGrid`: `Math.round` is round-half-up.
 pub fn fact_grid(width: usize, height: usize) -> RasterGrid {
     let scale = f64::min(1.0, FACT_GRID_WIDTH as f64 / width as f64);
-    RasterGrid {
-        width: usize::max(1, (width as f64 * scale + 0.5).floor() as usize),
-        height: usize::max(1, (height as f64 * scale + 0.5).floor() as usize),
-    }
+    RasterGrid { width: usize::max(1, (width as f64 * scale + 0.5).floor() as usize), height: usize::max(1, (height as f64 * scale + 0.5).floor() as usize) }
 }
 
 /// `paintAreas`: each cell holds the 1-based position of the last area that covers it (0 for
@@ -280,12 +277,7 @@ pub fn province_features(geography: &GameplayGeography, view: &ProvinceRasterVie
     let seas = province_modes(view, &sea_raster, grid, 3, Some(&is_sea), 0.0);
     let not_land = |province: usize| kind[province] != LAND;
     let lakes = province_modes(view, &lake_raster, grid, 3, Some(&not_land), 0.5);
-    let mut out = ProvinceFeatures {
-        land: vec![-1; view.count],
-        region: vec![-1; view.count],
-        sea: vec![-1; view.count],
-        lake: vec![-1; view.count],
-    };
+    let mut out = ProvinceFeatures { land: vec![-1; view.count], region: vec![-1; view.count], sea: vec![-1; view.count], lake: vec![-1; view.count] };
     for province in 0..view.count {
         if lands[province] > 0 {
             out.land[province] = lands[province] - 1;
