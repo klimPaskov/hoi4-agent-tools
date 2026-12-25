@@ -61,7 +61,6 @@ function collectRecruits(entries: readonly SourceEntry[], cutoff: number, found:
       if (key === 'recruit_character') found.characters.push(entry.value.value);
       continue;
     }
-    if (entry.value.type !== 'block') continue;
     const dated = dateKey(key);
     if (dated !== undefined && dated > cutoff) continue;
     if (key === 'create_country_leader') {
