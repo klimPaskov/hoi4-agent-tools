@@ -193,7 +193,8 @@ function differences(left: unknown, right: unknown, at: string, found: string[])
       differences(left[key], right[key], `${at}.${key}`, found);
     return;
   }
-  const show = (value: unknown) => (JSON.stringify(value) ?? 'absent').slice(0, 200);
+  const show = (value: unknown) =>
+    (value === undefined ? 'absent' : JSON.stringify(value)).slice(0, 200);
   found.push(`${at}: typescript ${show(left)} engine ${show(right)}`);
 }
 
@@ -319,7 +320,8 @@ describe('GUI parity between TypeScript and the engine', () => {
           console.log(`PARITY source_graph ${label} not built`);
           continue;
         }
-        const limits = maximum === undefined ? {} : { maximumLocalisationCandidates: maximum };
+        const limits: { maximumLocalisationCandidates?: number } =
+          maximum === undefined ? {} : { maximumLocalisationCandidates: maximum };
         const typescript = await outcome(async () =>
           Promise.resolve(buildGuiSourceGraph(files, undefined, keys, limits)),
         );
