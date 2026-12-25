@@ -916,7 +916,7 @@ fn an_unconditional_modifier_has_the_always_condition_and_infinite_text_is_not_a
 }
 
 // ---------------------------------------------------------------------------------------------
-// Scripted triggers inside a scope change.
+// Scripted triggers inside a scope change, and temporary variables of one evaluation.
 
 fn option_with_modifiers(modifiers: &str) -> SourceInput {
     inline(&format!("country_event = {{ id = t.1 option = {{ name = t.1.a ai_chance = {{ base = 10 {modifiers} }} }} }}"))
@@ -939,4 +939,29 @@ fn a_scripted_trigger_inside_a_scope_change_reads_the_facts_of_that_scope() {
     let without_owner = json!([{ "id": "none", "state": {}, "scopes": { "FROM": { "id": "target", "state": {} } } }]);
     let analyses = analyse_files(vec![triggers], AdapterId::EventOptionAiChance, source(), without_owner, &[], None);
     assert!(analyses[0].unresolved.iter().any(|item| item.message.contains("OWNER")), "{:?}", analyses[0].unresolved);
+}
+
+#[test]
+fn a_temporary_variable_lives_for_one_evaluation() {
+    let compared =
+        "modifier = { factor = 2 FROM = { set_temp_variable = { example_theirs = num_divisions } } check_variable = { num_divisions > example_theirs } }";
+    let divisions = |mine: u32, theirs: u32| {
+        json!([{ "id": "d", "state": { "variable.num_divisions": mine }, "scopes": {
+            "FROM": { "id": "other", "state": { "variable.num_divisions": theirs } },
+        } }])
+    };
+    for (mine, theirs, weight) in [(30, 20, 20.0), (10, 20, 10.0)] {
+        let analyses = analyse(AdapterId::EventOptionAiChance, option_with_modifiers(compared), divisions(mine, theirs));
+        assert_eq!(raw_values(&analyses[0]), vec![Some(weight)], "{mine} against {theirs}");
+    }
+    let names_the_variable = |modifiers: &str| {
+        let analyses = analyse(AdapterId::EventOptionAiChance, option_with_modifiers(modifiers), divisions(30, 20));
+        assert!(analyses[0].unresolved.iter().any(|item| item.message.contains("example_theirs")), "{:?}", analyses[0].unresolved);
+    };
+    // Read before the assignment, assigned from an undeclared fact, and set by an earlier modifier.
+    names_the_variable("modifier = { factor = 2 check_variable = { num_divisions > example_theirs } set_temp_variable = { example_theirs = 1 } }");
+    names_the_variable("modifier = { factor = 2 set_temp_variable = { example_theirs = undeclared } check_variable = { num_divisions > example_theirs } }");
+    names_the_variable(
+        "modifier = { factor = 1 set_temp_variable = { example_theirs = 1 } } modifier = { factor = 2 check_variable = { num_divisions > example_theirs } }",
+    );
 }

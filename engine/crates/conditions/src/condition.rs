@@ -37,6 +37,7 @@
 //!   the probability analyzer.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use hoi4_engine::symbol_index::reader::{Assignment, Block, Entry, Scalar, Value as Node, is_js_space};
@@ -512,6 +513,10 @@ fn invert(value: TriState) -> TriState {
 // The evaluator
 // ---------------------------------------------------------------------------------------------
 
+/// The temporary variables one evaluation has set, in every scope it visited. `None` is a variable
+/// assigned from something the scenario does not give.
+type Temporaries = HashMap<String, Option<f64>>;
+
 struct Env<'e, 's, 'd> {
     scenario: &'s Scenario,
     subject: &'e ConditionSubject<'d>,
@@ -519,6 +524,7 @@ struct Env<'e, 's, 'd> {
     stack: &'e [String],
     /// The syntax tree being walked is a copy that has no path in the subject's document.
     detached: bool,
+    temporaries: &'e RefCell<Temporaries>,
 }
 
 impl<'s> Env<'_, 's, '_> {
@@ -575,7 +581,37 @@ impl<'s> Env<'_, 's, '_> {
     }
 
     fn number(&self, expression: &str, context: &ScopeContext<'s>) -> Option<f64> {
+        if let Some(value) = self.temporaries.borrow().get(expression) {
+            return *value;
+        }
         number_value(expression, self.scenario, context, self.definitions, self.path(), &mut HashSet::new())
+    }
+
+    /// Runs a temporary-variable effect written inside a trigger block: `{ name = value }` or
+    /// `{ var = name value = value }`. An operation that is not modelled, or an operand that is not
+    /// known, leaves the variable unknown, so a later read reports it instead of using a stale value.
+    fn assign_temporary(&self, key: &str, block: &Block<'_>, context: &ScopeContext<'s>) -> TriggerEvaluation {
+        let short = block.assignments().find(|a| !["var", "value", "tooltip"].contains(&a.key.value.as_ref()));
+        let name = block.first_scalar("var").map(|s| s.value.to_string()).or_else(|| short.map(|a| a.key.value.to_string()));
+        let Some(name) = name else {
+            return TriggerEvaluation::of(true);
+        };
+        let operand = block.first_scalar("value").map(|s| s.value.to_string()).or_else(|| match short.map(|a| &a.value) {
+            Some(Node::Scalar(scalar)) => Some(scalar.value.to_string()),
+            _ => None,
+        });
+        let operand = operand.and_then(|text| self.number(&text, context));
+        let current = self.temporaries.borrow().get(&name).copied().flatten();
+        let value = match key {
+            "set_temp_variable" => operand,
+            "add_to_temp_variable" => current.zip(operand).map(|(left, right)| left + right),
+            "subtract_from_temp_variable" => current.zip(operand).map(|(left, right)| left - right),
+            "multiply_temp_variable" => current.zip(operand).map(|(left, right)| left * right),
+            "divide_temp_variable" => current.zip(operand).filter(|(_, right)| *right != 0.0).map(|(left, right)| left / right),
+            _ => None,
+        };
+        self.temporaries.borrow_mut().insert(name, value);
+        TriggerEvaluation::of(true)
     }
 
     fn state_value(&self, key: &str, context: &ScopeContext<'s>) -> Option<&'s ScenarioValue> {
@@ -595,6 +631,13 @@ impl<'s> Env<'_, 's, '_> {
         let left = self.number(&variable, context);
         let right = self.number(&target, context);
         let (Some(left), Some(right)) = (left, right) else {
+            let unknown = {
+                let temporaries = self.temporaries.borrow();
+                [&variable, &target].into_iter().find(|name| temporaries.get(name.as_str()) == Some(&None)).cloned()
+            };
+            if let Some(name) = unknown {
+                return self.unresolved(assignment, &format!("Temporary variable {name} was assigned from a value the scenario does not give"), None);
+            }
             let declared_constant = |text: &str| text.starts_with('@') || text.starts_with("constant:");
             let input = if left.is_none() && !declared_constant(&variable) {
                 Some(format!("variable.{variable}"))
@@ -672,7 +715,7 @@ fn evaluate_helper<'s, 'd>(
     let subject = ConditionSubject::owned(env.subject.id, Some(helper.document), chain);
     let mut stack = env.stack.to_vec();
     stack.push(key.to_string());
-    let inner = Env { scenario: env.scenario, subject: &subject, definitions: env.definitions, stack: &stack, detached };
+    let inner = Env { scenario: env.scenario, subject: &subject, definitions: env.definitions, stack: &stack, detached, temporaries: env.temporaries };
     let mut evaluated = eval_entries(&inner, entries, false, context);
     let mut helpers = vec![provenance];
     helpers.extend(evaluated.helper_provenance.take().unwrap_or_default());
@@ -760,6 +803,19 @@ fn eval_block_assignment<'s>(env: &Env<'_, 's, '_>, assignment: &Assignment<'_>,
     }
     if key == "check_variable" {
         return env.evaluate_check_variable(block, assignment, context);
+    }
+    if matches!(
+        key,
+        "set_temp_variable"
+            | "add_to_temp_variable"
+            | "subtract_from_temp_variable"
+            | "multiply_temp_variable"
+            | "divide_temp_variable"
+            | "modulo_temp_variable"
+            | "clamp_temp_variable"
+            | "round_temp_variable"
+    ) {
+        return env.assign_temporary(key, block, context);
     }
     if key == "is_in_array" || key == "is_variable_in_array" {
         let (Some(array_id), Some(declared_value)) = (block.first_scalar("array"), block.first_scalar("value")) else {
@@ -1000,7 +1056,8 @@ fn evaluate_block_with<'s, 'd>(
     let Some(block) = block else {
         return TriggerEvaluation::plain(TriState::True);
     };
-    let env = Env { scenario, subject, definitions, stack: helper_stack, detached };
+    let temporaries = RefCell::new(Temporaries::new());
+    let env = Env { scenario, subject, definitions, stack: helper_stack, detached, temporaries: &temporaries };
     let root;
     let context = match scope_context {
         Some(context) => context,
