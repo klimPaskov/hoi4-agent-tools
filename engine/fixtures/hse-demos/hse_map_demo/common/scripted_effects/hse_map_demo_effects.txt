@@ -1,0 +1,13 @@
+# Try it with this line in the console of the game: effect hse_map_demo_raise = yes
+# Lets an island rise out of the water at Cyprus, a little every hour. Plain script, no extender needed.
+hse_map_demo_raise = {
+	destroy_entity = 990100
+	create_entity = {
+		entity = hse_demo_island_entity
+		id = 990100
+		state = 183
+		z = -6
+		scale = 14
+	}
+	country_event = { id = hse_map_demo.1 hours = 1 }
+}

@@ -1,0 +1,11 @@
+# Shows the message once to a player. Needs the event targets hse_demo_taker, hse_demo_loser, hse_demo_state.
+hse_demo_tell_player = {
+	if = {
+		limit = {
+			is_ai = no
+			NOT = { has_country_flag = hse_demo_told }
+		}
+		set_country_flag = hse_demo_told
+		country_event = { id = hse_demo.2 }
+	}
+}

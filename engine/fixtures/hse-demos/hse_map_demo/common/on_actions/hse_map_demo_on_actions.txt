@@ -1,0 +1,12 @@
+on_actions = {
+	on_startup = {
+		effect = {
+			# Oberbayern, the land around Munich, is closed for every army.
+			52 = { set_state_flag = hse_closed }
+		}
+	}
+	# Every province that changes hands. The log shows whether an army stops at a closed state.
+	hse_on_province_captured = {
+		effect = { log = "HSE map demo: captured" }
+	}
+}
