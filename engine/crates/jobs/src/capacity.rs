@@ -72,7 +72,8 @@ impl CapacityLease {
             return Err(JobError::new("REQUEST_LEASE_OWNER_INVALID", "Capacity can only transfer to another live process"));
         }
         let next = self.slot.join(format!("{pid}-{}.lease", uuid_tail()));
-        let renamed = retry_windows_sharing(self.options.clock.as_ref(), &self.cancel, self.options.windows, DEFAULT_SHARING_ATTEMPTS, || fs::rename(&self.owner, &next));
+        let renamed =
+            retry_windows_sharing(self.options.clock.as_ref(), &self.cancel, self.options.windows, DEFAULT_SHARING_ATTEMPTS, || fs::rename(&self.owner, &next));
         match renamed {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -186,7 +187,10 @@ impl SharedRequestCapacity {
                             let since = *pending_since[index].get_or_insert_with(|| clock.now_ms());
                             if clock.now_ms() - since >= self.options.delete_pending_limit_ms {
                                 let code = if error.kind() == io::ErrorKind::PermissionDenied { "EPERM" } else { "EBUSY" };
-                                return Err(JobError::new("REQUEST_CAPACITY_UNAVAILABLE", format!("An execution capacity slot stayed unavailable ({code}) beyond its admission window")));
+                                return Err(JobError::new(
+                                    "REQUEST_CAPACITY_UNAVAILABLE",
+                                    format!("An execution capacity slot stayed unavailable ({code}) beyond its admission window"),
+                                ));
                             }
                             self.reap(&slot)?;
                             continue;
@@ -200,7 +204,8 @@ impl SharedRequestCapacity {
                     }
                 }
                 let owner = slot.join(&lease_name);
-                let written = retry_windows_sharing(clock.as_ref(), cancel, self.options.windows, DEFAULT_SHARING_ATTEMPTS, || create_new_private(&owner, b"").map(drop));
+                let written =
+                    retry_windows_sharing(clock.as_ref(), cancel, self.options.windows, DEFAULT_SHARING_ATTEMPTS, || create_new_private(&owner, b"").map(drop));
                 if let Err(error) = written {
                     // A competing stale-owner cleanup can remove an empty slot before our owner
                     // file is published. No work starts until the owner exists.
@@ -210,14 +215,8 @@ impl SharedRequestCapacity {
                     let _ = fs::remove_dir(&slot);
                     return Err(JobError::io("the capacity lease cannot be written", &error));
                 }
-                let mut lease = CapacityLease {
-                    slot: slot.clone(),
-                    owner,
-                    transferred_pid: None,
-                    available: true,
-                    options: self.options.clone(),
-                    cancel: cancel.clone(),
-                };
+                let mut lease =
+                    CapacityLease { slot: slot.clone(), owner, transferred_pid: None, available: true, options: self.options.clone(), cancel: cancel.clone() };
                 let outcome = match cancel.check() {
                     Ok(()) => action(&mut lease),
                     Err(error) => Err(error),
@@ -244,7 +243,8 @@ impl SharedRequestCapacity {
         if lease.transferred_pid.is_some_and(|pid| process_state(pid) != ProcessState::Dead) {
             return;
         }
-        let _ = retry_windows_sharing(self.options.clock.as_ref(), &lease.cancel, self.options.windows, DEFAULT_SHARING_ATTEMPTS, || fs::remove_file(&lease.owner));
+        let _ =
+            retry_windows_sharing(self.options.clock.as_ref(), &lease.cancel, self.options.windows, DEFAULT_SHARING_ATTEMPTS, || fs::remove_file(&lease.owner));
         let _ = fs::remove_dir(&lease.slot);
     }
 
@@ -268,7 +268,8 @@ impl SharedRequestCapacity {
             Err(_) => return Ok(()),
         };
         if owners.is_empty() {
-            let modified = metadata.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |elapsed| elapsed.as_millis() as i64);
+            let modified =
+                metadata.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |elapsed| elapsed.as_millis() as i64);
             if self.options.clock.now_ms() - modified < EMPTY_SLOT_GRACE_MS {
                 return Ok(());
             }
@@ -479,7 +480,8 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "LAUNCH_FAILED");
         // The child still runs, so its slot stays held under its own pid.
-        let held = fs::read_dir(host_pool(dir.path()).join("0")).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let held =
+            fs::read_dir(host_pool(dir.path()).join("0")).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
         assert_eq!(held.len(), 1);
         assert!(held[0].starts_with(&format!("{pid}-")));
         let _ = child.kill();
@@ -494,7 +496,8 @@ mod tests {
         let dir = state();
         let clock = FakeClock::new(1_000, 10_000);
         let options = CapacityOptions { clock: clock.clone(), windows: true, delete_pending_limit_ms: 60_000, ..CapacityOptions::default() };
-        let capacity = SharedRequestCapacity::new(Some(dir.path().to_path_buf()), 1, options).with_make_directory(|_| Err(io::Error::from(io::ErrorKind::PermissionDenied)));
+        let capacity = SharedRequestCapacity::new(Some(dir.path().to_path_buf()), 1, options)
+            .with_make_directory(|_| Err(io::Error::from(io::ErrorKind::PermissionDenied)));
         let ran = AtomicUsize::new(0);
         let error = capacity
             .run(&CancelToken::new(), |_| {

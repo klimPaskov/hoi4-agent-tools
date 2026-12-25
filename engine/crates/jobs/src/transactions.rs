@@ -71,7 +71,13 @@ pub struct ExecuteHooks<'a> {
 /// The rewrite engine as the job code sees it.
 pub trait TransactionPort: Send + Sync {
     /// Applies a planned transaction (`executePlannedTransaction`).
-    fn execute_planned(&self, transaction: &TransactionInfo, principal: Option<&str>, cancel: &CancelToken, hooks: &mut ExecuteHooks<'_>) -> JobResult<TransactionExecution>;
+    fn execute_planned(
+        &self,
+        transaction: &TransactionInfo,
+        principal: Option<&str>,
+        cancel: &CancelToken,
+        hooks: &mut ExecuteHooks<'_>,
+    ) -> JobResult<TransactionExecution>;
     /// The stable state of a transaction after recovery (`recoverTransaction`).
     fn recover(&self, workspace_id: &str, transaction_id: &str, principal: Option<&str>, cancel: &CancelToken) -> JobResult<TransactionInfo>;
 }
@@ -86,8 +92,10 @@ pub struct EarlyAnswer<'a> {
 
 /// The default result of a rewrite job.
 pub fn default_write_result(execution: &TransactionExecution, reconciled: bool) -> JobOutput {
-    let artifacts: Vec<Value> = execution.artifacts.iter().chain(&execution.transaction.execution_artifacts).chain(&execution.transaction.artifacts).cloned().collect();
-    let changed: Vec<Value> = if execution.outcome == "applied" { execution.transaction.changed_files.iter().map(|path| json!(path)).collect() } else { Vec::new() };
+    let artifacts: Vec<Value> =
+        execution.artifacts.iter().chain(&execution.transaction.execution_artifacts).chain(&execution.transaction.artifacts).cloned().collect();
+    let changed: Vec<Value> =
+        if execution.outcome == "applied" { execution.transaction.changed_files.iter().map(|path| json!(path)).collect() } else { Vec::new() };
     let mut result = Map::new();
     result.insert("execution".into(), json!(execution.outcome));
     result.insert("reconciled".into(), json!(reconciled));
@@ -133,14 +141,21 @@ pub fn failure_cause(error: Option<&JobError>, transaction: &TransactionInfo) ->
                 None => format!("{}: {}", error.code, error.message),
                 Some(code) => {
                     let message = inner.and_then(|inner| inner.get("message")).and_then(Value::as_str).unwrap_or(&error.message);
-                    let scan = if code.starts_with("SCAN_") { inner.and_then(|inner| inner.get("details")).and_then(Value::as_object).map(scan_limit_text).unwrap_or_default() } else { String::new() };
+                    let scan = if code.starts_with("SCAN_") {
+                        inner.and_then(|inner| inner.get("details")).and_then(Value::as_object).map(scan_limit_text).unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
                     format!("{code}: {message}{scan}")
                 }
             }
         }
         None => transaction.failure_text.clone().unwrap_or_default(),
     };
-    let text: Vec<String> = [transaction.blocking_diagnostic.clone().unwrap_or_default(), transaction.failed_check.clone().unwrap_or_default(), cause].into_iter().filter(|part| !part.is_empty()).collect();
+    let text: Vec<String> = [transaction.blocking_diagnostic.clone().unwrap_or_default(), transaction.failed_check.clone().unwrap_or_default(), cause]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
     if text.is_empty() {
         return String::new();
     }
@@ -184,7 +199,16 @@ impl<'a> JobTransactions<'a> {
         self.apply(&job, owner_token, transaction, principal, cancel, recipe, completion, early)
     }
 
-    pub fn reconcile(&self, workspace_id: &str, id: &str, owner_token: &str, principal: Option<&str>, cancel: &CancelToken, resume_planned: bool, completion: Option<JobWriteCompletion<'_>>) -> JobResult<JobRecord> {
+    pub fn reconcile(
+        &self,
+        workspace_id: &str,
+        id: &str,
+        owner_token: &str,
+        principal: Option<&str>,
+        cancel: &CancelToken,
+        resume_planned: bool,
+        completion: Option<JobWriteCompletion<'_>>,
+    ) -> JobResult<JobRecord> {
         let completion = completion.unwrap_or(&default_completion);
         let job = self.owned(workspace_id, id, owner_token, principal, cancel)?;
         let Some(binding) = &job.transaction else {
@@ -208,7 +232,13 @@ impl<'a> JobTransactions<'a> {
                     let patch = JobUpdate { status: Some(JobStatus::Cancelled), cancel_requested: Some(true), ..JobUpdate::default() };
                     return self.update_owned(&job, owner_token, principal, &patch);
                 }
-                self.fail(&job, owner_token, "JOB_REWRITE_NOT_APPLIED", "Execution stopped before source application; the plan was not replayed".into(), principal)
+                self.fail(
+                    &job,
+                    owner_token,
+                    "JOB_REWRITE_NOT_APPLIED",
+                    "Execution stopped before source application; the plan was not replayed".into(),
+                    principal,
+                )
             }
             TransactionState::RolledBack | TransactionState::Failed => {
                 let restored = transaction.rollback_applied;
@@ -240,7 +270,10 @@ impl<'a> JobTransactions<'a> {
     }
 
     fn assert_transaction(job: &JobRecord, transaction: &TransactionInfo) -> JobResult<()> {
-        if transaction.workspace_id != job.scope.workspace_id || transaction.principal != job.scope.principal || transaction.root_fingerprint != job.scope.root_fingerprint {
+        if transaction.workspace_id != job.scope.workspace_id
+            || transaction.principal != job.scope.principal
+            || transaction.root_fingerprint != job.scope.root_fingerprint
+        {
             return Err(JobError::new("JOB_TRANSACTION_SCOPE_MISMATCH", "The transaction does not belong to the authorized job scope"));
         }
         Ok(())
@@ -281,7 +314,11 @@ impl<'a> JobTransactions<'a> {
             store.update_owned(&scope, &job.id, owner_token, &patch, cancel)?;
             Ok(())
         };
-        let mut hooks = ExecuteHooks { before_apply: &mut before_apply, after_write: if early.is_some() { Some(&mut after_write) } else { None }, lock_wait_ms: early.map(|early| early.lock_wait_ms) };
+        let mut hooks = ExecuteHooks {
+            before_apply: &mut before_apply,
+            after_write: if early.is_some() { Some(&mut after_write) } else { None },
+            lock_wait_ms: early.map(|early| early.lock_wait_ms),
+        };
         let executed = self.port.execute_planned(transaction, principal, cancel, &mut hooks);
         let outcome = match executed {
             Ok(execution) => return self.complete(job, owner_token, &execution, false, principal, recipe, completion),
@@ -309,7 +346,13 @@ impl<'a> JobTransactions<'a> {
                     return self.fail(&current, owner_token, "JOB_REWRITE_RESTORED", message, principal);
                 }
                 TransactionState::Failed => {
-                    return self.fail(&current, owner_token, "JOB_REWRITE_RECOVERY_REQUIRED", "The transaction could not establish a completed or restored outcome".into(), principal);
+                    return self.fail(
+                        &current,
+                        owner_token,
+                        "JOB_REWRITE_RECOVERY_REQUIRED",
+                        "The transaction could not establish a completed or restored outcome".into(),
+                        principal,
+                    );
                 }
                 _ => {}
             }
@@ -327,7 +370,16 @@ impl<'a> JobTransactions<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn complete(&self, job: &JobRecord, owner_token: &str, execution: &TransactionExecution, reconciled: bool, principal: Option<&str>, recipe: Option<&JobOutput>, completion: JobWriteCompletion<'_>) -> JobResult<JobRecord> {
+    fn complete(
+        &self,
+        job: &JobRecord,
+        owner_token: &str,
+        execution: &TransactionExecution,
+        reconciled: bool,
+        principal: Option<&str>,
+        recipe: Option<&JobOutput>,
+        completion: JobWriteCompletion<'_>,
+    ) -> JobResult<JobRecord> {
         let result = completion(execution, reconciled, recipe)?;
         let patch = JobUpdate { status: Some(JobStatus::Completed), result: Some(result), ..JobUpdate::default() };
         self.update_owned(job, owner_token, principal, &patch)

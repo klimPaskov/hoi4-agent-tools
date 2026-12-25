@@ -18,7 +18,11 @@ fn store() -> &'static ArtifactStore {
 }
 
 pub fn store_error(error: StoreError) -> ToolError {
-    ToolError { code: error.code.to_string(), message: error.message, details: error.details.and_then(|details| details.as_object().cloned()).unwrap_or_default() }
+    ToolError {
+        code: error.code.to_string(),
+        message: error.message,
+        details: error.details.and_then(|details| details.as_object().cloned()).unwrap_or_default(),
+    }
 }
 
 /// The workspace identity the store checks every manifest against.

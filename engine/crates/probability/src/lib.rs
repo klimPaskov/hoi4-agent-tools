@@ -18,8 +18,8 @@ pub mod sequence;
 pub mod simulation;
 pub mod source_analysis;
 pub mod summaries;
-pub mod tool;
 pub mod sweep;
+pub mod tool;
 pub mod value_eval;
 
 use hoi4_core::ops::Registry;

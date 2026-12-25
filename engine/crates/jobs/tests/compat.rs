@@ -5,9 +5,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use hoi4_jobs::CancelToken;
 use hoi4_jobs::record::{JobRequest, JobScope, JobStatus};
 use hoi4_jobs::store::{JobStore, open_server_state};
-use hoi4_jobs::CancelToken;
 use serde_json::{Map, Value, json};
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -79,7 +79,8 @@ fn a_retry_with_the_stored_request_key_finds_the_typescript_job() {
     let fixture = fixture();
     let mut arguments = Map::new();
     arguments.insert("relativePath".into(), json!("events/a.txt"));
-    let request = JobRequest { tool_name: "hoi4.event_write".into(), arguments, mutation: true, request_key: Some("fixture-write-1".into()), protocol_task: None };
+    let request =
+        JobRequest { tool_name: "hoi4.event_write".into(), arguments, mutation: true, request_key: Some("fixture-write-1".into()), protocol_task: None };
     let (record, created) = fixture.store.submit(&fixture.scope, &request, &CancelToken::new()).unwrap();
     assert!(!created, "the Rust store derived a different job id than the TypeScript one");
     assert_eq!(record.id, id(&fixture, "running"));

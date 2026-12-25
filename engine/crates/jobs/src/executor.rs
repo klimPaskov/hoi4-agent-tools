@@ -87,7 +87,9 @@ pub enum PreparedWrite {
 
 type ReadFn = dyn Fn(&Map<String, Value>, &JobExecutionContext) -> JobResult<JobOutput> + Send + Sync;
 type PrepareFn = dyn Fn(&Map<String, Value>, &JobExecutionContext) -> JobResult<PreparedWrite> + Send + Sync;
-type CompleteFn = dyn Fn(&Map<String, Value>, &crate::transactions::TransactionExecution, bool, Option<&JobOutput>, &JobExecutionContext) -> JobResult<JobOutput> + Send + Sync;
+type CompleteFn = dyn Fn(&Map<String, Value>, &crate::transactions::TransactionExecution, bool, Option<&JobOutput>, &JobExecutionContext) -> JobResult<JobOutput>
+    + Send
+    + Sync;
 type EarlyFn = dyn Fn(&Map<String, Value>) -> bool + Send + Sync;
 
 /// One typed core operation.
@@ -140,11 +142,7 @@ impl OperationSet {
 /// The checks `registerWorkerOperations` makes before a domain's operations are loaded: the tool
 /// must be a known domain tool, and a matching prefix never authorizes an unknown suffix.
 pub fn require_domain_tool(tool_name: &str) -> JobResult<()> {
-    if is_domain_tool(tool_name) {
-        Ok(())
-    } else {
-        Err(JobError::new("JOB_OPERATION_UNAVAILABLE", "No trusted worker domain matches this job"))
-    }
+    if is_domain_tool(tool_name) { Ok(()) } else { Err(JobError::new("JOB_OPERATION_UNAVAILABLE", "No trusted worker domain matches this job")) }
 }
 
 /// Options of one run.
@@ -181,7 +179,15 @@ impl JobExecutor {
         capacity: Option<Arc<SharedRequestCapacity>>,
         tool_version: &str,
     ) -> Self {
-        Self { jobs, operations, transactions, scheduler, capacity, admission_owner: NEXT_ADMISSION_OWNER.fetch_add(1, Ordering::SeqCst), tool_version: tool_version.to_owned() }
+        Self {
+            jobs,
+            operations,
+            transactions,
+            scheduler,
+            capacity,
+            admission_owner: NEXT_ADMISSION_OWNER.fetch_add(1, Ordering::SeqCst),
+            tool_version: tool_version.to_owned(),
+        }
     }
 
     pub fn run(&self, workspace_id: &str, id: &str, principal: Option<&str>, options: ExecuteOptions) -> JobResult<JobRecord> {
@@ -232,7 +238,19 @@ impl JobExecutor {
         };
         std::thread::scope(|threads| {
             let watcher = threads.spawn(|| {
-                self.watch(workspace_id, id, principal, &owner.token, &controller, &watch_stop, &watch_failure, &last_progress, options.deadline_ms, operation.is_mutation(), clock.as_ref());
+                self.watch(
+                    workspace_id,
+                    id,
+                    principal,
+                    &owner.token,
+                    &controller,
+                    &watch_stop,
+                    &watch_failure,
+                    &last_progress,
+                    options.deadline_ms,
+                    operation.is_mutation(),
+                    clock.as_ref(),
+                );
             });
             let outcome = self.execute(operation, &initial, &claimed, &owner.token, &context, &controller);
             let result = match outcome {
@@ -302,7 +320,15 @@ impl JobExecutor {
         }
     }
 
-    fn execute(&self, operation: &Operation, initial: &JobRecord, claimed: &JobRecord, owner_token: &str, context: &JobExecutionContext, controller: &CancelToken) -> JobResult<JobRecord> {
+    fn execute(
+        &self,
+        operation: &Operation,
+        initial: &JobRecord,
+        claimed: &JobRecord,
+        owner_token: &str,
+        context: &JobExecutionContext,
+        controller: &CancelToken,
+    ) -> JobResult<JobRecord> {
         let workspace_id = context.workspace_id.as_str();
         let principal = context.principal.as_deref();
         let id = initial.id.as_str();
@@ -319,12 +345,13 @@ impl JobExecutor {
                     let port = self.transaction_port()?;
                     let writes = JobTransactions::new(port, &self.jobs);
                     let arguments = &initial.request.arguments;
-                    let completion = |execution: &crate::transactions::TransactionExecution, reconciled: bool, recipe: Option<&JobOutput>| -> JobResult<JobOutput> {
-                        match complete {
-                            Some(complete) => complete(arguments, execution, reconciled, recipe, context),
-                            None => Ok(default_write_result(execution, reconciled)),
-                        }
-                    };
+                    let completion =
+                        |execution: &crate::transactions::TransactionExecution, reconciled: bool, recipe: Option<&JobOutput>| -> JobResult<JobOutput> {
+                            match complete {
+                                Some(complete) => complete(arguments, execution, reconciled, recipe, context),
+                                None => Ok(default_write_result(execution, reconciled)),
+                            }
+                        };
                     if claimed.transaction.is_some() {
                         return writes.reconcile(workspace_id, id, owner_token, principal, controller, true, Some(&completion));
                     }
@@ -340,8 +367,21 @@ impl JobExecutor {
                                 let answer = completion(execution, false, recipe)?;
                                 Ok(with_after_edit_check(answer, workspace_id, id))
                             };
-                            let early = answers_before_check.as_ref().is_some_and(|answers| answers(arguments)).then_some(EarlyAnswer { lock_wait_ms: EARLY_ANSWER_LOCK_WAIT_MS, answer: &early_answer });
-                            writes.execute(workspace_id, id, owner_token, &transaction, principal, controller, recipe.as_ref(), Some(&completion), early.as_ref())
+                            let early = answers_before_check
+                                .as_ref()
+                                .is_some_and(|answers| answers(arguments))
+                                .then_some(EarlyAnswer { lock_wait_ms: EARLY_ANSWER_LOCK_WAIT_MS, answer: &early_answer });
+                            writes.execute(
+                                workspace_id,
+                                id,
+                                owner_token,
+                                &transaction,
+                                principal,
+                                controller,
+                                recipe.as_ref(),
+                                Some(&completion),
+                                early.as_ref(),
+                            )
                         }
                     }
                 }
@@ -360,7 +400,15 @@ impl JobExecutor {
         self.transactions.as_deref().ok_or_else(|| JobError::new("JOB_OPERATION_UNAVAILABLE", "No rewrite engine is attached to this worker"))
     }
 
-    fn settle_failure(&self, operation: &Operation, initial: &JobRecord, owner_token: &str, context: &JobExecutionContext, watch_failure: &Arc<Mutex<Option<JobError>>>, error: JobError) -> JobResult<JobRecord> {
+    fn settle_failure(
+        &self,
+        operation: &Operation,
+        initial: &JobRecord,
+        owner_token: &str,
+        context: &JobExecutionContext,
+        watch_failure: &Arc<Mutex<Option<JobError>>>,
+        error: JobError,
+    ) -> JobResult<JobRecord> {
         let workspace_id = context.workspace_id.as_str();
         let principal = context.principal.as_deref();
         let id = initial.id.as_str();
@@ -391,7 +439,11 @@ impl JobExecutor {
         }
         let cause = watch.unwrap_or(error);
         // A refusal keeps its bounded public details so every answer can return them (#327).
-        let failure = if is_service_error(&cause) { job_failure_from_error(&cause) } else { JobFailure::new("JOB_EXECUTION_FAILED", "The typed operation failed; no completed result was recorded") };
+        let failure = if is_service_error(&cause) {
+            job_failure_from_error(&cause)
+        } else {
+            JobFailure::new("JOB_EXECUTION_FAILED", "The typed operation failed; no completed result was recorded")
+        };
         let patch = JobUpdate { status: Some(JobStatus::Failed), failure: Some(failure), ..JobUpdate::default() };
         self.jobs.store().update_owned(&scope, id, owner_token, &patch, &fresh)
     }

@@ -11,7 +11,7 @@ use hoi4_jobs::record::{Checkpoint, JobFailure, JobRequest, JobScope, JobStatus,
 use hoi4_jobs::scheduler::RequestScheduler;
 use hoi4_jobs::service::{JobService, WorkspaceAccess};
 use hoi4_jobs::store::{JobStore, JournalAuth, StoreOptions, current_job_owner};
-use hoi4_jobs::transactions::{TransactionExecution, TransactionInfo, TransactionPort, TransactionState, ExecuteHooks};
+use hoi4_jobs::transactions::{ExecuteHooks, TransactionExecution, TransactionInfo, TransactionPort, TransactionState};
 use hoi4_jobs::{CancelToken, JobError, JobResult};
 use serde_json::{Map, Value, json};
 
@@ -33,7 +33,12 @@ impl WorkspaceAccess for Access {
         if workspace_id != "ws" {
             return Err(JobError::new("WORKSPACE_INACCESSIBLE", "no such workspace"));
         }
-        Ok(JobScope { workspace_id: "ws".into(), workspace_identity: "a".repeat(64), root_fingerprint: "a".repeat(64), principal: principal.map(str::to_owned) })
+        Ok(JobScope {
+            workspace_id: "ws".into(),
+            workspace_identity: "a".repeat(64),
+            root_fingerprint: "a".repeat(64),
+            principal: principal.map(str::to_owned),
+        })
     }
     fn write_enabled(&self, _: &str, _: Option<&str>) -> JobResult<bool> {
         Ok(self.write_enabled)
@@ -146,7 +151,10 @@ fn an_interrupted_rewrite_with_a_bound_transaction_must_be_reconciled() {
     let scope = fixture.jobs.scope("ws", None).unwrap();
     let owner = current_job_owner();
     fixture.jobs.store().claim(&scope, &job.id, &owner, &none()).unwrap();
-    let bind = JobUpdate { transaction: Some(hoi4_jobs::record::TransactionBinding { transaction_id: "tx_1".into(), plan_hash: "b".repeat(64) }), ..JobUpdate::default() };
+    let bind = JobUpdate {
+        transaction: Some(hoi4_jobs::record::TransactionBinding { transaction_id: "tx_1".into(), plan_hash: "b".repeat(64) }),
+        ..JobUpdate::default()
+    };
     fixture.jobs.store().update_owned(&scope, &job.id, &owner.token, &bind, &none()).unwrap();
     let error = fixture.jobs.fail_interrupted("ws", &job.id, &JobFailure::new("X", "y"), None, &none()).unwrap_err();
     assert_eq!(error.code, "JOB_RECONCILIATION_REQUIRED");
@@ -280,7 +288,14 @@ fn a_staged_result_is_finalized_by_the_replacement_without_rerunning() {
     let hash = hoi4_core::canonical::hash_canonical(&Value::Object(result.clone()));
     let staged = JobUpdate {
         result: Some(result),
-        checkpoint: Some(Checkpoint { source_revision: "c".repeat(64), resource_uri: None, cursor: "result-ready".into(), result_hash: Some(hash), state_hash: None, resources: None }),
+        checkpoint: Some(Checkpoint {
+            source_revision: "c".repeat(64),
+            resource_uri: None,
+            cursor: "result-ready".into(),
+            result_hash: Some(hash),
+            state_hash: None,
+            resources: None,
+        }),
         ..JobUpdate::default()
     };
     fixture.jobs.store().update_owned(&scope, &job.id, &dead.token, &staged, &none()).unwrap();

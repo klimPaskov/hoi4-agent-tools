@@ -76,11 +76,7 @@ impl std::error::Error for ToolError {}
 
 impl From<ServiceError> for ToolError {
     fn from(error: ServiceError) -> ToolError {
-        ToolError {
-            code: error.code,
-            message: error.message,
-            details: error.details.map(|map| map.into_iter().collect()).unwrap_or_default(),
-        }
+        ToolError { code: error.code, message: error.message, details: error.details.map(|map| map.into_iter().collect()).unwrap_or_default() }
     }
 }
 
@@ -98,10 +94,7 @@ pub struct ToolCtx {
 impl ToolCtx {
     /// Reads the workspace of a tool request. A request without one is refused.
     pub fn from_request(request: &ToolRequest) -> ToolResult<ToolCtx> {
-        let workspace = request
-            .workspace
-            .clone()
-            .ok_or_else(|| ToolError::new("WORKSPACE_REQUIRED", "This tool needs a resolved workspace"))?;
+        let workspace = request.workspace.clone().ok_or_else(|| ToolError::new("WORKSPACE_REQUIRED", "This tool needs a resolved workspace"))?;
         let roots = scan::roots_of(&workspace)?;
         let registration_roots = scan::registration_roots_of(&workspace);
         Ok(ToolCtx { workspace, roots, registration_roots, limits: hoi4_engine::symbol_index::Limits::default() })
@@ -126,8 +119,9 @@ pub fn call_op(name: &str, body: Value) -> ToolResult<Value> {
         .dispatch(name, &OpContext::default(), &body, &[])
         .ok_or_else(|| ToolError::new("ENGINE_UNAVAILABLE", format!("the engine operation {name} is not registered")))?;
     match answer.result {
-        Ok(_) => serde_json::from_slice(&answer.payload)
-            .map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("{name} answered out of shape: {error}"))),
+        Ok(_) => {
+            serde_json::from_slice(&answer.payload).map_err(|error| ToolError::new("ENGINE_UNAVAILABLE", format!("{name} answered out of shape: {error}")))
+        }
         Err(error) => Err(ToolError {
             code: error.get("code").and_then(Value::as_str).unwrap_or("INTERNAL").to_string(),
             message: error.get("message").and_then(Value::as_str).unwrap_or("").to_string(),
@@ -162,7 +156,8 @@ pub fn set_inline_files_scanned(result: &mut Map<String, Value>, files: &[String
     const MAX_INLINE_FILES_SCANNED: usize = 12;
     const MAX_INLINE_DIAGNOSTICS: usize = 20;
     let ordered: Vec<&String> = files.iter().filter(|file| file.starts_with("mod:")).chain(files.iter().filter(|file| !file.starts_with("mod:"))).collect();
-    result.insert("filesScanned".into(), Value::from(ordered.iter().take(MAX_INLINE_FILES_SCANNED).map(|file| Value::from((*file).clone())).collect::<Vec<_>>()));
+    result
+        .insert("filesScanned".into(), Value::from(ordered.iter().take(MAX_INLINE_FILES_SCANNED).map(|file| Value::from((*file).clone())).collect::<Vec<_>>()));
     if files.len() <= MAX_INLINE_FILES_SCANNED {
         return;
     }

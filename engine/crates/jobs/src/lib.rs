@@ -29,8 +29,8 @@ pub mod service;
 pub mod store;
 pub mod tasks;
 pub mod transactions;
-pub mod worker_host;
 pub mod worker_exit;
+pub mod worker_host;
 
 pub use clock::{CancelToken, Clock, FakeClock, SystemClock};
 pub use error::{JobError, JobResult};

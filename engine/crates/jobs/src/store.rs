@@ -231,10 +231,8 @@ impl JobStore {
                     // the original work.
                     let mut renewed = existing.clone();
                     renewed.revision = existing.revision + 1;
-                    renewed.task_visibility = Some(crate::record::TaskVisibility {
-                        renewed_at: iso_from_ms(now),
-                        expires_at: task.ttl.map(|ttl| iso_from_ms(now + ttl as i64)),
-                    });
+                    renewed.task_visibility =
+                        Some(crate::record::TaskVisibility { renewed_at: iso_from_ms(now), expires_at: task.ttl.map(|ttl| iso_from_ms(now + ttl as i64)) });
                     renewed.validate()?;
                     cancel.check()?;
                     self.write(&renewed)?;
@@ -464,7 +462,9 @@ impl JobStore {
         let mut inspected = 0_usize;
         let mut removed = 0_usize;
         let expired = |record: &Option<JobRecord>| {
-            record.as_ref().is_some_and(|record| !record.request.mutation && record.status.is_terminal() && job_retention_expired(record, self.clock().now_ms()))
+            record
+                .as_ref()
+                .is_some_and(|record| !record.request.mutation && record.status.is_terminal() && job_retention_expired(record, self.clock().now_ms()))
         };
         assert_unlinked(&self.inner.root)?;
         let directories = fs::read_dir(&self.inner.root).map_err(|error| io_error("job storage cannot be listed", &error))?;
@@ -516,7 +516,13 @@ impl JobStore {
     }
 
     /// The resources the checkpoints of the unfinished jobs of one workspace keep alive.
-    pub fn checkpoint_resources(&self, workspace_id: &str, workspace_identity: &str, root_fingerprint: &str, cancel: &CancelToken) -> JobResult<BTreeSet<String>> {
+    pub fn checkpoint_resources(
+        &self,
+        workspace_id: &str,
+        workspace_identity: &str,
+        root_fingerprint: &str,
+        cancel: &CancelToken,
+    ) -> JobResult<BTreeSet<String>> {
         let mut resources = BTreeSet::new();
         let mut inspected = 0_usize;
         let spend = |inspected: &mut usize, resources: &BTreeSet<String>| -> JobResult<()> {
@@ -591,7 +597,9 @@ impl JobStore {
         let cancel = CancelToken::new();
         // A record being replaced is briefly delete-pending on Windows. The handle is released
         // before parsing, so a slow reader never blocks a concurrent publication.
-        let opened = retry_windows_sharing(self.clock().as_ref(), &cancel, self.inner.options.windows, DEFAULT_SHARING_ATTEMPTS, || OpenOptions::new().read(true).open(file));
+        let opened = retry_windows_sharing(self.clock().as_ref(), &cancel, self.inner.options.windows, DEFAULT_SHARING_ATTEMPTS, || {
+            OpenOptions::new().read(true).open(file)
+        });
         let mut handle = match opened {
             Ok(handle) => handle,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),

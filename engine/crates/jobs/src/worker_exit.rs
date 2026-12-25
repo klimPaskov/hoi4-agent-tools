@@ -65,7 +65,10 @@ fn heap_oom() -> &'static Regex {
 fn native_oom() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
-        Regex::new(r"(?i)Allocation failed - process out of memory|std::bad_alloc|Array buffer allocation failed|out of memory|memory allocation of \d+ bytes failed").expect("pattern compiles")
+        Regex::new(
+            r"(?i)Allocation failed - process out of memory|std::bad_alloc|Array buffer allocation failed|out of memory|memory allocation of \d+ bytes failed",
+        )
+        .expect("pattern compiles")
     })
 }
 
@@ -117,7 +120,10 @@ pub fn classify_worker_exit(evidence: &WorkerExitEvidence) -> WorkerExitReport {
     {
         return report(
             WorkerExitCause::UncaughtError,
-            format!("The worker stopped on an uncaught job error {} ({status}); the retained stderr log records its diagnostic code without source text", code.as_str()),
+            format!(
+                "The worker stopped on an uncaught job error {} ({status}); the retained stderr log records its diagnostic code without source text",
+                code.as_str()
+            ),
         );
     }
     report(WorkerExitCause::Exited, format!("The worker exited without publishing a terminal job outcome ({status})"))

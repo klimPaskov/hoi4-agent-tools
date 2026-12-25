@@ -33,7 +33,8 @@ use crate::worker_exit::{WorkerExitEvidence, classify_worker_exit, worker_error_
 
 const MAXIMUM_CHECKPOINT_RECOVERIES: usize = 2;
 const MAXIMUM_PRE_DISPATCH_RECOVERIES: u64 = 2;
-const WORKER_EXIT_MESSAGE: &str = "The worker stopped without publishing a terminal job outcome; its exit status is not available to this server, so retry the call";
+const WORKER_EXIT_MESSAGE: &str =
+    "The worker stopped without publishing a terminal job outcome; its exit status is not available to this server, so retry the call";
 /// Longest wait for the worker that holds a workspace's newest index while it finishes a
 /// rewrite's after-edit check (decision D-98).
 pub const WORKSPACE_WORKER_WAIT_MS: u64 = 15_000;
@@ -104,8 +105,27 @@ impl WorkerStage {
 }
 
 const NATIVE_FAILURE_CODES: [&str; 21] = [
-    "EACCES", "EAGAIN", "EBADF", "EBUSY", "ECHILD", "ECONNRESET", "EEXIST", "EIO", "EMFILE", "ENFILE", "ENOENT", "ENOMEM", "ENOSPC", "ENOTDIR", "ENOTEMPTY", "EPERM", "EPIPE", "ESRCH", "ETIMEDOUT",
-    "ERR_IPC_CHANNEL_CLOSED", "ERR_IPC_DISCONNECTED",
+    "EACCES",
+    "EAGAIN",
+    "EBADF",
+    "EBUSY",
+    "ECHILD",
+    "ECONNRESET",
+    "EEXIST",
+    "EIO",
+    "EMFILE",
+    "ENFILE",
+    "ENOENT",
+    "ENOMEM",
+    "ENOSPC",
+    "ENOTDIR",
+    "ENOTEMPTY",
+    "EPERM",
+    "EPIPE",
+    "ESRCH",
+    "ETIMEDOUT",
+    "ERR_IPC_CHANNEL_CLOSED",
+    "ERR_IPC_DISCONNECTED",
 ];
 
 /// Maps a coordination failure to a stable, path-free job failure. `native` is a code of the
@@ -167,7 +187,13 @@ pub struct JobWorkerHost {
 }
 
 impl JobWorkerHost {
-    pub fn new(jobs: Arc<JobService>, capacity: Arc<SharedRequestCapacity>, scheduler: RequestScheduler, launcher: Arc<dyn WorkerLauncher>, config: WorkerHostConfig) -> Self {
+    pub fn new(
+        jobs: Arc<JobService>,
+        capacity: Arc<SharedRequestCapacity>,
+        scheduler: RequestScheduler,
+        launcher: Arc<dyn WorkerLauncher>,
+        config: WorkerHostConfig,
+    ) -> Self {
         let clock = jobs.store().clock().clone();
         Self { jobs, capacity, scheduler, launcher, config, clock, owner: std::process::id() as u64, state: Mutex::new(HostState::default()) }
     }
@@ -190,9 +216,8 @@ impl JobWorkerHost {
         loop {
             let mut stage = WorkerStage::Admission;
             let attempt: JobResult<JobRecord> = (|| {
-                self.scheduler.run(self.owner, 1024, &cancel, || {
-                    self.capacity.run(&cancel, |lease| self.launch(workspace_id, id, lease, &mut stage, principal))
-                })?;
+                self.scheduler
+                    .run(self.owner, 1024, &cancel, || self.capacity.run(&cancel, |lease| self.launch(workspace_id, id, lease, &mut stage, principal)))?;
                 stage = WorkerStage::Supervision;
                 let current = self.jobs.get(workspace_id, id, principal, None)?;
                 if current.status.is_terminal() {
@@ -209,7 +234,10 @@ impl JobWorkerHost {
             };
             let current = self.jobs.get(workspace_id, id, principal, None)?;
             let owner_dead = current.owner.as_ref().is_some_and(|owner| job_owner_liveness(owner) == OwnerLiveness::Dead);
-            if error.code == "REQUEST_LEASE_HANDOFF_LOST" && (current.status == JobStatus::Queued || owner_dead) && pre_dispatch_recoveries < MAXIMUM_PRE_DISPATCH_RECOVERIES {
+            if error.code == "REQUEST_LEASE_HANDOFF_LOST"
+                && (current.status == JobStatus::Queued || owner_dead)
+                && pre_dispatch_recoveries < MAXIMUM_PRE_DISPATCH_RECOVERIES
+            {
                 // No job request was sent to the child: another bounded admission attempt
                 // cannot replay a read or a rewrite.
                 pre_dispatch_recoveries += 1;
@@ -242,7 +270,10 @@ impl JobWorkerHost {
                 return Err(if liveness == OwnerLiveness::Unknown {
                     JobError::new("JOB_OWNER_UNRESOLVED", "The replacement execution owner cannot be verified on this host")
                 } else {
-                    JobError::new("JOB_WORKER_EXIT", "The replacement worker stopped without publishing a terminal job outcome; its exit status belongs to the server that started it, so retry the call")
+                    JobError::new(
+                        "JOB_WORKER_EXIT",
+                        "The replacement worker stopped without publishing a terminal job outcome; its exit status belongs to the server that started it, so retry the call",
+                    )
                 });
             }
             self.clock.sleep(100, &cancel);
@@ -322,10 +353,16 @@ impl JobWorkerHost {
                 let unresponsive = cancellation_seen_at.is_some_and(|seen| self.clock.now_ms() - seen > (self.config.cancel_grace_seconds * 1000) as i64);
                 if overdue || unresponsive {
                     child.kill();
-                    let during = record.progress.as_ref().map_or(String::new(), |progress| format!(" during: {}", progress.message.chars().take(160).collect::<String>()));
+                    let during = record
+                        .progress
+                        .as_ref()
+                        .map_or(String::new(), |progress| format!(" during: {}", progress.message.chars().take(160).collect::<String>()));
                     let failure = JobFailure::new(
                         "JOB_DEADLINE_EXCEEDED",
-                        format!("The job ran longer than {} seconds and was stopped{during}; narrow its selector or limits, or raise jobDeadlineSeconds", self.config.deadline_seconds),
+                        format!(
+                            "The job ran longer than {} seconds and was stopped{during}; narrow its selector or limits, or raise jobDeadlineSeconds",
+                            self.config.deadline_seconds
+                        ),
                     );
                     self.jobs.fail_interrupted(workspace_id, id, &failure, principal, &none)?;
                     return Ok(());
@@ -356,10 +393,15 @@ impl JobWorkerHost {
                     } else {
                         let code = evidence.as_ref().and_then(|evidence| evidence.code).map_or("none".to_owned(), |code| code.to_string());
                         let signal = evidence.and_then(|evidence| evidence.signal).unwrap_or_else(|| "none".to_owned());
-                        JobError::new("JOB_WORKER_STARTUP_EXIT", format!("The worker exited before completing its startup handshake (phase waiting_for_acceptance, exit {code}, signal {signal})"))
+                        JobError::new(
+                            "JOB_WORKER_STARTUP_EXIT",
+                            format!("The worker exited before completing its startup handshake (phase waiting_for_acceptance, exit {code}, signal {signal})"),
+                        )
                     });
                 }
-                WorkerEvent::Timeout => return Err(JobError::new("JOB_WORKER_ACCEPT_TIMEOUT", "The worker did not acknowledge receipt within its startup window")),
+                WorkerEvent::Timeout => {
+                    return Err(JobError::new("JOB_WORKER_ACCEPT_TIMEOUT", "The worker did not acknowledge receipt within its startup window"));
+                }
                 WorkerEvent::Ready => return Err(JobError::new("JOB_WORKER_PROTOCOL", "The worker did not acknowledge the dispatched job")),
             }
         }
@@ -550,33 +592,39 @@ impl WorkerLauncher for ChildWorkerLauncher {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000);
         }
-        let mut child = command.spawn().map_err(|error| JobError::new("JOB_WORKER_STARTUP_EXIT", format!("The worker could not be started ({:?})", error.kind())))?;
+        let mut child =
+            command.spawn().map_err(|error| JobError::new("JOB_WORKER_STARTUP_EXIT", format!("The worker could not be started ({:?})", error.kind())))?;
         let stdout = child.stdout.take().expect("stdout piped");
         let stdin = child.stdin.take();
         let (sender, events) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
-                let event = match serde_json::from_str::<Value>(&line).ok().and_then(|value| value.get("type").and_then(Value::as_str).map(str::to_owned)).as_deref() {
-                    Some("ready") => WorkerEvent::Ready,
-                    Some("accepted") => WorkerEvent::Accepted,
-                    Some("idle") => WorkerEvent::Idle,
-                    _ => continue,
-                };
+                let event =
+                    match serde_json::from_str::<Value>(&line).ok().and_then(|value| value.get("type").and_then(Value::as_str).map(str::to_owned)).as_deref() {
+                        Some("ready") => WorkerEvent::Ready,
+                        Some("accepted") => WorkerEvent::Accepted,
+                        Some("idle") => WorkerEvent::Idle,
+                        _ => continue,
+                    };
                 if sender.send(event).is_err() {
                     return;
                 }
             }
             let _ = sender.send(WorkerEvent::Exited);
         });
-        let mut worker = ChildWorker { child, stdin, events, stderr_log, log_root: self.log_root.clone(), heap_limit_mib, stopped_by_host: false, evidence: None };
+        let mut worker =
+            ChildWorker { child, stdin, events, stderr_log, log_root: self.log_root.clone(), heap_limit_mib, stopped_by_host: false, evidence: None };
         match worker.next_event(Self::STARTUP_MS) {
             WorkerEvent::Ready => Ok(Box::new(worker)),
             WorkerEvent::Exited => {
                 let evidence = worker.exit_evidence();
                 let code = evidence.as_ref().and_then(|evidence| evidence.code).map_or("none".to_owned(), |code| code.to_string());
                 let signal = evidence.and_then(|evidence| evidence.signal).unwrap_or_else(|| "none".to_owned());
-                Err(JobError::new("JOB_WORKER_STARTUP_EXIT", format!("The worker exited before completing its startup handshake (phase waiting_for_ready, exit {code}, signal {signal})")))
+                Err(JobError::new(
+                    "JOB_WORKER_STARTUP_EXIT",
+                    format!("The worker exited before completing its startup handshake (phase waiting_for_ready, exit {code}, signal {signal})"),
+                ))
             }
             _ => {
                 worker.kill();
@@ -697,8 +745,14 @@ pub fn worker_main(input: impl BufRead, mut output: impl Write, run_job: impl Fn
         if value.get("type").and_then(Value::as_str) != Some("job") {
             continue;
         }
-        let (Some(workspace_id), Some(job_id)) = (value.get("workspaceId").and_then(Value::as_str), value.get("jobId").and_then(Value::as_str)) else { continue };
-        let job = WorkerJob { workspace_id: workspace_id.to_owned(), job_id: job_id.to_owned(), principal: value.get("principal").and_then(Value::as_str).map(str::to_owned) };
+        let (Some(workspace_id), Some(job_id)) = (value.get("workspaceId").and_then(Value::as_str), value.get("jobId").and_then(Value::as_str)) else {
+            continue;
+        };
+        let job = WorkerJob {
+            workspace_id: workspace_id.to_owned(),
+            job_id: job_id.to_owned(),
+            principal: value.get("principal").and_then(Value::as_str).map(str::to_owned),
+        };
         emit("accepted");
         if let Err(error) = run_job(&job) {
             // The host reads this line back to tell an uncaught job error from a memory failure.
@@ -712,7 +766,6 @@ pub fn worker_main(input: impl BufRead, mut output: impl Write, run_job: impl Fn
     }
     0
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -738,7 +791,12 @@ mod tests {
     struct Access;
     impl WorkspaceAccess for Access {
         fn job_scope(&self, workspace_id: &str, principal: Option<&str>) -> JobResult<JobScope> {
-            Ok(JobScope { workspace_id: workspace_id.into(), workspace_identity: "a".repeat(64), root_fingerprint: "a".repeat(64), principal: principal.map(str::to_owned) })
+            Ok(JobScope {
+                workspace_id: workspace_id.into(),
+                workspace_identity: "a".repeat(64),
+                root_fingerprint: "a".repeat(64),
+                principal: principal.map(str::to_owned),
+            })
         }
         fn write_enabled(&self, _: &str, _: Option<&str>) -> JobResult<bool> {
             Ok(true)
@@ -757,7 +815,12 @@ mod tests {
     }
 
     fn helper_process() -> Child {
-        Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", "worker_host::tests::sleeper"]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "worker_host::tests::sleeper"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap()
     }
 
     type JobHook = Box<dyn FnMut(&WorkerJob) + Send>;
@@ -789,7 +852,13 @@ mod tests {
         }
         fn kill(&mut self) {
             self.killed.lock().unwrap().push(self.pid);
-            self.exit = Some(WorkerExitEvidence { code: None, signal: Some("SIGKILL".into()), stderr_tail: String::new(), stopped_by_host: true, heap_limit_mib: None });
+            self.exit = Some(WorkerExitEvidence {
+                code: None,
+                signal: Some("SIGKILL".into()),
+                stderr_tail: String::new(),
+                stopped_by_host: true,
+                heap_limit_mib: None,
+            });
         }
         fn disconnect(&mut self) {}
     }
@@ -832,7 +901,11 @@ mod tests {
     }
 
     fn host(fixture: &Fixture, launcher: Arc<dyn WorkerLauncher>, idle_seconds: u64) -> JobWorkerHost {
-        let capacity = Arc::new(SharedRequestCapacity::new(Some(fixture.root.path().join("workers")), 2, CapacityOptions { clock: fixture.clock.clone(), ..CapacityOptions::default() }));
+        let capacity = Arc::new(SharedRequestCapacity::new(
+            Some(fixture.root.path().join("workers")),
+            2,
+            CapacityOptions { clock: fixture.clock.clone(), ..CapacityOptions::default() },
+        ));
         JobWorkerHost::new(
             fixture.jobs.clone(),
             capacity,
@@ -919,9 +992,16 @@ mod tests {
         let killed = Arc::new(Mutex::new(Vec::new()));
         let (pid, killed_for_worker) = (fixture.helper.id(), killed.clone());
         let launcher = launcher_of(move || {
-            let mut process = Scripted { pid, events: VecDeque::from([WorkerEvent::Accepted]), exit: None, on_job: Box::new(|_| {}), killed: killed_for_worker.clone() };
+            let mut process =
+                Scripted { pid, events: VecDeque::from([WorkerEvent::Accepted]), exit: None, on_job: Box::new(|_| {}), killed: killed_for_worker.clone() };
             // The worker dies after accepting: a native crash.
-            process.exit = Some(WorkerExitEvidence { code: Some(0xc000_0005_u32 as i64), signal: None, stderr_tail: String::new(), stopped_by_host: false, heap_limit_mib: None });
+            process.exit = Some(WorkerExitEvidence {
+                code: Some(0xc000_0005_u32 as i64),
+                signal: None,
+                stderr_tail: String::new(),
+                stopped_by_host: false,
+                heap_limit_mib: None,
+            });
             Ok(Box::new(process) as Box<dyn WorkerProcess>)
         });
         let done = host(&fixture, launcher, 0).run("ws", &record.id, None).unwrap();
@@ -937,7 +1017,9 @@ mod tests {
         let fixture = fixture();
         let killed = Arc::new(Mutex::new(Vec::new()));
         let (jobs, pid) = (fixture.jobs.clone(), fixture.helper.id());
-        let launcher = launcher_of(move || Ok(worker(pid, &[WorkerEvent::Accepted, WorkerEvent::Idle, WorkerEvent::Accepted, WorkerEvent::Idle], &killed, complete_job(jobs.clone()))));
+        let launcher = launcher_of(move || {
+            Ok(worker(pid, &[WorkerEvent::Accepted, WorkerEvent::Idle, WorkerEvent::Accepted, WorkerEvent::Idle], &killed, complete_job(jobs.clone())))
+        });
         let host = host(&fixture, launcher.clone(), 60);
         let first = fixture.jobs.submit("ws", &request("hoi4.event_inspect", false), None, &CancelToken::new()).unwrap().0;
         assert_eq!(host.run("ws", &first.id, None).unwrap().status, JobStatus::Completed);
@@ -953,7 +1035,15 @@ mod tests {
         let input = std::io::Cursor::new("{\"type\":\"job\",\"workspaceId\":\"ws\",\"jobId\":\"job_x\"}\n");
         let mut output = Vec::new();
         let seen = Mutex::new(Vec::new());
-        let code = worker_main(input, &mut output, |job| { seen.lock().unwrap().push(job.job_id.clone()); Ok(()) }, || true);
+        let code = worker_main(
+            input,
+            &mut output,
+            |job| {
+                seen.lock().unwrap().push(job.job_id.clone());
+                Ok(())
+            },
+            || true,
+        );
         assert_eq!(code, 0);
         assert_eq!(String::from_utf8(output).unwrap(), "{\"type\":\"ready\"}\n{\"type\":\"accepted\"}\n{\"type\":\"idle\"}\n");
         assert_eq!(*seen.lock().unwrap(), vec!["job_x".to_owned()]);
@@ -961,7 +1051,9 @@ mod tests {
 
     #[test]
     fn a_failed_job_ends_its_worker() {
-        let input = std::io::Cursor::new("{\"type\":\"job\",\"workspaceId\":\"ws\",\"jobId\":\"job_x\"}\n{\"type\":\"job\",\"workspaceId\":\"ws\",\"jobId\":\"job_y\"}\n");
+        let input = std::io::Cursor::new(
+            "{\"type\":\"job\",\"workspaceId\":\"ws\",\"jobId\":\"job_x\"}\n{\"type\":\"job\",\"workspaceId\":\"ws\",\"jobId\":\"job_y\"}\n",
+        );
         let mut output = Vec::new();
         let code = worker_main(input, &mut output, |_| Err(JobError::new("JOB_EXECUTION_FAILED", "x")), || true);
         assert_eq!(code, 1);

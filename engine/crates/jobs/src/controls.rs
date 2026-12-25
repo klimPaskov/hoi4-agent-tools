@@ -27,7 +27,7 @@ use crate::service::{JobService, WorkspaceAccess};
 use crate::store::{JobStore, open_server_state};
 
 /// The `_meta` key a retained job result carries.
-pub const JOB_META_KEY: &str = "io.github.klimPaskov/hoi4-agent-tools/job";
+pub const JOB_META_KEY: &str = "io.github.hoopsmc/hoi4-agent-tools/job";
 
 /// The `OperationResult` of a job's status (`statusResult`).
 pub fn job_status_result(record: &JobRecord) -> Value {
@@ -115,7 +115,14 @@ impl ControlAnswer {
 }
 
 /// `JobControlService.call`: inspect or cancel one job of one workspace.
-pub fn control_call(service: &JobService, cancel_tool: bool, workspace_id: &str, job_id: &str, caller: &ControlCaller, cancel: &CancelToken) -> JobResult<ControlAnswer> {
+pub fn control_call(
+    service: &JobService,
+    cancel_tool: bool,
+    workspace_id: &str,
+    job_id: &str,
+    caller: &ControlCaller,
+    cancel: &CancelToken,
+) -> JobResult<ControlAnswer> {
     if !is_job_id(job_id) {
         return Err(JobError::new("JOB_ID_INVALID", "The job id is malformed"));
     }

@@ -152,7 +152,17 @@ impl TaskService {
     }
 
     /// Submits validated arguments as a protocol task and starts its execution.
-    pub fn submit(&self, workspace_id: &str, tool_name: &str, arguments: Map<String, Value>, mutation: bool, request_key: Option<String>, caller: &TaskCaller, options: &SubmitOptions, cancel: &CancelToken) -> JobResult<JobRecord> {
+    pub fn submit(
+        &self,
+        workspace_id: &str,
+        tool_name: &str,
+        arguments: Map<String, Value>,
+        mutation: bool,
+        request_key: Option<String>,
+        caller: &TaskCaller,
+        options: &SubmitOptions,
+        cancel: &CancelToken,
+    ) -> JobResult<JobRecord> {
         if mutation {
             caller.require_write()?;
         }
@@ -170,7 +180,16 @@ impl TaskService {
 
     /// Stores a refusal as a completed task so an authorization failure keeps the tool-error
     /// envelope (`completeRejectedTask`). `result` is the already shaped error result.
-    pub fn complete_rejected(&self, fallback_workspace_id: &str, tool_name: &str, arguments: Map<String, Value>, result: Map<String, Value>, caller: &TaskCaller, ttl_ms: Option<u64>, cancel: &CancelToken) -> JobResult<JobRecord> {
+    pub fn complete_rejected(
+        &self,
+        fallback_workspace_id: &str,
+        tool_name: &str,
+        arguments: Map<String, Value>,
+        result: Map<String, Value>,
+        caller: &TaskCaller,
+        ttl_ms: Option<u64>,
+        cancel: &CancelToken,
+    ) -> JobResult<JobRecord> {
         let request = JobRequest {
             tool_name: tool_name.to_owned(),
             arguments,

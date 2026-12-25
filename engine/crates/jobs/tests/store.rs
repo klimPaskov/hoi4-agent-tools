@@ -29,7 +29,13 @@ fn scope(principal: Option<&str>) -> JobScope {
 fn request(key: Option<&str>, mutation: bool) -> JobRequest {
     let mut arguments = Map::new();
     arguments.insert("selector".into(), json!("all"));
-    JobRequest { tool_name: if mutation { "hoi4.event_write".into() } else { "hoi4.event_inspect".into() }, arguments, mutation, request_key: key.map(str::to_owned), protocol_task: None }
+    JobRequest {
+        tool_name: if mutation { "hoi4.event_write".into() } else { "hoi4.event_inspect".into() },
+        arguments,
+        mutation,
+        request_key: key.map(str::to_owned),
+        protocol_task: None,
+    }
 }
 
 fn open(root: &Path, clock: Arc<FakeClock>) -> JobStore {

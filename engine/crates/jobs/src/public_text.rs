@@ -20,8 +20,7 @@ const JOB_FAILURE_MARKER_RESERVE_BYTES: usize = 8 * 1024;
 const DETAIL_MAX_DEPTH: usize = 8;
 const DETAIL_DEEP_MARKER: &str = "[details omitted: nested too deeply]";
 
-const DENIED_DETAIL_KEYS: [&str; 9] =
-    ["cause", "stack", "stacktrace", "absolutepath", "transactionid", "planhash", "rollbackstatus", "snippet", "sourcetext"];
+const DENIED_DETAIL_KEYS: [&str; 9] = ["cause", "stack", "stacktrace", "absolutepath", "transactionid", "planhash", "rollbackstatus", "snippet", "sourcetext"];
 
 /// The pattern of `ABSOLUTE_PATH_IN_TEXT`; `fancy-regex` gives the look-behind and backtracking
 /// the JavaScript pattern relies on.
@@ -168,7 +167,8 @@ pub fn bounded_job_failure_details(details: &Map<String, Value>) -> Option<Map<S
     for key in keys {
         let member = &details[key];
         let separator = usize::from(kept_bytes > 2);
-        let entry_bytes = canonical_byte_length(member, budget).map(|member_bytes| separator + serde_json::to_string(key).unwrap_or_default().len() + 1 + member_bytes);
+        let entry_bytes =
+            canonical_byte_length(member, budget).map(|member_bytes| separator + serde_json::to_string(key).unwrap_or_default().len() + 1 + member_bytes);
         match entry_bytes {
             Some(entry) if kept_bytes + entry <= budget => {
                 kept.insert(key.clone(), member.clone());

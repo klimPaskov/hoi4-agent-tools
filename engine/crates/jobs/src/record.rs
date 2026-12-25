@@ -254,7 +254,8 @@ impl JobFailure {
     }
 
     fn validate(&self) -> JobResult<()> {
-        let details_ok = self.details.as_ref().is_none_or(|details| canonical_byte_length(&Value::Object(details.clone()), JOB_FAILURE_DETAILS_MAX_BYTES).is_some());
+        let details_ok =
+            self.details.as_ref().is_none_or(|details| canonical_byte_length(&Value::Object(details.clone()), JOB_FAILURE_DETAILS_MAX_BYTES).is_some());
         if !self.code.is_empty() && utf16_len(&self.message) <= 4096 && details_ok {
             Ok(())
         } else {
@@ -385,7 +386,10 @@ impl JobRecord {
         {
             let result_hash = hash_canonical(&Value::Object(result.clone()));
             let staged = !self.request.mutation
-                && self.checkpoint.as_ref().is_some_and(|checkpoint| checkpoint.cursor == "result-ready" && checkpoint.result_hash.as_deref() == Some(result_hash.as_str()));
+                && self
+                    .checkpoint
+                    .as_ref()
+                    .is_some_and(|checkpoint| checkpoint.cursor == "result-ready" && checkpoint.result_hash.as_deref() == Some(result_hash.as_str()));
             if !staged {
                 return Err(invalid("A staged read result requires an authenticated result-ready checkpoint"));
             }
