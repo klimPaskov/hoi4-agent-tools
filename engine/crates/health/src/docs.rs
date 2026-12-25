@@ -8,8 +8,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
+use hoi4_engine::source_cache;
 use hoi4_engine::symbol_index::reader;
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -283,6 +284,34 @@ fn sectionize(kind: &'static str, authority: &'static str, canonical_root: &str,
     sections
 }
 
+/// The sections of one documentation file, kept between calls while the file does not change, with
+/// what they depend on beside its bytes.
+struct KeptDoc {
+    root: String,
+    path: String,
+    bytes: u64,
+    sections: Result<Vec<Section>, ToolError>,
+}
+
+fn read_doc(kind: &'static str, authority: &'static str, canonical_root: &str, file_path: &str, content: &[u8]) -> KeptDoc {
+    let revision = sha256_hex(content);
+    KeptDoc {
+        root: canonical_root.to_string(),
+        path: file_path.to_string(),
+        bytes: content.len() as u64,
+        sections: reference_text(content).map(|text| sectionize(kind, authority, canonical_root, file_path, &text, &revision)),
+    }
+}
+
+fn kept_doc_weight(kept: &KeptDoc) -> usize {
+    let section = |s: &Section| {
+        let lines: usize = s.lines.iter().map(|line| size_of::<String>() + line.len()).sum();
+        size_of::<Section>() + s.id.len() + s.revision.len() + s.title.len() + s.heading.len() + s.path.len() + s.excerpt.len() + lines
+    };
+    let sections: usize = kept.sections.iter().flatten().map(section).sum();
+    size_of::<KeptDoc>() + kept.root.len() + kept.path.len() + sections
+}
+
 /// One case-insensitive glob over root-relative paths: literal segments, `*` and `**`.
 fn glob_matches(pattern: &str, path: &str) -> bool {
     let pattern: Vec<&str> = pattern.split('/').collect();
@@ -322,6 +351,19 @@ fn segment_matches(segment: &str, name: &str) -> bool {
     wild(&lowered_segment, &lowered_name)
 }
 
+/// Whether a file below `folder` (relative to the root) can match the pattern.
+fn may_hold(pattern: &str, folder: &str) -> bool {
+    let mut pattern = pattern.split('/');
+    for name in folder.split('/') {
+        match pattern.next() {
+            Some("**") => return true,
+            Some(segment) if segment_matches(segment, name) => {}
+            _ => return false,
+        }
+    }
+    pattern.next().is_some()
+}
+
 /// Every file under `root` that one of the patterns selects, sorted by UTF-16 code units. Symbolic
 /// links are never followed.
 pub fn glob_files(root: &Path, patterns: &[&str]) -> Vec<String> {
@@ -337,7 +379,10 @@ pub fn glob_files(root: &Path, patterns: &[&str]) -> Vec<String> {
             let name = entry.file_name().to_string_lossy().to_string();
             let relative = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
             if kind.is_dir() {
-                if !name.starts_with('.') || patterns.iter().any(|p| p.split('/').any(|s| s.starts_with('.'))) {
+                // A folder no pattern reaches into, such as the game's `gfx/`, is not walked.
+                if (!name.starts_with('.') || patterns.iter().any(|p| p.split('/').any(|s| s.starts_with('.'))))
+                    && patterns.iter().any(|p| may_hold(p, &relative))
+                {
                     stack.push((entry.path(), relative));
                 }
             } else if kind.is_file() && patterns.iter().any(|p| glob_matches(p, &relative)) {
@@ -396,14 +441,19 @@ pub fn inventory(view: &View, kind: &'static str) -> ToolResult<Inventory> {
         }
         bytes += metadata.len();
         inventory.files += 1;
-        let content =
-            fs::read(&real).map_err(|_| ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference changed while it was being read; retry the request"))?;
-        if content.len() as u64 != metadata.len() {
-            return Err(ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference changed while it was being read; retry the request"));
+        let changed = || ToolError::new("REFERENCE_SOURCE_CHANGED", "Reference changed while it was being read; retry the request");
+        let path_text = real.to_string_lossy().to_string();
+        let read = |content: Vec<u8>| read_doc(kind, authority, &canonical_text, &path_text, &content);
+        let step = if kind == "game_doc" { "health.game_docs" } else { "health.script_docs" };
+        let mut kept = source_cache::shared().get(step, &real, kept_doc_weight, read).map_err(|_| changed())?;
+        if kept.root != canonical_text || kept.path != path_text {
+            // The same file under another root has other ids.
+            kept = Arc::new(read(fs::read(&real).map_err(|_| changed())?));
         }
-        let revision = sha256_hex(&content);
-        let text = reference_text(&content)?;
-        let sections = sectionize(kind, authority, &canonical_text, &real.to_string_lossy(), &text, &revision);
+        if kept.bytes != metadata.len() {
+            return Err(changed());
+        }
+        let sections = kept.sections.clone()?;
         let room = MAX_SECTIONS - inventory.sections.len();
         if sections.len() > room {
             inventory.skipped += 1;
@@ -435,6 +485,16 @@ mod tests {
         assert_eq!(headings, ["effects documentation", "add_stability", "set_flag"]);
         assert_eq!(sections[1].start_line, 2);
         assert_eq!(sections[1].end_line, 6);
+    }
+
+    #[test]
+    fn a_folder_no_pattern_reaches_into_is_skipped() {
+        assert!(may_hold("common/**/*documentation.md", "common/a/b"));
+        assert!(may_hold("documentation/**/*.md", "Documentation"));
+        assert!(may_hold("**/*.md", "gfx"));
+        assert!(may_hold("events/**/*.txt", "events/x"));
+        assert!(!may_hold("documentation/**/*.md", "gfx"));
+        assert!(!may_hold("interface/credits.txt", "interface/x"));
     }
 
     #[test]
