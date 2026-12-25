@@ -4,6 +4,7 @@
 //! Ported from `src/hoi4_agent_tools/focus/`; each adapted file names its source in its header and
 //! in this crate's `PROVENANCE.md`. Only this crate's packet edits files under `crates/focus-write/`.
 
+pub mod compact;
 pub mod compiler;
 pub mod diagnostic_collector;
 pub mod drift;
