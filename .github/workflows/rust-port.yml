@@ -55,6 +55,13 @@ jobs:
           crates="$(bash .github/rust-port/changed-crates.sh)"
           echo "crates: $crates"
           if test -n "$crates"; then cd engine && cargo test --release --no-fail-fast $crates; fi
+      - name: Build the engine
+        run: cd engine && cargo build --release -p hoi4-engine-cli --features test-abort
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: hoi4-engine
+          path: engine/target/release/hoi4-engine
+          retention-days: 2
       - run: bash .github/rust-port/freshen.sh save
         if: always()
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -65,66 +72,10 @@ jobs:
             engine/target
           key: rust-port-engine-${{ github.ref_name }}-${{ github.sha }}
 
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: |
-            ~/.cargo/registry
-            engine/target
-          key: rust-port-build-${{ github.ref_name }}-${{ github.sha }}
-          restore-keys: |
-            rust-port-build-${{ github.ref_name }}-
-            rust-port-build-
-      - run: bash .github/rust-port/freshen.sh restore
-      - name: Build the engine
-        run: |
-          cd engine
-          rustup toolchain install
-          cargo build --release -p hoi4-engine-cli --features test-abort
-      - run: bash .github/rust-port/freshen.sh save
-      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: |
-            ~/.cargo/registry
-            engine/target
-          key: rust-port-build-${{ github.ref_name }}-${{ github.sha }}
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: hoi4-engine
-          path: engine/target/release/hoi4-engine
-          retention-days: 2
-
-  types:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - name: Lint and format of the changed files
-        run: |
-          changed="$(git diff --name-only --diff-filter=d origin/main...HEAD -- '*.ts' '*.json' '*.md' '*.yml')"
-          echo "$changed" | grep '\.ts$' | xargs -r node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js --no-warn-ignored
-          echo "$changed" | xargs -r npx prettier --check --ignore-unknown
-
-  tests:
-    needs: build
+  tools:
+    needs: engine
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -138,18 +89,25 @@ jobs:
         with:
           name: hoi4-engine
           path: engine/target/release
+      - run: npm run typecheck
+      - name: Lint and format of the changed files
+        run: |
+          changed="$(git diff --name-only --diff-filter=d origin/main...HEAD -- '*.ts' '*.json' '*.md' '*.yml')"
+          echo "$changed" | grep '\.ts$' | xargs -r node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js --no-warn-ignored
+          echo "$changed" | xargs -r npx prettier --check --ignore-unknown
       - name: Tests of the tools of this group
+        if: ${{ !cancelled() }}
         run: |
           chmod +x engine/target/release/hoi4-engine
           list="$(bash .github/rust-port/group-tests.sh "$GITHUB_REF_NAME")"
           echo "$list"
-          if test -n "$list"; then npx vitest run --passWithNoTests --shard=${{ matrix.shard }}/3 $list; fi
+          if test -n "$list"; then npx vitest run $list; fi
 
   # On demand, for a commit whose message holds [compare]: correct answers and time per tool
   # beside the Node server of main.
   compare:
     if: contains(github.event.head_commit.message, '[compare]')
-    needs: build
+    needs: engine
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

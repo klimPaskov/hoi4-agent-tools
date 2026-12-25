@@ -33,6 +33,7 @@ import {
   validateScript,
   type IdentifierContext,
   type IdentifierKind,
+  type ScriptFileContext,
 } from './script-validation.js';
 import { categoryHints, errorLogPattern, modChangedAfter, readErrorLog } from './error-log.js';
 import { errorExplanations, explainErrors } from './error-explain.js';
@@ -44,7 +45,15 @@ import {
   scriptGuardDataSchema,
   scriptGuardRequestSchema,
 } from '../schemas/modder-tools.js';
-import { guardedFiles, inventedNames, type InventedName } from './script-guard.js';
+import {
+  guardedFiles,
+  inventedNames,
+  type InventedName,
+  isRuleCode,
+  needsRules,
+  SCRIPT_RULE_CODES,
+  type GuardProblem,
+} from './script-guard.js';
 import { rankProblems, type CheckRun, type HealthCheck, type HealthFinding } from './mod-health.js';
 import { modIndex } from './mod-index.js';
 import { listSkills, loadSkill } from './skills.js';
@@ -362,6 +371,8 @@ export class ReferenceToolService {
                             scriptValidateRequestSchema.parse(parsed),
                             context.principal,
                             signal,
+                            undefined,
+                            true,
                           )
                         : name === 'hoi4.idea_inspect'
                           ? await inspectIdeas(
@@ -428,7 +439,9 @@ export class ReferenceToolService {
             message:
               guard.verdict === 'clean'
                 ? `Every effect, trigger and modifier in ${guard.filesChecked} files is documented or defined`
-                : `${invented} names in ${guard.filesChecked} files are neither documented nor defined`,
+                : guard.verdict === 'invented'
+                  ? `${invented} names in ${guard.filesChecked} files are neither documented nor defined`
+                  : `${guard.problems.length + guard.problemsOmitted} rules of the script extender or the engine are broken in ${guard.filesChecked} files`,
           },
         ],
       };
@@ -1031,6 +1044,7 @@ export class ReferenceToolService {
       signal === undefined ? {} : { signal },
     );
     const unresolved: InventedName[] = [];
+    const problems: GuardProblem[] = [];
     for (const file of files.filter((candidate) => SCRIPT_FILE.test(candidate)).slice(0, 50)) {
       signal?.throwIfAborted();
       const validated = await this.validateScript(
@@ -1040,7 +1054,15 @@ export class ReferenceToolService {
         principal,
         signal,
       );
-      for (const finding of validated.findings)
+      for (const finding of validated.findings) {
+        if (SCRIPT_RULE_CODES.has(finding.code))
+          problems.push({
+            code: finding.code,
+            severity: finding.status === 'error' ? 'error' : 'warning',
+            path: file,
+            line: finding.line,
+            message: finding.message,
+          });
         if (
           finding.code === 'SCRIPT_COMMAND_UNRESOLVED' &&
           finding.command !== '' &&
@@ -1054,8 +1076,9 @@ export class ReferenceToolService {
             ...(finding.suggestions[0] === undefined ? {} : { suggestion: finding.suggestions[0] }),
             message: `\`${finding.command}\` is neither a documented ${finding.kind} nor a scripted ${finding.kind} defined in any loaded file`,
           });
+      }
     }
-    return inventedNames(report, files, candidates, unresolved);
+    return inventedNames(report, files, candidates, unresolved, problems);
   }
 
   /** Explanations know the documented commands and the scripted helpers the loaded files define. */
@@ -1113,6 +1136,11 @@ export class ReferenceToolService {
     signal?: AbortSignal,
     /** A scan of the file check patterns the caller already holds, for a call that checks many files. */
     scanned?: ScanSnapshot,
+    /**
+     * Add what the engine's rules find in the file. A call that checks many files runs the
+     * whole-mod check once itself.
+     */
+    withRules = false,
   ) {
     if (request.closure === true) return checkClosure(this.engine, workspaceId, principal, signal);
     // Every file check of the supported families shares one scan, so checking files across
@@ -1170,6 +1198,10 @@ export class ReferenceToolService {
       ? this.playerTextContext(workspaceId, snapshot)
       : undefined;
     const derived = indexDerived(snapshot);
+    const rules =
+      withRules && needsRules(file.relativePath, file.bytes.toString('latin1'))
+        ? await ruleFindings(workspace, file.relativePath, signal)
+        : undefined;
     return validateScript(
       this.references,
       workspace,
@@ -1182,6 +1214,7 @@ export class ReferenceToolService {
         helpers: { effect: derived.effects, trigger: derived.triggers },
         implicitTriggers: derived.implicitTriggers,
         ...(playerText === undefined ? {} : { playerText }),
+        ...(rules === undefined ? {} : { rules }),
         eventPopups: this.eventPopupContext(workspaceId, snapshot),
         knownMistakes: {
           eventNamespaces: this.eventNamespaces(workspaceId, snapshot),
@@ -1377,6 +1410,43 @@ const HEALTH_SCRIPT_BUDGET_MS = 30_000;
 const SCRIPT_FILE =
   /^(?:events|common\/(?:decisions|national_focus|on_actions|scripted_effects|scripted_triggers))\//u;
 const HEALTH_SCRIPT_MAX_FILES = 400;
+
+/** The extender and measured-fact findings of one mod file, from the engine's whole-mod check. */
+async function ruleFindings(
+  workspace: ResolvedWorkspace,
+  relativePath: string,
+  signal?: AbortSignal,
+): Promise<NonNullable<ScriptFileContext['rules']>> {
+  let report;
+  try {
+    report = await runEngineCheck(
+      {
+        mod: workspace.modRoot,
+        ...(workspace.gameRoot === undefined ? {} : { game: workspace.gameRoot }),
+        dependencies: workspace.dependencyRoots,
+        includeDlc: workspace.dlcLayers.length > 0,
+      },
+      signal === undefined ? {} : { signal },
+    );
+  } catch (error) {
+    if (!(error instanceof ServiceError)) throw error;
+    return {
+      findings: [],
+      unchecked: `the extender and measured engine rules were not checked (${error.code})`,
+    };
+  }
+  const layer = checkedLayerName(report);
+  const wanted = relativePath.replaceAll('\\', '/').toLowerCase();
+  return {
+    findings: report.findings.filter(
+      (finding) =>
+        isRuleCode(finding.code) &&
+        finding.severity !== 'info' &&
+        finding.layer === layer &&
+        finding.path.toLowerCase() === wanted,
+    ),
+  };
+}
 
 /** The engine's whole-mod check: findings in the mod's own layer. */
 async function healthEngineCheck(

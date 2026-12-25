@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineCheckReport } from '../../src/hoi4_agent_tools/core/engine-check.js';
-import { guardedFiles, inventedNames } from '../../src/hoi4_agent_tools/reference/script-guard.js';
+import {
+  guardedFiles,
+  inventedNames,
+  needsRules,
+} from '../../src/hoi4_agent_tools/reference/script-guard.js';
 import { scriptGuardDataSchema } from '../../src/hoi4_agent_tools/schemas/modder-tools.js';
 
 const cleanup: string[] = [];
@@ -134,5 +138,51 @@ describe('script guard', () => {
   it('is clean when nothing in the guarded files is invented', () => {
     const result = inventedNames(report([]), ['events/new.txt'], 3);
     expect(result).toMatchObject({ verdict: 'clean', filesChecked: 1, filesOmitted: 2 });
+  });
+});
+
+describe('script guard and rules', () => {
+  it('lists a broken extender rule of a guarded file and does not call it clean', () => {
+    const output = scriptGuardDataSchema.parse(
+      inventedNames(
+        report([
+          finding('HSE_STUB_MISSING', 'hse_present', 'events/new.txt', 3),
+          finding('LINT_CONSTANT_BASE_RANDOM', 'constant:a.b', 'events/other.txt', 4),
+        ]),
+        ['events/new.txt'],
+        1,
+      ),
+    );
+    expect(output.verdict).toBe('problems');
+    expect(output.problems).toMatchObject([{ code: 'HSE_STUB_MISSING', line: 3 }]);
+  });
+});
+
+describe('when a file check loads the whole mod', () => {
+  it('does for every line a measured rule reports', () => {
+    for (const [file, text] of [
+      ['events/a.txt', 'set_state_flag = hse_closed'],
+      ['common/decisions/a.txt', 'ai_will_do = { modifier = { factor = 2 } base = constant:a.b }'],
+      ['common/mtth/a.txt', 'w = { base = constant:a.b }'],
+      ['events/a.txt', 'has_opinion = { target = ROOT value > constant:a.b }'],
+      ['events/a.txt', 'has_railway_level = { level = constant:a.b state = 1 }'],
+      ['events/a.txt', 'add_tech_bonus = { bonus = constant:a.b category = x }'],
+      ['events/a.txt', 'add_opinion_modifier = { target = var:x modifier = m }'],
+      ['events/a.txt', 'cancel_border_war = { attacker = var:a }'],
+      ['events/a.txt', 'set_variable = { x = OWNER.id }'],
+      ['common/modifiers/00_a.txt', 'm = { }'],
+    ] as const)
+      expect(needsRules(file, text), text).toBe(true);
+  });
+
+  it('does not for the same words where nothing can be wrong', () => {
+    for (const [file, text] of [
+      ['events/a.txt', 'ai_chance = { base = constant:a.b }'],
+      ['events/a.txt', 'declare_war_on = { target = var:x } add_claim_by = var:x'],
+      ['events/a.txt', 'cancel_border_war = { defender = var:d attacker = var:a }'],
+      ['events/a.txt', '# hse_closed was here'],
+      ['common/modifiers/zz_a.txt', 'm = { }'],
+    ] as const)
+      expect(needsRules(file, text), text).toBe(false);
   });
 });
