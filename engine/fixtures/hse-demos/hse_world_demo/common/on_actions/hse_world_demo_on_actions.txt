@@ -1,0 +1,18 @@
+# One use of each ability around Berlin. The map changes after the first hour of the campaign.
+on_actions = {
+	on_startup = {
+		effect = {
+			# Berlin's province 6521 and its neighbour 375 get an impassable border.
+			set_global_flag = hse_border_closed_375_6521
+			# Brandenburg gets burned ground. Also: hse_ground_dark, hse_ground_frost.
+			64 = { set_state_flag = hse_ground_burned }
+			# The state beside it lies in drifting darkness.
+			65 = { set_state_flag = hse_ground_dark }
+			# One single province turns into a marsh.
+			set_global_flag = hse_terrain_375_marsh
+			# Experimental: a way from 375 near Berlin to 11506 in Paris. Remove this line to leave it out.
+			set_global_flag = hse_way_375_11506
+			log = "HSE world demo: flags set"
+		}
+	}
+}

@@ -1,0 +1,142 @@
+# Without the extender none of these blocks is run, and the game reports no error.
+on_actions = {
+	# ROOT = a country in the battle, FROM = the other side, FROM.FROM = the state
+	hse_on_battle_started = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] fights [FROM.GetName] in [FROM.FROM.GetName]"
+		}
+	}
+
+	# As above, for each country of the winning side
+	hse_on_battle_won = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] won against [FROM.GetName]"
+		}
+	}
+
+	# As above, for each country of the losing side
+	hse_on_battle_lost = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] lost against [FROM.GetName]"
+		}
+	}
+
+	# ROOT = the country
+	hse_on_technology_finished = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] finished a technology"
+		}
+	}
+
+	# The same, for one technology
+	hse_on_technology_finished_radio = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] has radio"
+		}
+	}
+
+	# ROOT = the country that chose a focus
+	hse_on_focus_started = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] started a focus"
+		}
+	}
+
+	# The same, for one focus
+	hse_on_focus_started_GER_remilitarize_the_rhineland = {
+		effect = {
+			log = "HSE moments: the Rhineland focus is begun"
+		}
+	}
+
+	# ROOT = the country
+	hse_on_focus_finished = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] finished a focus"
+		}
+	}
+
+	# The same, for one focus
+	hse_on_focus_finished_GER_remilitarize_the_rhineland = {
+		effect = {
+			log = "HSE moments: the Rhineland is remilitarized"
+		}
+	}
+
+	# ROOT = the country, FROM = the state, once for each level
+	hse_on_building_finished = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] finished a building in [FROM.GetName]"
+		}
+	}
+
+	# The same, for one kind of building
+	hse_on_building_finished_infrastructure = {
+		effect = {
+			log = "HSE moments: new infrastructure in [FROM.GetName]"
+		}
+	}
+
+	# ROOT = the country that holds it, FROM = the state: damage left no working level
+	hse_on_building_destroyed = {
+		effect = {
+			log = "HSE moments: a building of [ROOT.GetName] is destroyed in [FROM.GetName]"
+		}
+	}
+
+	# ROOT = the country that lost it in battle
+	hse_on_division_destroyed = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] lost a division"
+		}
+	}
+
+	# ROOT = the country
+	hse_on_division_deployed = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] deployed a division"
+		}
+	}
+
+	# ROOT = the country of the ship, FROM = the country that sank it
+	hse_on_ship_sunk = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] lost a ship to [FROM.GetName]"
+		}
+	}
+
+	# ROOT = a country of the winning side, FROM = the other side
+	hse_on_naval_battle_won = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] won at sea against [FROM.GetName]"
+		}
+	}
+
+	# ROOT = a country of the losing side, FROM = the other side
+	hse_on_naval_battle_lost = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] lost at sea against [FROM.GetName]"
+		}
+	}
+
+	# ROOT = the country
+	hse_on_decision_taken = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] took a decision"
+		}
+	}
+
+	# The same, for one decision
+	hse_on_decision_taken_GER_construct_the_westwall = {
+		effect = {
+			log = "HSE moments: the Westwall is begun"
+		}
+	}
+
+	# ROOT = the buying country, FROM = the selling one
+	hse_on_trade_made = {
+		effect = {
+			log = "HSE moments: [ROOT.GetName] buys from [FROM.GetName]"
+		}
+	}
+}
