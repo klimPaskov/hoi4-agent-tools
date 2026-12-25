@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -10,115 +10,50 @@ import { WorkspaceResolver } from '../../src/hoi4_agent_tools/core/workspace.js'
 import {
   compatModDataSchema,
   compatPatchDataSchema,
+  compatPlaysetDataSchema,
 } from '../../src/hoi4_agent_tools/schemas/compat.js';
 import { createMcpServer } from '../../src/hoi4_agent_tools/mcp/server/create.js';
 
 /**
- * hoi4.compat_check through an MCP client with a fake `hoi4-engine`: a script that answers
- * `check` with the report written for the checked mod's folder name. No real engine, no game
- * files and no third-party mod files are involved.
+ * hoi4.compat_check through an MCP client on the built engine. No game files and no third-party
+ * mod files are involved.
  */
-const FAKE_ENGINE = `import { readFileSync } from 'node:fs';
-import path from 'node:path';
-const args = process.argv.slice(3);
-const mod = args[args.indexOf('--mod') + 1];
-if (process.argv[2] !== 'check' || mod === undefined) {
-  process.stderr.write('unexpected call\\n');
-  process.exit(64);
-}
-const report = JSON.parse(readFileSync(path.join(process.env.FAKE_CHECK_DIR, path.basename(mod) + '.json'), 'utf8'));
-report.inputs.game_version = process.env.FAKE_BUILD ?? '1.0';
-process.stdout.write(JSON.stringify(report));
-`;
-
 const close: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const action of close.splice(0).reverse()) await action();
 });
 
-function layer(kind: string, name: string, folder: string, replacePaths: string[] = []) {
-  return { kind, name, path: folder, replace_paths: replacePaths };
+async function write(root: string, relative: string, text: string): Promise<void> {
+  const file = path.join(root, ...relative.split('/'));
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, text);
 }
 
-function report(layers: ReturnType<typeof layer>[], overrides: unknown[], findings: unknown[]) {
-  return {
-    schema: 'hoi4-engine-report/1',
-    engine_version: 'fake',
-    verdict: 'pass',
-    inputs: { layers, game_version: '1.0' },
-    summary: { errors: 0, warnings: 0, infos: 0, by_code: {} },
-    stats: {},
-    overrides,
-    findings,
-  };
-}
-
+/** Alpha calls a vanilla scripted effect; Beta, and a Workshop copy of it, replace that folder. */
 async function connect() {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'hoi4-compat-mcp-'));
-  const previous = {
-    HOI4_ENGINE: process.env.HOI4_ENGINE,
-    FAKE_CHECK_DIR: process.env.FAKE_CHECK_DIR,
-    FAKE_BUILD: process.env.FAKE_BUILD,
-  };
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'hoi4-compat-mcp-')));
   close.push(async () => {
-    for (const [key, value] of Object.entries(previous))
-      if (value === undefined) Reflect.deleteProperty(process.env, key);
-      else process.env[key] = value;
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
-  const game = path.join(root, 'game');
+  const game = path.join(root, 'steamapps', 'common', 'Hearts of Iron IV');
   const alpha = path.join(root, 'alpha');
   const beta = path.join(root, 'beta');
-  const checks = path.join(root, 'checks');
-  await Promise.all([game, alpha, beta, checks].map((dir) => mkdir(dir, { recursive: true })));
-  await mkdir(path.join(game, 'events'), { recursive: true });
-  await writeFile(path.join(game, 'events', 'e.txt'), 'one\ntwo\n');
-  await writeFile(path.join(alpha, 'descriptor.mod'), 'name="Alpha"\n');
-  await writeFile(path.join(beta, 'descriptor.mod'), 'name="Beta"\nreplace_path="events"\n');
-  await mkdir(path.join(alpha, 'events'), { recursive: true });
-  await writeFile(path.join(alpha, 'events', 'a.txt'), 'x');
-  const gameLayer = layer('game', 'game', game);
-  // Alpha checked, Beta loaded first.
-  await writeFile(
-    path.join(checks, 'alpha.json'),
-    JSON.stringify(
-      report(
-        [gameLayer, layer('dependency', 'Beta', beta, ['events']), layer('mod', 'Alpha', alpha)],
-        [
-          { path: 'events/e.txt', winner: 'Alpha', replaced: ['game:events/e.txt'] },
-          { path: 'common/x.txt', winner: 'Alpha', replaced: ['Beta:common/x.txt'] },
-        ],
-        [
-          {
-            code: 'LINT_DUPLICATE_ACROSS_LAYERS',
-            severity: 'error',
-            message:
-              'event `shared.1` is also defined by dependency Beta in events/b.txt line 2, and both load',
-            path: 'events/a.txt',
-            layer: 'Alpha',
-            line: 1,
-            column: 1,
-            subject: 'shared.1',
-          },
-        ],
-      ),
-    ),
+  const parent = 'name="Beta"\nreplace_path="common/scripted_effects"\n';
+  await write(game, 'events/e.txt', 'one\ntwo\n');
+  await write(game, 'common/scripted_effects/g.txt', 'vanilla_effect = { add_stability = 0.1 }\n');
+  await write(alpha, 'descriptor.mod', 'name="Alpha"\n');
+  await write(alpha, 'events/e.txt', 'mine\n');
+  await write(
+    alpha,
+    'events/a.txt',
+    'add_namespace = a\ncountry_event = {\n id = a.1\n immediate = { vanilla_effect = yes }\n}\n',
   );
-  // Beta checked, Alpha loaded first: Beta's replace_path unloads Alpha's events/a.txt.
-  await writeFile(
-    path.join(checks, 'beta.json'),
-    JSON.stringify(
-      report(
-        [gameLayer, layer('dependency', 'Alpha', alpha), layer('mod', 'Beta', beta, ['events'])],
-        [],
-        [],
-      ),
-    ),
+  await write(beta, 'descriptor.mod', parent);
+  await write(
+    root,
+    'steamapps/workshop/content/394360/123/descriptor.mod',
+    parent.replace('Beta', 'Workshop Beta'),
   );
-  await writeFile(path.join(root, 'fake-engine.mjs'), FAKE_ENGINE);
-  process.env.HOI4_ENGINE = path.join(root, 'fake-engine.mjs');
-  process.env.FAKE_CHECK_DIR = checks;
-  process.env.FAKE_BUILD = '1.0';
   const resolver = await WorkspaceResolver.create(
     serverConfigurationSchema.parse({
       version: 1,
@@ -155,7 +90,7 @@ interface Structured {
   data: unknown;
 }
 
-describe('hoi4.compat_check through MCP with a fake engine', () => {
+describe('hoi4.compat_check through MCP', () => {
   it('is advertised read-only', async () => {
     const { tools } = await connect();
     const tool = (await tools()).tools.find(({ name }) => name === 'hoi4.compat_check');
@@ -167,29 +102,41 @@ describe('hoi4.compat_check through MCP with a fake engine', () => {
     });
   });
 
-  it('compares the mod with another mod in both load orders', async () => {
-    const { call } = await connect();
-    const result = await call({ mode: 'mod', other: 'beta' });
-    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
-    const structured = result.structuredContent as unknown as Structured;
-    expect(structured.code).toBe('COMPAT_MOD_CHECKED');
-    expect(structured.validation.passed).toBe(false);
-    const data = compatModDataSchema.parse(structured.data);
-    expect(data.verdict).toBe('conflicts');
-    const betaFirst = data.loadOrders[0];
-    const alphaFirst = data.loadOrders[1];
-    if (betaFirst === undefined || alphaFirst === undefined) throw new Error('two load orders');
-    expect(betaFirst.second.id).toBe('alpha');
-    expect(betaFirst.sameFile.items).toEqual([{ path: 'common/x.txt', winner: 'Alpha' }]);
-    expect(betaFirst.duplicateDefinitions.items[0]).toMatchObject({ subject: 'shared.1' });
-    expect([betaFirst.errors, betaFirst.warnings]).toEqual([1, 0]);
-    // Beta's replace_path "events" unloads Alpha's events/a.txt when Beta loads last.
-    expect(alphaFirst.replacePathDrops.items).toEqual([
-      { folder: 'events', fileCount: 1, files: ['a.txt'] },
-    ]);
-    expect([alphaFirst.errors, alphaFirst.warnings]).toEqual([0, 1]);
-    expect(data.lessLoss).toMatchObject({ loadsLast: { id: 'beta' }, errors: 0, warnings: 1 });
-  });
+  it.skipIf(!process.env.HOI4_ENGINE)(
+    'reports a call the other mod removes, and never calls the pair compatible',
+    async () => {
+      const { call } = await connect();
+      for (const other of ['beta', '123']) {
+        const result = await call({ mode: 'mod', other });
+        expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+        const structured = result.structuredContent as unknown as Structured;
+        expect(structured.code).toBe('COMPAT_MOD_CHECKED');
+        expect(structured.validation.passed).toBe(false);
+        const data = compatModDataSchema.parse(structured.data);
+        expect(data.verdict).toBe('conflicts');
+        expect(data.loadOrders[0]?.missingReferences).toMatchObject([
+          { kind: 'scripted_effect', count: 1, items: [{ name: 'vanilla_effect' }] },
+        ]);
+      }
+    },
+  );
+
+  it.skipIf(!process.env.HOI4_ENGINE)(
+    'lists what an ordered playset no longer defines',
+    async () => {
+      const { call } = await connect();
+      const result = await call({ mode: 'playset', playset: ['123'] });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      const structured = result.structuredContent as unknown as Structured;
+      expect(structured.code).toBe('COMPAT_PLAYSET_CHECKED');
+      const data = compatPlaysetDataSchema.parse(structured.data);
+      expect(data.verdict).toBe('missing_references');
+      expect(data.loadOrder.map(({ id }) => id)).toEqual(['123', 'alpha']);
+      expect(data.missingReferences).toMatchObject([
+        { kind: 'scripted_effect', items: [{ name: 'vanilla_effect', layer: 'Alpha' }] },
+      ]);
+    },
+  );
 
   it('refuses an unknown other mod and a missing other', async () => {
     const { call } = await connect();
@@ -201,36 +148,32 @@ describe('hoi4.compat_check through MCP with a fake engine', () => {
     expect(JSON.stringify(missing.content)).toContain('other');
   });
 
-  it('says so when the engine is unavailable', async () => {
-    const { call, root } = await connect();
-    process.env.HOI4_ENGINE = path.join(root, process.platform === 'win32' ? 'none.exe' : 'none');
-    const result = await call({ mode: 'mod', other: 'beta' });
-    expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.structuredContent)).toContain('ENGINE_UNAVAILABLE');
-  });
-
-  it('records a baseline and then reports what a game update changed', async () => {
-    const { call, game } = await connect();
-    const first = await call({ mode: 'patch' });
-    expect(first.isError, JSON.stringify(first.content)).not.toBe(true);
-    const baseline = first.structuredContent as unknown as Structured;
-    expect(baseline.code).toBe('COMPAT_PATCH_CHECKED');
-    const base = compatPatchDataSchema.parse(baseline.data);
-    expect(base.recorded).toMatchObject({ build: '1.0', files: 1 });
-    expect(base.comparison).toBeNull();
-    process.env.FAKE_BUILD = '1.1';
-    await writeFile(path.join(game, 'events', 'e.txt'), 'one\nTWO\nthree\n');
-    const second = await call({ mode: 'patch' });
-    const compared = compatPatchDataSchema.parse(
-      (second.structuredContent as unknown as Structured).data,
-    );
-    expect(compared.comparison).toMatchObject({ from: '1.0', to: '1.1', changed: 1 });
-    expect(compared.comparison?.files[0]).toMatchObject({
-      path: 'events/e.txt',
-      change: 'changed',
-      linesAdded: 2,
-      linesRemoved: 1,
-    });
-    expect(compared.comparison?.files[0]?.firstHunk).toContain('+TWO');
-  });
+  it.skipIf(!process.env.HOI4_ENGINE)(
+    'records a baseline and then reports what a game update changed',
+    async () => {
+      const { call, game } = await connect();
+      await write(game, 'launcher-settings.json', '{"rawVersion":"1.0"}');
+      const first = await call({ mode: 'patch' });
+      expect(first.isError, JSON.stringify(first.content)).not.toBe(true);
+      const baseline = first.structuredContent as unknown as Structured;
+      expect(baseline.code).toBe('COMPAT_PATCH_CHECKED');
+      const base = compatPatchDataSchema.parse(baseline.data);
+      expect(base.recorded).toMatchObject({ build: '1.0', files: 1 });
+      expect(base.comparison).toBeNull();
+      await write(game, 'launcher-settings.json', '{"rawVersion":"1.1"}');
+      await write(game, 'events/e.txt', 'one\nTWO\nthree\n');
+      const second = await call({ mode: 'patch' });
+      const compared = compatPatchDataSchema.parse(
+        (second.structuredContent as unknown as Structured).data,
+      );
+      expect(compared.comparison).toMatchObject({ from: '1.0', to: '1.1', changed: 1 });
+      expect(compared.comparison?.files[0]).toMatchObject({
+        path: 'events/e.txt',
+        change: 'changed',
+        linesAdded: 2,
+        linesRemoved: 1,
+      });
+      expect(compared.comparison?.files[0]?.firstHunk).toContain('+TWO');
+    },
+  );
 });

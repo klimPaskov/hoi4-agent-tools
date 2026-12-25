@@ -1,12 +1,19 @@
-//! Reference search ranking and the reference tools (packet P14).
+//! Reference search ranking and the reference tools.
 //!
-//! Skeleton crate of the parallel port (ADR 0091). It will be ported from
-//! `src/hoi4_agent_tools/reference/, core/game-documentation.ts`; each adapted file names its source in its header and in this
-//! crate's `PROVENANCE.md`. Only this crate's packet edits files under `crates/reference/`.
+//! Each tool is an engine operation named `tool.<name>`: it takes the `ToolRequest` frame and
+//! answers the tool's `OperationResult` (docs/rust-port.md). `hoi4.compat_check` is here; the
+//! other reference tools are ported on their own branch.
+
+pub mod compat;
+pub mod paths;
+pub mod util;
 
 use hoi4_core::ops::Registry;
+use serde_json::Value;
+
+use crate::util::run_tool;
 
 /// Adds this crate's engine operations to the registry `hoi4-engine serve` dispatches through.
 pub fn register(registry: &mut Registry) {
-    let _ = registry;
+    registry.add_fn("tool.compat_check", |_context, request: &Value, _payload| run_tool(request, compat::compat_check));
 }

@@ -58,14 +58,8 @@ import { modIndex } from './mod-index.js';
 import { listSkills, loadSkill } from './skills.js';
 import { skillDataSchema, skillRequestSchema } from '../schemas/skill.js';
 import { inspectLocalisation } from '../localisation/inspect.js';
-import { checkModCompatibility } from './compat.js';
-import { checkPatchCompatibility } from './compat-patch.js';
-import {
-  compatCheckDataSchema,
-  compatCheckRequestSchema,
-  type CompatCheckData,
-  type CompatCheckRequest,
-} from '../schemas/compat.js';
+import { checkCompatibility } from './compat.js';
+import { compatCheckRequestSchema } from '../schemas/compat.js';
 import { inspectIdeas } from '../ideas/inspect.js';
 import { ideaInspectDataSchema, ideaInspectRequestSchema } from '../schemas/ideas.js';
 import { inspectAssets, inspectSystem, inspectUnits } from '../system/inspect.js';
@@ -294,6 +288,15 @@ export class ReferenceToolService {
       return this.documentationOnly(name, parsed, target, signal);
     }
     const workspace = this.engine.resolver.get(workspaceId, context.principal);
+    // Answered whole by the engine operation `tool.compat_check`.
+    if (name === 'hoi4.compat_check')
+      return checkCompatibility(
+        this.engine,
+        workspace,
+        compatCheckRequestSchema.parse(parsed),
+        context.principal,
+        signal,
+      );
     const data =
       name === 'hoi4.reference_search'
         ? await this.references.searchHits(
@@ -382,32 +385,25 @@ export class ReferenceToolService {
                                     unitInspectRequestSchema.parse(parsed),
                                     signal,
                                   )
-                                : name === 'hoi4.compat_check'
-                                  ? await this.checkCompat(
+                                : name === 'hoi4.skill'
+                                  ? await this.skill(
                                       workspace,
-                                      compatCheckRequestSchema.parse(parsed),
-                                      context.principal,
+                                      skillRequestSchema.parse(parsed),
                                       signal,
                                     )
-                                  : name === 'hoi4.skill'
-                                    ? await this.skill(
+                                  : name === 'hoi4.localisation_inspect'
+                                    ? await inspectLocalisation(
                                         workspace,
-                                        skillRequestSchema.parse(parsed),
+                                        localisationInspectRequestSchema.parse(parsed),
                                         signal,
                                       )
-                                    : name === 'hoi4.localisation_inspect'
-                                      ? await inspectLocalisation(
-                                          workspace,
-                                          localisationInspectRequestSchema.parse(parsed),
-                                          signal,
-                                        )
-                                      : await sourceLookup(
-                                          this.engine,
-                                          workspaceId,
-                                          sourceLookupRequestSchema.parse(parsed),
-                                          context.principal,
-                                          signal,
-                                        );
+                                    : await sourceLookup(
+                                        this.engine,
+                                        workspaceId,
+                                        sourceLookupRequestSchema.parse(parsed),
+                                        context.principal,
+                                        signal,
+                                      );
     const result = emptyServiceResult(workspaceId, data);
     if (isDocumentationTool(name)) result.diagnostics.push(...(await this.wikiHint(data)));
     if (name === 'hoi4.script_guard') {
@@ -622,21 +618,6 @@ export class ReferenceToolService {
           },
         ],
       };
-    }
-    if (name === 'hoi4.compat_check') {
-      const checked = compatCheckDataSchema.parse(data);
-      result.code = checked.mode === 'mod' ? 'COMPAT_MOD_CHECKED' : 'COMPAT_PATCH_CHECKED';
-      if (checked.mode === 'mod')
-        result.validation = {
-          passed: checked.verdict === 'no_conflicts',
-          checks: [
-            {
-              id: 'mod-compatibility',
-              passed: checked.verdict === 'no_conflicts',
-              message: checked.summary,
-            },
-          ],
-        };
     }
     if (name === 'hoi4.localisation_inspect') {
       const inspected = localisationInspectDataSchema.parse(data);
@@ -1099,17 +1080,6 @@ export class ReferenceToolService {
     return request.name === undefined
       ? listSkills(workspace, signal)
       : loadSkill(workspace, { ...request, name: request.name }, signal);
-  }
-
-  private async checkCompat(
-    workspace: ResolvedWorkspace,
-    input: CompatCheckRequest,
-    principal: string | undefined,
-    signal?: AbortSignal,
-  ): Promise<CompatCheckData> {
-    return input.mode === 'mod'
-      ? checkModCompatibility(this.engine, workspace, input, principal, signal)
-      : checkPatchCompatibility(workspace, input, signal);
   }
 
   private async validateScript(

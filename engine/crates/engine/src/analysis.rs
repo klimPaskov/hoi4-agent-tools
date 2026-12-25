@@ -264,6 +264,30 @@ pub fn known_dlc_names(ws: &Workspace) -> BTreeSet<String> {
 impl Analysis {
     pub fn run(workspace: Workspace, vocab: Vocabulary) -> Analysis {
         let started = Instant::now();
+        let mut analysis = Analysis::read(workspace, vocab);
+        analysis.syntax_findings();
+        analysis.resolve_references();
+        analysis.resolve_commands();
+        lints::run(&mut analysis);
+        hse::run(&mut analysis);
+        overrides::run(&mut analysis);
+        finalize(&mut analysis.findings);
+        analysis.stats.elapsed_ms = started.elapsed().as_millis();
+        analysis
+    }
+
+    /// Only what a comparison of mods needs: the index, the duplicate definitions and the override
+    /// audit. No reference or command of the checked layer is resolved.
+    pub fn audit(workspace: Workspace, vocab: Vocabulary) -> Analysis {
+        let mut analysis = Analysis::read(workspace, vocab);
+        lints::duplicates(&mut analysis);
+        overrides::run(&mut analysis);
+        finalize(&mut analysis.findings);
+        analysis
+    }
+
+    /// Parses every loaded file and indexes its definitions.
+    fn read(workspace: Workspace, vocab: Vocabulary) -> Analysis {
         let target = workspace.target_layer();
         let loaded: Vec<usize> = workspace.loaded_files().map(|(i, _)| i).collect();
         let unloaded = unloaded_scripted_names(&workspace);
@@ -300,14 +324,6 @@ impl Analysis {
         for kind in Kind::ALL {
             analysis.coverage.references.insert(kind.as_str(), Tally::default());
         }
-        analysis.syntax_findings();
-        analysis.resolve_references();
-        analysis.resolve_commands();
-        lints::run(&mut analysis);
-        hse::run(&mut analysis);
-        overrides::run(&mut analysis);
-        finalize(&mut analysis.findings);
-        analysis.stats.elapsed_ms = started.elapsed().as_millis();
         analysis
     }
 
