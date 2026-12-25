@@ -1,0 +1,26 @@
+on_actions = {
+	on_startup = {
+		effect = {
+			every_country = {
+				limit = { is_ai = no }
+				country_event = { id = hse_demo.1 hours = 1 }
+			}
+		}
+	}
+
+	# ROOT = the country that took the province
+	# FROM = the country that lost it
+	# FROM.FROM = the state of the province
+	# Without the extender this block is never run, and the game reports no error.
+	hse_on_province_captured = {
+		effect = {
+			add_to_variable = { global.hse_demo_captures = 1 }
+			log = "HSE demo: [ROOT.GetName] took a province from [FROM.GetName] in [FROM.FROM.GetName]"
+			save_event_target_as = hse_demo_taker
+			FROM = { save_event_target_as = hse_demo_loser }
+			FROM.FROM = { save_event_target_as = hse_demo_state }
+			hse_demo_tell_player = yes
+			FROM = { hse_demo_tell_player = yes }
+		}
+	}
+}
