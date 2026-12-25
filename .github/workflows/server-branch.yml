@@ -47,10 +47,35 @@ jobs:
           cargo clippy --fix --allow-dirty --all-targets --keep-going -p hoi4-server -p hoi4-engine-cli || true
           cargo fmt --all || true
           git diff -- . > "$RUNNER_TEMP/out/engine.patch"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        if: always()
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: always()
+      - name: Record the surface and format
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          npm run typecheck > "$RUNNER_TEMP/out/types.txt" 2>&1 || true
+          git fetch -q --depth=1 origin main
+          changed="$(git diff --name-only --diff-filter=d FETCH_HEAD -- '*.ts')"
+          echo "$changed" | xargs -r node node_modules/eslint/bin/eslint.js --no-warn-ignored > "$RUNNER_TEMP/out/lint.txt" 2>&1 || true
+          npx tsx scripts/export-node-surface.ts || true
+          cp engine/crates/server/fixtures/node-*.json "$RUNNER_TEMP/out/"
+          git diff --name-only --diff-filter=d FETCH_HEAD -- '*.ts' '*.md' '*.yml' '*.json' | xargs -r npx prettier --write --ignore-unknown > /dev/null || true
+          git diff -- . ':!engine' > "$RUNNER_TEMP/out/format.patch"
+          cat "$RUNNER_TEMP/out/types.txt" "$RUNNER_TEMP/out/lint.txt"
+      - name: Sessions against both servers
+        if: always()
+        run: |
+          (cd engine && cargo build -p hoi4-engine-cli)
+          npx vitest run tests/integration/rust-server-sessions.test.ts tests/integration/stdio-transport.test.ts tests/integration/stdio-initialize-latency.test.ts
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: engine-patch
+          name: out
           path: ${{ runner.temp }}/out
           retention-days: 1
       - run: bash .github/rust-port/freshen.sh save
@@ -61,30 +86,4 @@ jobs:
           path: |
             ~/.cargo/registry
             engine/target
-          key: server-branch-${{ github.sha }}
-
-  surface:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx tsx scripts/export-node-surface.ts
-        continue-on-error: true
-      - run: |
-          changed="$(git diff --name-only --diff-filter=d origin/main -- '*.ts' '*.md' '*.yml')"
-          echo "$changed" | xargs -r npx prettier --write --ignore-unknown
-          mkdir -p "$RUNNER_TEMP/out"
-          git diff -- . ':!engine/crates/server/fixtures' > "$RUNNER_TEMP/out/format.patch"
-          cp engine/crates/server/fixtures/node-*.json "$RUNNER_TEMP/out/"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: surface
-          path: ${{ runner.temp }}/out
-          retention-days: 1
+          key: server-branch-${{ github.sha }}-${{ github.run_attempt }}

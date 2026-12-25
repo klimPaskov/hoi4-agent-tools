@@ -113,7 +113,6 @@ pub fn node_location(doc: &SourceDocument<'_>, start: u32, end: u32, symbol: Opt
     doc.positions.node_location(doc.path, start, end, symbol)
 }
 
-
 /// The paths of every node of a document, keyed by byte span, built once per document. The path
 /// of a node is the chain of its ancestors' segments; a span maps to the first node in depth-first
 /// order that has it, which is the node the TypeScript search found first.

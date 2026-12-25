@@ -1,4 +1,4 @@
-//! `hoi4-agent-tools` driven as an external MCP client drives it: a child process spoken to over
+//! `hoi4-engine mcp` driven as an external MCP client drives it: a child process spoken to over
 //! newline-delimited JSON-RPC on stdin and stdout, with a scratch home so it reads no real
 //! configuration or mod folder.
 
@@ -23,12 +23,12 @@ impl Server {
         std::fs::create_dir_all(&docs).unwrap();
         let config = scratch.join("config.json");
         std::fs::write(&config, json!({ "version": 1, "docsRoot": docs, "workspaces": [] }).to_string()).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_hoi4-agent-tools"));
-        command.current_dir(&scratch).env("HOI4_AGENT_CONFIG", &config).env_remove("HOI4_AGENT_TOOLS_PROFILES").env_remove("HOI4_GAME_ROOT");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_hoi4-engine"));
+        command.arg("mcp").current_dir(&scratch).env("HOI4_AGENT_CONFIG", &config).env_remove("HOI4_AGENT_TOOLS_PROFILES").env_remove("HOI4_AGENT_TOOLS_NODE_PART").env_remove("HOI4_GAME_ROOT");
         for name in ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"] {
             command.env(name, &scratch);
         }
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("start hoi4-agent-tools");
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("start hoi4-engine mcp");
         let input = child.stdin.take();
         let output = BufReader::new(child.stdout.take().unwrap());
         Self { child, input, output, scratch }
@@ -98,12 +98,4 @@ fn an_external_client_initializes_lists_and_calls_tools() {
     assert_eq!(missing["error"]["code"], -32601, "{missing}");
 
     assert_eq!(server.close(), Some(0));
-}
-
-#[test]
-fn the_version_flag_prints_the_package_version() {
-    let output = Command::new(env!("CARGO_BIN_EXE_hoi4-agent-tools")).arg("--version").output().unwrap();
-    assert!(output.status.success());
-    let version = String::from_utf8_lossy(&output.stdout);
-    assert!(version.trim().split('.').count() == 3, "{version}");
 }

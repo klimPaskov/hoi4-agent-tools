@@ -1063,7 +1063,8 @@ fn workspace_discovery_and_tool_access_follow_each_principals_grant() {
     let alice = open_session(&server, TOKEN_A);
     let bob = open_session(&server, TOKEN_B);
     let inspect = |token: &str, session: &str, workspace: &str| {
-        let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "hoi4.gui_inspect", "arguments": { "workspaceId": workspace } } });
+        let call =
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "hoi4.gui_inspect", "arguments": { "workspaceId": workspace } } });
         let response = Request::post(&call).bearer(token).session(session).header("Origin", "https://agent.example.test").send(&server);
         assert_eq!(response.status, 200, "{response:?}");
         response.event()["result"].clone()
@@ -1076,7 +1077,11 @@ fn workspace_discovery_and_tool_access_follow_each_principals_grant() {
     let found = inspect(TOKEN_A, &alice, &discovered);
     assert_eq!(found["structuredContent"]["status"], "ok", "{found}");
     let found_for_bob = inspect(TOKEN_B, &bob, &discovered);
-    assert_eq!((found_for_bob["isError"].clone(), found_for_bob["structuredContent"]["code"].clone()), (json!(true), json!("WORKSPACE_INACCESSIBLE")), "{found_for_bob}");
+    assert_eq!(
+        (found_for_bob["isError"].clone(), found_for_bob["structuredContent"]["code"].clone()),
+        (json!(true), json!("WORKSPACE_INACCESSIBLE")),
+        "{found_for_bob}"
+    );
     let hijack = Request::post(&json!({ "jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {} })).bearer(TOKEN_B).session(&alice).send(&server);
     assert_eq!(hijack.status, 403);
     server.close();

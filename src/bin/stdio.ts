@@ -1,115 +1,57 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { canonicalJson } from '../hoi4_agent_tools/core/canonical.js';
-import {
-  StdioFrameLimitError,
-  StdioInvalidMessageError,
-  StdioInvalidUtf8Error,
-} from '../hoi4_agent_tools/mcp/transports/bounded-stdio.js';
-import { serveNegotiatedStdio } from '../hoi4_agent_tools/mcp/transports/negotiated-stdio.js';
-import { ServerRegistry } from '../hoi4_agent_tools/core/server-registry.js';
-import { StdioLifetime } from '../hoi4_agent_tools/mcp/transports/stdio-lifetime.js';
-import { loadPlugins } from '../hoi4_agent_tools/mcp/plugins.js';
-import { PACKAGE_VERSION } from '../hoi4_agent_tools/version.js';
-import { DEFAULT_PROFILES } from '../hoi4_agent_tools/mcp/server/tool-profiles.js';
-import { createEngine } from '../hoi4_agent_tools/runtime.js';
+import { fileURLToPath } from 'node:url';
+import { locateEngineBinary } from '../hoi4_agent_tools/core/engine-client.js';
 
 /**
- * A client registration can set its own idle limit, because the server configuration is shared
- * by every client: clients that keep idle per-subagent connections opt in without affecting a
- * long-lived interactive session.
+ * The `hoi4-agent-tools` command: starts the Rust server (`hoi4-engine mcp`) of this package with
+ * the client's own pipes, on Windows, macOS and Linux. A client's configuration names this file or
+ * the command, so an update changes nothing for its user.
+ *
+ * Where no engine binary runs (a platform without a bundled one, a checkout before its first
+ * build, an older engine named by `HOI4_ENGINE`), the TypeScript server answers alone.
  */
-function idleExitMinutes(configured: number): number {
-  const override = process.env.HOI4_AGENT_STDIO_IDLE_EXIT_MINUTES;
-  if (override === undefined || override.trim() === '') return configured;
-  const minutes = Number(override);
-  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 10_080)
-    throw new Error('HOI4_AGENT_STDIO_IDLE_EXIT_MINUTES must be a whole number from 0 to 10080');
-  return minutes;
+
+const nodePart = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  `node-part${path.extname(fileURLToPath(import.meta.url))}`,
+);
+
+/** The exit code of an engine that does not know the `mcp` command; it has read no input then. */
+const UNKNOWN_COMMAND = 2;
+
+async function serveWithoutEngine(): Promise<void> {
+  await import('./node-part.js');
 }
 
-async function main(): Promise<void> {
-  // The handshake and the tool list must not wait for the workspaces to load or for journal
-  // recovery: the transport holds every request that needs a workspace until both are done. A
-  // configuration or workspace error is reported on stderr and by the first call that needs a
-  // workspace.
-  const engine = await createEngine(undefined, {
-    workspaces: 'background',
-    defaultProfiles: DEFAULT_PROFILES,
-    workingFolderMod: true,
+async function serveWithEngine(engine: string): Promise<void> {
+  const child = spawn(engine, ['mcp', ...process.argv.slice(2)], {
+    stdio: 'inherit',
+    windowsHide: true,
+    env: {
+      ...process.env,
+      // How the server starts the TypeScript part: this Node with its options, and the entry.
+      HOI4_AGENT_TOOLS_NODE_PART: JSON.stringify([process.execPath, ...process.execArgv, nodePart]),
+      // The server ends when the client that started this process, or this process, is gone.
+      HOI4_AGENT_TOOLS_PARENTS: [process.ppid, process.pid].join(','),
+    },
   });
-  // Plugins load only from the paths the server configuration lists (M-14).
-  const plugins = await loadPlugins(
-    engine.resolver.config().plugins,
-    PACKAGE_VERSION,
-    (file, reason) =>
-      process.stderr.write(
-        `${canonicalJson({ level: 'warn', event: 'plugin_skipped', plugin: path.basename(file), reason })}\n`,
-      ),
-  );
-  const onerror = (error: Error): void => {
-    const fatalInputError =
-      error instanceof StdioFrameLimitError || error instanceof StdioInvalidUtf8Error;
-    const rejectedMessage = error instanceof StdioInvalidMessageError;
-    if (fatalInputError) process.exitCode = 1;
-    process.stderr.write(
-      `${canonicalJson({
-        level: 'error',
-        event: 'transport_error',
-        code: fatalInputError || rejectedMessage ? error.code : 'STDIO_PROTOCOL_ERROR',
-        message: error.message,
-      })}\n`,
-    );
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+  const forward = (signal: NodeJS.Signals): void => {
+    child.kill(signal);
   };
-  let closeTransport = (): Promise<void> => Promise.resolve();
-  const lifetime = new StdioLifetime({
-    idleExitMinutes: idleExitMinutes(engine.resolver.config().stdioIdleExitMinutes),
-    onExit: (reason) => {
-      process.stderr.write(`${canonicalJson({ level: 'info', event: 'stdio_exit', reason })}\n`);
-      void closeTransport().finally(() => setTimeout(() => process.exit(0), 250).unref());
-    },
+  for (const signal of signals) process.on(signal, forward);
+  const ended = await new Promise<number | undefined>((resolve) => {
+    child.once('error', () => resolve(undefined));
+    child.once('exit', (code) => resolve(code ?? 1));
   });
-  const transport = await serveNegotiatedStdio(engine, {
-    onerror,
-    observer: lifetime,
-    onFailure: (error) => {
-      process.exitCode = 1;
-      process.stderr.write(
-        `${canonicalJson({
-          level: 'error',
-          event: 'transport_startup_failed',
-          message: error instanceof Error ? error.message : String(error),
-          // Startup output goes to the operator's own log; the cause (such as the JSON parse
-          // position in a configuration file) is what makes the failure fixable.
-          ...(typeof error === 'object' &&
-          error !== null &&
-          'details' in error &&
-          typeof error.details === 'object' &&
-          error.details !== null &&
-          Object.keys(error.details).length > 0
-            ? { details: error.details }
-            : {}),
-        })}\n`,
-      );
-    },
-    ...(plugins === undefined ? {} : { plugins }),
-  });
-  closeTransport = () => transport.close();
-  lifetime.start();
-  new ServerRegistry(engine.resolver, 'stdio', () => lifetime.lastActivity()).start();
+  for (const signal of signals) process.off(signal, forward);
+  if (ended === undefined || ended === UNKNOWN_COMMAND) await serveWithoutEngine();
+  else process.exitCode = ended;
 }
 
-main().catch((error: unknown) => {
-  process.stderr.write(
-    `${canonicalJson({
-      level: 'error',
-      event: 'startup_failed',
-      code:
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String(error.code)
-          : 'INTERNAL_ERROR',
-      message: error instanceof Error ? error.message : String(error),
-    })}\n`,
-  );
-  process.exitCode = 1;
-});
+const engine = locateEngineBinary();
+// A JavaScript engine is a test double that answers single operations, not a server.
+if ('path' in engine && !/\.(?:c|m)?js$/iu.test(engine.path)) await serveWithEngine(engine.path);
+else await serveWithoutEngine();

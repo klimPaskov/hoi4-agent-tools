@@ -300,9 +300,12 @@ fn location(path: &str, loc: &Loc, symbol: Option<&str>) -> SourceLocation {
     }
 }
 
+/// `(kind, id, location, metadata)` of one symbol.
+type LocatedSymbol = (String, String, Option<SourceLocation>, Map<String, Value>);
+
 /// One file's records, located.
 struct Answer {
-    symbols: Vec<(String, String, Option<SourceLocation>, Map<String, Value>)>,
+    symbols: Vec<LocatedSymbol>,
     references: Vec<IndexedReference>,
     diagnostics: Vec<Diagnostic>,
     skip: Option<Vec<Diagnostic>>,

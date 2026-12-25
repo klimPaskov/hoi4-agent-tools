@@ -454,6 +454,25 @@ pub fn without_empty_collections(structured: &Value) -> Value {
     Value::Object(out)
 }
 
+/// One read of an artifact returns at most this many bytes.
+const ARTIFACT_READ_BYTES: u64 = 1_048_576;
+/// A read of an image without selectors returns the whole file up to this size.
+const ARTIFACT_IMAGE_WHOLE_READ_BYTES: u64 = 16_777_216;
+
+/// `artifactPartialReadNotice` of `core/artifact-resource.ts`: what a client must know before it
+/// reads a link whose file does not fit into one read.
+fn partial_read_notice(artifact: &Value) -> Option<String> {
+    let size = artifact.get("size").and_then(Value::as_u64).filter(|size| *size > ARTIFACT_READ_BYTES)?;
+    let mime_type = string(artifact, "mimeType");
+    if mime_type.starts_with("image/") && mime_type != "image/svg+xml" && size <= ARTIFACT_IMAGE_WHOLE_READ_BYTES {
+        return None;
+    }
+    let chunks = size.div_ceil(ARTIFACT_READ_BYTES);
+    Some(format!(
+        "Partial read: {size} bytes in total, so one read returns only the first {ARTIFACT_READ_BYTES} bytes. Read all {chunks} chunks by following continuationUri in each response's _meta until complete is true."
+    ))
+}
+
 fn build_tool_result(selected: &Value, image_count: usize, compact: bool) -> Value {
     let parsed = ordered_envelope(selected);
     let structured = if compact { without_empty_collections(&parsed) } else { parsed };
@@ -465,8 +484,12 @@ fn build_tool_result(selected: &Value, image_count: usize, compact: bool) -> Val
         .iter()
         .map(|artifact| {
             let mut link = json!({ "type": "resource_link", "uri": artifact["uri"], "name": artifact["name"], "mimeType": artifact["mimeType"] });
-            if let Some(description) = artifact.get("description") {
-                link["description"] = description.clone();
+            let description = artifact.get("description").and_then(Value::as_str);
+            match (description, partial_read_notice(artifact)) {
+                (Some(description), Some(notice)) => link["description"] = json!(format!("{description} {notice}")),
+                (None, Some(notice)) => link["description"] = json!(notice),
+                (Some(description), None) => link["description"] = json!(description),
+                (None, None) => {}
             }
             if let Some(size) = artifact.get("size") {
                 link["size"] = size.clone();

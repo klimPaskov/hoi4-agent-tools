@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use hoi4_core::canonical::{compare_code_units, sha256_hex};
@@ -188,6 +188,9 @@ fn read_bounded(prepared: &mut Prepared, size: u64) -> Result<Vec<u8>, ScanError
     Ok(bytes)
 }
 
+/// A read file, and the retained one it was taken from when its bytes did not change.
+type ReadSource = (ScannedFile, Option<Arc<ScannedFile>>);
+
 /// An installed-game file kept between scans while its identity stays the same.
 struct Retained {
     identity: FileIdentity,
@@ -328,23 +331,21 @@ pub(crate) fn scan(roots: &[Root], request: &Request<'_>, server: &ServerScanLim
         }
         let installed = matches!(root.kind, RootKind::Game | RootKind::Dlc);
         let label = root_label(root);
-        let reads: Vec<Result<(ScannedFile, Option<Arc<ScannedFile>>), ScanError>> = readable
+        let reads: Vec<Result<ReadSource, ScanError>> = readable
             .into_par_iter()
             .map(|mut source| {
                 let key = cache_key(&source.absolute);
                 let display_path = format!("{label}:{}", source.relative);
-                if installed {
-                    if let Some(kept) = retained(&key, &source.identity) {
-                        verify(&root.path, &source)?;
-                        let same = kept.absolute_path == source.absolute
-                            && kept.display_path == display_path
-                            && kept.relative_path == source.relative
-                            && kept.root_kind == root.kind
-                            && kept.load_order == root.load_order;
-                        if same {
-                            let shell = ScannedFile { bytes: Vec::new(), ..(*kept).clone_without_bytes() };
-                            return Ok((shell, Some(kept)));
-                        }
+                if installed && let Some(kept) = retained(&key, &source.identity) {
+                    verify(&root.path, &source)?;
+                    let same = kept.absolute_path == source.absolute
+                        && kept.display_path == display_path
+                        && kept.relative_path == source.relative
+                        && kept.root_kind == root.kind
+                        && kept.load_order == root.load_order;
+                    if same {
+                        let shell = ScannedFile { bytes: Vec::new(), ..(*kept).clone_without_bytes() };
+                        return Ok((shell, Some(kept)));
                     }
                 }
                 let size = source.identity.size;

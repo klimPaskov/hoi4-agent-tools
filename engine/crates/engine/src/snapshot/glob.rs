@@ -139,11 +139,11 @@ fn balanced(text: &str) -> Option<(usize, usize)> {
         } else if begs.len() == 1 {
             result = begs.pop().map(|beg| (beg, bi));
         } else {
-            if let Some(beg) = begs.pop() {
-                if beg < left {
-                    left = beg;
-                    right = bi;
-                }
+            if let Some(beg) = begs.pop()
+                && beg < left
+            {
+                left = beg;
+                right = bi;
             }
             bi = index_of('}', i + 1);
         }
@@ -304,14 +304,14 @@ pub(crate) fn brace_expand(pattern: &str) -> Vec<String> {
 // Segment syntax (minimatch)
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum ClassItem {
+pub(crate) enum ClassItem {
     Char(char),
     Range(char, char),
     Posix(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ExtKind {
+pub(crate) enum ExtKind {
     One,      // @( )
     Optional, // ?( )
     Any,      // *( )
@@ -320,7 +320,7 @@ enum ExtKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Token {
+pub(crate) enum Token {
     Lit(char),
     Question,
     Star,
@@ -401,12 +401,13 @@ fn parse_tokens(chars: &[char], pos: &mut usize, nested: bool) -> Vec<Token> {
         if nested && (c == ')' || c == '|') {
             return tokens;
         }
-        if matches!(c, '?' | '*' | '+' | '@' | '!') && chars.get(*pos + 1) == Some(&'(') {
-            if let Some((token, next)) = parse_ext(chars, *pos) {
-                tokens.push(token);
-                *pos = next;
-                continue;
-            }
+        if matches!(c, '?' | '*' | '+' | '@' | '!')
+            && chars.get(*pos + 1) == Some(&'(')
+            && let Some((token, next)) = parse_ext(chars, *pos)
+        {
+            tokens.push(token);
+            *pos = next;
+            continue;
         }
         match c {
             '\\' => {
@@ -648,11 +649,11 @@ fn unescape(part: &str) -> String {
     let mut out = String::with_capacity(part.len());
     let mut chars = part.chars();
     while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(next) = chars.next() {
-                out.push(next);
-                continue;
-            }
+        if c == '\\'
+            && let Some(next) = chars.next()
+        {
+            out.push(next);
+            continue;
         }
         out.push(c);
     }

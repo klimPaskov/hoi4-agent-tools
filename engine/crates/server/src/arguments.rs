@@ -58,7 +58,8 @@ fn with_kind_field(value: &Object) -> Value {
     };
     let id = value.get("id");
     let path = value.get("path");
-    let rest: Vec<(String, Value)> = value.iter().filter(|(key, _)| !matches!(key.as_str(), "kind" | "id" | "path")).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let rest: Vec<(String, Value)> =
+        value.iter().filter(|(key, _)| !matches!(key.as_str(), "kind" | "id" | "path")).map(|(k, v)| (k.clone(), v.clone())).collect();
     if rest.iter().any(|(key, _)| key == target) {
         return Value::Object(value.clone());
     }
@@ -101,7 +102,11 @@ pub fn normalize_event_selector(value: &Value) -> Value {
             if let Some(Value::String(id)) = object.get("id")
                 && only(&["id"])
             {
-                return if is_event_id(id) { json!({ "kind": "event", "eventId": id }) } else { json!({ "kind": "namespace", "namespace": without_wildcard(id) }) };
+                return if is_event_id(id) {
+                    json!({ "kind": "event", "eventId": id })
+                } else {
+                    json!({ "kind": "namespace", "namespace": without_wildcard(id) })
+                };
             }
             if let Some(Value::String(namespace)) = object.get("namespace")
                 && only(&["namespace"])
@@ -179,7 +184,10 @@ fn normalize_scenario_set(value: &Value) -> Value {
     if !object.contains_key("id") {
         out.insert("id".to_owned(), json!("scenarios"));
     }
-    out.insert("scenarios".to_owned(), Value::Array(scenarios.iter().enumerate().map(|(index, scenario)| normalize_condition_scenario(scenario, index)).collect()));
+    out.insert(
+        "scenarios".to_owned(),
+        Value::Array(scenarios.iter().enumerate().map(|(index, scenario)| normalize_condition_scenario(scenario, index)).collect()),
+    );
     Value::Object(out)
 }
 
@@ -194,7 +202,10 @@ fn normalize_event_arguments(args: &Object) -> Object {
             }
         }
     }
-    if !result.contains_key("selector") && !result.contains_key("to") && result.contains_key("from") && result.get("mode").and_then(Value::as_str) != Some("explain_path")
+    if !result.contains_key("selector")
+        && !result.contains_key("to")
+        && result.contains_key("from")
+        && result.get("mode").and_then(Value::as_str) != Some("explain_path")
         && let Some(from) = result.shift_remove("from")
     {
         result.insert("selector".to_owned(), from);
@@ -278,7 +289,10 @@ fn normalize_decision_arguments(args: &Object) -> Object {
         result.insert("mode".to_owned(), json!("inspect"));
     }
     if let Some(Value::Array(scenarios)) = result.get("scenarios").cloned() {
-        result.insert("scenarios".to_owned(), Value::Array(scenarios.iter().enumerate().map(|(index, scenario)| normalize_condition_scenario(scenario, index)).collect()));
+        result.insert(
+            "scenarios".to_owned(),
+            Value::Array(scenarios.iter().enumerate().map(|(index, scenario)| normalize_condition_scenario(scenario, index)).collect()),
+        );
     }
     let mode = result.get("mode").cloned().unwrap_or(json!("inventory"));
     let scenarios_empty = match result.get("scenarios") {
@@ -432,7 +446,8 @@ fn describe(issue: &Issue, validator: &Validator, root: usize) -> Described {
             );
         }
         "invalid_value" => {
-            problem = format!("expected one of {}", issue.values.iter().map(|value| serde_json::to_string(value).unwrap_or_default()).collect::<Vec<_>>().join(", "));
+            problem =
+                format!("expected one of {}", issue.values.iter().map(|value| serde_json::to_string(value).unwrap_or_default()).collect::<Vec<_>>().join(", "));
         }
         "invalid_union" => {
             let mut closest: Option<&Vec<Issue>> = None;
@@ -443,7 +458,12 @@ fn describe(issue: &Issue, validator: &Validator, root: usize) -> Described {
             }
             if let Some(first) = closest.and_then(|errors| errors.first()) {
                 let nested = describe(first, validator, root);
-                problem = format!("{}; closest form: {}{}", issue.message, if nested.field == "(arguments)" { String::new() } else { format!("{}: ", nested.field) }, nested.problem);
+                problem = format!(
+                    "{}; closest form: {}{}",
+                    issue.message,
+                    if nested.field == "(arguments)" { String::new() } else { format!("{}: ", nested.field) },
+                    nested.problem
+                );
             }
         }
         _ => {}
@@ -489,7 +509,10 @@ mod tests {
         assert_eq!(normalize_event_selector(&json!("chaosx.nr14.*")), json!({ "kind": "namespace", "namespace": "chaosx.nr14" }));
         assert_eq!(normalize_event_selector(&json!("events/a.txt")), json!({ "kind": "file", "sourcePath": "events/a.txt" }));
         assert_eq!(normalize_event_selector(&json!({ "kind": "event", "id": "a.1" })), json!({ "kind": "event", "eventId": "a.1" }));
-        assert_eq!(normalize_event_selector(&json!({ "path": "events/a.txt", "line": 3 })), json!({ "kind": "source", "sourcePath": "events/a.txt", "line": 3 }));
+        assert_eq!(
+            normalize_event_selector(&json!({ "path": "events/a.txt", "line": 3 })),
+            json!({ "kind": "source", "sourcePath": "events/a.txt", "line": 3 })
+        );
     }
 
     #[test]

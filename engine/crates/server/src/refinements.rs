@@ -100,7 +100,7 @@ fn valid_date(value: &str) -> bool {
     let year: u32 = parts[0].parse().unwrap_or(0);
     let month: usize = parts[1].parse().unwrap_or(0);
     let day: u32 = parts[2].parse().unwrap_or(0);
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     year >= 1 && (1..=12).contains(&month) && day >= 1 && day <= days[month - 1]
 }
@@ -135,9 +135,7 @@ pub fn lookup(id: &str) -> Option<Refinement> {
         "check:5d1cfbcbf0cc76aa" => Refine(|value| valid_date(text(value))),
         "transform:c426cc18f0b41943" => Transform(date_text),
         "check:3bbd568a110ca69b" => Refine(|value| key_count(value) <= 2048),
-        "check:816ac901bba30447" => {
-            Refine(|value| array_length(value, "provinceIds") + array_length(value, "stateIds") + array_length(value, "regionIds") > 0)
-        }
+        "check:816ac901bba30447" => Refine(|value| array_length(value, "provinceIds") + array_length(value, "stateIds") + array_length(value, "regionIds") > 0),
         "check:7eadbca4c066881e" => Refine(|value| key_count(value) <= 65_000),
         "check:2f27da0afd0a552d" => Refine(|value| present(value, "name") || present(value, "displayName")),
         "check:401af0d71b2d261a" => Refine(|value| !present(value, "geography") || !present(value, "geographyPath")),
@@ -147,13 +145,11 @@ pub fn lookup(id: &str) -> Option<Refinement> {
             (fit != Some("frame") && !present(reference, "sheets") && !present(reference, "sheetsPath"))
                 || (present(value, "width") && present(value, "height"))
         }),
-        "check:a047d6dbe779ce5b" => {
-            Refine(|value| field(value, "paletteMatch").and_then(Value::as_str) != Some("exact") || array_length(value, "palette") > 0)
-        }
+        "check:a047d6dbe779ce5b" => Refine(|value| field(value, "paletteMatch").and_then(Value::as_str) != Some("exact") || array_length(value, "palette") > 0),
         "check:5f072956c1764566" => Refine(|value| !present(value, "sheets") || !present(value, "sheetsPath")),
-        "check:0edb479c2aeb5504" => Refine(|value| {
-            (!present(value, "sheets") && !present(value, "sheetsPath")) || field(value, "fit").and_then(Value::as_str) != Some("contain")
-        }),
+        "check:0edb479c2aeb5504" => {
+            Refine(|value| (!present(value, "sheets") && !present(value, "sheetsPath")) || field(value, "fit").and_then(Value::as_str) != Some("contain"))
+        }
         "check:1cce1ee670707c69" => Refine(|value| {
             let path = text(value);
             !path.contains(':') && ends_with_ignore_case(path, &[".png", ".jpg", ".jpeg", ".webp"])
@@ -177,17 +173,13 @@ pub fn lookup(id: &str) -> Option<Refinement> {
         "check:9f13d6743980786f" => Refine(|value| text(value).to_lowercase().ends_with(".json")),
         "check:459a25d6744b7ee8" => Refine(|value| key_count(value) <= 10_000),
         "check:87b72eec2abff2e2" => Refine(|value| key_count(value) <= 64),
-        "check:6ff2c03cf29db99e" => Refine(|value| {
-            ["identifier", "path", "inlineClausewitz", "virtualPatch"].iter().any(|key| present(value, key))
-        }),
+        "check:6ff2c03cf29db99e" => Refine(|value| ["identifier", "path", "inlineClausewitz", "virtualPatch"].iter().any(|key| present(value, key))),
         "check:4e4a69ad11bbcf35" => Refine(|value| !text(value).contains([':', '*', '?', '[', ']', '{', '}', '!'])),
         "overwrite:da06e05e67eb3823" => Overwrite(|value| match value {
             Value::String(text) => Value::String(js_trim(&text).to_owned()),
             other => other,
         }),
-        "check:691fb28a093d9bfa" => {
-            Refine(|value| field(value, "mode").and_then(Value::as_str) != Some("key") || present(value, "key"))
-        }
+        "check:691fb28a093d9bfa" => Refine(|value| field(value, "mode").and_then(Value::as_str) != Some("key") || present(value, "key")),
         "check:82614a0d665146e2" => Refine(|value| truthy(field(value, "audit")) || present(value, "id")),
         _ => return crate::refinements_super::lookup(id),
     })
@@ -231,7 +223,7 @@ mod tests {
         assert!(workspace_relative_path("events/a.txt"));
         assert!(!workspace_relative_path("C:/x"));
         assert!(!workspace_relative_path("a/../b"));
-        assert!(valid_date("1936.2.29") == false);
+        assert!(!valid_date("1936.2.29"));
         assert!(valid_date("1936-01-01"));
         assert_eq!(date_text(Value::String("1936-01-01".into())).unwrap(), Value::String("1936.1.1".into()));
         assert!(changed_file(Some(&Value::String("dependency-2:common/x.txt".into()))));

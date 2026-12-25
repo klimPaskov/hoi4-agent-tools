@@ -424,11 +424,13 @@ fn index_one(file: &FileRequest, bytes: &[u8], byte_len: usize) -> FileAnswer {
     answer
 }
 
+/// `[kind, id, location or null, metadata]` of one symbol.
+pub type IndexedSymbolRecord = (&'static str, String, Option<Loc>, Map<String, Value>);
+
 /// What indexing one file gives an in-process caller (the workspace snapshot, ADR 0091): the
 /// same records `index-files` answers for the file.
 pub struct IndexedFileAnswer {
-    /// `[kind, id, location or null, metadata]`.
-    pub symbols: Vec<(&'static str, String, Option<Loc>, Map<String, Value>)>,
+    pub symbols: Vec<IndexedSymbolRecord>,
     /// `[kind, from, toKind, to, location]`.
     pub references: Vec<(std::borrow::Cow<'static, str>, String, &'static str, String, Loc)>,
     pub diagnostics: Vec<Value>,

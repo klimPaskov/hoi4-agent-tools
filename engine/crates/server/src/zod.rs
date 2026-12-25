@@ -274,7 +274,13 @@ fn sizing(origin: &str) -> Option<&'static str> {
 }
 
 fn too_big_message(origin: &str, maximum: f64, inclusive: bool, exact: bool) -> String {
-    let adjective = if exact { "exactly " } else if inclusive { "<=" } else { "<" };
+    let adjective = if exact {
+        "exactly "
+    } else if inclusive {
+        "<="
+    } else {
+        "<"
+    };
     match sizing(origin) {
         Some(unit) => format!("Too big: expected {origin} to have {adjective}{} {unit}", js_number(maximum)),
         None => format!("Too big: expected {origin} to be {adjective}{}", js_number(maximum)),
@@ -282,7 +288,13 @@ fn too_big_message(origin: &str, maximum: f64, inclusive: bool, exact: bool) -> 
 }
 
 fn too_small_message(origin: &str, minimum: f64, inclusive: bool, exact: bool) -> String {
-    let adjective = if exact { "exactly " } else if inclusive { ">=" } else { ">" };
+    let adjective = if exact {
+        "exactly "
+    } else if inclusive {
+        ">="
+    } else {
+        ">"
+    };
     match sizing(origin) {
         Some(unit) => format!("Too small: expected {origin} to have {adjective}{} {unit}", js_number(minimum)),
         None => format!("Too small: expected {origin} to be {adjective}{}", js_number(minimum)),
@@ -435,10 +447,7 @@ impl Validator {
 
     fn shape_entries(&self, node: &Node) -> Vec<(String, usize)> {
         let shape = node.shape.as_ref();
-        node.keys
-            .iter()
-            .filter_map(|key| shape.and_then(|shape| shape.get(key)).and_then(Value::as_u64).map(|id| (key.clone(), id as usize)))
-            .collect()
+        node.keys.iter().filter_map(|key| shape.and_then(|shape| shape.get(key)).and_then(Value::as_u64).map(|id| (key.clone(), id as usize))).collect()
     }
 
     fn optin(&self, id: usize, depth: usize) -> Option<Opt> {
@@ -646,12 +655,20 @@ impl Validator {
                     if if inclusive { number <= bound } else { number < bound } {
                         return;
                     }
-                    payload.issues.push(Issue::new("too_big", own.map(str::to_owned).unwrap_or_else(|| too_big_message("number", bound, inclusive, false)), proceed));
+                    payload.issues.push(Issue::new(
+                        "too_big",
+                        own.map(str::to_owned).unwrap_or_else(|| too_big_message("number", bound, inclusive, false)),
+                        proceed,
+                    ));
                 } else {
                     if if inclusive { number >= bound } else { number > bound } {
                         return;
                     }
-                    payload.issues.push(Issue::new("too_small", own.map(str::to_owned).unwrap_or_else(|| too_small_message("number", bound, inclusive, false)), proceed));
+                    payload.issues.push(Issue::new(
+                        "too_small",
+                        own.map(str::to_owned).unwrap_or_else(|| too_small_message("number", bound, inclusive, false)),
+                        proceed,
+                    ));
                 }
             }
             "multiple_of" => {
@@ -686,19 +703,35 @@ impl Validator {
                     }
                     if number.abs() > 9_007_199_254_740_991.0 {
                         let issue = if number > 0.0 {
-                            Issue::new("too_big", own.map(str::to_owned).unwrap_or_else(|| too_big_message("int", 9_007_199_254_740_991.0, true, false)), proceed)
+                            Issue::new(
+                                "too_big",
+                                own.map(str::to_owned).unwrap_or_else(|| too_big_message("int", 9_007_199_254_740_991.0, true, false)),
+                                proceed,
+                            )
                         } else {
-                            Issue::new("too_small", own.map(str::to_owned).unwrap_or_else(|| too_small_message("int", -9_007_199_254_740_991.0, true, false)), proceed)
+                            Issue::new(
+                                "too_small",
+                                own.map(str::to_owned).unwrap_or_else(|| too_small_message("int", -9_007_199_254_740_991.0, true, false)),
+                                proceed,
+                            )
                         };
                         payload.issues.push(issue);
                         return;
                     }
                 }
                 if number < minimum {
-                    payload.issues.push(Issue::new("too_small", own.map(str::to_owned).unwrap_or_else(|| too_small_message("number", minimum, true, false)), proceed));
+                    payload.issues.push(Issue::new(
+                        "too_small",
+                        own.map(str::to_owned).unwrap_or_else(|| too_small_message("number", minimum, true, false)),
+                        proceed,
+                    ));
                 }
                 if number > maximum {
-                    payload.issues.push(Issue::new("too_big", own.map(str::to_owned).unwrap_or_else(|| too_big_message("number", maximum, true, false)), proceed));
+                    payload.issues.push(Issue::new(
+                        "too_big",
+                        own.map(str::to_owned).unwrap_or_else(|| too_big_message("number", maximum, true, false)),
+                        proceed,
+                    ));
                 }
             }
             "string_format" => {
@@ -713,7 +746,9 @@ impl Validator {
                     return;
                 }
                 let message = own.map(str::to_owned).unwrap_or_else(|| match format {
-                    "regex" => format!("Invalid string: must match pattern {}", check.pattern.as_ref().map(|pattern| pattern.text.as_str()).unwrap_or_default()),
+                    "regex" => {
+                        format!("Invalid string: must match pattern {}", check.pattern.as_ref().map(|pattern| pattern.text.as_str()).unwrap_or_default())
+                    }
                     "starts_with" => format!("Invalid string: must start with \"{}\"", check.prefix.clone().unwrap_or_default()),
                     "ends_with" => format!("Invalid string: must end with \"{}\"", check.suffix.clone().unwrap_or_default()),
                     "includes" => format!("Invalid string: must include \"{}\"", check.includes.clone().unwrap_or_default()),
@@ -739,10 +774,14 @@ impl Validator {
                     let path = check
                         .path
                         .as_ref()
-                        .map(|path| path.iter().map(|segment| match segment {
-                            Value::Number(number) => PathSegment::Index(number.as_u64().unwrap_or(0) as usize),
-                            other => PathSegment::Key(other.as_str().map(str::to_owned).unwrap_or_else(|| other.to_string())),
-                        }).collect())
+                        .map(|path| {
+                            path.iter()
+                                .map(|segment| match segment {
+                                    Value::Number(number) => PathSegment::Index(number.as_u64().unwrap_or(0) as usize),
+                                    other => PathSegment::Key(other.as_str().map(str::to_owned).unwrap_or_else(|| other.to_string())),
+                                })
+                                .collect()
+                        })
                         .unwrap_or_default();
                     let mut issue = Issue::custom(own.unwrap_or("Invalid input"), path);
                     issue.proceed = proceed;
@@ -996,11 +1035,19 @@ impl Validator {
         let optout_start = start(false);
         if node.rest.is_none() {
             if input.len() < optin_start {
-                payload.issues.push(Issue::new("too_small", own.map(str::to_owned).unwrap_or_else(|| too_small_message("array", optin_start as f64, true, false)), None));
+                payload.issues.push(Issue::new(
+                    "too_small",
+                    own.map(str::to_owned).unwrap_or_else(|| too_small_message("array", optin_start as f64, true, false)),
+                    None,
+                ));
                 return;
             }
             if input.len() > items.len() {
-                payload.issues.push(Issue::new("too_big", own.map(str::to_owned).unwrap_or_else(|| too_big_message("array", items.len() as f64, true, false)), None));
+                payload.issues.push(Issue::new(
+                    "too_big",
+                    own.map(str::to_owned).unwrap_or_else(|| too_big_message("array", items.len() as f64, true, false)),
+                    None,
+                ));
             }
         }
         let results: Vec<Payload> = items
@@ -1132,9 +1179,9 @@ impl Validator {
         }
         if !unrecognized.is_empty() {
             let plural = if unrecognized.len() > 1 { "s" } else { "" };
-            let message = own.map(str::to_owned).unwrap_or_else(|| {
-                format!("Unrecognized key{plural}: {}", unrecognized.iter().map(|key| format!("\"{key}\"")).collect::<Vec<_>>().join(", "))
-            });
+            let message = own
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Unrecognized key{plural}: {}", unrecognized.iter().map(|key| format!("\"{key}\"")).collect::<Vec<_>>().join(", ")));
             payload.issues.push(Issue { keys: unrecognized, ..Issue::new("unrecognized_keys", message, Some(true)) });
         }
         payload.value = Some(Value::Object(out));

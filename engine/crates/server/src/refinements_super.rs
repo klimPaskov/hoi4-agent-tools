@@ -616,10 +616,13 @@ fn render_dimension_violation(width: f64, height: f64, label: &str, maximum_pixe
 
 /// `map-requests.ts`, `mapInspectRequestSchema`.
 fn map_inspect(value: &Value, issues: &mut Vec<Issue>) {
+    if has(value, "look") && text(value, "layer") != Some("look") {
+        issues.push(issue_at("look options belong to layer \"look\"", &["look"]));
+    }
     if has(value, "tile") && has(value, "area") {
         issues.push(issue_at("Choose tile or area, not both", &["area"]));
     }
-    let view = ["layer", "overlays", "scale", "tile", "area"].iter().any(|field| has(value, field));
+    let view = ["layer", "overlays", "scale", "tile", "area", "look"].iter().any(|field| has(value, field));
     let quality = truthy(value.get("quality"));
     let lookup_only = truthy(value.get("lookupOnly"));
     if has(value, "qualityScope") && !quality {

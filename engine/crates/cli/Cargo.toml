@@ -12,10 +12,6 @@ publish.workspace = true
 name = "hoi4-engine"
 path = "src/main.rs"
 
-[[bin]]
-name = "hoi4-agent-tools"
-path = "src/bin/hoi4_agent_tools.rs"
-
 [dependencies]
 hoi4-syntax.workspace = true
 hoi4-engine.workspace = true
@@ -39,6 +35,7 @@ hoi4-gui.workspace = true
 hoi4-map.workspace = true
 hoi4-reference.workspace = true
 hoi4-server.workspace = true
+hoi4-os.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

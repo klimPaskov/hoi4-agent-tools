@@ -17,7 +17,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use hoi4_core::canonical::{compare_code_units, hash_canonical, sha256_hex};
 use hoi4_core::tool::{DlcLayer, ToolWorkspace};
@@ -380,6 +380,7 @@ impl Configuration {
             ("stdioIdleExitMinutes", json!(0)),
             ("jobWorkerIdleSeconds", json!(180)),
             ("idleCacheReleaseSeconds", json!(30)),
+            ("serverCacheReleaseSeconds", json!(600)),
             ("scanMaxBytes", json!(268_435_456_u64)),
             ("scanMaxFileBytes", json!(67_108_864_u64)),
             ("artifactMaxBytes", json!(536_870_912_u64)),
@@ -447,7 +448,7 @@ impl Configuration {
 pub type Environment<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 fn home(environment: Environment<'_>) -> PathBuf {
-    environment("HOME").or_else(|| environment("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
+    environment(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default()
 }
 
 /// `defaultConfigurationPath`.
@@ -970,6 +971,39 @@ fn refuse_unsafe_relative_path(relative: &str) -> Result<(), ToolError> {
         return Err(path_refusal(&code, &message, relative));
     }
     Ok(())
+}
+
+/// The workspaces of one server, loaded when a call first needs them: discovering the mods under
+/// a mod root can take seconds, and the handshake must not wait for it (ADR 0092).
+pub struct Workspaces {
+    configuration: Configuration,
+    load: Box<dyn Fn() -> Resolver + Send + Sync>,
+    loaded: OnceLock<Resolver>,
+}
+
+impl Workspaces {
+    pub fn new(configuration: Configuration, load: impl Fn() -> Resolver + Send + Sync + 'static) -> Self {
+        Self { configuration, load: Box::new(load), loaded: OnceLock::new() }
+    }
+
+    /// The configuration as read, without loading a workspace.
+    pub fn configuration(&self) -> &Configuration {
+        &self.configuration
+    }
+
+    /// The loaded workspaces. The first caller loads them, the others wait.
+    pub fn get(&self) -> &Resolver {
+        self.loaded.get_or_init(|| (self.load)())
+    }
+}
+
+impl From<Resolver> for Workspaces {
+    fn from(resolver: Resolver) -> Self {
+        let configuration = resolver.configuration().clone();
+        let loaded = OnceLock::new();
+        let _ = loaded.set(resolver);
+        Self { configuration, load: Box::new(|| unreachable!("the workspaces are loaded")), loaded }
+    }
 }
 
 /// The registered workspaces and the lookups of `WorkspaceResolver`.

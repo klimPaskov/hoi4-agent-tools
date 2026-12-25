@@ -1,5 +1,4 @@
-//! The registry of engine operations, shared by `hoi4-engine serve` and the `hoi4-agent-tools`
-//! MCP server.
+//! The registry of engine operations, shared by `hoi4-engine serve` and `hoi4-engine mcp`.
 
 /// The ops of the ported crates (ADR 0091). Every crate's `register` is called here once, so a
 /// packet adds an op in its own crate without editing this file.

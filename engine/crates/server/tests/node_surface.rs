@@ -2,12 +2,13 @@
 //! the export script recorded (parsed arguments or the `INVALID_ARGUMENTS` error).
 
 use std::path::Path;
+use std::sync::Arc;
 
 use hoi4_core::ops::{OpResponse, Registry};
 use hoi4_server::arguments::{invalid_arguments_error, normalize_tool_arguments};
 use hoi4_server::jsonrpc::{CallerContext, McpService};
 use hoi4_server::service::{Surface, ToolService};
-use hoi4_server::workspace::{Configuration, Resolver};
+use hoi4_server::workspace::{Configuration, Resolver, Workspaces};
 use serde_json::{Value, json};
 
 fn fixture(name: &str) -> Value {
@@ -45,14 +46,22 @@ fn every_argument_case_answers_as_the_node_server() {
     );
 }
 
+/// A release raises the version: run `npx tsx scripts/export-node-surface.ts` with it.
+#[test]
+fn the_recorded_surface_is_the_one_of_this_version() {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../package.json");
+    let package: Value = serde_json::from_slice(&std::fs::read(package).unwrap()).unwrap();
+    assert_eq!(Surface::embedded().server_info["version"], package["version"]);
+}
+
 #[test]
 fn every_schema_function_has_a_rust_port() {
     let surface = Surface::embedded();
     assert_eq!(surface.validator.missing_refinements(), &[] as &[String]);
 }
 
-fn empty_resolver(directory: &Path) -> Resolver {
-    Resolver::create(Configuration::empty(), directory).unwrap()
+fn empty_workspaces(directory: &Path) -> Workspaces {
+    Workspaces::from(Resolver::create(Configuration::empty(), directory).unwrap())
 }
 
 fn caller() -> CallerContext {
@@ -67,8 +76,8 @@ fn lists_the_node_tools_for_every_profile() {
     let scratch = std::env::temp_dir();
     let mut configuration = Configuration::empty();
     configuration.profiles = Some(vec!["all".to_owned()]);
-    let resolver = Resolver::create(configuration, &scratch).unwrap();
-    let service = ToolService::new(surface, &registry, &resolver);
+    let workspaces = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
+    let service = ToolService::new(surface, Arc::new(registry), &workspaces);
     let listed = service.handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }), &caller()).unwrap();
     assert_eq!(listed["result"]["tools"], node["tools"]);
     let initialized = service
@@ -79,7 +88,8 @@ fn lists_the_node_tools_for_every_profile() {
     assert_eq!(initialized["result"]["capabilities"], node["initialize"]["capabilities"]);
     assert_eq!(initialized["result"]["instructions"], node["initialize"]["instructions"]["all"]);
 
-    let core = ToolService::new(surface, &registry, &empty_resolver(&scratch));
+    let unconfigured = empty_workspaces(&scratch);
+    let core = ToolService::new(surface, Arc::new(Registry::new()), &unconfigured);
     let names: Vec<String> = core.listed_tools().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect();
     assert_eq!(names.len(), 13, "{names:?}");
     let prompts = core.handle(&json!({ "jsonrpc": "2.0", "id": 3, "method": "prompts/list" }), &caller()).unwrap();
@@ -103,9 +113,9 @@ fn dispatches_registered_operations_and_refuses_the_rest() {
     let scratch = std::env::temp_dir();
     let mut configuration = Configuration::empty();
     configuration.docs_root = Some(scratch.to_string_lossy().into_owned());
-    let resolver = Resolver::create(configuration, &scratch).unwrap();
-    let service = ToolService::new(surface, &registry, &resolver);
-    let call = |name: &str, arguments: Value| service.call_tool(name, Some(&arguments), false, &caller()).unwrap();
+    let workspaces = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
+    let service = ToolService::new(surface, Arc::new(registry), &workspaces);
+    let call = |name: &str, arguments: Value| service.call_tool(name, Some(&arguments), &caller(), &service.context(None)).unwrap();
 
     let answer = call("hoi4.reference_search", json!({ "query": "  focus  ", "workspaceId": "docs" }));
     assert_eq!(answer["structuredContent"]["data"]["query"], "focus", "{answer}");
@@ -129,9 +139,9 @@ fn an_unregistered_operation_answers_engine_unavailable() {
     let scratch = std::env::temp_dir();
     let mut configuration = Configuration::empty();
     configuration.docs_root = Some(scratch.to_string_lossy().into_owned());
-    let resolver = Resolver::create(configuration, &scratch).unwrap();
-    let service = ToolService::new(surface, &registry, &resolver);
-    let answer = service.call_tool("hoi4.reference_search", Some(&json!({ "query": "x", "workspaceId": "docs" })), false, &caller()).unwrap();
+    let workspaces = Workspaces::from(Resolver::create(configuration, &scratch).unwrap());
+    let service = ToolService::new(surface, Arc::new(registry), &workspaces);
+    let answer = service.call_tool("hoi4.reference_search", Some(&json!({ "query": "x", "workspaceId": "docs" })), &caller(), &service.context(None)).unwrap();
     assert_eq!(answer["structuredContent"]["code"], "ENGINE_UNAVAILABLE", "{answer}");
     assert_eq!(answer["isError"], true);
 }

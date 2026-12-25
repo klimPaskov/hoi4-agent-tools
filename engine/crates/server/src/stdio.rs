@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
@@ -126,6 +127,102 @@ pub fn write_message(output: &mut impl Write, message: &Value) -> Result<(), Str
     output.write_all(&line).and_then(|()| output.flush()).map_err(|error| error.kind().to_string())
 }
 
+/// The message on stderr for a stable error code, as the TypeScript transport words it.
+pub fn error_text(code: &str) -> &'static str {
+    match code {
+        "STDIO_FRAME_TOO_LARGE" => "Stdio JSON-RPC frame exceeds the fixed 16777216-byte limit",
+        "STDIO_INVALID_UTF8" => "Stdio JSON-RPC frame is not valid UTF-8",
+        "STDIO_INVALID_MESSAGE" => "Stdio frame is not a valid JSON-RPC message",
+        "STDIO_INPUT_FAILED" => "Stdio input failed",
+        _ => "Stdio output failed",
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+struct Sink {
+    writer: Box<dyn Write + Send>,
+    closed: bool,
+    failed: bool,
+}
+
+/// The client's side of the output pipe, shared by every thread that answers. Each message is
+/// written whole. After the client closed the session nothing more is written.
+pub struct Output {
+    sink: Mutex<Sink>,
+    lifetime: Option<Arc<Mutex<StdioLifetime>>>,
+}
+
+impl Output {
+    pub fn new(writer: Box<dyn Write + Send>, lifetime: Option<Arc<Mutex<StdioLifetime>>>) -> Arc<Self> {
+        Arc::new(Self { sink: Mutex::new(Sink { writer, closed: false, failed: false }), lifetime })
+    }
+
+    pub fn send(&self, message: &Value) {
+        let Ok(mut line) = serde_json::to_vec(message) else { return };
+        line.push(b'\n');
+        self.send_line(&line, message);
+    }
+
+    /// Writes `line`, the text of `message` with its newline.
+    pub fn send_line(&self, line: &[u8], message: &Value) {
+        if let Some(lifetime) = &self.lifetime {
+            lock(lifetime).sent(message);
+        }
+        let mut sink = lock(&self.sink);
+        if sink.closed {
+            return;
+        }
+        if sink.writer.write_all(line).and_then(|()| sink.writer.flush()).is_err() {
+            sink.closed = true;
+            sink.failed = true;
+        }
+    }
+
+    /// Whether the client's pipe broke.
+    pub fn failed(&self) -> bool {
+        lock(&self.sink).failed
+    }
+
+    pub fn close(&self) {
+        lock(&self.sink).closed = true;
+    }
+}
+
+/// What a test's [`Output`] wrote.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct Recording(Arc<Mutex<Vec<u8>>>);
+
+#[cfg(test)]
+impl Write for Recording {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        lock(&self.0).extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+impl Recording {
+    pub fn messages(&self) -> Vec<Value> {
+        lock(&self.0).split(|byte| *byte == b'\n').filter(|line| !line.is_empty()).map(|line| serde_json::from_slice(line).unwrap()).collect()
+    }
+}
+
+#[cfg(test)]
+impl Output {
+    pub fn recording() -> (Arc<Self>, Recording) {
+        let recording = Recording::default();
+        (Self::new(Box::new(recording.clone()), None), recording)
+    }
+}
+
 /// Serves one stdio client until its input ends or a frame is refused. `report` receives each
 /// stable error code (`STDIO_INVALID_MESSAGE` for a skipped line); it must log to stderr only.
 pub fn serve_stdio<R: BufRead, W: Write>(
@@ -192,11 +289,16 @@ fn request_id(message: &Value, field: &str) -> Option<RequestId> {
     }
 }
 
-fn cancelled_request_id(message: &Value) -> Option<RequestId> {
+/// The id a `notifications/cancelled` names.
+pub fn cancelled_request(message: &Value) -> Option<&Value> {
     if message.get("method").and_then(Value::as_str) != Some("notifications/cancelled") {
         return None;
     }
-    match message.get("params")?.get("requestId")? {
+    message.get("params")?.get("requestId")
+}
+
+fn cancelled_request_id(message: &Value) -> Option<RequestId> {
+    match cancelled_request(message)? {
         Value::String(text) => Some(RequestId::Text(text.clone())),
         Value::Number(number) => Some(RequestId::Number(number.to_string())),
         _ => None,
