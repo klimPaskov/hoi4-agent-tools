@@ -547,7 +547,9 @@
         "analysis": "sweep",
         "adapter": "decision_ai_will_do",
         "source": "common/decisions/synthetic_probability_decisions.txt",
-        "candidatePool": ["synthetic_decision_00_choice"],
+        "candidatePool": [
+          "synthetic_decision_00_choice"
+        ],
         "scenarioSet": [
           {
             "actor": "S01",
@@ -558,7 +560,9 @@
           }
         ],
         "sweep": {
-          "paths": ["variable.pressure"],
+          "paths": [
+            "variable.pressure"
+          ],
           "steps": 5
         }
       },
@@ -716,7 +720,10 @@
       "evidence": "tests/helpers/smoke-fixture.ts writes an error.log whose first line is a parser error in the mod's events/synthetic_alpha_01.txt; the game reporting that it cannot read a file outranks every other finding.",
       "tool": "hoi4.mod_health",
       "arguments": {
-        "checks": ["error_log", "script"]
+        "checks": [
+          "error_log",
+          "script"
+        ]
       },
       "expect": [
         {
@@ -1658,6 +1665,1074 @@
         {
           "path": "$text",
           "includes": "DOCTRINE_WRITE_KIND_REQUIRED"
+        }
+      ]
+    },
+    {
+      "id": "synthetic.reference.context",
+      "surface": "lookup",
+      "corpus": "synthetic",
+      "title": "The documentation bundle for events answers with at most the three sections asked for",
+      "evidence": "tests/helpers/smoke-fixture.ts writes the stand-in game documentation (effects and triggers) and the event wiki page the bundle is built from; limit is 3.",
+      "tool": "hoi4.reference_context",
+      "arguments": {
+        "surface": "event",
+        "limit": 3
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "OK"
+        },
+        {
+          "path": "data.surface",
+          "equals": "event"
+        },
+        {
+          "path": "data.sections",
+          "atLeast": 1
+        },
+        {
+          "path": "data.sections",
+          "atMost": 3
+        }
+      ]
+    },
+    {
+      "id": "synthetic.reference.read",
+      "surface": "lookup",
+      "corpus": "synthetic",
+      "title": "A documentation section found by search reads back with its heading and text",
+      "evidence": "The stand-in effects documentation (tests/helpers/smoke-fixture.ts) has a section \"## add_political_power\"; the search hit id and revision are read from a search call first.",
+      "tool": "hoi4.reference_read",
+      "arguments": {
+        "id": "{id}",
+        "revision": "{revision}",
+        "maxLines": 10
+      },
+      "setupCall": {
+        "tool": "hoi4.reference_search",
+        "arguments": {
+          "query": "add_political_power",
+          "limit": 3
+        },
+        "bind": {
+          "id": "data.results[0].id",
+          "revision": "data.results[0].revision"
+        }
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "OK"
+        },
+        {
+          "path": "data.heading",
+          "equals": "add_political_power"
+        },
+        {
+          "path": "data.text",
+          "includes": "add_political_power"
+        }
+      ]
+    },
+    {
+      "id": "synthetic.guard.events",
+      "surface": "validation",
+      "corpus": "synthetic",
+      "title": "Commands the stand-in documentation does not list are reported as invented in an event file",
+      "evidence": "fixtures/event/workspace/events/synthetic_alpha_01.txt uses set_variable and save_event_target_as; the stand-in documentation lists only six effects and no such command.",
+      "tool": "hoi4.script_guard",
+      "arguments": {
+        "paths": [
+          "events/synthetic_alpha_01.txt"
+        ]
+      },
+      "timing": "warm",
+      "repeat": 3,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "SCRIPT_GUARD_CHECKED"
+        },
+        {
+          "path": "data.filesChecked",
+          "equals": 1
+        },
+        {
+          "path": "data.verdict",
+          "equals": "invented"
+        },
+        {
+          "path": "data.invented[*].name",
+          "includes": "set_variable"
+        },
+        {
+          "path": "data.invented[*].name",
+          "includes": "save_event_target_as"
+        }
+      ]
+    },
+    {
+      "id": "synthetic.idea.characters-audit",
+      "surface": "idea",
+      "corpus": "synthetic",
+      "title": "The character audit counts the two benchmark characters and their missing names and portrait",
+      "evidence": "bench/fixtures/synthetic/common/characters/bench_characters.txt defines bench_first_person (a portrait sprite no .gfx defines) and bench_second_person; neither name is in any localisation file.",
+      "tool": "hoi4.idea_inspect",
+      "arguments": {
+        "kind": "character",
+        "audit": true
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "IDEAS_AUDITED"
+        },
+        {
+          "path": "data.audit.kind",
+          "equals": "character"
+        },
+        {
+          "path": "data.audit.checked",
+          "equals": 2
+        },
+        {
+          "path": "data.audit.counts.CHARACTER_NAME_MISSING",
+          "equals": 2
+        },
+        {
+          "path": "data.audit.counts.CHARACTER_PORTRAIT_MISSING",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "synthetic.system.on-actions-audit",
+      "surface": "system",
+      "corpus": "synthetic",
+      "title": "The on_action audit reads the on_actions of the fixture mod without truncating",
+      "evidence": "fixtures/event/workspace/common/on_actions/synthetic_event_entries.txt and fixtures/technology/workspace/common/on_actions/synthetic_technology_on_actions.txt each define an on_actions block.",
+      "tool": "hoi4.system_inspect",
+      "arguments": {
+        "kind": "on_actions",
+        "audit": true
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "SYSTEM_AUDITED"
+        },
+        {
+          "path": "data.audit.kind",
+          "equals": "on_actions"
+        },
+        {
+          "path": "data.audit.checked",
+          "atLeast": 2
+        },
+        {
+          "path": "data.audit.truncated",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "synthetic.unit.variant-audit-empty",
+      "surface": "unit",
+      "corpus": "synthetic",
+      "title": "The equipment variant audit of a mod with no variants checks nothing and finds no problem",
+      "evidence": "No file under common/units or common/units/equipment of the fixture mod defines an equipment variant.",
+      "tool": "hoi4.unit_inspect",
+      "arguments": {
+        "kind": "variant",
+        "audit": true
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "UNIT_AUDITED"
+        },
+        {
+          "path": "data.audit.checked",
+          "equals": 0
+        },
+        {
+          "path": "data.audit.problems",
+          "equals": []
+        }
+      ]
+    },
+    {
+      "id": "synthetic.asset.flag-audit-empty",
+      "surface": "asset",
+      "corpus": "synthetic",
+      "title": "The flag audit of a mod with no flag files checks nothing and finds no problem",
+      "evidence": "The fixture mod has no gfx/flags folder.",
+      "tool": "hoi4.asset_inspect",
+      "arguments": {
+        "kind": "flag",
+        "audit": true
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "ASSET_AUDITED"
+        },
+        {
+          "path": "data.audit.checked",
+          "equals": 0
+        },
+        {
+          "path": "data.audit.problems",
+          "equals": []
+        }
+      ]
+    },
+    {
+      "id": "synthetic.skill.list",
+      "surface": "skill",
+      "corpus": "synthetic",
+      "title": "The skill list answers, with no kit installed, as an empty list",
+      "evidence": "The benchmark runs without the Agentic kit installed, so the tool has no skill to list; this measures the call itself.",
+      "tool": "hoi4.skill",
+      "arguments": {},
+      "timing": "warm",
+      "repeat": 10,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "SKILLS_LISTED"
+        },
+        {
+          "path": "data.skills",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "synthetic.rewrite.focus-compact",
+      "surface": "rewrite",
+      "corpus": "synthetic_focus_copy",
+      "title": "A compact layout rewrite of the focus acceptance tree is applied to the throw-away copy",
+      "evidence": "fixtures/focus/workspace/common/national_focus/synthetic_acceptance.txt defines synthetic_acceptance_tree; the case rewrites a temporary copy of the fixture, never the fixture itself. The tool has no preview mode, so a repeat call is also an apply.",
+      "tool": "hoi4.focus_rewrite",
+      "arguments": {
+        "relativePath": "common/national_focus/synthetic_acceptance.txt",
+        "treeId": "synthetic_acceptance_tree",
+        "layoutMode": "compact"
+      },
+      "repeatCap": 1,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "matches": "^FOCUS_CHANGES_(APPLIED|UNCHANGED)$"
+        },
+        {
+          "path": "data.execution",
+          "matches": "^(applied|unchanged)$"
+        }
+      ]
+    },
+    {
+      "id": "synthetic.render.gui-window",
+      "surface": "render",
+      "corpus": "synthetic",
+      "title": "The scripted GUI window renders at one resolution in five variants",
+      "evidence": "fixtures/gui/workspace defines the window synthetic_gui_window; one resolution (1920x1080) and one state (normal) are asked for.",
+      "tool": "hoi4.gui_render",
+      "arguments": {
+        "windowName": "synthetic_gui_window",
+        "scenario": {
+          "id": "bench",
+          "state": "normal"
+        },
+        "resolutions": [
+          {
+            "width": 1920,
+            "height": 1080
+          }
+        ],
+        "states": [
+          "normal"
+        ]
+      },
+      "repeatCap": 2,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "GUI_RENDERED"
+        },
+        {
+          "path": "data.windowName",
+          "equals": "synthetic_gui_window"
+        },
+        {
+          "path": "data.resolutionCount",
+          "equals": 1
+        },
+        {
+          "path": "data.stateCount",
+          "equals": 1
+        },
+        {
+          "path": "data.variantCount",
+          "equals": 5
+        }
+      ]
+    },
+    {
+      "id": "synthetic.rewrite.gui-helpers",
+      "surface": "rewrite",
+      "corpus": "synthetic_gui_copy",
+      "title": "A window described with helpers is written to the throw-away copy, and written again unchanged",
+      "evidence": "The case asks for interface/bench_window.gui with one empty column helper in a temporary copy of fixtures/gui/workspace. The tool has no preview mode: the first call writes the file, a repeat answers unchanged.",
+      "tool": "hoi4.gui_rewrite",
+      "arguments": {
+        "mode": "helpers",
+        "relativePath": "interface/bench_window.gui",
+        "windowName": "bench_window",
+        "scenario": {
+          "id": "bench",
+          "resolution": {
+            "width": 640,
+            "height": 360
+          }
+        },
+        "helper": {
+          "version": 1,
+          "root": {
+            "id": "bench_window",
+            "kind": "column",
+            "name": "bench_window",
+            "width": 320,
+            "height": 200,
+            "children": []
+          }
+        }
+      },
+      "repeatCap": 3,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "matches": "^GUI_CHANGES_(APPLIED|UNCHANGED)$"
+        },
+        {
+          "path": "data.mode",
+          "equals": "helpers"
+        },
+        {
+          "path": "data.nodeCount",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "synthetic.map.inspect-provinces",
+      "surface": "map",
+      "corpus": "synthetic_world",
+      "title": "Two requested provinces are inspected, the unknown one is reported, and the map has its five definitions and three states",
+      "evidence": "fixtures/map/roots: dependency/map/definition.csv defines provinces 0 to 4, and the states 1-GAME, 2-DEPENDENCY and 5-MOD and two strategic regions are spread over the three roots; province 999 does not exist; the map is 256 by 256.",
+      "tool": "hoi4.map_inspect",
+      "arguments": {
+        "provinceIds": [
+          4,
+          999
+        ]
+      },
+      "timing": "warm",
+      "repeat": 3,
+      "repeatCap": 3,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "MAP_INSPECTED"
+        },
+        {
+          "path": "data.definitions",
+          "equals": 5
+        },
+        {
+          "path": "data.states",
+          "equals": 3
+        },
+        {
+          "path": "data.regions",
+          "equals": 2
+        },
+        {
+          "path": "data.width",
+          "equals": 256
+        },
+        {
+          "path": "data.height",
+          "equals": 256
+        },
+        {
+          "path": "data.inspectedProvinceCount",
+          "equals": 2
+        },
+        {
+          "path": "data.unknownProvinceIds",
+          "includes": 999
+        },
+        {
+          "path": "data.provinceGeometryCount",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "synthetic.rewrite.map-world-preview",
+      "surface": "rewrite",
+      "corpus": "synthetic_new_world",
+      "title": "A generated 512 by 256 world with two countries is previewed and no file is written",
+      "evidence": "The case creates a 512x256 world with seed 3 and two countries in an empty mod with preview true, which returns the previews and writes nothing.",
+      "tool": "hoi4.map_rewrite",
+      "arguments": {
+        "preview": true,
+        "operations": [
+          {
+            "id": "world",
+            "kind": "create_world",
+            "width": 512,
+            "height": 256,
+            "seed": 3,
+            "countries": [
+              {
+                "tag": "AUR",
+                "name": "Aurelia"
+              },
+              {
+                "tag": "BOR",
+                "name": "Borea",
+                "share": 2
+              }
+            ],
+            "continentNames": [
+              "Aster",
+              "Brum"
+            ]
+          }
+        ]
+      },
+      "repeatCap": 2,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "MAP_PREVIEW_READY"
+        },
+        {
+          "path": "data.execution",
+          "equals": "preview"
+        },
+        {
+          "path": "changedFiles",
+          "equals": []
+        },
+        {
+          "path": "data.preview.width",
+          "equals": 512
+        },
+        {
+          "path": "data.preview.height",
+          "equals": 256
+        },
+        {
+          "path": "data.preview.countries",
+          "equals": 2
+        },
+        {
+          "path": "data.preview.provinces",
+          "atLeast": 1
+        }
+      ]
+    },
+    {
+      "id": "synthetic.rewrite.country-add-preview",
+      "surface": "rewrite",
+      "corpus": "synthetic",
+      "title": "Adding a country in a new tag file is previewed and writes nothing",
+      "evidence": "The fixture mod defines no country BNC and no file common/country_tags/bench_tags.txt, so the add is a new tag file. The preview mode writes nothing.",
+      "tool": "hoi4.country_write",
+      "arguments": {
+        "operation": "add",
+        "tag": "BNC",
+        "name": "Bench Land",
+        "tagFile": "common/country_tags/bench_tags.txt",
+        "graphicalCulture": {
+          "gfx": "western_european_gfx",
+          "twoD": "western_european_2d"
+        },
+        "color": {
+          "r": 10,
+          "g": 20,
+          "b": 30
+        },
+        "history": {
+          "capital": 1,
+          "politics": {
+            "rulingParty": "neutrality"
+          },
+          "popularities": [
+            {
+              "ideology": "neutrality",
+              "value": 100
+            }
+          ]
+        }
+      },
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "synthetic.rewrite.common-on-action-preview",
+      "surface": "rewrite",
+      "corpus": "synthetic",
+      "title": "Adding an on_action in a new file is previewed and writes nothing",
+      "evidence": "The fixture mod has no file common/on_actions/bench_on_actions.txt. The on_daily_TAG pattern is accepted without the game documentation, which the stand-in game does not carry. The preview mode writes nothing.",
+      "tool": "hoi4.common_write",
+      "arguments": {
+        "kind": "on_action",
+        "operation": "add",
+        "id": "on_daily_BNC",
+        "body": "effect = { add_political_power = 1 }",
+        "createFile": true,
+        "file": "common/on_actions/bench_on_actions.txt"
+      },
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        }
+      ]
+    },
+    {
+      "id": "synthetic.event.render-overview",
+      "surface": "render",
+      "corpus": "synthetic",
+      "title": "The event overview renders the 40 nodes asked for out of the many events of the fixture mod",
+      "evidence": "fixtures/event/workspace/events/synthetic_alpha_01.txt and _02.txt define synthetic_alpha.1 to synthetic_alpha.80, so the namespace holds more events than maxNodes 40.",
+      "tool": "hoi4.event_render",
+      "arguments": {
+        "view": "overview",
+        "selector": "synthetic_alpha",
+        "maxNodes": 40
+      },
+      "repeatCap": 2,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "matches": "^EVENT_RENDERED"
+        },
+        {
+          "path": "data.counts.selectedNodes",
+          "equals": 40
+        },
+        {
+          "path": "data.counts.events",
+          "atLeast": 80
+        }
+      ]
+    },
+    {
+      "id": "synthetic.technology.render-folder",
+      "surface": "render",
+      "corpus": "synthetic",
+      "title": "One technology folder renders its 80 cards with source-accurate positions",
+      "evidence": "fixtures/technology/workspace defines synthetic_folder_00 with more than 80 technologies; maxNodes is 80.",
+      "tool": "hoi4.tech_render",
+      "arguments": {
+        "view": "folder",
+        "folderId": "synthetic_folder_00",
+        "maxNodes": 80
+      },
+      "repeatCap": 2,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "TECH_RENDERED"
+        },
+        {
+          "path": "data.view",
+          "equals": "folder"
+        },
+        {
+          "path": "data.selectedNodes",
+          "equals": 80
+        },
+        {
+          "path": "data.sourceAccurate",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "id": "synthetic.probability.decision-weight",
+      "surface": "probability",
+      "corpus": "synthetic",
+      "title": "A decision whose ai_will_do base 1 is multiplied by 4 above pressure 75 weighs 4 at pressure 80",
+      "evidence": "fixtures/probability/workspace/common/decisions/synthetic_probability_decisions.txt: synthetic_decision_00_choice has ai_will_do = { base = 1 modifier = { factor = 4 check_variable = { var = pressure value = 75 compare = greater_than } } }; the scenario sets variable.pressure to 80 and has_war to false.",
+      "tool": "hoi4.probability_inspect",
+      "arguments": {
+        "source": {
+          "path": "common/decisions/synthetic_probability_decisions.txt"
+        },
+        "candidatePool": [
+          "synthetic_decision_00_choice"
+        ],
+        "scenarioSet": [
+          {
+            "id": "peace",
+            "actor": "GER",
+            "state": {
+              "has_war": false,
+              "variable.pressure": 80
+            }
+          }
+        ]
+      },
+      "timing": "warm",
+      "repeat": 3,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "PROBABILITY_ANALYZED"
+        },
+        {
+          "path": "data.eligibleCandidates",
+          "equals": 1
+        },
+        {
+          "path": "data.ranking[0].candidates[0].id",
+          "equals": "synthetic_decision_00_choice"
+        },
+        {
+          "path": "data.ranking[0].candidates[0].weight",
+          "equals": 4
+        }
+      ]
+    },
+    {
+      "id": "synthetic.impact.mechanic-conservation",
+      "surface": "impact",
+      "corpus": "synthetic",
+      "title": "A scripted effect run on a declared state conserves the sum of two values and the assertion passes",
+      "evidence": "The case declares treasury 10 and savings 2, runs synthetic_focus_reward_effect (fixtures/focus/workspace/common/scripted_effects/synthetic_acceptance.txt) and asserts that the two values keep their sum.",
+      "tool": "hoi4.mechanic_test",
+      "arguments": {
+        "test": {
+          "id": "bench_mechanic",
+          "scenario": {
+            "schemaVersion": "1.0",
+            "id": "bench_mechanic",
+            "state": {
+              "treasury": 10,
+              "savings": 2
+            }
+          },
+          "steps": [
+            {
+              "kind": "effect",
+              "source": {
+                "kind": "scripted_effect",
+                "id": "synthetic_focus_reward_effect"
+              }
+            }
+          ],
+          "assertions": [
+            {
+              "id": "funds_conserved",
+              "kind": "conservation",
+              "paths": [
+                {
+                  "key": "treasury"
+                },
+                {
+                  "key": "savings"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "timing": "warm",
+      "repeat": 3,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "data.assertions",
+          "equals": 1
+        },
+        {
+          "path": "data.passed",
+          "equals": 1
+        },
+        {
+          "path": "data.failed",
+          "equals": 0
+        },
+        {
+          "path": "data.steps",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "synthetic.impact.package-complete",
+      "surface": "impact",
+      "corpus": "synthetic",
+      "title": "A manifest whose definition and registration both exist passes with every item present",
+      "evidence": "The scripted effect synthetic_focus_reward_effect is defined in common/scripted_effects/synthetic_acceptance.txt of the fixture mod, the file and token the manifest registers.",
+      "tool": "hoi4.package_check",
+      "arguments": {
+        "manifest": {
+          "schemaVersion": "1.0",
+          "id": "bench_package",
+          "definitions": [
+            {
+              "kind": "scripted_effect",
+              "id": "synthetic_focus_reward_effect"
+            }
+          ],
+          "registrations": [
+            {
+              "path": "common/scripted_effects/synthetic_acceptance.txt",
+              "token": "synthetic_focus_reward_effect"
+            }
+          ]
+        }
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "PACKAGE_CHECK_PASSED"
+        },
+        {
+          "path": "data.complete",
+          "equals": true
+        },
+        {
+          "path": "data.items",
+          "equals": 2
+        },
+        {
+          "path": "data.present",
+          "equals": 2
+        },
+        {
+          "path": "data.absent",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "synthetic.impact.scenario-package-case",
+      "surface": "impact",
+      "corpus": "synthetic",
+      "title": "A one-case suite with a package that is present passes",
+      "evidence": "The one case checks that synthetic_focus_reward_effect is defined, which the fixture mod does.",
+      "tool": "hoi4.scenario_test",
+      "arguments": {
+        "suite": {
+          "schemaVersion": "1.0",
+          "id": "bench_suite",
+          "cases": [
+            {
+              "id": "package_present",
+              "domain": "package",
+              "manifest": {
+                "schemaVersion": "1.0",
+                "id": "bench_package",
+                "definitions": [
+                  {
+                    "kind": "scripted_effect",
+                    "id": "synthetic_focus_reward_effect"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "maxCases": 1
+      },
+      "timing": "warm",
+      "repeat": 3,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "SCENARIO_SUITE_PASSED"
+        },
+        {
+          "path": "data.total",
+          "equals": 1
+        },
+        {
+          "path": "data.completed",
+          "equals": 1
+        },
+        {
+          "path": "data.failed",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "synthetic.job.inspect-finished",
+      "surface": "job",
+      "corpus": "synthetic",
+      "title": "The stored result of a finished focus inspection job is returned by its job id",
+      "evidence": "The case starts hoi4.focus_inspect on synthetic_acceptance_tree as a native task, waits until it is completed, then asks for the job by id; the tree has one focus tree.",
+      "tool": "hoi4.job_inspect",
+      "arguments": {
+        "jobId": "{jobId}"
+      },
+      "setupJob": {
+        "tool": "hoi4.focus_inspect",
+        "arguments": {
+          "treeId": "synthetic_acceptance_tree"
+        }
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "FOCUS_INSPECTED"
+        },
+        {
+          "path": "data.treeCount",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "id": "synthetic.job.cancel-finished",
+      "surface": "job",
+      "corpus": "synthetic",
+      "title": "Cancelling a job that already completed reports it as completed and not cancelled",
+      "evidence": "The case starts hoi4.focus_inspect as a native task and waits until it is completed; a job that has finished cannot be cancelled.",
+      "tool": "hoi4.job_cancel",
+      "arguments": {
+        "jobId": "{jobId}"
+      },
+      "setupJob": {
+        "tool": "hoi4.focus_inspect",
+        "arguments": {
+          "treeId": "synthetic_acceptance_tree"
+        }
+      },
+      "timing": "warm",
+      "repeat": 5,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "ok"
+        },
+        {
+          "path": "$isError",
+          "equals": false
+        },
+        {
+          "path": "code",
+          "equals": "JOB_STATUS"
+        },
+        {
+          "path": "data.status",
+          "equals": "completed"
+        },
+        {
+          "path": "data.cancelRequested",
+          "equals": false
+        },
+        {
+          "path": "data.toolName",
+          "equals": "hoi4.focus_inspect"
         }
       ]
     }
