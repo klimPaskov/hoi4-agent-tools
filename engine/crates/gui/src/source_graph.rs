@@ -370,8 +370,8 @@ fn bool_scalar(block: &Block<'_>, keys: &[&str]) -> Option<bool> {
     }
 }
 
-fn scalar_list(block: &Block<'_>) -> impl Iterator<Item = String> + '_ {
-    block.scalars().map(|scalar| scalar.value.to_string())
+fn scalar_list(block: &Block<'_>) -> Vec<String> {
+    block.scalars().map(|scalar| scalar.value.to_string()).collect()
 }
 
 fn child_scalar_lists(block: &Block<'_>, key: &str) -> Vec<String> {
