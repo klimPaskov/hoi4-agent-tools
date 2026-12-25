@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod/v4';
@@ -32,7 +33,7 @@ export function engineOperationName(tool: string): string {
   return `tool.${tool.replace(/^hoi4[._]/u, '')}`;
 }
 
-export async function callWriterTool(call: WriterToolCall): Promise<ServiceResult<unknown>> {
+export async function engineWriterTool(call: WriterToolCall): Promise<ServiceResult<unknown>> {
   const { engine } = call;
   const workspace = engine.resolver.get(call.workspaceId, call.principal);
   const config = engine.resolver.config();
@@ -123,4 +124,106 @@ export function registerEngineWriteJob<Input extends { workspaceId: string; appl
     });
     return { readOnlyPreview: wireOf(result), committed: result.changedFiles.length > 0 };
   });
+}
+
+// TEMPORARY parity check: every writer call of the tests is also answered by the TypeScript path.
+const OLD: Record<string, [string, string]> = {
+  'hoi4.idea_write': ['../ideas/write-operations.js', 'Idea'],
+  'hoi4.character_write': ['../characters/write-operations.js', 'Character'],
+  'hoi4.decision_write': ['../decision/write-operations.js', 'Decision'],
+  'hoi4.doctrine_write': ['../doctrine/write-operations.js', 'Doctrine'],
+  'hoi4.common_write': ['../common-write/write-operations.js', 'Common'],
+  'hoi4.localisation_write': ['../localisation/write-operations.js', 'Localisation'],
+  'hoi4.country_write': ['../country/write-operations.js', 'Country'],
+  'hoi4.oob_write': ['../oob/write-operations.js', 'Oob'],
+};
+
+function failureOf(error: unknown): Record<string, unknown> {
+  if (error instanceof ServiceError)
+    return { code: error.code, message: error.message, details: error.details };
+  return { thrown: String(error) };
+}
+
+function compared(result: ServiceResult<unknown>): Record<string, unknown> {
+  const { code, status, data, diagnostics, proposedFiles, changedFiles, validation, blockers } =
+    result;
+  return { code, status, data, diagnostics, proposedFiles, changedFiles, validation, blockers };
+}
+
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : item,
+  );
+}
+
+export async function callWriterTool(call: WriterToolCall): Promise<ServiceResult<unknown>> {
+  const [module, name] = OLD[call.tool]!;
+  const old = (await import(module)) as Record<string, (...args: unknown[]) => unknown>;
+  const context = {
+    workspaceId: call.workspaceId,
+    ...(call.principal === undefined ? {} : { principal: call.principal }),
+  };
+  const apply = call.input.apply === true;
+  let expected: Record<string, unknown>;
+  let hashes: Array<{ relativePath: string; afterSha256: string | null }> | undefined;
+  try {
+    if (apply) {
+      const prepared = (await old[`prepare${name}Write`]!(call.engine, call.input, context)) as {
+        readOnlyPreview?: ServiceResult<unknown>;
+        transaction?: {
+          validation: { checks: unknown[] };
+          files: Array<{ relativePath: string; afterSha256: string | null }>;
+        };
+        recipe?: { data: Record<string, unknown>; diagnostics?: unknown[] };
+      };
+      if (prepared.readOnlyPreview !== undefined) expected = compared(prepared.readOnlyPreview);
+      else {
+        hashes = prepared.transaction!.files;
+        expected = { data: { ...prepared.recipe!.data, applied: true } };
+      }
+    } else
+      expected = compared(
+        (await old[`preview${name}Write`]!(
+          call.engine,
+          call.input,
+          context,
+        )) as ServiceResult<unknown>,
+      );
+  } catch (error) {
+    expected = failureOf(error);
+  }
+  let answer: ServiceResult<unknown> | undefined;
+  let thrown: unknown;
+  let actual: Record<string, unknown>;
+  try {
+    answer = await engineWriterTool(call);
+    actual =
+      hashes === undefined ? compared(answer) : { data: answer.data as Record<string, unknown> };
+  } catch (error) {
+    thrown = error;
+    actual = failureOf(error);
+  }
+  const differences: string[] = [];
+  const keys = new Set([...Object.keys(expected), ...Object.keys(actual)]);
+  for (const key of keys)
+    if (stable(expected[key]) !== stable(actual[key]))
+      differences.push(`${key}: ts=${stable(expected[key])} engine=${stable(actual[key])}`);
+  if (hashes !== undefined && answer !== undefined) {
+    const root = call.engine.resolver.get(call.workspaceId, call.principal).modRoot;
+    for (const file of hashes) {
+      const bytes = await readFile(path.join(root, file.relativePath)).catch(() => undefined);
+      const found = bytes === undefined ? null : createHash('sha256').update(bytes).digest('hex');
+      if (found !== file.afterSha256) differences.push(`bytes: ${file.relativePath}`);
+    }
+    const paths = hashes.map((file) => file.relativePath).sort();
+    if (stable(paths) !== stable([...answer.changedFiles].sort()))
+      differences.push(`changed: ts=${stable(paths)} engine=${stable(answer.changedFiles)}`);
+  }
+  process.stderr.write(
+    `PARITY ${call.tool} apply=${apply} ${stable(actual.code ?? 'applied')} differences=${differences.length}\n${differences.map((line) => `PARITY-DIFF ${call.tool} ${line.slice(0, 1500)}\n`).join('')}`,
+  );
+  if (thrown !== undefined) throw thrown;
+  return answer!;
 }
