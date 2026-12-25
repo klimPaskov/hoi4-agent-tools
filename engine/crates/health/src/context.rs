@@ -5,14 +5,23 @@
 //! `src/hoi4_agent_tools/reference/operations.ts` and `reference/source-locate.ts` in packet
 //! at5-health. The scan itself is the engine's symbol index over the file check patterns; when
 //! the snapshot packet lands, this reads its snapshot instead.
+//!
+//! The parts that need the files' contents (events, implicit triggers, player text) are read only
+//! when a check asks for them. What one file contributes is a named step of
+//! [`hoi4_engine::source_cache`], so the resident engine reads a file again only after it changed;
+//! the merge over the files runs in every scan.
 
+use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+
+use hoi4_engine::source_cache;
 
 use hoi4_engine::symbol_index::reader::{self, Entry, Value};
 use hoi4_engine::symbol_index::{Patterns, RootKind, SymbolIndex, SymbolKind};
+use rayon::prelude::*;
 use regex::Regex;
 
 use crate::ast::{SourceText, assignments, block_of, scalar_of};
@@ -91,12 +100,31 @@ pub struct Derived {
     pub triggers: HashSet<String>,
     /// Scripted helper names defined by the mod or a dependency, not the game.
     pub mod_helpers: HashSet<String>,
-    /// Name to documented generic trigger, in the order the names were first seen.
-    pub implicit_triggers: Vec<(String, String)>,
-    pub event_namespaces: HashSet<String>,
-    pub event_popups: HashMap<String, EventPopup>,
-    pub player_text: PlayerTextContext,
+    implicit_triggers: OnceLock<Vec<(String, String)>>,
+    events: OnceLock<Events>,
+    player_text: OnceLock<PlayerTextContext>,
 }
+
+/// What the active events files declare, together.
+struct Events {
+    namespaces: HashSet<String>,
+    popups: HashMap<String, EventPopup>,
+}
+
+/// What one events file declares.
+struct EventFacts {
+    namespaces: Vec<String>,
+    popups: HashMap<String, EventPopup>,
+}
+
+/// `(top-level key, entry name)` of the entry blocks of one database file, in file order.
+type ImplicitFacts = Vec<(String, String)>;
+
+/// The values of one localisation file by (`language:key`, line).
+type LocalisationFacts = HashMap<(String, u32), String>;
+
+/// `(defined_text name, localisation keys of its branches)` of one file, in file order.
+type ScriptedFacts = Vec<(String, Vec<String>)>;
 
 fn folder_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -157,51 +185,31 @@ impl Derived {
                 ids.entry(kind).or_default().add(&symbol.id);
             }
         }
-        let mut implicit: Vec<(String, String)> = Vec::new();
-        let mut implicit_at: HashMap<String, usize> = HashMap::new();
-        let mut event_namespaces = HashSet::new();
-        let mut event_popups: HashMap<String, EventPopup> = HashMap::new();
-        for file in &index.files {
-            let folder = folder_regex().captures(&file.relative).map(|c| c[1].to_string());
-            let heading = folder.as_deref().and_then(|f| IMPLICIT_TRIGGER_SOURCES.iter().find(|(name, _)| *name == f).map(|(_, heading)| *heading));
-            if let (Some(folder), Some(heading)) = (folder, heading) {
-                let source = SourceText::from_bytes(&read(&file.absolute.to_string_lossy()));
-                let document = source.parse();
-                for top in assignments(&document.root) {
-                    if top.key.value != folder {
-                        continue;
-                    }
-                    let Some(block) = block_of(top) else { continue };
-                    for entry in assignments(block) {
-                        if block_of(entry).is_none() {
-                            continue;
-                        }
-                        let name = entry.key.value.to_string();
-                        match implicit_at.get(&name) {
-                            Some(&at) => implicit[at].1 = heading.to_string(),
-                            None => {
-                                implicit_at.insert(name.clone(), implicit.len());
-                                implicit.push((name, heading.to_string()));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        let mut sources: Vec<usize> =
-            (0..index.files.len()).filter(|&i| index.files[i].shadowed_by.is_none() && index.files[i].relative.starts_with("events/")).collect();
-        sources.sort_by_key(|&i| index.files[i].load_order);
-        for &i in &sources {
-            let bytes = read(&index.files[i].absolute.to_string_lossy());
-            for found in namespace_regex().captures_iter(&utf8_lossy(&bytes)) {
-                event_namespaces.insert(found[1].to_string());
-            }
-            let source = SourceText::from_bytes(&bytes);
-            let document = source.parse();
-            event_popups.extend(event_popup_definitions(&document.root));
-        }
-        let player_text = player_text_context(&index);
-        Derived { index, ids, effects, triggers, mod_helpers, implicit_triggers: implicit, event_namespaces, event_popups, player_text }
+        Derived { index, ids, effects, triggers, mod_helpers, implicit_triggers: OnceLock::new(), events: OnceLock::new(), player_text: OnceLock::new() }
+    }
+
+    /// Name to documented generic trigger, in the order the names were first seen.
+    pub fn implicit_triggers(&self) -> &[(String, String)] {
+        self.implicit_triggers.get_or_init(|| implicit_trigger_names(&self.index))
+    }
+
+    /// Namespaces declared with `add_namespace` in every active events file.
+    pub fn event_namespaces(&self) -> &HashSet<String> {
+        &self.events().namespaces
+    }
+
+    /// Every active event definition.
+    pub fn event_popups(&self) -> &HashMap<String, EventPopup> {
+        &self.events().popups
+    }
+
+    /// English localisation and scripted localisation.
+    pub fn player_text(&self) -> &PlayerTextContext {
+        self.player_text.get_or_init(|| player_text_context(&self.index))
+    }
+
+    fn events(&self) -> &Events {
+        self.events.get_or_init(|| events_of(&self.index))
     }
 
     /// Every source file was indexed, so an id missing from `ids` is not defined.
@@ -234,19 +242,157 @@ impl Derived {
     }
 }
 
-/// English localisation as the game resolves it, and the branches of scripted localisation.
-fn player_text_context(index: &SymbolIndex) -> PlayerTextContext {
-    let mut by_file: HashMap<usize, HashMap<(String, u32), String>> = HashMap::new();
-    for (i, file) in index.files.iter().enumerate() {
-        if file.shadowed_by.is_some() || !player_text_source(&file.relative) || !file.relative.to_lowercase().ends_with("_l_english.yml") {
+/// What `step` keeps of each of `files` (indexes into the scan), in their order. A file that cannot
+/// be read gives what an empty one does.
+fn per_file<T: Any + Send + Sync>(index: &SymbolIndex, files: &[usize], step: &'static str, weigh: fn(&T) -> usize, build: fn(Vec<u8>) -> T) -> Vec<Arc<T>> {
+    let scanned = &index.files;
+    files.par_iter().map(|&i| source_cache::shared().get(step, &scanned[i].absolute, weigh, build).unwrap_or_else(|_| Arc::new(build(Vec::new())))).collect()
+}
+
+/// The memory of one string held in a collection.
+fn string_weight(text: &str) -> usize {
+    size_of::<String>() + text.len()
+}
+
+fn implicit_facts(bytes: Vec<u8>) -> ImplicitFacts {
+    let source = SourceText::from_bytes(&bytes);
+    let document = source.parse();
+    let mut found = Vec::new();
+    for top in assignments(&document.root) {
+        let key: &str = &top.key.value;
+        if !IMPLICIT_TRIGGER_SOURCES.iter().any(|(folder, _)| *folder == key) {
             continue;
         }
-        let bytes = read(&file.absolute.to_string_lossy());
-        let (text, _) = reader::decode(&bytes);
-        let bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
-        let parsed = reader::parse_localisation(&text, bytes.len(), bom);
-        by_file.insert(i, parsed.entries.into_iter().map(|e| ((format!("{}:{}", e.language, e.key), e.line), e.value)).collect());
+        let Some(block) = block_of(top) else { continue };
+        for entry in assignments(block) {
+            if block_of(entry).is_some() {
+                found.push((key.to_string(), entry.key.value.to_string()));
+            }
+        }
     }
+    found
+}
+
+fn implicit_weight(facts: &ImplicitFacts) -> usize {
+    facts.iter().map(|(top, name)| string_weight(top) + string_weight(name)).sum()
+}
+
+/// Building, ideology and resource names from every scanned source layer.
+fn implicit_trigger_names(index: &SymbolIndex) -> Vec<(String, String)> {
+    let mut files: Vec<usize> = Vec::new();
+    let mut sources: Vec<(&str, &str)> = Vec::new();
+    for (i, file) in index.files.iter().enumerate() {
+        let Some(folder) = folder_regex().captures(&file.relative).and_then(|c| c.get(1)) else { continue };
+        if let Some(&source) = IMPLICIT_TRIGGER_SOURCES.iter().find(|(name, _)| *name == folder.as_str()) {
+            files.push(i);
+            sources.push(source);
+        }
+    }
+    let facts = per_file(index, &files, "health.implicit_triggers", implicit_weight, implicit_facts);
+    let mut implicit: Vec<(String, String)> = Vec::new();
+    let mut implicit_at: HashMap<String, usize> = HashMap::new();
+    for ((folder, heading), entries) in sources.into_iter().zip(facts) {
+        for (top, name) in entries.iter() {
+            if top != folder {
+                continue;
+            }
+            match implicit_at.get(name) {
+                Some(&at) => implicit[at].1 = heading.to_string(),
+                None => {
+                    implicit_at.insert(name.clone(), implicit.len());
+                    implicit.push((name.clone(), heading.to_string()));
+                }
+            }
+        }
+    }
+    implicit
+}
+
+fn event_facts(bytes: Vec<u8>) -> EventFacts {
+    let namespaces = namespace_regex().captures_iter(&utf8_lossy(&bytes)).map(|found| found[1].to_string()).collect();
+    let source = SourceText::from_bytes(&bytes);
+    let popups = event_popup_definitions(&source.parse().root);
+    EventFacts { namespaces, popups }
+}
+
+fn event_weight(facts: &EventFacts) -> usize {
+    let namespaces: usize = facts.namespaces.iter().map(|name| string_weight(name)).sum();
+    let popups: usize = facts.popups.keys().map(|id| string_weight(id) + size_of::<EventPopup>()).sum();
+    size_of::<EventFacts>() + namespaces + popups
+}
+
+fn events_of(index: &SymbolIndex) -> Events {
+    let mut files: Vec<usize> =
+        (0..index.files.len()).filter(|&i| index.files[i].shadowed_by.is_none() && index.files[i].relative.starts_with("events/")).collect();
+    files.sort_by_key(|&i| index.files[i].load_order);
+    let mut events = Events { namespaces: HashSet::new(), popups: HashMap::new() };
+    for facts in per_file(index, &files, "health.event_facts", event_weight, event_facts) {
+        events.namespaces.extend(facts.namespaces.iter().cloned());
+        events.popups.extend(facts.popups.iter().map(|(id, popup)| (id.clone(), *popup)));
+    }
+    events
+}
+
+fn localisation_facts(bytes: Vec<u8>) -> LocalisationFacts {
+    let (text, _) = reader::decode(&bytes);
+    let bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
+    let parsed = reader::parse_localisation(&text, bytes.len(), bom);
+    parsed.entries.into_iter().map(|e| ((format!("{}:{}", e.language, e.key), e.line), e.value)).collect()
+}
+
+fn localisation_weight(facts: &LocalisationFacts) -> usize {
+    facts.iter().map(|((id, _), value)| string_weight(id) + size_of::<u32>() + string_weight(value)).sum()
+}
+
+fn scripted_facts(bytes: Vec<u8>) -> ScriptedFacts {
+    let source = SourceText::from_bytes(&bytes);
+    let document = source.parse();
+    let mut found = Vec::new();
+    for definition in document.root.entries.iter() {
+        let Entry::Assignment(definition) = definition else { continue };
+        if definition.key.value != "defined_text" {
+            continue;
+        }
+        let Value::Block(body) = &definition.value else { continue };
+        let mut name: Option<String> = None;
+        let mut keys: Vec<String> = Vec::new();
+        for entry in assignments(body) {
+            if entry.key.value == "name"
+                && let Some(value) = scalar_of(entry)
+            {
+                name = Some(value.to_string());
+            }
+            if entry.key.value != "text" {
+                continue;
+            }
+            let Some(text) = block_of(entry) else { continue };
+            for branch in assignments(text) {
+                if (branch.key.value == "localisation_key" || branch.key.value == "localization_key") && scalar_of(branch).is_some() {
+                    keys.push(scalar_of(branch).unwrap_or_default().to_string());
+                }
+            }
+        }
+        if let Some(name) = name {
+            found.push((name, keys));
+        }
+    }
+    found
+}
+
+fn scripted_weight(facts: &ScriptedFacts) -> usize {
+    facts.iter().map(|(name, keys)| string_weight(name) + size_of::<Vec<String>>() + keys.iter().map(|key| string_weight(key)).sum::<usize>()).sum()
+}
+
+/// English localisation as the game resolves it, and the branches of scripted localisation.
+fn player_text_context(index: &SymbolIndex) -> PlayerTextContext {
+    let english: Vec<usize> = (0..index.files.len())
+        .filter(|&i| {
+            let file = &index.files[i];
+            file.shadowed_by.is_none() && player_text_source(&file.relative) && file.relative.to_lowercase().ends_with("_l_english.yml")
+        })
+        .collect();
+    let facts = per_file(index, &english, "health.localisation", localisation_weight, localisation_facts);
+    let by_file: HashMap<usize, Arc<LocalisationFacts>> = english.into_iter().zip(facts).collect();
     let mut localisation: HashMap<String, (LocalisedText, i64)> = HashMap::new();
     for symbol in &index.symbols {
         if symbol.kind != SymbolKind::Localisation || symbol.source_shadowed || !symbol.id.starts_with("l_english:") {
@@ -262,41 +408,15 @@ fn player_text_context(index: &SymbolIndex) -> PlayerTextContext {
         let value = by_file.get(&(symbol.file as usize)).and_then(|m| m.get(&(symbol.id.clone(), symbol.line))).cloned().unwrap_or_default();
         localisation.insert(key, (LocalisedText { value, path: file.display.clone(), line: symbol.line }, file.load_order));
     }
+    let files: Vec<usize> = (0..index.files.len())
+        .filter(|&i| {
+            let relative = &index.files[i].relative;
+            player_text_source(relative) && relative.starts_with("common/scripted_localisation/")
+        })
+        .collect();
     let mut scripted: HashMap<String, Vec<String>> = HashMap::new();
-    for file in &index.files {
-        if !player_text_source(&file.relative) || !file.relative.starts_with("common/scripted_localisation/") {
-            continue;
-        }
-        let source = SourceText::from_bytes(&read(&file.absolute.to_string_lossy()));
-        let document = source.parse();
-        for definition in document.root.entries.iter() {
-            let Entry::Assignment(definition) = definition else { continue };
-            if definition.key.value != "defined_text" {
-                continue;
-            }
-            let Value::Block(body) = &definition.value else { continue };
-            let mut name: Option<String> = None;
-            let mut keys: Vec<String> = Vec::new();
-            for entry in assignments(body) {
-                if entry.key.value == "name"
-                    && let Some(value) = scalar_of(entry)
-                {
-                    name = Some(value.to_string());
-                }
-                if entry.key.value != "text" {
-                    continue;
-                }
-                let Some(text) = block_of(entry) else { continue };
-                for branch in assignments(text) {
-                    if (branch.key.value == "localisation_key" || branch.key.value == "localization_key") && scalar_of(branch).is_some() {
-                        keys.push(scalar_of(branch).unwrap_or_default().to_string());
-                    }
-                }
-            }
-            if let Some(name) = name {
-                scripted.insert(name, keys);
-            }
-        }
+    for facts in per_file(index, &files, "health.scripted_localisation", scripted_weight, scripted_facts) {
+        scripted.extend(facts.iter().cloned());
     }
     PlayerTextContext { localisation: localisation.into_iter().map(|(k, (text, _))| (k, text)).collect(), scripted_localisation: scripted }
 }

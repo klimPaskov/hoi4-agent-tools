@@ -1165,9 +1165,9 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         }
     }
     let file_mode = check.file.is_some();
-    let player_text = if family == "snippet" || !file_mode { None } else { check.file.map(|f| &f.derived.player_text) };
+    let player_text = check.file.filter(|f| family != "snippet" && player_text_family(&f.relative)).map(|f| f.derived.player_text());
     let player_text_checked = player_text.is_some();
-    let event_popups = if family == "snippet" || !file_mode { None } else { check.file.map(|f| &f.derived.event_popups) };
+    let event_popups = if family == "snippet" || !file_mode { None } else { check.file.map(|f| f.derived.event_popups()) };
     let mut warnings: Vec<TextFinding> = Vec::new();
     if let Some(context) = player_text {
         warnings.extend(player_text_findings(family, &document.root, context));
@@ -1213,7 +1213,7 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
     }
     let known_mistakes_checked = file_mode && family != "snippet" && family != "unsupported";
     if known_mistakes_checked && let Some(file) = check.file {
-        let context = KnownMistakeContext { event_namespaces: file.derived.event_namespaces.clone(), mod_scripted_helpers: file.derived.mod_helpers.clone() };
+        let context = KnownMistakeContext { event_namespaces: file.derived.event_namespaces().clone(), mod_scripted_helpers: file.derived.mod_helpers.clone() };
         for found in known_mistake_findings(family, &document.root, &text.text, &context) {
             let (line, column) = walker.line_column(found.finding.offset);
             walker.findings.push(Finding {
@@ -1374,6 +1374,14 @@ fn check_script(check: &Check<'_>) -> ToolResult<Value> {
         return Err(ToolError::new("REFERENCE_RESPONSE_TOO_LARGE", "Command documentation metadata exceeds the bounded reply"));
     }
     Ok(result)
+}
+
+/// `playerTextFamily`: the files whose player-facing text and requirement tooltips file mode checks.
+fn player_text_family(relative: &str) -> bool {
+    let file = relative.replace('\\', "/").to_lowercase();
+    file.starts_with("events/")
+        || file.starts_with("common/national_focus/")
+        || (file.starts_with("common/decisions/") && !file.starts_with("common/decisions/categories/"))
 }
 
 /// A snippet that names definitions is checked against a scan.
@@ -1549,7 +1557,7 @@ impl<'v> Validator<'v> {
         };
         let derived = self.derived.as_ref().expect("scanned above");
         let docs = &self.docs[request.documentation];
-        let catalogs = docs.catalogs(&derived.implicit_triggers);
+        let catalogs = docs.catalogs(derived.implicit_triggers());
         let rules = (request.rules && needs_rules(&file.relative, &file.bytes)).then(|| rule_findings(self.view, &file.relative));
         let context = FileContext { path: file.display.clone(), relative: file.relative.clone(), derived, rules };
         check_script(&Check { request, kind: None, catalogs: &catalogs, docs, file: Some(&context), bytes: Some(&file.bytes), identifiers: Some(derived) })
