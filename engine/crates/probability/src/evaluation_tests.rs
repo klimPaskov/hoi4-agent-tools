@@ -914,3 +914,29 @@ fn an_unconditional_modifier_has_the_always_condition_and_infinite_text_is_not_a
     let step = conditional[0].candidates[0].trace.iter().find(|step| step.operation == TraceOperation::Factor).unwrap();
     assert_eq!(step.condition_expression.as_deref(), Some(r#"[["has_war","=","yes"],["NOT","=",[["num_divisions",">","5"]]]]"#));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Scripted triggers inside a scope change.
+
+fn option_with_modifiers(modifiers: &str) -> SourceInput {
+    inline(&format!("country_event = {{ id = t.1 option = {{ name = t.1.a ai_chance = {{ base = 10 {modifiers} }} }} }}"))
+}
+
+#[test]
+fn a_scripted_trigger_inside_a_scope_change_reads_the_facts_of_that_scope() {
+    let triggers = scanned("common/scripted_triggers/example.txt", "example_is_major_realm = { OR = { original_tag = AAA original_tag = BBB } }");
+    let source = || option_with_modifiers("modifier = { factor = 0 FROM = { OWNER = { example_is_major_realm = yes } } }");
+    let owned_by = |tag: &str| {
+        json!([{ "id": tag, "state": {}, "scopes": {
+            "FROM": { "id": "target", "state": {} },
+            "FROM.OWNER": { "id": tag, "actor": tag, "state": {} },
+        } }])
+    };
+    for (tag, weight) in [("AAA", 0.0), ("CCC", 10.0)] {
+        let analyses = analyse_files(vec![triggers.clone()], AdapterId::EventOptionAiChance, source(), owned_by(tag), &[], None);
+        assert_eq!(raw_values(&analyses[0]), vec![Some(weight)], "{tag}");
+    }
+    let without_owner = json!([{ "id": "none", "state": {}, "scopes": { "FROM": { "id": "target", "state": {} } } }]);
+    let analyses = analyse_files(vec![triggers], AdapterId::EventOptionAiChance, source(), without_owner, &[], None);
+    assert!(analyses[0].unresolved.iter().any(|item| item.message.contains("OWNER")), "{:?}", analyses[0].unresolved);
+}
