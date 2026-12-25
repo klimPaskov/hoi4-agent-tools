@@ -1,9 +1,9 @@
 //! The domain tools that run as durable jobs.
 //!
-//! Adapted from `src/hoi4_agent_tools/core/domain-tools.ts`, commit `b55a8aad`. Task routing,
+//! Adapted from `src/hoi4_agent_tools/core/domain-tools.ts`, commit `b55a8aad`, with `hoi4.oob_write` of `4a5ff09d`. Task routing,
 //! worker admission and job validation all read this one list.
 
-pub const DOMAIN_TOOL_NAMES: [&str; 28] = [
+pub const DOMAIN_TOOL_NAMES: [&str; 29] = [
     "hoi4.impact_inspect",
     "hoi4.decision_inspect",
     "hoi4.mechanic_test",
@@ -19,6 +19,7 @@ pub const DOMAIN_TOOL_NAMES: [&str; 28] = [
     "hoi4.map_rewrite",
     "hoi4.localisation_write",
     "hoi4.idea_write",
+    "hoi4.oob_write",
     "hoi4.character_write",
     "hoi4.country_write",
     "hoi4.event_write",
@@ -35,11 +36,12 @@ pub const DOMAIN_TOOL_NAMES: [&str; 28] = [
 ];
 
 /// Domain tools that change mod source.
-pub const MUTATION_TOOL_NAMES: [&str; 12] = [
+pub const MUTATION_TOOL_NAMES: [&str; 13] = [
     "hoi4.gui_rewrite",
     "hoi4.map_rewrite",
     "hoi4.localisation_write",
     "hoi4.idea_write",
+    "hoi4.oob_write",
     "hoi4.character_write",
     "hoi4.country_write",
     "hoi4.event_write",
