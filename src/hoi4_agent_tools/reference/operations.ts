@@ -186,7 +186,10 @@ export class ReferenceToolService {
     }
     // The health tools run in the Rust engine (hoi4-health): one operation per tool, no fallback.
     if (HEALTH_ENGINE_TOOLS.has(name)) {
-      if (name === 'hoi4.script_validate' && scriptValidateRequestSchema.parse(parsed).closure === true)
+      if (
+        name === 'hoi4.script_validate' &&
+        scriptValidateRequestSchema.parse(parsed).closure === true
+      )
         await this.engine.resolver.refreshDescriptors(workspaceId, context.principal);
       return toolResult(
         await callHealthTool(
@@ -228,9 +231,17 @@ export class ReferenceToolService {
                 : name === 'hoi4.system_inspect'
                   ? await inspectSystem(workspace, systemInspectRequestSchema.parse(parsed), signal)
                   : name === 'hoi4.asset_inspect'
-                    ? await inspectAssets(workspace, assetInspectRequestSchema.parse(parsed), signal)
+                    ? await inspectAssets(
+                        workspace,
+                        assetInspectRequestSchema.parse(parsed),
+                        signal,
+                      )
                     : name === 'hoi4.unit_inspect'
-                      ? await inspectUnits(workspace, unitInspectRequestSchema.parse(parsed), signal)
+                      ? await inspectUnits(
+                          workspace,
+                          unitInspectRequestSchema.parse(parsed),
+                          signal,
+                        )
                       : name === 'hoi4.compat_check'
                         ? await this.checkCompat(
                             workspace,
