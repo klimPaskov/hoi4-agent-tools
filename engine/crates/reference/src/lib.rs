@@ -37,7 +37,7 @@ pub fn register(registry: &mut Registry) {
     tool!("tool.reference_read", service::reference_read);
     tool!("tool.reference_context", service::reference_context);
     tool!("tool.skill", skills::skill_tool);
-    tool!("tool.compat_check", compat::compat_check);
+    registry.add_fn("tool.compat_check", |_context, request: &Value, _payload| run_tool(request, compat::compat_check));
     tool!("tool.localisation_inspect", inspect::localisation_inspect);
     tool!("tool.idea_inspect", inspect::idea_inspect);
     tool!("tool.system_inspect", inspect::system_inspect);

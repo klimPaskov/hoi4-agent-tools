@@ -54,7 +54,7 @@ import {
 import { rankProblems, type CheckRun, type HealthCheck, type HealthFinding } from './mod-health.js';
 import { skillRequestSchema } from '../schemas/skill.js';
 import { inspectLocalisation } from '../localisation/inspect.js';
-import { resolveOtherMod } from './compat.js';
+import { checkCompatibility } from './compat.js';
 import {
   callEngineReferenceTool,
   documentationWorkspace,
@@ -281,25 +281,22 @@ export class ReferenceToolService {
       return this.documentationOnly(name, parsed, target, signal);
     }
     const workspace = this.engine.resolver.get(workspaceId, context.principal);
+    // Answered whole by the engine operation `tool.compat_check`.
+    if (name === 'hoi4.compat_check')
+      return checkCompatibility(
+        this.engine,
+        workspace,
+        compatCheckRequestSchema.parse(parsed),
+        context.principal,
+        signal,
+      );
     // The tools of hoi4-reference run in the engine as `tool.<name>` (ADR 0091), with no fallback.
     if (isEngineReferenceTool(name))
       return callEngineReferenceTool(
         name,
         parsed,
         workspace,
-        {
-          docsRoot: this.engine.resolver.config().docsRoot,
-          ...(name === 'hoi4.compat_check' && compatCheckRequestSchema.parse(parsed).mode === 'mod'
-            ? {
-                otherWorkspace: resolveOtherMod(
-                  this.engine,
-                  workspace,
-                  compatCheckRequestSchema.parse(parsed).other ?? '',
-                  context.principal,
-                ),
-              }
-            : {}),
-        },
+        { docsRoot: this.engine.resolver.config().docsRoot },
         signal,
       );
     const data =

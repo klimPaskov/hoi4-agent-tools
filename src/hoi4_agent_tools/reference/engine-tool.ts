@@ -14,7 +14,6 @@ export const ENGINE_REFERENCE_TOOLS = [
   'hoi4.reference_read',
   'hoi4.reference_context',
   'hoi4.skill',
-  'hoi4.compat_check',
   'hoi4.localisation_inspect',
   'hoi4.idea_inspect',
   'hoi4.system_inspect',
@@ -39,8 +38,6 @@ export function engineOperationName(name: EngineReferenceTool): string {
 
 /** What the engine needs beyond the checked arguments and the workspace. */
 export interface EngineToolContext {
-  /** The other mod of `hoi4.compat_check` mode `mod`, resolved and checked by the server. */
-  otherWorkspace?: ResolvedWorkspace;
   /** Where a fetched documentation pack lives (the configured `docsRoot`). */
   docsRoot?: string | undefined;
 }
@@ -55,12 +52,8 @@ export async function callEngineReferenceTool(
   context: EngineToolContext,
   signal?: AbortSignal,
 ): Promise<ReturnType<typeof toolResult>> {
-  const parsed = (args ?? {}) as Record<string, unknown>;
   const body = {
-    arguments:
-      context.otherWorkspace === undefined
-        ? parsed
-        : { ...parsed, otherWorkspace: context.otherWorkspace },
+    arguments: (args ?? {}) as Record<string, unknown>,
     workspace:
       context.docsRoot === undefined ? workspace : { ...workspace, docsRoot: context.docsRoot },
   };
