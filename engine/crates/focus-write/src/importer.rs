@@ -314,10 +314,10 @@ fn sorted_unique(values: impl IntoIterator<Item = String>) -> Vec<String> {
 fn focus_references(block: &Block) -> Vec<String> {
     fn walk(current: &Block, references: &mut Vec<String>) {
         for assignment in current.assignments() {
-            if assignment.key.value == "has_completed_focus" || assignment.key.value == "focus" {
-                if let Value::Scalar(s) = &assignment.value {
-                    references.push(s.value.to_string());
-                }
+            if (assignment.key.value == "has_completed_focus" || assignment.key.value == "focus")
+                && let Value::Scalar(s) = &assignment.value
+            {
+                references.push(s.value.to_string());
             }
             if let Value::Block(b) = &assignment.value {
                 walk(b, references);
@@ -422,10 +422,11 @@ fn prerequisite_groups(source: &Source, block: &Block) -> Vec<FocusPrerequisiteG
                 .iter()
                 .enumerate()
                 .filter_map(|(order, entry)| {
-                    if let Entry::Assignment(a) = entry {
-                        if a.key.value == "focus" && matches!(a.value, Value::Scalar(_)) {
-                            return None;
-                        }
+                    if let Entry::Assignment(a) = entry
+                        && a.key.value == "focus"
+                        && matches!(a.value, Value::Scalar(_))
+                    {
+                        return None;
                     }
                     Some(passthrough_entry(source, entry, order as u32))
                 })
@@ -514,15 +515,13 @@ fn route_lock_predicates(block: &Block) -> Option<RouteLockPredicates> {
 fn structured_route_lock(source: &Source, focus_id: &str, field: &str, assignment: &Assignment, block: &Block) -> Option<FocusRouteLock> {
     let mut mode = "all";
     let mut predicate_block = block;
-    if block.entries.len() == 1 {
-        if let Entry::Assignment(entry) = &block.entries[0] {
-            if entry.key.value == "OR" || entry.key.value == "AND" {
-                if let Value::Block(inner) = &entry.value {
-                    mode = if entry.key.value == "OR" { "any" } else { "all" };
-                    predicate_block = inner;
-                }
-            }
-        }
+    if block.entries.len() == 1
+        && let Entry::Assignment(entry) = &block.entries[0]
+        && (entry.key.value == "OR" || entry.key.value == "AND")
+        && let Value::Block(inner) = &entry.value
+    {
+        mode = if entry.key.value == "OR" { "any" } else { "all" };
+        predicate_block = inner;
     }
     let predicates = route_lock_predicates(predicate_block)?;
     if predicates.required.is_empty() && predicates.excluded.is_empty() && !predicates.impossible {
@@ -606,10 +605,10 @@ impl LinkWalker<'_, '_> {
             let Value::Block(block) = &assignment.value else { return };
             if normalized == "random_list" {
                 for weighted in all_assignments(block) {
-                    if let Value::Block(inner) = &weighted.value {
-                        if !["log", "seed"].contains(&weighted.key.value.to_lowercase().as_str()) {
-                            self.effect_walk(inner, true);
-                        }
+                    if let Value::Block(inner) = &weighted.value
+                        && !["log", "seed"].contains(&weighted.key.value.to_lowercase().as_str())
+                    {
+                        self.effect_walk(inner, true);
                     }
                 }
             } else {
@@ -620,11 +619,11 @@ impl LinkWalker<'_, '_> {
         if self.options.has_native(&normalized) {
             return;
         }
-        if let Value::Block(block) = &assignment.value {
-            if is_scope_key(key, self.options) {
-                self.effect_walk(block, false);
-                return;
-            }
+        if let Value::Block(block) = &assignment.value
+            && is_scope_key(key, self.options)
+        {
+            self.effect_walk(block, false);
+            return;
         }
         self.helper_link(assignment, key);
     }
@@ -765,10 +764,10 @@ fn import_focus(
             .iter()
             .enumerate()
             .filter_map(|(order, entry)| {
-                if let Entry::Assignment(a) = entry {
-                    if KNOWN_FOCUS_KEYS.contains(&a.key.value.as_ref()) {
-                        return None;
-                    }
+                if let Entry::Assignment(a) = entry
+                    && KNOWN_FOCUS_KEYS.contains(&a.key.value.as_ref())
+                {
+                    return None;
                 }
                 Some(passthrough_entry(source, entry, order as u32))
             })
@@ -781,10 +780,10 @@ fn country_assignment(source: &Source, tree: &Block) -> Option<FocusCountryAssig
     let (_, country) = first_assignment_block(tree, "country")?;
     fn walk(block: &Block, tags: &mut Vec<String>) {
         for assignment in block.assignments() {
-            if assignment.key.value == "tag" || assignment.key.value == "original_tag" {
-                if let Value::Scalar(s) = &assignment.value {
-                    tags.push(s.value.to_string());
-                }
+            if (assignment.key.value == "tag" || assignment.key.value == "original_tag")
+                && let Value::Scalar(s) = &assignment.value
+            {
+                tags.push(s.value.to_string());
             }
             if let Value::Block(b) = &assignment.value {
                 walk(b, tags);
@@ -919,10 +918,10 @@ fn import_tree(
             .iter()
             .enumerate()
             .filter_map(|(order, entry)| {
-                if let Entry::Assignment(a) = entry {
-                    if KNOWN_TREE_KEYS.contains(&a.key.value.as_ref()) {
-                        return None;
-                    }
+                if let Entry::Assignment(a) = entry
+                    && KNOWN_TREE_KEYS.contains(&a.key.value.as_ref())
+                {
+                    return None;
                 }
                 Some(passthrough_entry(source, entry, order as u32))
             })

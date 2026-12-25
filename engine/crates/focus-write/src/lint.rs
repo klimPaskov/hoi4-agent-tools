@@ -596,16 +596,17 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
         _ => Vec::new(),
     };
     for focus in &list {
-        if let FocusPosition::Relative { relative_to, .. } = &focus.position {
-            if !has_focus(relative_to) && !index_has_focus(relative_to) {
-                diagnostics.push(note(
-                    "FOCUS_RELATIVE_TARGET_MISSING",
-                    Severity::Error,
-                    Category::Layout,
-                    format!("Focus {} has missing relative target {relative_to}", focus.id),
-                    location_of(focus),
-                ));
-            }
+        if let FocusPosition::Relative { relative_to, .. } = &focus.position
+            && !has_focus(relative_to)
+            && !index_has_focus(relative_to)
+        {
+            diagnostics.push(note(
+                "FOCUS_RELATIVE_TARGET_MISSING",
+                Severity::Error,
+                Category::Layout,
+                format!("Focus {} has missing relative target {relative_to}", focus.id),
+                location_of(focus),
+            ));
         }
     }
     let relative_cycles = graph_cycles(&focuses, &relative_edges, &mut work)?;
@@ -999,16 +1000,17 @@ pub fn lint_focus_tree(plan: &FocusTreePlan, options: &FocusLintOptions) -> Resu
         }
     }
 
-    if let Some(runtime) = &plan.runtime_assignment {
-        if runtime.replaces_existing_country_tree && runtime.event_created_guard.is_none() {
-            diagnostics.push(note(
-                "FOCUS_RUNTIME_REPLACEMENT_UNSAFE",
-                Severity::Error,
-                Category::Design,
-                format!("Tree {} replaces an existing country's runtime tree without an event-created guard", plan.id),
-                plan.source_location.clone(),
-            ));
-        }
+    if let Some(runtime) = &plan.runtime_assignment
+        && runtime.replaces_existing_country_tree
+        && runtime.event_created_guard.is_none()
+    {
+        diagnostics.push(note(
+            "FOCUS_RUNTIME_REPLACEMENT_UNSAFE",
+            Severity::Error,
+            Category::Design,
+            format!("Tree {} replaces an existing country's runtime tree without an event-created guard", plan.id),
+            plan.source_location.clone(),
+        ));
     }
 
     let mut reward_order: Vec<String> = Vec::new();

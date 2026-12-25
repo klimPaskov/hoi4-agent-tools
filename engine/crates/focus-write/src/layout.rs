@@ -338,10 +338,10 @@ pub fn focus_lane_id(plan: &FocusTreePlan, focus: &FocusNodePlan) -> String {
         return lane.clone();
     }
     if let Some(branch_id) = &focus.branch_id {
-        if let Some(branch) = plan.branch_groups.iter().find(|branch| &branch.id == branch_id) {
-            if let Some(lane) = &branch.lane_id {
-                return lane.clone();
-            }
+        if let Some(branch) = plan.branch_groups.iter().find(|branch| &branch.id == branch_id)
+            && let Some(lane) = &branch.lane_id
+        {
+            return lane.clone();
         }
         return branch_id.clone();
     }
@@ -682,10 +682,10 @@ impl<'a> Ctx<'a> {
             for offset in 1..self.node_spacing {
                 self.spend("candidate same-row spacing lookup", 2)?;
                 for candidate_x in [x - offset, x + offset] {
-                    if let Some(&neighbor) = self.occupied_rows.get(&y).and_then(|row| row.get(&candidate_x)) {
-                        if neighbor != focus {
-                            focus_spacing.push(neighbor);
-                        }
+                    if let Some(&neighbor) = self.occupied_rows.get(&y).and_then(|row| row.get(&candidate_x))
+                        && neighbor != focus
+                    {
+                        focus_spacing.push(neighbor);
                     }
                 }
             }
@@ -695,10 +695,10 @@ impl<'a> Ctx<'a> {
         let others: Vec<usize> = self.mutual_exclusions.get(&focus).map(|set| set.iter().copied().collect()).unwrap_or_default();
         for other in others {
             self.spend("candidate mutual-exclusion comparison", 1)?;
-            if let Some(node) = self.node(other) {
-                if (x - node.x).abs() < self.minimum_mutual_exclusion_spacing {
-                    mutual_exclusions.push(other);
-                }
+            if let Some(node) = self.node(other)
+                && (x - node.x).abs() < self.minimum_mutual_exclusion_spacing
+            {
+                mutual_exclusions.push(other);
             }
         }
         mutual_exclusions.sort_by(|a, b| compare_code_units(self.id(*a), self.id(*b)));
@@ -706,20 +706,20 @@ impl<'a> Ctx<'a> {
     }
 
     fn record_occupied(&mut self, focus: usize, x: i64, y: i64) {
-        if let Some(&existing) = self.occupied.get(&(x, y)) {
-            if existing != focus {
-                let message = format!("Focuses {} and {} occupy ({}, {})", self.id(existing), self.id(focus), x, y);
-                let ids = json!([self.id(existing), self.id(focus)]);
-                let location = location_of(self.focuses[focus]);
-                self.diagnostics.push(layout_note(
-                    "FOCUS_LAYOUT_COORDINATE_CONFLICT",
-                    Severity::Error,
-                    message,
-                    location,
-                    Some(json!({ "focusIds": ids, "x": x, "y": y })),
-                ));
-                return;
-            }
+        if let Some(&existing) = self.occupied.get(&(x, y))
+            && existing != focus
+        {
+            let message = format!("Focuses {} and {} occupy ({}, {})", self.id(existing), self.id(focus), x, y);
+            let ids = json!([self.id(existing), self.id(focus)]);
+            let location = location_of(self.focuses[focus]);
+            self.diagnostics.push(layout_note(
+                "FOCUS_LAYOUT_COORDINATE_CONFLICT",
+                Severity::Error,
+                message,
+                location,
+                Some(json!({ "focusIds": ids, "x": x, "y": y })),
+            ));
+            return;
         }
         self.occupied.insert((x, y), focus);
         self.occupied_rows.entry(y).or_default().insert(x, focus);
@@ -818,10 +818,11 @@ impl<'a> Ctx<'a> {
                     best = Some(Best { x, crossings, distance, horizontal_span });
                 }
             }
-            if let Some(b) = &best {
-                if b.crossings == 0 && b.distance == distance {
-                    return Ok(CandidateCoordinate { x: b.x, conflicts_at_preferred, crossings_at_preferred, crossings: b.crossings });
-                }
+            if let Some(b) = &best
+                && b.crossings == 0
+                && b.distance == distance
+            {
+                return Ok(CandidateCoordinate { x: b.x, conflicts_at_preferred, crossings_at_preferred, crossings: b.crossings });
             }
         }
         if let Some(b) = &best {
@@ -932,20 +933,20 @@ impl<'a> Ctx<'a> {
                 for offset in 0..self.node_spacing {
                     let xs: Vec<i64> = if offset == 0 { vec![x] } else { vec![x - offset, x + offset] };
                     for other_x in xs {
-                        if let Some(&other) = row.get(&other_x) {
-                            if !candidate_ids.contains(&other) {
-                                return true;
-                            }
+                        if let Some(&other) = row.get(&other_x)
+                            && !candidate_ids.contains(&other)
+                        {
+                            return true;
                         }
                     }
                 }
             }
             for excluded in self.mutual_exclusions.get(&focus).into_iter().flatten() {
                 let excluded_x = candidates.iter().find(|(id, _)| id == excluded).map(|(_, x)| *x).or_else(|| self.node(*excluded).map(|n| n.x));
-                if let Some(excluded_x) = excluded_x {
-                    if (x - excluded_x).abs() < self.minimum_mutual_exclusion_spacing {
-                        return true;
-                    }
+                if let Some(excluded_x) = excluded_x
+                    && (x - excluded_x).abs() < self.minimum_mutual_exclusion_spacing
+                {
+                    return true;
                 }
             }
         }
@@ -1849,10 +1850,10 @@ impl<'a> Ctx<'a> {
                     if !better_connector_score(&score, &current, true) {
                         continue;
                     }
-                    if let Some((_, best_score)) = &best {
-                        if !better_connector_score(&score, best_score, true) {
-                            continue;
-                        }
+                    if let Some((_, best_score)) = &best
+                        && !better_connector_score(&score, best_score, true)
+                    {
+                        continue;
                     }
                     best = Some((over, score));
                 }
@@ -2070,10 +2071,10 @@ impl<'a> Ctx<'a> {
                     if !better_connector_score(&score, &current, self.aggressive) {
                         continue;
                     }
-                    if let Some((_, _, best_score, _)) = &best {
-                        if !better_connector_score(&score, best_score, self.aggressive) {
-                            continue;
-                        }
+                    if let Some((_, _, best_score, _)) = &best
+                        && !better_connector_score(&score, best_score, self.aggressive)
+                    {
+                        continue;
                     }
                     best = Some((focus, x, score, format!("Connector-quality refinement moved ({node_x}, {node_y}) to ({x}, {node_y})")));
                 }

@@ -84,10 +84,10 @@ fn descendants(graph: &QualityGraph, start: &str, blocked: &HashSet<String>, max
         if seen.contains(&id) || blocked.contains(&id) {
             continue;
         }
-        if let Some(maximum) = maximum_row {
-            if graph.position.get(&id).map_or(0, |p| p.1) > maximum {
-                continue;
-            }
+        if let Some(maximum) = maximum_row
+            && graph.position.get(&id).map_or(0, |p| p.1) > maximum
+        {
+            continue;
         }
         seen.insert(id.clone());
         if let Some(children) = graph.children.get(&id) {

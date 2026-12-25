@@ -87,15 +87,15 @@ pub fn focus_engine_layout_request(input: &FocusEngineLayoutInput) -> Result<Val
         if !missing.is_empty() {
             return Err(placement_error("placement.focusIds names focuses that are not in the plan", json!({ "focusIds": first(missing, 100) })));
         }
-        if input.layout_mode == "authored" {
-            if let Some(current) = input.current_focus_ids {
-                let existing: Vec<String> = placement.focus_ids.iter().filter(|id| current.contains(id.as_str())).cloned().collect();
-                if !existing.is_empty() {
-                    return Err(placement_error(
-                        "placement in authored layout mode places only focuses the plan adds; use layoutMode engine to move existing focuses",
-                        json!({ "focusIds": first(existing, 100) }),
-                    ));
-                }
+        if input.layout_mode == "authored"
+            && let Some(current) = input.current_focus_ids
+        {
+            let existing: Vec<String> = placement.focus_ids.iter().filter(|id| current.contains(id.as_str())).cloned().collect();
+            if !existing.is_empty() {
+                return Err(placement_error(
+                    "placement in authored layout mode places only focuses the plan adds; use layoutMode engine to move existing focuses",
+                    json!({ "focusIds": first(existing, 100) }),
+                ));
             }
         }
         let pinned: Vec<String> = plan.focuses.iter().filter(|f| placed.contains(f.id.as_str()) && f.position.pinned()).map(|f| f.id.clone()).collect();
@@ -347,10 +347,10 @@ pub fn layout_focus_tree_with_engine(input: &FocusEngineLayoutInput) -> Result<F
     summary.insert("metrics".into(), Value::Object(metrics));
     summary.insert("movedFocusIds".into(), json!(moved.iter().take(MOVED_FOCUS_ID_LIMIT).collect::<Vec<_>>()));
     summary.insert("movedFocusCount".into(), json!(moved.len()));
-    if let Some(shifted) = response.get("shifted").filter(|v| !v.is_null()) {
-        if shifted.as_array().is_none_or(|a| !a.is_empty()) {
-            summary.insert("shifted".into(), shifted.clone());
-        }
+    if let Some(shifted) = response.get("shifted").filter(|v| !v.is_null())
+        && shifted.as_array().is_none_or(|a| !a.is_empty())
+    {
+        summary.insert("shifted".into(), shifted.clone());
     }
     // The engine runs in process, so its binary has no separate source.
     summary.insert("binarySource".into(), json!("package"));

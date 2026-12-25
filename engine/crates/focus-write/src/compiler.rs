@@ -171,7 +171,7 @@ fn starts_with_planner_only_field(text: &str) -> bool {
     ["hidden", "crisis", "continuous"].iter().any(|word| {
         let word: Vec<char> = word.chars().collect();
         rest.len() >= word.len() && rest[..word.len()] == word[..] && {
-            let after = rest[word.len()..].iter().copied().skip_while(|c| is_js_space(*c)).next();
+            let after = rest[word.len()..].iter().copied().find(|c| !is_js_space(*c));
             after == Some('=')
         }
     })
@@ -290,11 +290,11 @@ pub fn compile_continuous_focus_palette(plan: &ContinuousFocusPalettePlan) -> St
 }
 
 pub fn compile_focus_tree(plan: &FocusTreePlan, layout: Option<&FocusLayoutResult>) -> Result<String, ServiceError> {
-    if let Some(layout) = layout {
-        if layout.tree_id != plan.id {
-            return Err(ServiceError::new("FOCUS_LAYOUT_TREE_MISMATCH", "Layout belongs to a different focus tree")
-                .with_details(json!({ "planTreeId": plan.id, "layoutTreeId": layout.tree_id })));
-        }
+    if let Some(layout) = layout
+        && layout.tree_id != plan.id
+    {
+        return Err(ServiceError::new("FOCUS_LAYOUT_TREE_MISMATCH", "Layout belongs to a different focus tree")
+            .with_details(json!({ "planTreeId": plan.id, "layoutTreeId": layout.tree_id })));
     }
     let mut lines: Vec<String> = vec!["focus_tree = {".to_string(), format!("{}id = {}", indent(1), plan.id)];
     if let Some(assignment) = &plan.country_assignment {
