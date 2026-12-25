@@ -201,7 +201,7 @@ fn valid_language(language: &str) -> bool {
 }
 
 fn in_range(value: f64, min: f64, max: f64) -> bool {
-    value.is_finite() && value >= min && value <= max
+    value.is_finite() && (min..=max).contains(&value)
 }
 
 /// `parsePreviewScenario`: validate, default and normalise a scenario.
@@ -251,7 +251,7 @@ pub fn parse_preview_scenario(input: &Value) -> Result<GuiPreviewScenario, GuiEr
             || tooltip.x < 0.0
             || tooltip.y < 0.0
             || !(tooltip.width > 0.0 && tooltip.width <= max)
-            || !(tooltip.padding >= 0.0 && tooltip.padding <= max / 2.0)
+            || !(0.0..=max / 2.0).contains(&tooltip.padding)
         {
             return Err(invalid("tooltip target, position, width or padding is out of range"));
         }

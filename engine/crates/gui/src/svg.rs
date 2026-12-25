@@ -208,7 +208,7 @@ fn actual_glyph_markup(glyph_line: &GuiTextGlyphLine, origin_x: f64, baseline: f
 
 /// `rect` shrunk to the texture's aspect ratio and centred, like `xMidYMid meet`.
 fn contained_rect(rect: &GuiRect, width: f64, height: f64) -> GuiRect {
-    if !(width > 0.0) || !(height > 0.0) || rect.width <= 0.0 || rect.height <= 0.0 {
+    if width.is_nan() || width <= 0.0 || height.is_nan() || height <= 0.0 || rect.width <= 0.0 || rect.height <= 0.0 {
         return *rect;
     }
     let scale = (rect.width / width).min(rect.height / height);
@@ -469,6 +469,7 @@ fn render_tiled_sprite_slice(
     )
 }
 
+#[allow(clippy::needless_range_loop)] // one index into four arrays
 fn render_cornered_tile(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
     let rect = element.unclipped_rect;
     let (Some(sprite), Some(border)) = (element.sprite.as_ref(), element.sprite_border_size) else {
@@ -612,16 +613,16 @@ fn render_base_element(element: &GuiSceneElement, clip_id: Option<&str>, drawing
     } else if element.sprite.is_some() {
         content.push_str(&format!(r#"<rect {} {MISSING_FILL}/>{}"#, rect_attributes(&rect), cross_path(&rect)));
     }
-    if let Some(ratio) = element.progress_ratio {
-        if element.sprite_render_mode != Some(GuiSpriteRenderMode::Progressbar) {
-            content.push_str(&format!(
-                r##"<rect x="{}" y="{}" width="{}" height="{}" fill="#5ecf8d" fill-opacity="0.65"/>"##,
-                f(rect.x),
-                f(rect.y),
-                f(rect.width * ratio),
-                f(rect.height)
-            ));
-        }
+    if let Some(ratio) = element.progress_ratio
+        && element.sprite_render_mode != Some(GuiSpriteRenderMode::Progressbar)
+    {
+        content.push_str(&format!(
+            r##"<rect x="{}" y="{}" width="{}" height="{}" fill="#5ecf8d" fill-opacity="0.65"/>"##,
+            f(rect.x),
+            f(rect.y),
+            f(rect.width * ratio),
+            f(rect.height)
+        ));
     }
     content.push_str(&render_text(element, drawing));
     format!(
@@ -908,7 +909,7 @@ pub struct GalleryItem {
 pub fn gallery_dimensions(items: &[GalleryItem]) -> (i64, i64) {
     let cell_width = 420i64;
     let cell_height = 280i64;
-    let columns = 3.min(1.max(items.len() as i64));
+    let columns = (items.len() as i64).clamp(1, 3);
     let rows = 1.max((items.len() as i64 + columns - 1) / columns);
     (columns * cell_width, 46 + rows * cell_height)
 }
@@ -919,7 +920,7 @@ pub fn render_gallery_svg(title: &str, items: &[GalleryItem], factory: &dyn Tool
     let (width, height) = gallery_dimensions(items);
     assert_render_dimensions(width, height, "GUI gallery SVG", RenderDimensionLimits::default())?;
     let mut text = factory.start();
-    let columns = 3.min(1.max(items.len() as i64));
+    let columns = (items.len() as i64).clamp(1, 3);
     let mut content = String::new();
     for (index, item) in items.iter().enumerate() {
         let column = index as i64 % columns;
