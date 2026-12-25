@@ -808,7 +808,7 @@ async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
   const repeat = Math.max(1, Number(values.repeat ?? '3'));
   const perCase: Array<{ name: string; ms: number; bytes: number; engineMs?: number }> = [];
   let graphMs: number;
-  let covered = 0;
+  let covered: number;
   const heapBefore = Math.round(process.resourceUsage().maxRSS / 1024);
   if (side === 'ts') {
     const started = performance.now();
@@ -829,7 +829,7 @@ async function bench(snapshot: ScanSnapshot, side: string): Promise<void> {
           bytes = JSON.stringify(eventInspectOutcome(graph, params)).length;
         } catch (error) {
           // A refusal is an answer too; its text is what the server would send.
-          bytes = String((error as Error).message).length;
+          bytes = (error as Error).message.length;
         }
         best = Math.min(best, performance.now() - caseStarted);
         if (best > 5_000) break;
