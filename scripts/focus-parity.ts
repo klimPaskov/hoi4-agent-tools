@@ -143,7 +143,7 @@ function firstDifference(left: unknown, right: unknown, at = ''): string | undef
       if (deeper !== undefined) return deeper;
     }
   }
-  return `${at}: ts=${canonicalJson(left)?.slice(0, 160)} rust=${canonicalJson(right)?.slice(0, 160)}`;
+  return `${at}: ts=${canonicalJson(left).slice(0, 160)} rust=${canonicalJson(right).slice(0, 160)}`;
 }
 
 async function main(): Promise<number> {
@@ -167,7 +167,7 @@ async function main(): Promise<number> {
     for (const root of roots) {
       const all = (await walk(root)).filter((file) => {
         const rel = path.relative(root, file).replaceAll('\\', '/');
-        return /common\/national_focus\//u.test(rel) && (include === undefined || include.test(rel));
+        return rel.includes('common/national_focus/') && (include === undefined || include.test(rel));
       });
       for (const file of all.slice(0, limit)) {
         const display = path.relative(root, file).replaceAll('\\', '/');

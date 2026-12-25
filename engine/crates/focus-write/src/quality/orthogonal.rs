@@ -219,7 +219,7 @@ pub fn measure_orthogonal_connectors(graph: &QualityGraph) -> OrthogonalMeasurem
     for (index, connector) in connectors.iter().enumerate() {
         // The child's vertical passes every row strictly between the two and the bars just under them.
         let mut row = connector.parent_y + 1;
-        while row <= connector.child_y - 1 {
+        while row < connector.child_y {
             for &other_index in bars_by_row.get(&row) {
                 if !spend.once() {
                     break;

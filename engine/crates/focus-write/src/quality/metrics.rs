@@ -42,14 +42,13 @@ fn largest_empty_rectangle(graph: &QualityGraph, minimum_x: i64, minimum_y: i64,
     let mut best_area: usize = 0;
     let mut best: Option<(usize, usize, usize, usize)> = None;
     let mut heights = vec![0usize; columns];
-    for row in 0..rows_count {
-        let cells = &occupied[row];
-        for column in 0..columns {
-            heights[column] = if cells[column] == 1 { 0 } else { heights[column] + 1 };
+    for (row, cells) in occupied.iter().enumerate() {
+        for (height, cell) in heights.iter_mut().zip(cells) {
+            *height = if *cell == 1 { 0 } else { *height + 1 };
         }
         let mut stack: Vec<(usize, usize)> = Vec::new();
         for column in 0..=columns {
-            let height = if column == columns { 0 } else { heights[column] };
+            let height = heights.get(column).copied().unwrap_or(0);
             let mut start = column;
             while let Some(&(top_start, top_height)) = stack.last() {
                 if top_height < height {

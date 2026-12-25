@@ -1355,14 +1355,16 @@ impl<'a> Ctx<'a> {
     }
 
     fn visible_overlap_diagnostics(&mut self) -> Res<()> {
-        let mut nodes: Vec<(usize, i64, i64)> = self.placed_nodes().iter().map(|(id, n)| (*id, n.x, n.y)).collect();
+        /// A focus with its place.
+        type Placed = (usize, i64, i64);
+        let mut nodes: Vec<Placed> = self.placed_nodes().iter().map(|(id, n)| (*id, n.x, n.y)).collect();
         nodes.sort_by(|a, b| compare_code_units(self.id(a.0), self.id(b.0)));
-        let mut cells: HashMap<(i64, i64), Vec<(usize, i64, i64)>> = HashMap::new();
+        let mut cells: HashMap<(i64, i64), Vec<Placed>> = HashMap::new();
         for node in &nodes {
             cells.entry((node.1, node.2)).or_default().push(*node);
         }
         for left in &nodes {
-            let mut candidates: Vec<(usize, i64, i64)> = Vec::new();
+            let mut candidates: Vec<Placed> = Vec::new();
             for y in left.2 - 1..=left.2 + 1 {
                 for x in left.1 - 1..=left.1 + 1 {
                     if let Some(cell) = cells.get(&(x, y)) {
@@ -1609,7 +1611,7 @@ impl<'a> Ctx<'a> {
     }
 
     fn connector_node_intersection_summary(&mut self, edges: &[Edge], over: Override) -> Res<(i64, BTreeSet<usize>)> {
-        let mut nodes: Vec<(usize, i64, i64)> = self.placed_nodes().iter().map(|(id, n)| (*id, override_x(over, *id).unwrap_or(n.x), n.y)).collect();
+        let mut nodes: Vec<Placed> = self.placed_nodes().iter().map(|(id, n)| (*id, override_x(over, *id).unwrap_or(n.x), n.y)).collect();
         nodes.sort_by(|a, b| compare_code_units(self.id(a.0), self.id(b.0)));
         let mut involved = BTreeSet::new();
         let mut count = 0;
