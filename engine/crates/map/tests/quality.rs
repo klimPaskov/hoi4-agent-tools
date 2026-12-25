@@ -28,15 +28,14 @@ fn file(path: &str, bytes: Vec<u8>) -> ScannedFile {
     }
 }
 
-const COLORS: [[u8; 3]; 10] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255], [128, 0, 0], [0, 128, 0], [0, 0, 128]];
+const COLORS: [[u8; 3]; 10] =
+    [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255], [128, 0, 0], [0, 128, 0], [0, 0, 128]];
 
 /// 64 x 48: eight land provinces of 16 x 16 in two rows (1 to 4 above, 5 to 8 below), and a sea
 /// province 9 under them. States 1 (provinces 1, 2, 5, 6) and 2 (3, 4, 7, 8). The left half is
 /// plains, the right half mountains, and the heightmap rises towards the right.
 fn map_files(with_bitmap: bool) -> Vec<ScannedFile> {
-    let province_at = |x: u32, y: u32| -> usize {
-        if y >= 32 { 9 } else { 1 + (x / 16) as usize + 4 * (y / 16) as usize }
-    };
+    let province_at = |x: u32, y: u32| -> usize { if y >= 32 { 9 } else { 1 + (x / 16) as usize + 4 * (y / 16) as usize } };
     let bitmap = encode_bmp(64, 48, 24, &[], |x, y| COLORS[province_at(x, y)]);
     let mut definitions = String::from("0;0;0;0;land;false;unknown;0\n");
     for id in 1..=8usize {
@@ -186,7 +185,8 @@ fn territory_quality_measures_the_final_index_once_per_scope() {
         enforced: vec!["state".into()],
         scope,
     };
-    let quality = evaluate_territory_quality(&index, &[request("op-1", QualityMode::Report, None), request("op-2", QualityMode::Enforce, None)]).unwrap().unwrap();
+    let quality =
+        evaluate_territory_quality(&index, &[request("op-1", QualityMode::Report, None), request("op-2", QualityMode::Enforce, None)]).unwrap().unwrap();
     assert_eq!(quality.operations.len(), 2);
     assert_eq!(quality.operations[0].operation_id, "op-1");
     let measured = quality.diagnostics.iter().filter(|d| d.code == "MAP_BORDER_QUALITY_MEASURED").count();
@@ -194,14 +194,14 @@ fn territory_quality_measures_the_final_index_once_per_scope() {
     assert!(quality.report.is_some());
     // A map that cannot be measured blocks an enforcing operation and warns a reporting one.
     let blind = self::index(false);
-    let unavailable = evaluate_territory_quality(&blind, &[request("op-1", QualityMode::Report, None), request("op-2", QualityMode::Enforce, None)]).unwrap().unwrap();
+    let unavailable =
+        evaluate_territory_quality(&blind, &[request("op-1", QualityMode::Report, None), request("op-2", QualityMode::Enforce, None)]).unwrap().unwrap();
     assert_eq!(unavailable.blockers.len(), 1);
     assert_eq!(unavailable.blockers[0].code, "MAP_BORDER_QUALITY_UNAVAILABLE");
     assert_eq!(unavailable.blockers[0].operation_id, "op-2");
     assert_eq!(unavailable.diagnostics.len(), 2);
     assert!(unavailable.report.is_none());
 }
-
 
 #[test]
 fn the_overlay_paints_inside_the_map() {

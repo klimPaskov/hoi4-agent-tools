@@ -271,7 +271,13 @@ fn run_case(name: &str) {
     check_planes(&fields, &fixture["planes"]);
     let tuning: ResolvedPartitionTuning = serde_json::from_value(fixture["tuning"].clone()).unwrap();
     let pins: Vec<usize> = fixture["pins"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect();
-    let result = partition_provinces(&FeaturePartitionInput { fields: &fields, tuning: &tuning, seed: spec.seed, pins: if pins.is_empty() { None } else { Some(&pins) } }).unwrap();
+    let result = partition_provinces(&FeaturePartitionInput {
+        fields: &fields,
+        tuning: &tuning,
+        seed: spec.seed,
+        pins: if pins.is_empty() { None } else { Some(&pins) },
+    })
+    .unwrap();
     let provinces = &result.provinces;
     let expected = &fixture["provinces"];
     assert_eq!(provinces.kind.len() as u64, expected["count"].as_u64().unwrap(), "province count");
@@ -299,7 +305,11 @@ fn run_case(name: &str) {
     assert_eq!(sha(&build_barrier_field(&fields, &tuning, None)), str_of(&standalone["barrierNoShore"]), "barrier without shore");
     assert_eq!(sha(&build_barrier_field(&fields, &tuning, Some(&shore))), str_of(&standalone["barrierShore"]), "barrier with shore");
     assert_eq!(sha_u16(&build_step_field(&fields, &result.barrier, &tuning, spec.seed)), str_of(&standalone["step"]), "step");
-    assert_eq!(sha_u16(&build_step_field(&fields, &result.barrier, &tuning, spec.seed * 1000.0 + 17.0)), str_of(&standalone["stepOtherSeed"]), "step, other seed");
+    assert_eq!(
+        sha_u16(&build_step_field(&fields, &result.barrier, &tuning, spec.seed * 1000.0 + 17.0)),
+        str_of(&standalone["stepOtherSeed"]),
+        "step, other seed"
+    );
 
     // The graph, with and without the barrier plane.
     let size: Vec<u32> = provinces.size.iter().map(|&n| n as u32).collect();
