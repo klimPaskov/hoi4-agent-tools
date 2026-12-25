@@ -177,7 +177,7 @@ pub struct SymbolIndex {
 }
 
 /// What reading one file produced.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct FileRecords {
     symbols: Vec<walk::Found>,
     /// References to the target (when one was asked for) and the number of all references.
@@ -460,7 +460,11 @@ fn read(file: &ScannedFile) -> Result<Vec<u8>, BuildError> {
     if let Some(bytes) = &file.memory {
         return Ok(bytes.as_ref().clone());
     }
-    fs::read(&file.absolute).map_err(|e| BuildError { code: "SCAN_READ_FAILED", message: format!("cannot read {}: {e}", file.display) })
+    fs::read(&file.absolute).map_err(|e| unreadable(file, &e))
+}
+
+fn unreadable(file: &ScannedFile, error: &std::io::Error) -> BuildError {
+    BuildError { code: "SCAN_READ_FAILED", message: format!("cannot read {}: {error}", file.display) }
 }
 
 /// `tableLines`: the lines of a map table, decoded leniently as UTF-8, with the trailing empty
@@ -543,61 +547,99 @@ enum TableKind {
     Network(SymbolKind),
 }
 
-/// `indexFile`: the records of one file.
+/// The records of one file with what they depend on beside its bytes, kept between calls.
+struct KeptRecords {
+    relative: String,
+    definition_file: bool,
+    records: FileRecords,
+}
+
+fn records_weight(kept: &KeptRecords) -> usize {
+    let ids: usize = kept.records.symbols.iter().map(|(_, id, _, _)| id.len()).sum();
+    size_of::<KeptRecords>() + kept.relative.len() + kept.records.symbols.len() * size_of::<walk::Found>() + ids
+}
+
+/// `indexFile`: the records of one file. Without references they are kept between calls while the
+/// file does not change ([`crate::source_cache`]).
 fn index_file(file: &ScannedFile, definition_file: bool, collect: Collect<'_>) -> Result<FileRecords, BuildError> {
-    let mut records = FileRecords::default();
-    let lower = file.relative.to_lowercase();
-    let is_yml = lower.ends_with(".yml");
-    let table = if is_yml {
-        None
-    } else if definition_file {
-        Some(TableKind::Definitions)
-    } else if lower.ends_with("adjacencies.csv") {
-        Some(TableKind::Adjacencies)
-    } else if lower.ends_with("supply_nodes.txt") {
-        Some(TableKind::Network(SymbolKind::SupplyNode))
-    } else if lower.ends_with("railways.txt") {
-        Some(TableKind::Network(SymbolKind::Railway))
-    } else {
-        None
-    };
-    let script = !is_yml && table.is_none() && (lower.ends_with(".txt") || lower.ends_with(".gui") || lower.ends_with(".gfx"));
-    if !is_yml && table.is_none() && !script {
-        return Ok(records);
-    }
-    let bytes = read(file)?;
-    if let Some(table) = table {
-        index_table(&bytes, table, &mut records);
-        return Ok(records);
-    }
-    if is_yml {
-        let bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
-        let (text, _) = decode(&bytes);
-        let parsed = parse_localisation(&text, bytes.len(), bom);
-        if parsed.diagnostics.is_partial() {
-            records.skipped = Some(codes(&parsed.diagnostics.partial_limits()));
-            return Ok(records);
-        }
-        records.symbols = parsed.entries.into_iter().map(|e| (SymbolKind::Localisation, format!("{}:{}", e.language, e.key), e.line, e.line)).collect();
-        return Ok(records);
-    }
-    // Map position and network tables are not Clausewitz assignment sources.
-    if !bytes.contains(&b'=') {
-        return Ok(records);
-    }
-    let (text, lossy) = decode(&bytes);
-    let document = parse_clausewitz(&text, bytes.len(), lossy);
-    if document.diagnostics.is_partial() {
-        records.skipped = Some(codes(&document.diagnostics.partial_limits()));
-        return Ok(records);
-    }
+    let Some(source) = source_of(&file.relative.to_lowercase(), definition_file) else { return Ok(FileRecords::default()) };
     let path = lower_path(file);
-    let walked = walk::walk(&document.root, &path, collect);
-    records.nesting_blocked = walked.nesting_blocked;
-    records.symbols = walked.symbols;
-    records.references = walked.references;
-    records.reference_total = walked.reference_total;
-    Ok(records)
+    if file.memory.is_some() || !matches!(collect, Collect::Nothing) {
+        return Ok(records_of(&read(file)?, source, &path, collect));
+    }
+    let kept = crate::source_cache::shared()
+        .get("symbol_index.records", &file.absolute, records_weight, |bytes| KeptRecords {
+            relative: file.relative.clone(),
+            definition_file,
+            records: records_of(&bytes, source, &path, Collect::Nothing),
+        })
+        .map_err(|e| unreadable(file, &e))?;
+    if kept.relative != file.relative || kept.definition_file != definition_file {
+        // The same file under another root or role reads differently.
+        return Ok(records_of(&read(file)?, source, &path, collect));
+    }
+    Ok(kept.records.clone())
+}
+
+#[derive(Clone, Copy)]
+enum SourceKind {
+    Localisation,
+    Table(TableKind),
+    Script,
+}
+
+/// How a file is read, from its lowercase relative path; `None` for a file without records.
+fn source_of(lower: &str, definition_file: bool) -> Option<SourceKind> {
+    if lower.ends_with(".yml") {
+        return Some(SourceKind::Localisation);
+    }
+    if definition_file {
+        return Some(SourceKind::Table(TableKind::Definitions));
+    }
+    if lower.ends_with("adjacencies.csv") {
+        return Some(SourceKind::Table(TableKind::Adjacencies));
+    }
+    if lower.ends_with("supply_nodes.txt") {
+        return Some(SourceKind::Table(TableKind::Network(SymbolKind::SupplyNode)));
+    }
+    if lower.ends_with("railways.txt") {
+        return Some(SourceKind::Table(TableKind::Network(SymbolKind::Railway)));
+    }
+    (lower.ends_with(".txt") || lower.ends_with(".gui") || lower.ends_with(".gfx")).then_some(SourceKind::Script)
+}
+
+/// The records in the bytes of a file; `path` is its lowercase relative path.
+fn records_of(bytes: &[u8], source: SourceKind, path: &str, collect: Collect<'_>) -> FileRecords {
+    let mut records = FileRecords::default();
+    match source {
+        SourceKind::Table(table) => index_table(bytes, table, &mut records),
+        SourceKind::Localisation => {
+            let bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
+            let (text, _) = decode(bytes);
+            let parsed = parse_localisation(&text, bytes.len(), bom);
+            if parsed.diagnostics.is_partial() {
+                records.skipped = Some(codes(&parsed.diagnostics.partial_limits()));
+                return records;
+            }
+            records.symbols = parsed.entries.into_iter().map(|e| (SymbolKind::Localisation, format!("{}:{}", e.language, e.key), e.line, e.line)).collect();
+        }
+        // Map position and network tables are not Clausewitz assignment sources.
+        SourceKind::Script if !bytes.contains(&b'=') => {}
+        SourceKind::Script => {
+            let (text, lossy) = decode(bytes);
+            let document = parse_clausewitz(&text, bytes.len(), lossy);
+            if document.diagnostics.is_partial() {
+                records.skipped = Some(codes(&document.diagnostics.partial_limits()));
+                return records;
+            }
+            let walked = walk::walk(&document.root, path, collect);
+            records.nesting_blocked = walked.nesting_blocked;
+            records.symbols = walked.symbols;
+            records.references = walked.references;
+            records.reference_total = walked.reference_total;
+        }
+    }
+    records
 }
 
 fn codes(limits: &[Limit]) -> Vec<String> {

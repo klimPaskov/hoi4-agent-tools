@@ -17,6 +17,7 @@ import {
   type CorpusPin,
   type LocatedCorpus,
 } from './corpus.js';
+import { addFiller, touchFiller } from './filler.js';
 import {
   CallFailure,
   launchBenchServer,
@@ -60,6 +61,8 @@ export interface CaseResult {
   seq?: number;
   /** Time of the first call of the case, which is the cold call of its tool when it ran first. */
   firstCallMs?: number;
+  /** On a large mod: the second call with nothing changed in between. */
+  unchangedMs?: number;
   /** Memory of the server's process tree right after the case, in bytes. */
   rssBytes?: number;
   /** Passed on the inline result alone, without reading an artifact. */
@@ -123,6 +126,10 @@ export interface RunOptions {
   filter?: string[];
   /** Only the cases with exactly these ids, for example the rerun of slow cases. */
   ids?: string[];
+  /** Only the cases of these tools (`hoi4.` included). */
+  tools?: string[];
+  /** Adds this many files to the main synthetic mod, and changes one before each repeated call. */
+  filler?: number;
   /** The server to drive; this checkout's TypeScript server when absent. */
   server?: ServerSpec;
   /** Calls a case at least this many times (a warm sample), whatever the case file says. */
@@ -236,6 +243,21 @@ interface CallContext {
   repeat: number;
   forceWarm: boolean;
   dumpDirectory?: string;
+  /** Changes one file of the workspace before a repeated call. */
+  change?: () => Promise<void>;
+}
+
+async function dumpCall(
+  context: CallContext,
+  name: string,
+  result: Awaited<ReturnType<BenchServer['call']>>,
+): Promise<void> {
+  if (context.dumpDirectory === undefined) return;
+  await mkdir(context.dumpDirectory, { recursive: true });
+  await writeFile(
+    path.join(context.dumpDirectory, `${name}.json`),
+    `${JSON.stringify({ text: result.text, structured: result.structured }, null, 2)}\n`,
+  );
 }
 
 async function waitForJob(server: BenchServer, taskId: string): Promise<void> {
@@ -332,6 +354,7 @@ async function runCall(
   };
   let result: SmokeResult | undefined;
   let firstCallMs: number | undefined;
+  let unchangedMs: number | undefined;
   try {
     const variables: Record<string, string> = {};
     if (benchCase.setupJob !== undefined)
@@ -344,12 +367,19 @@ async function runCall(
     if (timing === 'warm') {
       const warmUp = await server.call(benchCase.tool, benchCase.id, args);
       firstCallMs = warmUp.milliseconds;
+      if (context.change !== undefined) {
+        await dumpCall(context, `${benchCase.id}.first`, warmUp);
+        const unchanged = await server.call(benchCase.tool, benchCase.id, args);
+        unchangedMs = unchanged.milliseconds;
+        await dumpCall(context, `${benchCase.id}.unchanged`, unchanged);
+      }
     }
     const times = Math.min(
       benchCase.repeatCap ?? Number.POSITIVE_INFINITY,
       Math.max(benchCase.repeat, context.repeat),
     );
     for (let attempt = 0; attempt < times; attempt++) {
+      if (firstCallMs !== undefined) await context.change?.();
       result = await server.call(benchCase.tool, benchCase.id, args);
       milliseconds.push(result.milliseconds);
       firstCallMs ??= result.milliseconds;
@@ -366,13 +396,11 @@ async function runCall(
   }
   if (result === undefined) return { ...base, outcome: 'error', failures: ['no call was made'] };
   const call = observed(result);
-  if (context.dumpDirectory !== undefined) {
-    await mkdir(context.dumpDirectory, { recursive: true });
-    await writeFile(
-      path.join(context.dumpDirectory, `${benchCase.id}.json`),
-      `${JSON.stringify({ text: call.text, structured: call.structured }, null, 2)}\n`,
-    );
-  }
+  await dumpCall(
+    context,
+    context.change === undefined ? benchCase.id : `${benchCase.id}.changed`,
+    result,
+  );
   const failures: string[] = [];
   let usedArtifact = false;
   for (const assertion of benchCase.expect) {
@@ -403,6 +431,7 @@ async function runCall(
     inline: failures.length === 0 && !usedArtifact,
     failures,
     ...(firstCallMs === undefined ? {} : { firstCallMs }),
+    ...(unchangedMs === undefined ? {} : { unchangedMs }),
     structuredBytes: call.structuredBytes,
     resultStatus: textField(call.structured, 'status'),
     resultCode: textField(call.structured, 'code'),
@@ -615,7 +644,8 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
       corpora.some(({ id }) => id === benchCase.corpus) &&
       (options.filter === undefined ||
         options.filter.some((part) => benchCase.id.includes(part))) &&
-      (options.ids === undefined || options.ids.includes(benchCase.id)),
+      (options.ids === undefined || options.ids.includes(benchCase.id)) &&
+      (options.tools === undefined || options.tools.includes(benchCase.tool)),
   );
   const located: LocatedCorpus[] = [];
   const workspaces: Array<Record<string, unknown>> = [];
@@ -637,6 +667,10 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
     }
     if (corpus.kind === 'synthetic') {
       const built = await prepareSynthetic(options.temporaryRoot);
+      if (options.filler !== undefined) {
+        log(`adding ${options.filler} files`);
+        await addFiller(built.mod, options.filler);
+      }
       workspaces.push({
         id: corpus.id,
         name: corpus.name,
@@ -730,10 +764,13 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
       extra,
     );
     const callTimeoutMs = options.callTimeoutMs ?? 600_000;
+    let round = 0;
+    const largeMod = options.filler === undefined ? undefined : roots.get('synthetic');
     const context: CallContext = {
       repeat: options.repeat ?? 1,
       forceWarm: options.forceWarm === true,
       ...(options.dumpDirectory === undefined ? {} : { dumpDirectory: options.dumpDirectory }),
+      ...(largeMod === undefined ? {} : { change: () => touchFiller(largeMod, ++round) }),
     };
     const start = async (): Promise<BenchServer> =>
       launchBenchServer(spec, config, { callTimeoutMs });

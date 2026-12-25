@@ -11,12 +11,7 @@ import { BENCH_ROOT, loadCorpora, runSuite } from './runner.js';
 import { baselineSchema, type Baseline } from './schema.js';
 import { capEngineMemory } from './engine-memory-cap.js';
 import { compareMarkdown, type ServerRuns } from './compare-servers.js';
-import {
-  packageServerSpec,
-  parseServerSpec,
-  specUnavailable,
-  type ServerSpec,
-} from './server.js';
+import { packageServerSpec, parseServerSpec, specUnavailable, type ServerSpec } from './server.js';
 
 // Every engine this script starts runs under a hard memory cap (HOI4_PARITY_ENGINE_MAX_MB).
 capEngineMemory({ label: 'bench/cli' });
@@ -45,6 +40,9 @@ capEngineMemory({ label: 'bench/cli' });
  * TypeScript server) and on the candidate, alternating, with every case called
  * `--repeat` times (5) after one unmeasured call, and writes `compare.txt` and the raw runs.
  * `--server`, `--reference` and `--candidate` take a command line, or `source` (this checkout through tsx) or `package` (its compiled build).
+ * `--tool a,b` runs only the cases of these tools. `--filler 40000` adds that many generated files
+ * to the synthetic mod and changes one of them before every repeated call, so the figures are those
+ * of a large mod: the first call, and the call after one edit.
  * HOI4_BENCH_SERVER, HOI4_BENCH_REFERENCE and HOI4_BENCH_CANDIDATE set them from the environment.
  * A candidate whose program does not exist is reported as not run, never as a failure.
  *
@@ -85,6 +83,8 @@ const { values } = parseArgs({
     suite: { type: 'string', default: 'synthetic' },
     corpus: { type: 'string' },
     case: { type: 'string' },
+    tool: { type: 'string' },
+    filler: { type: 'string' },
     out: { type: 'string' },
     baseline: { type: 'string' },
     'update-baseline': { type: 'boolean', default: false },
@@ -176,6 +176,11 @@ if (values.compare) {
     process.stderr.write('--runs and --repeat are whole numbers of at least 1\n');
     process.exit(2);
   }
+  const filler = values.filler === undefined ? undefined : Number(values.filler);
+  if (filler !== undefined && (!Number.isInteger(filler) || filler < 1)) {
+    process.stderr.write('--filler is a whole number of files\n');
+    process.exit(2);
+  }
   const results: ServerRuns[] = [reference, candidate].map((spec) => ({
     label: spec.label,
     description: spec.description,
@@ -185,7 +190,8 @@ if (values.compare) {
   const unavailable = await Promise.all(specs.map((spec) => specUnavailable(spec)));
   for (const [index, reason] of unavailable.entries())
     if (reason !== undefined) results[index]!.unavailable = reason;
-  const compareOut = values.out ?? path.resolve(BENCH_ROOT, '..', '.tmp', 'bench', `compare-${stamp}`);
+  const compareOut =
+    values.out ?? path.resolve(BENCH_ROOT, '..', '.tmp', 'bench', `compare-${stamp}`);
   await mkdir(compareOut, { recursive: true });
   for (let round = 0; round < runs; round++)
     for (const [index, spec] of specs.entries()) {
@@ -199,15 +205,23 @@ if (values.compare) {
           repeat,
           forceWarm: true,
           ...(values.case === undefined ? {} : { filter: values.case.split(',') }),
+          ...(values.tool === undefined ? {} : { tools: values.tool.split(',') }),
+          ...(filler === undefined ? {} : { filler }),
+          ...(values.dump
+            ? { dumpDirectory: path.join(compareOut, 'calls', String(index), String(round)) }
+            : {}),
           callTimeoutMs,
           temporaryRoot: folder,
           hashContent: false,
           log: (line) => process.stderr.write(`  ${line}\n`),
         });
         results[index]!.runs.push(run);
+        // Kept after every run, so an interrupted comparison still says what it measured.
+        await writeFile(path.join(compareOut, 'runs.json'), `${canonicalJson(results)}\n`);
       } catch (error) {
         // A server that cannot start is a result for that server, so the other one still reports.
-        results[index]!.unavailable = `it did not start: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
+        results[index]!.unavailable =
+          `it did not start: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
       } finally {
         await rm(folder, { recursive: true, force: true, maxRetries: 10 });
       }
