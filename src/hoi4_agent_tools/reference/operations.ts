@@ -334,108 +334,15 @@ export class ReferenceToolService {
                   context.principal,
                   signal,
                 )
-<<<<<<< HEAD
               : await this.validateScript(
                   workspaceId,
                   workspace,
                   scriptValidateRequestSchema.parse(parsed),
                   context.principal,
                   signal,
+                  undefined,
+                  true,
                 );
-=======
-              : name === 'hoi4.script_guard'
-                ? await this.scriptGuard(
-                    workspaceId,
-                    workspace,
-                    scriptGuardRequestSchema.parse(parsed),
-                    context.principal,
-                    signal,
-                  )
-                : name === 'hoi4.mod_health'
-                  ? await this.modHealth(
-                      workspaceId,
-                      workspace,
-                      modHealthRequestSchema.parse(parsed),
-                      context.principal,
-                      signal,
-                    )
-                  : name === 'hoi4.explain_error'
-                    ? await this.explainError(
-                        workspaceId,
-                        workspace,
-                        explainErrorRequestSchema.parse(parsed),
-                        context.principal,
-                        signal,
-                      )
-                    : name === 'hoi4.mod_index'
-                      ? await modIndex(
-                          this.engine,
-                          workspaceId,
-                          modIndexRequestSchema.parse(parsed),
-                          context.principal,
-                          signal,
-                        )
-                      : name === 'hoi4.script_validate'
-                        ? await this.validateScript(
-                            workspaceId,
-                            workspace,
-                            scriptValidateRequestSchema.parse(parsed),
-                            context.principal,
-                            signal,
-                            undefined,
-                            true,
-                          )
-                        : name === 'hoi4.idea_inspect'
-                          ? await inspectIdeas(
-                              workspace,
-                              ideaInspectRequestSchema.parse(parsed),
-                              signal,
-                            )
-                          : name === 'hoi4.system_inspect'
-                            ? await inspectSystem(
-                                workspace,
-                                systemInspectRequestSchema.parse(parsed),
-                                signal,
-                              )
-                            : name === 'hoi4.asset_inspect'
-                              ? await inspectAssets(
-                                  workspace,
-                                  assetInspectRequestSchema.parse(parsed),
-                                  signal,
-                                )
-                              : name === 'hoi4.unit_inspect'
-                                ? await inspectUnits(
-                                    workspace,
-                                    unitInspectRequestSchema.parse(parsed),
-                                    signal,
-                                  )
-                                : name === 'hoi4.compat_check'
-                                  ? await this.checkCompat(
-                                      workspace,
-                                      compatCheckRequestSchema.parse(parsed),
-                                      context.principal,
-                                      signal,
-                                    )
-                                  : name === 'hoi4.skill'
-                                    ? await this.skill(
-                                        workspace,
-                                        skillRequestSchema.parse(parsed),
-                                        signal,
-                                      )
-                                    : name === 'hoi4.localisation_inspect'
-                                      ? await inspectLocalisation(
-                                          workspace,
-                                          localisationInspectRequestSchema.parse(parsed),
-                                          signal,
-                                        )
-                                      : await sourceLookup(
-                                          this.engine,
-                                          workspaceId,
-                                          sourceLookupRequestSchema.parse(parsed),
-                                          context.principal,
-                                          signal,
-                                        );
->>>>>>> rust/port
     const result = emptyServiceResult(workspaceId, data);
     if (name === 'hoi4.script_guard') {
       const guard = scriptGuardDataSchema.parse(data);
