@@ -69,14 +69,15 @@ fn assert_selected_pixel_budget(selected: u64, source: &str) -> Result<(), MapEr
     ))
 }
 
-/// The pixel offsets of one province, checked against its indexed size.
-fn province_pixel_offsets(index: &MapIndex, province: i64, source: &str) -> Result<Vec<usize>, MapError> {
+/// `provincePixelOffsets`: the pixel offsets of the provinces, checked against their indexed size.
+pub(super) fn province_pixel_offsets(index: &MapIndex, provinces: &BTreeSet<i64>, source: &str) -> Result<Vec<usize>, MapError> {
     let Some(raster) = index.raster.as_ref() else {
         return Err(MapError::plain("MAP_PROVINCE_BITMAP_MISSING", "Color change requires a 24-bit province bitmap"));
     };
-    let expected = raster.geometry(province).map_or(0, |g| g.count);
+    let expected: u64 = provinces.iter().map(|&id| raster.geometry(id).map_or(0, |g| g.count)).sum();
     assert_selected_pixel_budget(expected, source)?;
-    let offsets: Vec<usize> = raster.inner.province_ids.iter().enumerate().filter(|&(_, &id)| i64::from(id) == province).map(|(offset, _)| offset).collect();
+    let offsets: Vec<usize> =
+        raster.inner.province_ids.iter().enumerate().filter(|&(_, &id)| provinces.contains(&i64::from(id))).map(|(offset, _)| offset).collect();
     let observed = offsets.len() as u64;
     if observed != expected {
         assert_selected_pixel_budget(observed, source)?;
@@ -119,8 +120,12 @@ fn definition_line_patch(line: &str, source: &ProvinceDefinition, updated: &Prov
     replace_delimited_fields(line, &replacements)
 }
 
-/// `patchDefinitions` for updates of existing rows: the new `definition.csv` bytes and its path.
-fn patch_definitions(index: &MapIndex, updated: &ProvinceDefinition) -> Result<(String, Vec<u8>), MapError> {
+/// `patchDefinitions` for updated (by id) and removed rows: the new `definition.csv` and its path.
+pub(super) fn patch_definitions(
+    index: &MapIndex,
+    updates: &BTreeMap<i64, ProvinceDefinition>,
+    removals: &BTreeSet<i64>,
+) -> Result<(String, Vec<u8>), MapError> {
     let file = index
         .definition_file
         .map(|at| index.file(at))
@@ -131,9 +136,11 @@ fn patch_definitions(index: &MapIndex, updated: &ProvinceDefinition) -> Result<(
         let missing = || MapError::plain("MAP_DEFINITION_LINE_MISSING", format!("Definition line {} is missing", definition.line));
         let at = definition.line.checked_sub(1).ok_or_else(missing)?;
         let line = table.document.lines.get(at).ok_or_else(missing)?;
-        if definition.id != updated.id {
+        if removals.contains(&definition.id) {
+            replacements.push((line.start, line.full_end, String::new()));
             continue;
         }
+        let Some(updated) = updates.get(&definition.id) else { continue };
         let text = table.line(at).ok_or_else(missing)?;
         replacements.push((line.start, line.end, definition_line_patch(&text, definition, updated)?));
     }
@@ -638,14 +645,14 @@ pub fn apply_update_province_definition(base: &MapIndex, changes: &mut Changes, 
     for rows in [buildings, units, supply, railways, adjacencies] {
         remove_rows(&index, changes, &rows, &op.id)?;
     }
-    let (path, bytes) = patch_definitions(&index, &updated)?;
+    let (path, bytes) = patch_definitions(&index, &BTreeMap::from([(source.id, updated.clone())]), &BTreeSet::new())?;
     changes.add_text(&path, bytes, &op.id);
     if !color_changed {
         return Ok(None);
     }
     let missing = || MapError::plain("MAP_PROVINCE_BITMAP_MISSING", "Color change requires a 24-bit province bitmap");
     let bitmap = index.province_bitmap.as_ref().filter(|b| b.bits_per_pixel == 24 && index.raster.is_some()).ok_or_else(missing)?;
-    let offsets = province_pixel_offsets(&index, source.id, "Province color update")?;
+    let offsets = province_pixel_offsets(&index, &BTreeSet::from([source.id]), "Province color update")?;
     let next = bitmap.with_rgb_changes(offsets.into_iter().map(|offset| (offset, updated.color)))?;
     let file =
         index.province_bitmap_file.map(|at| index.file(at)).ok_or_else(|| MapError::plain("MAP_PROVINCE_BITMAP_MISSING", "Province bitmap file is missing"))?;

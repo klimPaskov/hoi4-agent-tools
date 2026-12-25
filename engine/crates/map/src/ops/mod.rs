@@ -9,6 +9,7 @@
 //! (the same code `tool.map_inspect` uses), never planned with guessed behavior.
 
 pub mod localisation;
+pub mod merge;
 pub mod provinces;
 pub mod references;
 pub mod split_state;
@@ -162,6 +163,9 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
         "remap_map_references" => {
             references::apply_remap_map_references(base, changes, op)?;
         }
+        "merge_provinces" | "remove_province" => {
+            outcome.bounds = merge::apply_merge_provinces(base, changes, op)?;
+        }
         "create_world"
         | "add_landmass"
         | "record_world_outputs"
@@ -169,8 +173,6 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
         | "repartition_states"
         | "split_province"
         | "create_province"
-        | "merge_provinces"
-        | "remove_province"
         | "renumber_map_entity" => {
             return Err(not_ported(&op.kind));
         }
