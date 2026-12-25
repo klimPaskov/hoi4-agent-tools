@@ -11,7 +11,9 @@ use serde::Serialize;
 
 use crate::context::{self, CommandUse, Ctx, FileFacts, Walker, is_dynamic, is_tag_shaped};
 use crate::defs;
+use crate::engine_facts;
 use crate::findings::{Finding, Severity, finalize};
+use crate::hse;
 use crate::index::{Definition, Kind, SymbolIndex};
 use crate::lints;
 use crate::overrides;
@@ -58,6 +60,10 @@ pub struct Parsed {
     /// Calls, outside the checked layer's modelled files, of scripted effects or triggers that
     /// only unloaded files define: `(name, start, end)`.
     pub unloaded_calls: Vec<(String, u32, u32)>,
+    /// What the file says about HOI4 Script Extender, and the calls its checks follow.
+    pub hse: hse::FileUses,
+    /// Measured engine facts the file breaks (checked layer only).
+    pub facts_broken: Vec<engine_facts::Fact>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -165,6 +171,8 @@ pub(crate) fn parse_file(ws: &Workspace, vocab: &Vocabulary, file: usize, target
         script: false,
         unreadable: false,
         unloaded_calls: Vec::new(),
+        hse: hse::FileUses::default(),
+        facts_broken: Vec::new(),
     };
     let Ok(bytes) = fs::read(&source.absolute) else {
         parsed.unreadable = true;
@@ -217,7 +225,9 @@ pub(crate) fn parse_file(ws: &Workspace, vocab: &Vocabulary, file: usize, target
                     parsed.dlc.push(DlcUse { name: doc.text(t).into_owned(), file, start: tok.start, end: tok.end });
                 }
             });
+            parsed.hse = hse::collect(&doc, &path);
             if in_target {
+                parsed.facts_broken = engine_facts::collect(&doc, &path);
                 parsed.syntax = doc.diagnostics.iter().map(|d| (d.code, d.message.clone(), d.start, d.end)).collect();
             }
             if in_target || !parsed.unloaded_calls.is_empty() {
@@ -259,6 +269,7 @@ impl Analysis {
         analysis.resolve_references();
         analysis.resolve_commands();
         lints::run(&mut analysis);
+        hse::run(&mut analysis);
         overrides::run(&mut analysis);
         finalize(&mut analysis.findings);
         analysis.stats.elapsed_ms = started.elapsed().as_millis();
@@ -492,7 +503,10 @@ impl Analysis {
                             continue;
                         }
                         tally.unresolved += 1;
-                        out.push(self.unknown_command_finding(p.file, c));
+                        // `hse::run` reports extender triggers with their stub or the right name.
+                        if !(c.ctx == Ctx::Trigger && c.key.starts_with("hse_")) {
+                            out.push(self.unknown_command_finding(p.file, c));
+                        }
                     }
                 }
             }

@@ -1,0 +1,4 @@
+# Ship this file as it is. The game reads "no" here. While the extender works, it answers "yes" instead.
+hse_feature_insertions = {
+	hidden_trigger = { always = no }
+}

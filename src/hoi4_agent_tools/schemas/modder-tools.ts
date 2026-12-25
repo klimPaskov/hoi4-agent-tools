@@ -184,8 +184,11 @@ export const scriptGuardRequestSchema = z
 
 export const scriptGuardDataSchema = z
   .object({
-    /** `clean`: every name in the checked files is documented or defined. */
-    verdict: z.enum(['clean', 'invented']),
+    /**
+     * `clean`: every name in the checked files is documented or defined and no rule is broken.
+     * `problems`: the names are real, but `problems` lists a broken rule.
+     */
+    verdict: z.enum(['clean', 'invented', 'problems']),
     filesChecked: count,
     /** Changed files beyond the 200 newest. */
     filesOmitted: count,
@@ -209,5 +212,20 @@ export const scriptGuardDataSchema = z
       )
       .max(40),
     inventedOmitted: count,
+    /** Broken rules of the script extender and measured engine facts in the checked files. */
+    problems: z
+      .array(
+        z
+          .object({
+            code: z.string().max(128),
+            severity: z.enum(['error', 'warning']),
+            path: z.string().max(1024),
+            line,
+            message: z.string().max(400),
+          })
+          .strict(),
+      )
+      .max(40),
+    problemsOmitted: count,
   })
   .strict();

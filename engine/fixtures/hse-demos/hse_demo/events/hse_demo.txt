@@ -1,0 +1,40 @@
+add_namespace = hse_demo
+
+# One hour after the start: is the extender here?
+country_event = {
+	id = hse_demo.1
+	title = hse_demo.1.t
+	desc = {
+		text = hse_demo.1.yes
+		trigger = {
+			hse_present = yes
+			hse_feature_province_captured = yes
+		}
+	}
+	desc = {
+		text = hse_demo.1.no
+		trigger = {
+			NOT = { hse_feature_province_captured = yes }
+		}
+	}
+	is_triggered_only = yes
+	option = {
+		name = hse_demo.ok
+		if = {
+			limit = { hse_feature_province_captured = yes }
+			log = "HSE demo: the extender answers yes"
+		}
+		else = {
+			log = "HSE demo: no extender"
+		}
+	}
+}
+
+# The first province the player takes or loses.
+country_event = {
+	id = hse_demo.2
+	title = hse_demo.2.t
+	desc = hse_demo.2.d
+	is_triggered_only = yes
+	option = { name = hse_demo.ok }
+}

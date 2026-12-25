@@ -55,7 +55,7 @@ A tool that is not done stays on TypeScript. Never merge half a tool, and never 
 
 Every push to `rust/<group>` runs `.github/workflows/rust-port.yml` on Linux: format, clippy with warnings denied, the Rust tests of the changed crates, types and lint, and the test files in `.github/rust-port/tests/<group>.txt` (one path per line, yours to edit) plus every test file you changed. The full matrix runs only for `rust/port`.
 
-Push small. On a machine that can build, run the same things first:
+The account runs at most 20 jobs at a time and shares them with other projects, so a check can wait in the queue for an hour. On a machine that can build, run the same things there, push every finished step, and do not wait for the check:
 
 ```sh
 cd engine && cargo fmt --all && cargo clippy --release -p <crate> --all-targets -- -D warnings && cargo test --release -p <crate>
@@ -66,6 +66,6 @@ npx vitest run $(cat .github/rust-port/tests/<group>.txt)
 
 - Fetch `rust/<group>` and work on it. Do not merge the older `at5-*` and `claude/port-*` branches, their content is already in the group branches as clean commits.
 - Merge `origin/rust/port` into your branch at least before each hand-over. When `Cargo.lock` conflicts, take the one of `rust/port` and let Cargo add yours. Never force push.
-- Open a draft pull request into `rust/port` with your first push. Its text always says: tools done with the proof, the tool in work and its next step, what is open, faults found. Somebody else must be able to go on from it alone.
+- The draft pull request into `rust/port` exists already, its text is your brief. Keep the section State true: tools done with the proof, the tool in work and its next step, what is open, faults found. Somebody else must be able to go on from it alone.
 - As soon as one tool is done, comment "ready: <tool>" on the pull request. Finished tools are merged one after the other, so keep every commit about one tool.
 - Commit messages are plain text about the change, without credit lines for tools, and without names or paths of private projects.
