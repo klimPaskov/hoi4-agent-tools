@@ -113,6 +113,13 @@ describe('layout verdict', () => {
     expect(report.score).toBeLessThan(60);
   });
 
+  it('asks for no more than a review when the fill ratio alone is beyond its limit (#254)', () => {
+    const calibration = withMediumLimits({ S4: { review: 100, revise: 99 } });
+    const { report } = evaluate(symmetricLanes(11, 4), calibration);
+    expect(row(report, 'S4').status).toBe('review');
+    expect(report.verdict).toBe('review');
+  });
+
   it('never asks for revision below 40 focuses, where vanilla has too few trees to set a limit', () => {
     const { report } = evaluate(staircaseTree(20));
     expect(report.bucket).toBe('small');

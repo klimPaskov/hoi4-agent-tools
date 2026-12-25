@@ -1,0 +1,1 @@
+- The focus layout scorecard's fill row (S4) alone now gives `review` instead of `revise`, because prerequisites can force a tree's depth. With another row at `revise` or a hard defect the verdict is as before. Verdicts of sparse but otherwise clean trees can change (#254).

@@ -631,6 +631,13 @@ export function reportLayoutQuality(
       scorePenalty += weight * Math.min(2, excessRatio(info, value, limits)) * 20;
     }
   }
+  // Prerequisites can force a tree's depth, so a sparse canvas alone asks for a look, not a rework.
+  const fill = rows.find(({ id }) => id === 'S4');
+  if (
+    fill?.status === 'revise' &&
+    !rows.some((row) => row !== fill && row.inVerdict && ['revise', 'blocked'].includes(row.status))
+  )
+    fill.status = 'review';
   const scoredRows = rows.filter(
     ({ inVerdict, group, id: rowId }) =>
       inVerdict && (group === 'S' || rowId === 'H4' || rowId === 'H5'),
