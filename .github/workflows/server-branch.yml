@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: server-branch
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: never
@@ -93,7 +93,9 @@ jobs:
             engine/target
           key: server-branch-${{ github.sha }}-${{ github.run_attempt }}
 
+  # On demand, for a commit whose message holds [package].
   package:
+    if: contains(github.event.head_commit.message, '[package]')
     strategy:
       fail-fast: false
       matrix:
