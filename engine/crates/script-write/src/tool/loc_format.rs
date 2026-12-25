@@ -374,7 +374,7 @@ pub fn append_entries(document: &mut LocDocument, language: &str, lines: &[Strin
         Some(position) => {
             let header_line = scanned.headers[position].0;
             let next_header = scanned.headers.get(position + 1).map_or(document.lines.len(), |(line, _)| *line);
-            let last = scanned.entries.iter().filter(|entry| entry.line_index > header_line && entry.line_index < next_header).next_back();
+            let last = scanned.entries.iter().rfind(|entry| entry.line_index > header_line && entry.line_index < next_header);
             last.map_or(header_line, |entry| entry.line_index) + 1
         }
     };

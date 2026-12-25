@@ -159,6 +159,8 @@ function stable(value: unknown): string {
 }
 
 export async function callWriterTool(call: WriterToolCall): Promise<ServiceResult<unknown>> {
+  // The benchmark measures the engine alone.
+  if (process.env.HOI4_PORT_PARITY === 'off') return engineWriterTool(call);
   const [module, name] = OLD[call.tool]!;
   const old = (await import(module)) as Record<string, (...args: unknown[]) => unknown>;
   const context = {
@@ -197,7 +199,7 @@ export async function callWriterTool(call: WriterToolCall): Promise<ServiceResul
     expected = failureOf(error);
   }
   let answer: ServiceResult<unknown> | undefined;
-  let thrown: unknown;
+  let thrown: Error | undefined;
   let actual: Record<string, unknown>;
   try {
     answer = await engineWriterTool(call);
@@ -205,11 +207,11 @@ export async function callWriterTool(call: WriterToolCall): Promise<ServiceResul
       hashes === undefined
         ? compared(answer)
         : {
-            data: answer.data as Record<string, unknown>,
+            data: answer.data,
             ...(expected.diagnostics === undefined ? {} : { diagnostics: answer.diagnostics }),
           };
   } catch (error) {
-    thrown = error;
+    thrown = error instanceof Error ? error : new Error(String(error));
     actual = failureOf(error);
   }
   const differences: string[] = [];
