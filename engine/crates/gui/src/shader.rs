@@ -106,10 +106,7 @@ fn binary(left: &Value, right: &Value, operator: &str) -> Fail<Value> {
         let channel = match operator {
             "+" | "-" => {
                 let sign = if operator == "+" { 1.0 } else { -1.0 };
-                let mut result = [0.0; 5];
-                for component in 0..5 {
-                    result[component] = a[component] + sign * b[component];
-                }
+                let result: Channel = std::array::from_fn(|component| a[component] + sign * b[component]);
                 checked(result)?
             }
             "*" => {
