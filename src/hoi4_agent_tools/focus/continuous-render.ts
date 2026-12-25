@@ -20,8 +20,8 @@ import type {
   ContinuousFocusPalettePlan,
   FocusGeneratedSourceMap,
   FocusPresentationResolution,
-  defaultFocusIcon,
 } from './model.js';
+import { defaultFocusIcon } from './model.js';
 
 export interface ContinuousFocusRenderOptions {
   presentation?: FocusPresentationResolution;

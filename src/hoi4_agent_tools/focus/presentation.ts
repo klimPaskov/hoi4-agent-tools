@@ -14,9 +14,9 @@ import type {
   FocusPresentationResolution,
   FocusResolvedIcon,
   FocusTreePlan,
-  defaultFocusIcon,
-  type FocusIcon,
+  FocusIcon,
 } from './model.js';
+import { defaultFocusIcon } from './model.js';
 
 export type FocusResolvedIconEvidence = Omit<FocusResolvedIcon, 'dataUri'>;
 

@@ -67,7 +67,8 @@ describe('dynamic icon blocks with one entry per sprite', () => {
     const icons = plan!.focuses[0]!.icons;
     expect(icons.map(({ sprite }) => sprite)).toEqual(['GFX_focus_a', 'GFX_focus_b']);
     expect(icons[0]).toMatchObject({ kind: 'dynamic' });
-    expect(icons[0]!.kind === 'dynamic' && icons[0]!.trigger?.text).toContain('revealed');
+    const first = icons[0]!;
+    expect(first.kind === 'dynamic' ? first.trigger?.text : '').toContain('revealed');
     expect(defaultFocusIcon(icons)?.sprite).toBe('GFX_focus_b');
   });
 });
