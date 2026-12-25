@@ -72,13 +72,18 @@ const parityText = ['parity.txt', 'parity-script.txt', 'tool-tests.txt'].map(rea
 const parity = unique(
   parityText
     .split('\n')
-    .filter((line) => line.includes('PARITY'))
+    .filter((line) => /PARITY[ :]/u.test(line))
     .map((line) => line.trim()),
 );
-const equal = parity.filter((line) => /\bequal\b|\b0 differ/u.test(line));
+const equal = parity.filter((line) => /\bequal\b|\b0 differ|differences=0\b/u.test(line));
 const different = parity.filter((line) => !equal.includes(line));
 section('Comparison: cases that are equal', equal, 40);
 section('Comparison: cases that differ, are refused or not built', different, 150);
+section(
+  'Comparison: the differences',
+  unique(parityText.split('\n').filter((line) => line.includes('PARITY-DIFF'))),
+  80,
+);
 section(
   'Output of the comparison (end)',
   ['parity.txt', 'parity-script.txt']
@@ -211,9 +216,6 @@ const head = [
   `| Step | Result | Seconds |\n| --- | --- | --- |\n${steps.map(([name, code, seconds]) => `| ${name} | ${word(code)} | ${seconds} |`).join('\n')}`,
   '',
   `Comparison cases: ${equal.length} equal, ${different.length} not.${compared ? '' : ' The engine did not build, so nothing was compared or measured.'}`,
-  branch.endsWith('writers')
-    ? 'The writers of this branch still run the TypeScript path beside the engine, so their times are not a measurement.'
-    : '',
   'All logs, every answer and `repairs.patch` (format, lint suggestions, lock file: `git apply repairs.patch`) are in the artifact `night` of the run.',
   '',
 ].join('\n');
