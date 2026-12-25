@@ -38,9 +38,8 @@ fn map_files(with_bitmap: bool) -> Vec<ScannedFile> {
     let province_at = |x: u32, y: u32| -> usize { if y >= 32 { 9 } else { 1 + (x / 16) as usize + 4 * (y / 16) as usize } };
     let bitmap = encode_bmp(64, 48, 24, &[], |x, y| COLORS[province_at(x, y)]);
     let mut definitions = String::from("0;0;0;0;land;false;unknown;0\n");
-    for id in 1..=8usize {
+    for (id, c) in COLORS.iter().enumerate().take(9).skip(1) {
         let terrain = if id % 4 == 3 || id % 4 == 0 { "mountain" } else { "plains" };
-        let c = COLORS[id];
         definitions.push_str(&format!("{id};{};{};{};land;{};{terrain};1\n", c[0], c[1], c[2], id > 4));
     }
     definitions.push_str("9;0;0;128;sea;true;ocean;0\n");

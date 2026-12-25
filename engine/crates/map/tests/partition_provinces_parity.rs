@@ -315,7 +315,7 @@ fn run_case(name: &str) {
     let size: Vec<u32> = provinces.size.iter().map(|&n| n as u32).collect();
     let sum_x: Vec<f64> = provinces.sum_x.iter().map(|&n| n as f64).collect();
     let sum_y: Vec<f64> = provinces.sum_y.iter().map(|&n| n as f64).collect();
-    let input = |barrier: Option<&'_ [u8]>| ProvinceGraphInput {
+    let input = |barrier| ProvinceGraphInput {
         width: spec.width,
         height: spec.height,
         pixel: &provinces.pixel,
