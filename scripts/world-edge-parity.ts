@@ -48,7 +48,8 @@ function shaBytes(data: Uint8Array | Float32Array | Float64Array): string {
 
 /** The integer hash every generated input uses; the Rust test has the same function. */
 function mix(a: number, b: number, c: number): number {
-  let h = Math.imul(a | 0, 0x85ebca6b) ^ Math.imul(b | 0, 0xc2b2ae35) ^ Math.imul(c | 0, 0x27d4eb2f);
+  let h =
+    Math.imul(a | 0, 0x85ebca6b) ^ Math.imul(b | 0, 0xc2b2ae35) ^ Math.imul(c | 0, 0x27d4eb2f);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return (h ^ (h >>> 15)) >>> 0;
@@ -166,7 +167,12 @@ const resolveCases = resolveInputs.map(({ input, width, height }) => {
     };
   } catch (error) {
     const e = error as { code: string; message: string; details?: unknown };
-    return { input, width, height, error: { code: e.code, message: e.message, details: e.details } };
+    return {
+      input,
+      width,
+      height,
+      error: { code: e.code, message: e.message, details: e.details },
+    };
   }
 });
 
@@ -184,20 +190,146 @@ interface ApplyCase {
   minimumIsland: number;
 }
 const applyCases: ApplyCase[] = [
-  { name: 'band-small', width: 256, height: 128, salt: 11, landPercent: 70, input: { bandPx: 32, polarPx: 12 }, seed: 7, minimumIsland: 40 },
-  { name: 'band-sinking', width: 256, height: 128, salt: 12, landPercent: 55, input: { bandPx: 32, polarPx: 12 }, seed: 7, minimumIsland: 4000 },
-  { name: 'band-default', width: 512, height: 256, salt: 13, landPercent: 75, input: {}, seed: 3, minimumIsland: 40 },
-  { name: 'band-large-seed', width: 384, height: 200, salt: 14, landPercent: 65, input: { bandPx: 50 }, seed: 4294967299, minimumIsland: 120 },
-  { name: 'band-negative-seed', width: 300, height: 160, salt: 15, landPercent: 80, input: { bandPx: 40, polarPx: 20 }, seed: -12345, minimumIsland: 300 },
-  { name: 'band-no-polar', width: 300, height: 160, salt: 16, landPercent: 80, input: { bandPx: 40, polarPx: 0 }, seed: 99, minimumIsland: 40 },
-  { name: 'rim', width: 256, height: 256, salt: 17, landPercent: 70, input: { mode: 'rim', rimPx: 48 }, seed: 5, minimumIsland: 40 },
-  { name: 'rim-polar-only', width: 400, height: 240, salt: 18, landPercent: 90, input: { mode: 'rim', rimPx: 60, polarPx: 30 }, seed: 8, minimumIsland: 500 },
-  { name: 'wall', width: 256, height: 256, salt: 19, landPercent: 60, input: { mode: 'wall', rimPx: 48, polarPx: 0 }, seed: 5, minimumIsland: 40 },
-  { name: 'wall-polar', width: 512, height: 256, salt: 20, landPercent: 70, input: { mode: 'wall' }, seed: 21, minimumIsland: 200 },
-  { name: 'wall-wide', width: 400, height: 200, salt: 21, landPercent: 50, input: { mode: 'wall', rimPx: 100, polarPx: 10 }, seed: 1234567, minimumIsland: 10 },
-  { name: 'none', width: 128, height: 128, salt: 22, landPercent: 60, input: null, seed: 1, minimumIsland: 40 },
-  { name: 'sea-all-water', width: 128, height: 96, salt: 23, landPercent: 0, input: {}, seed: 1, minimumIsland: 40 },
-  { name: 'wide-ramp', width: 1200, height: 400, salt: 24, landPercent: 72, input: { bandPx: 150, polarPx: 60 }, seed: 31, minimumIsland: 400 },
+  {
+    name: 'band-small',
+    width: 256,
+    height: 128,
+    salt: 11,
+    landPercent: 70,
+    input: { bandPx: 32, polarPx: 12 },
+    seed: 7,
+    minimumIsland: 40,
+  },
+  {
+    name: 'band-sinking',
+    width: 256,
+    height: 128,
+    salt: 12,
+    landPercent: 55,
+    input: { bandPx: 32, polarPx: 12 },
+    seed: 7,
+    minimumIsland: 4000,
+  },
+  {
+    name: 'band-default',
+    width: 512,
+    height: 256,
+    salt: 13,
+    landPercent: 75,
+    input: {},
+    seed: 3,
+    minimumIsland: 40,
+  },
+  {
+    name: 'band-large-seed',
+    width: 384,
+    height: 200,
+    salt: 14,
+    landPercent: 65,
+    input: { bandPx: 50 },
+    seed: 4294967299,
+    minimumIsland: 120,
+  },
+  {
+    name: 'band-negative-seed',
+    width: 300,
+    height: 160,
+    salt: 15,
+    landPercent: 80,
+    input: { bandPx: 40, polarPx: 20 },
+    seed: -12345,
+    minimumIsland: 300,
+  },
+  {
+    name: 'band-no-polar',
+    width: 300,
+    height: 160,
+    salt: 16,
+    landPercent: 80,
+    input: { bandPx: 40, polarPx: 0 },
+    seed: 99,
+    minimumIsland: 40,
+  },
+  {
+    name: 'rim',
+    width: 256,
+    height: 256,
+    salt: 17,
+    landPercent: 70,
+    input: { mode: 'rim', rimPx: 48 },
+    seed: 5,
+    minimumIsland: 40,
+  },
+  {
+    name: 'rim-polar-only',
+    width: 400,
+    height: 240,
+    salt: 18,
+    landPercent: 90,
+    input: { mode: 'rim', rimPx: 60, polarPx: 30 },
+    seed: 8,
+    minimumIsland: 500,
+  },
+  {
+    name: 'wall',
+    width: 256,
+    height: 256,
+    salt: 19,
+    landPercent: 60,
+    input: { mode: 'wall', rimPx: 48, polarPx: 0 },
+    seed: 5,
+    minimumIsland: 40,
+  },
+  {
+    name: 'wall-polar',
+    width: 512,
+    height: 256,
+    salt: 20,
+    landPercent: 70,
+    input: { mode: 'wall' },
+    seed: 21,
+    minimumIsland: 200,
+  },
+  {
+    name: 'wall-wide',
+    width: 400,
+    height: 200,
+    salt: 21,
+    landPercent: 50,
+    input: { mode: 'wall', rimPx: 100, polarPx: 10 },
+    seed: 1234567,
+    minimumIsland: 10,
+  },
+  {
+    name: 'none',
+    width: 128,
+    height: 128,
+    salt: 22,
+    landPercent: 60,
+    input: null,
+    seed: 1,
+    minimumIsland: 40,
+  },
+  {
+    name: 'sea-all-water',
+    width: 128,
+    height: 96,
+    salt: 23,
+    landPercent: 0,
+    input: {},
+    seed: 1,
+    minimumIsland: 40,
+  },
+  {
+    name: 'wide-ramp',
+    width: 1200,
+    height: 400,
+    salt: 24,
+    landPercent: 72,
+    input: { bandPx: 150, polarPx: 60 },
+    seed: 31,
+    minimumIsland: 400,
+  },
 ];
 const applyOut = applyCases.map((c) => {
   const { kind, elevation } = landscape(c.width, c.height, c.salt, c.landPercent);
@@ -226,10 +358,22 @@ const wallOut = applyCases
   .flatMap((c) => {
     const { kind, elevation } = landscape(c.width, c.height, c.salt, c.landPercent);
     const edge = resolveEdge(c.input ?? undefined, c.width, c.height);
-    const result = applyEdgePolicy(kind, elevation, c.width, c.height, edge, c.seed, c.minimumIsland);
+    const result = applyEdgePolicy(
+      kind,
+      elevation,
+      c.width,
+      c.height,
+      edge,
+      c.seed,
+      c.minimumIsland,
+    );
     const wall = result.wall!;
     const landKind = (pixel: number): WallTerrainKind | undefined =>
-      kind[pixel] === 1 ? WALL_TERRAIN_KINDS[(mix(pixel % c.width >> 3, Math.floor(pixel / c.width) >> 4, 99) % 11) % 8] : undefined;
+      kind[pixel] === 1
+        ? WALL_TERRAIN_KINDS[
+            (mix((pixel % c.width) >> 3, Math.floor(pixel / c.width) >> 4, 99) % 11) % 8
+          ]
+        : undefined;
     const variants: Array<{ label: string; edge: EdgeSpec }> = [
       { label: 'auto', edge },
       {
@@ -260,18 +404,55 @@ const wallOut = applyCases
 // ---------------------------------------------------------------------------------------------
 // Features, curves and text
 
-const featureCases = [
-  { edge: { input: { bandPx: 32, polarPx: 12 }, width: 256, height: 128 }, features: [{ name: 'Westhaven', x: 10, y: 60, kind: 'city' }, { name: 'Inland', x: 120, y: 60, kind: 'city' }] },
-  { edge: { input: { bandPx: 32, polarPx: 12 }, width: 256, height: 128 }, features: [{ name: 'Polarport', x: 100, y: 3, kind: 'city' }] },
-  { edge: { input: { bandPx: 32, polarPx: 12 }, width: 256, height: 128 }, features: [{ name: 'Edge Sea', x: 4, y: 4, kind: 'sea' }] },
-  { edge: { input: null, width: 256, height: 128 }, features: [{ name: 'Anywhere', x: 0, y: 0, kind: 'city' }] },
-  { edge: { input: { mode: 'wall', rimPx: 48, polarPx: 0 }, width: 256, height: 256 }, features: [{ name: 'Wallhold', x: 20.4, y: 100.6, kind: 'city' }, { name: 'Pole', x: 120, y: 2, kind: 'city' }, { name: 'East', x: 250.5, y: 10.5, kind: 'city' }] },
-  { edge: { input: { mode: 'rim', rimPx: 48, polarPx: 12 }, width: 256, height: 256 }, features: [{ name: 'Seam', x: 2, y: 100, kind: 'city' }, { name: 'South', x: 100, y: 250, kind: 'city' }] },
+const featureInputs: Array<{
+  edge: { input: EdgeInput | null; width: number; height: number };
+  features: Array<{ name: string; x: number; y: number; kind: string }>;
+}> = [
+  {
+    edge: { input: { bandPx: 32, polarPx: 12 }, width: 256, height: 128 },
+    features: [
+      { name: 'Westhaven', x: 10, y: 60, kind: 'city' },
+      { name: 'Inland', x: 120, y: 60, kind: 'city' },
+    ],
+  },
+  {
+    edge: { input: { bandPx: 32, polarPx: 12 }, width: 256, height: 128 },
+    features: [{ name: 'Polarport', x: 100, y: 3, kind: 'city' }],
+  },
+  {
+    edge: { input: { bandPx: 32, polarPx: 12 }, width: 256, height: 128 },
+    features: [{ name: 'Edge Sea', x: 4, y: 4, kind: 'sea' }],
+  },
+  {
+    edge: { input: null, width: 256, height: 128 },
+    features: [{ name: 'Anywhere', x: 0, y: 0, kind: 'city' }],
+  },
+  {
+    edge: { input: { mode: 'wall', rimPx: 48, polarPx: 0 }, width: 256, height: 256 },
+    features: [
+      { name: 'Wallhold', x: 20.4, y: 100.6, kind: 'city' },
+      { name: 'Pole', x: 120, y: 2, kind: 'city' },
+      { name: 'East', x: 250.5, y: 10.5, kind: 'city' },
+    ],
+  },
+  {
+    edge: { input: { mode: 'rim', rimPx: 48, polarPx: 12 }, width: 256, height: 256 },
+    features: [
+      { name: 'Seam', x: 2, y: 100, kind: 'city' },
+      { name: 'South', x: 100, y: 250, kind: 'city' },
+    ],
+  },
   {
     edge: { input: { bandPx: 20, polarPx: 10 }, width: 400, height: 200 },
-    features: Array.from({ length: 30 }, (_, i) => ({ name: `Town ${i}`, x: i * 1.5 + 0.25, y: 100 + i, kind: 'city' })),
+    features: Array.from({ length: 30 }, (_, i) => ({
+      name: `Town ${i}`,
+      x: i * 1.5 + 0.25,
+      y: 100 + i,
+      kind: 'city',
+    })),
   },
-].map(({ edge, features }) => {
+];
+const featureCases = featureInputs.map(({ edge, features }) => {
   const resolved = resolveEdge(edge.input ?? undefined, edge.width, edge.height);
   try {
     assertFeaturesOutsideBand(resolved, edge.width, edge.height, features);
@@ -342,24 +523,196 @@ const diag = (x0: number, y0: number, x1: number, y1: number) => [
   { x: x1, y: y1 },
 ];
 const drainageCases: DrainageCase[] = [
-  { name: 'island-4', width: 48, height: 40, shape: 'island', salt: 0, landPercent: 0, seed: 1821, count: 4 },
-  { name: 'island-seed2', width: 48, height: 40, shape: 'island', salt: 0, landPercent: 0, seed: 1936, count: 4 },
-  { name: 'island-hints', width: 48, height: 40, shape: 'island', salt: 0, landPercent: 0, seed: 1821, count: 3, hints: [diag(24, 20, 24, 21), diag(5, 5, 30, 33), [{ x: 0, y: 0 }, { x: 0, y: 39 }]] },
-  { name: 'island-many', width: 96, height: 80, shape: 'island', salt: 0, landPercent: 0, seed: 7, count: 40 },
-  { name: 'island-zero', width: 48, height: 40, shape: 'island', salt: 0, landPercent: 0, seed: 7, count: 0 },
-  { name: 'island-short', width: 8, height: 8, shape: 'island', salt: 0, landPercent: 0, seed: 7, count: 100 },
-  { name: 'flat-seed-0', width: 30, height: 28, shape: 'flat', salt: 0, landPercent: 0, seed: 0, count: 2 },
-  { name: 'flat-seed-neg', width: 30, height: 28, shape: 'flat', salt: 0, landPercent: 0, seed: -77, count: 2 },
-  { name: 'flat-seed-large', width: 64, height: 50, shape: 'flat', salt: 0, landPercent: 0, seed: 123456789012, count: 6 },
-  { name: 'flat-seed-big-neg', width: 64, height: 50, shape: 'flat', salt: 0, landPercent: 0, seed: -9007199254740991, count: 6 },
-  { name: 'ridges', width: 80, height: 60, shape: 'ridges', salt: 5, landPercent: 0, seed: 11, count: 8 },
-  { name: 'ridges-hints', width: 80, height: 60, shape: 'ridges', salt: 6, landPercent: 0, seed: 12, count: 5, hints: [diag(10, 10, 70, 50), diag(40, 5, 41, 55)] },
-  { name: 'landscape-257x131', width: 257, height: 131, shape: 'landscape', salt: 31, landPercent: 70, seed: 3, count: 25 },
-  { name: 'landscape-300x200', width: 300, height: 200, shape: 'landscape', salt: 32, landPercent: 80, seed: 4294967296, count: 60 },
-  { name: 'landscape-hints', width: 300, height: 200, shape: 'landscape', salt: 33, landPercent: 75, seed: 5, count: 30, hints: [diag(20, 20, 280, 180), diag(150, 10, 150, 190), diag(5, 100, 295, 101)] },
-  { name: 'landscape-512', width: 512, height: 300, shape: 'landscape', salt: 34, landPercent: 78, seed: 2026, count: 200 },
-  { name: 'landscape-sealed', width: 64, height: 48, shape: 'landscape-all-land', salt: 35, landPercent: 100, seed: 9, count: 4 },
-  { name: 'landscape-lakes-no-sea', width: 120, height: 90, shape: 'landscape-all-land', salt: 36, landPercent: 100, seed: 10, count: 6 },
+  {
+    name: 'island-4',
+    width: 48,
+    height: 40,
+    shape: 'island',
+    salt: 0,
+    landPercent: 0,
+    seed: 1821,
+    count: 4,
+  },
+  {
+    name: 'island-seed2',
+    width: 48,
+    height: 40,
+    shape: 'island',
+    salt: 0,
+    landPercent: 0,
+    seed: 1936,
+    count: 4,
+  },
+  {
+    name: 'island-hints',
+    width: 48,
+    height: 40,
+    shape: 'island',
+    salt: 0,
+    landPercent: 0,
+    seed: 1821,
+    count: 3,
+    hints: [
+      diag(24, 20, 24, 21),
+      diag(5, 5, 30, 33),
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 39 },
+      ],
+    ],
+  },
+  {
+    name: 'island-many',
+    width: 96,
+    height: 80,
+    shape: 'island',
+    salt: 0,
+    landPercent: 0,
+    seed: 7,
+    count: 40,
+  },
+  {
+    name: 'island-zero',
+    width: 48,
+    height: 40,
+    shape: 'island',
+    salt: 0,
+    landPercent: 0,
+    seed: 7,
+    count: 0,
+  },
+  {
+    name: 'island-short',
+    width: 8,
+    height: 8,
+    shape: 'island',
+    salt: 0,
+    landPercent: 0,
+    seed: 7,
+    count: 100,
+  },
+  {
+    name: 'flat-seed-0',
+    width: 30,
+    height: 28,
+    shape: 'flat',
+    salt: 0,
+    landPercent: 0,
+    seed: 0,
+    count: 2,
+  },
+  {
+    name: 'flat-seed-neg',
+    width: 30,
+    height: 28,
+    shape: 'flat',
+    salt: 0,
+    landPercent: 0,
+    seed: -77,
+    count: 2,
+  },
+  {
+    name: 'flat-seed-large',
+    width: 64,
+    height: 50,
+    shape: 'flat',
+    salt: 0,
+    landPercent: 0,
+    seed: 123456789012,
+    count: 6,
+  },
+  {
+    name: 'flat-seed-big-neg',
+    width: 64,
+    height: 50,
+    shape: 'flat',
+    salt: 0,
+    landPercent: 0,
+    seed: -9007199254740991,
+    count: 6,
+  },
+  {
+    name: 'ridges',
+    width: 80,
+    height: 60,
+    shape: 'ridges',
+    salt: 5,
+    landPercent: 0,
+    seed: 11,
+    count: 8,
+  },
+  {
+    name: 'ridges-hints',
+    width: 80,
+    height: 60,
+    shape: 'ridges',
+    salt: 6,
+    landPercent: 0,
+    seed: 12,
+    count: 5,
+    hints: [diag(10, 10, 70, 50), diag(40, 5, 41, 55)],
+  },
+  {
+    name: 'landscape-257x131',
+    width: 257,
+    height: 131,
+    shape: 'landscape',
+    salt: 31,
+    landPercent: 70,
+    seed: 3,
+    count: 25,
+  },
+  {
+    name: 'landscape-300x200',
+    width: 300,
+    height: 200,
+    shape: 'landscape',
+    salt: 32,
+    landPercent: 80,
+    seed: 4294967296,
+    count: 60,
+  },
+  {
+    name: 'landscape-hints',
+    width: 300,
+    height: 200,
+    shape: 'landscape',
+    salt: 33,
+    landPercent: 75,
+    seed: 5,
+    count: 30,
+    hints: [diag(20, 20, 280, 180), diag(150, 10, 150, 190), diag(5, 100, 295, 101)],
+  },
+  {
+    name: 'landscape-512',
+    width: 512,
+    height: 300,
+    shape: 'landscape',
+    salt: 34,
+    landPercent: 78,
+    seed: 2026,
+    count: 200,
+  },
+  {
+    name: 'landscape-sealed',
+    width: 64,
+    height: 48,
+    shape: 'landscape-all-land',
+    salt: 35,
+    landPercent: 100,
+    seed: 9,
+    count: 4,
+  },
+  {
+    name: 'landscape-lakes-no-sea',
+    width: 120,
+    height: 90,
+    shape: 'landscape-all-land',
+    salt: 36,
+    landPercent: 100,
+    seed: 10,
+    count: 6,
+  },
 ];
 function drainageInput(c: DrainageCase) {
   if (c.shape === 'island') return island(c.width, c.height, false);
@@ -404,8 +757,13 @@ const drainageOut = drainageCases.map((c) => {
     hashes: { riverPixels: sha(result.riverPixels), elevation: shaBytes(result.elevation) },
   };
 });
-await writeFile(path.join(directory, 'drainage.json'), `${JSON.stringify({ cases: drainageOut })}\n`);
-console.log(`drainage: ${drainageOut.length} cases, ${drainageOut.map((c) => c.count_out).join(',')} rivers`);
+await writeFile(
+  path.join(directory, 'drainage.json'),
+  `${JSON.stringify({ cases: drainageOut })}\n`,
+);
+console.log(
+  `drainage: ${drainageOut.length} cases, ${drainageOut.map((c) => c.count_out).join(',')} rivers`,
+);
 
 // ---------------------------------------------------------------------------------------------
 // Realms
@@ -423,16 +781,30 @@ function realmRaster() {
       pixelProvince[y * width + x] = id;
       provinceSize[id]! += 1;
     }
-  const land = Array.from({ length: columns * rows }, (_, id) => mix(id % columns, Math.floor(id / columns), salt) % 100 < 72);
+  const land = Array.from(
+    { length: columns * rows },
+    (_, id) => mix(id % columns, Math.floor(id / columns), salt) % 100 < 72,
+  );
   return { width, height, columns, rows, pixelProvince, provinceSize, land };
 }
 const raster = realmRaster();
 const point = (x: number, y: number) => ({ x, y });
-const box = (l: number, t: number, r: number, b: number) => [point(l, t), point(r, t), point(r, b), point(l, b)];
+const box = (l: number, t: number, r: number, b: number) => [
+  point(l, t),
+  point(r, t),
+  point(r, b),
+  point(l, b),
+];
 const landCells = raster.land.flatMap((isLand, id) => (isLand ? [id] : []));
 function cellPoint(id: number, jitter: number) {
-  const x = (id % raster.columns) * RASTER.cellW + RASTER.cellW / 2 + (mix(id, jitter, 1) % 9) - 4 + 0.5;
-  const y = Math.floor(id / raster.columns) * RASTER.cellH + RASTER.cellH / 2 + (mix(id, jitter, 2) % 7) - 3 + 0.25;
+  const x =
+    (id % raster.columns) * RASTER.cellW + RASTER.cellW / 2 + (mix(id, jitter, 1) % 9) - 4 + 0.5;
+  const y =
+    Math.floor(id / raster.columns) * RASTER.cellH +
+    RASTER.cellH / 2 +
+    (mix(id, jitter, 2) % 7) -
+    3 +
+    0.25;
   return point(x, y);
 }
 function randomRealms(k: number): WorldRealms {
@@ -440,10 +812,33 @@ function randomRealms(k: number): WorldRealms {
   const pick = () => landCells[mix(k, pickCounter++, 501) % landCells.length]!;
   let pickCounter = 0;
   const list = Array.from({ length: count }, (_, index) => {
-    const capital = k % 7 === 3 && index === 0 ? point((mix(k, 2, 502) % 600) - 20, (mix(k, 3, 503) % 300) - 20) : cellPoint(pick(), k + index);
+    const capital =
+      k % 7 === 3 && index === 0
+        ? point((mix(k, 2, 502) % 600) - 20, (mix(k, 3, 503) % 300) - 20)
+        : cellPoint(pick(), k + index);
     const seeds = mix(k, index, 504) % 3 === 0 ? [cellPoint(pick(), k + 100)] : undefined;
-    const claimBox = mix(k, index, 505) % 3 === 0 ? [box(mix(k, index, 506) % 400, mix(k, index, 507) % 200, 400 + (mix(k, index, 508) % 112), 200 + (mix(k, index, 509) % 56))] : undefined;
-    const exclude = mix(k, index, 510) % 4 === 0 ? [box(mix(k, index, 511) % 300, mix(k, index, 512) % 150, 200 + (mix(k, index, 513) % 300), 100 + (mix(k, index, 514) % 156))] : undefined;
+    const claimBox =
+      mix(k, index, 505) % 3 === 0
+        ? [
+            box(
+              mix(k, index, 506) % 400,
+              mix(k, index, 507) % 200,
+              400 + (mix(k, index, 508) % 112),
+              200 + (mix(k, index, 509) % 56),
+            ),
+          ]
+        : undefined;
+    const exclude =
+      mix(k, index, 510) % 4 === 0
+        ? [
+            box(
+              mix(k, index, 511) % 300,
+              mix(k, index, 512) % 150,
+              200 + (mix(k, index, 513) % 300),
+              100 + (mix(k, index, 514) % 156),
+            ),
+          ]
+        : undefined;
     return {
       tag: `R${index}${String.fromCharCode(65 + (k % 26))}`,
       capital,
@@ -452,24 +847,62 @@ function randomRealms(k: number): WorldRealms {
       ...(exclude === undefined ? {} : { exclude }),
     };
   });
-  const unowned = k % 3 === 0 ? [box(mix(k, 1, 520) % 300, mix(k, 2, 521) % 150, 250 + (mix(k, 3, 522) % 250), 120 + (mix(k, 4, 523) % 136))] : undefined;
+  const unowned =
+    k % 3 === 0
+      ? [
+          box(
+            mix(k, 1, 520) % 300,
+            mix(k, 2, 521) % 150,
+            250 + (mix(k, 3, 522) % 250),
+            120 + (mix(k, 4, 523) % 136),
+          ),
+        ]
+      : undefined;
   return { list, ...(unowned === undefined ? {} : { unowned }) };
 }
 // Hand-made lists first: the shapes of the realm tests of the repository.
 const handMade: WorldRealms[] = [
-  { list: [{ tag: 'AAA', capital: point(80, 128) }, { tag: 'BBB', capital: point(300, 128), claim: [box(200, 30, 260, 110)] }], unowned: [box(150, 170, 230, 230)] },
-  { list: [{ tag: 'AAA', capital: point(80, 128) }, { tag: 'BBB', capital: point(84, 128) }, { tag: 'CCC', capital: point(440, 20) }, { tag: 'DDD', capital: point(190, 200) }], unowned: [box(150, 170, 230, 230)] },
-  { list: [{ tag: 'AAA', capital: point(80, 128), claim: [box(150, 40, 260, 120)] }, { tag: 'BBB', capital: point(300, 128), claim: [box(200, 40, 280, 120)] }] },
-  { list: [{ tag: 'AAA', capital: point(80.9, 128.9), seeds: [point(82.2, 128.1)] }, { tag: 'BBB', capital: point(89.5, 128) }] },
+  {
+    list: [
+      { tag: 'AAA', capital: point(80, 128) },
+      { tag: 'BBB', capital: point(300, 128), claim: [box(200, 30, 260, 110)] },
+    ],
+    unowned: [box(150, 170, 230, 230)],
+  },
+  {
+    list: [
+      { tag: 'AAA', capital: point(80, 128) },
+      { tag: 'BBB', capital: point(84, 128) },
+      { tag: 'CCC', capital: point(440, 20) },
+      { tag: 'DDD', capital: point(190, 200) },
+    ],
+    unowned: [box(150, 170, 230, 230)],
+  },
+  {
+    list: [
+      { tag: 'AAA', capital: point(80, 128), claim: [box(150, 40, 260, 120)] },
+      { tag: 'BBB', capital: point(300, 128), claim: [box(200, 40, 280, 120)] },
+    ],
+  },
+  {
+    list: [
+      { tag: 'AAA', capital: point(80.9, 128.9), seeds: [point(82.2, 128.1)] },
+      { tag: 'BBB', capital: point(89.5, 128) },
+    ],
+  },
   { list: [{ tag: 'AAA', capital: point(80, 128), exclude: [box(40, 90, 120, 160)] }] },
 ];
-const realmLists: WorldRealms[] = [...handMade, ...Array.from({ length: 600 }, (_, k) => randomRealms(k))];
+const realmLists: WorldRealms[] = [
+  ...handMade,
+  ...Array.from({ length: 600 }, (_, k) => randomRealms(k)),
+];
 
 function jsonError(error: unknown) {
   const e = error as { code: string; message: string; details?: unknown };
   return { code: e.code, message: e.message, details: e.details };
 }
-const partOf = (id: number) => (id % raster.columns >> 2) * 7 + (Math.floor(id / raster.columns) >> 2);
+const partOf = (id: number) =>
+  ((id % raster.columns) >> 2) * 7 + (Math.floor(id / raster.columns) >> 2);
 const centerOf = (id: number) =>
   point(
     (id % raster.columns) * RASTER.cellW + RASTER.cellW / 2 + (id % 5) * 0.1,
@@ -498,7 +931,12 @@ const realmOut = realmLists.flatMap((realms, index) => {
       for (const [id, realm] of rules.forced) owner.set(id, realm);
       // Every third land cell is already held by a realm, as growth would leave it.
       for (const [position, id] of landCells.entries())
-        if (position % 3 === 0 && !owner.has(id) && !rules.unowned.has(id) && !rules.excluded[position % realms.list.length]!.has(id))
+        if (
+          position % 3 === 0 &&
+          !owner.has(id) &&
+          !rules.unowned.has(id) &&
+          !rules.excluded[position % realms.list.length]!.has(id)
+        )
           owner.set(id, position % realms.list.length);
       const unowned = new Set(rules.unowned);
       assignUnreachedRealmLand({
@@ -530,7 +968,8 @@ const realmOut = realmLists.flatMap((realms, index) => {
 
 // Numbers the realm code depends on: V8's Math.hypot and `** 2`.
 const hypotInts = new Float64Array(121 * 121);
-for (let dx = 0; dx <= 120; dx += 1) for (let dy = 0; dy <= 120; dy += 1) hypotInts[dx * 121 + dy] = Math.hypot(dx, dy);
+for (let dx = 0; dx <= 120; dx += 1)
+  for (let dy = 0; dy <= 120; dy += 1) hypotInts[dx * 121 + dy] = Math.hypot(dx, dy);
 const hypotReals = new Float64Array(30_000);
 const hypotArgs = new Float64Array(60_000);
 const squares = new Float64Array(20_000);
