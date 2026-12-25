@@ -549,7 +549,7 @@ fn is_wiki_meta_file(kind: Source, name: &str) -> bool {
 fn reference_text(bytes: &[u8]) -> Result<String, ToolError> {
     if bytes.len() >= 2 && ((bytes[0] == 0xff && bytes[1] == 0xfe) || (bytes[0] == 0xfe && bytes[1] == 0xff)) {
         let payload = &bytes[2..];
-        if payload.len() % 2 != 0 {
+        if !payload.len().is_multiple_of(2) {
             return Err(ToolError::new("REFERENCE_ENCODING_INVALID", "UTF-16 reference text has an incomplete code unit"));
         }
         let units: Vec<u16> = payload

@@ -158,7 +158,8 @@ function collect(left: unknown, right: unknown, at: string, found: Difference[])
   found.push({ path: at, typescript: left, engine: right });
 }
 
-const clip = (value: unknown): string => (JSON.stringify(value) ?? 'absent').slice(0, 200);
+const clip = (value: unknown): string =>
+  (value === undefined ? 'absent' : JSON.stringify(value)).slice(0, 200);
 
 export class Parity {
   readonly #failures: string[] = [];

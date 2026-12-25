@@ -144,7 +144,8 @@ function firstDifference(left: unknown, right: unknown, at = '$'): string | unde
       if (inner !== undefined) return inner;
     }
   }
-  const clip = (value: unknown) => String(JSON.stringify(value)).slice(0, 160);
+  const clip = (value: unknown) =>
+    (value === undefined ? 'absent' : JSON.stringify(value)).slice(0, 160);
   return `${at}: ${clip(left)} vs ${clip(right)}`;
 }
 

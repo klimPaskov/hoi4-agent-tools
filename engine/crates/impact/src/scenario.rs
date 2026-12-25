@@ -334,7 +334,7 @@ fn read_suite_file(workspace: &ToolWorkspace, relative: &str) -> Outcome<(Value,
     let bytes = std::fs::read(&resolved.path).map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let parsed: Value = serde_json::from_str(text).map_err(|error| invalid_suite_file(path, "(file)", &error.to_string()))?;
+    let parsed: Value = serde_json::from_str(text).map_err(|error| invalid_suite_file(relative, "(file)", &error.to_string()))?;
     Ok((parsed, sha256_hex(&bytes)))
 }
 

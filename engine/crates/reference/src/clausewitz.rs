@@ -149,7 +149,7 @@ fn is_space(unit: u16) -> bool {
 
 fn starts_operator(units: &[u16], index: usize) -> bool {
     match units.get(index).copied() {
-        Some(unit) if [b'=', b'<', b'>', b'!'].contains(&(unit as u8)) && unit < 128 => true,
+        Some(unit) if b"=<>!".contains(&(unit as u8)) && unit < 128 => true,
         Some(unit) if unit == u16::from(b'?') => units.get(index + 1).copied() == Some(u16::from(b'=')),
         _ => false,
     }

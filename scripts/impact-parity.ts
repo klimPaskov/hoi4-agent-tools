@@ -240,6 +240,7 @@ try {
         scenarioSuites: [],
         refresh: false,
         ...input,
+        ...('symbols' in input ? { symbols: [...input.symbols] } : {}),
       };
       const expected = await settle(() => impact.inspectOnNode(request));
       const actual = await settle(() => impact.inspect(request));

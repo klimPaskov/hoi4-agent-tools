@@ -207,7 +207,11 @@ const search = (query: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-type Hit = { id: string; revision: string; source: string };
+interface Hit {
+  id: string;
+  revision: string;
+  source: string;
+}
 
 describe('reference tools, TypeScript against the engine', () => {
   it('reference_search', async () => {
