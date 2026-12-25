@@ -136,9 +136,7 @@ pub(crate) fn build(corpus: &Corpus<'_>) -> Result<DecisionIndex, String> {
         if !decisions && !effects {
             continue;
         }
-        if let Err(message) = corpus.text(i) {
-            return Err(message);
-        }
+        corpus.text(i)?;
         let Some(document) = corpus.document(i) else {
             return Err(format!("{} cannot be read", file.display_path));
         };
