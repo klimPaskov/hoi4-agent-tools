@@ -80,11 +80,7 @@ fn identity() -> Value {
 fn unsupported<T>(reason: &str) -> Fail<T> {
     // The TypeScript truncates at 512 UTF-16 units.
     let units: Vec<u16> = reason.encode_utf16().collect();
-    if units.len() > 512 {
-        Err(format!("{}...", String::from_utf16_lossy(&units[..509])))
-    } else {
-        Err(reason.to_string())
-    }
+    if units.len() > 512 { Err(format!("{}...", String::from_utf16_lossy(&units[..509]))) } else { Err(reason.to_string()) }
 }
 
 fn checked(value: [f64; 5]) -> Fail<Channel> {
@@ -180,10 +176,7 @@ fn inactive_features(source: &str) -> Fail<String> {
         let argument = captures.get(2).map(|m| m.as_str());
         if command == "ifdef" || command == "ifndef" {
             if !["ANIMATED", "MASKING"].contains(&argument.unwrap_or("")) {
-                return unsupported(&format!(
-                    "Shader feature {} has no supported binding.",
-                    argument.unwrap_or("(missing)")
-                ));
+                return unsupported(&format!("Shader feature {} has no supported binding.", argument.unwrap_or("(missing)")));
             }
             if stack.len() >= MAX_DEPTH {
                 return unsupported("Shader preprocessor nesting exceeds its budget.");
@@ -217,10 +210,8 @@ fn inactive_features(source: &str) -> Fail<String> {
 /// The sticky token pattern of the TypeScript, one match at an offset.
 fn next_token(source: &str, offset: usize) -> Option<&str> {
     static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"^(?:\s+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fF]?|[A-Za-z_][A-Za-z0-9_]*|[+*/-]=|[{}()\[\],;.=+*/-])",
-        )
-        .expect("token pattern")
+        Regex::new(r"^(?:\s+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fF]?|[A-Za-z_][A-Za-z0-9_]*|[+*/-]=|[{}()\[\],;.=+*/-])")
+            .expect("token pattern")
     });
     TOKEN.find(&source[offset..]).map(|m| m.as_str())
 }
@@ -273,10 +264,7 @@ struct ColourInterpreter<'a> {
 impl<'a> ColourInterpreter<'a> {
     fn new(tokens: &'a [String], input_name: &'a str, uniforms: &GuiShaderUniforms) -> Self {
         let mut variables = HashMap::new();
-        variables.insert(
-            "Color".to_string(),
-            uniforms.colour.unwrap_or([1.0; 4]).iter().map(|value| constant(*value)).collect(),
-        );
+        variables.insert("Color".to_string(), uniforms.colour.unwrap_or([1.0; 4]).iter().map(|value| constant(*value)).collect());
         variables.insert("Time".to_string(), vec![constant(uniforms.time)]);
         variables.insert("AnimationTime".to_string(), vec![constant(uniforms.animation_time)]);
         ColourInterpreter { tokens, input_name, offset: 0, depth: 0, variables }
@@ -363,10 +351,7 @@ impl<'a> ColourInterpreter<'a> {
             }
             return Ok(out);
         }
-        if ["min", "max", "pow"].contains(&name)
-            && args.len() == 2
-            && args.iter().all(|arg| arg.len() == 1 && is_constant(&arg[0]))
-        {
+        if ["min", "max", "pow"].contains(&name) && args.len() == 2 && args.iter().all(|arg| arg.len() == 1 && is_constant(&arg[0])) {
             let a = args[0][0][4];
             let b = args[1][0][4];
             let value = match name {
@@ -543,15 +528,11 @@ fn strip_whitespace(source: &str) -> String {
 
 fn assert_native_vertex(source: &str) -> Fail<()> {
     let program = strip_whitespace(&inactive_features(source)?);
-    let Some(captures) = re!(r"(?s)^VS_OUTPUTmain\((?:const)?VS_INPUT([A-Za-z0-9_]+)\)\{VS_OUTPUT([A-Za-z0-9_]+);(.*)\}$")
-        .captures(&program)
-    else {
+    let Some(captures) = re!(r"(?s)^VS_OUTPUTmain\((?:const)?VS_INPUT([A-Za-z0-9_]+)\)\{VS_OUTPUT([A-Za-z0-9_]+);(.*)\}$").captures(&program) else {
         return unsupported("Shader vertex program is not the supported native sprite transform.");
     };
     let (input, output, body) = (&captures[1], &captures[2], &captures[3]);
-    let prefix = format!(
-        "{output}.vPosition=mul(WorldViewProjectionMatrix,float4({input}.vPosition.xyz,1));{output}.vTexCoord={input}.vTexCoord;"
-    );
+    let prefix = format!("{output}.vPosition=mul(WorldViewProjectionMatrix,float4({input}.vPosition.xyz,1));{output}.vTexCoord={input}.vTexCoord;");
     let endings = [String::new(), format!("{output}.vTexCoord+=Offset;"), format!("{output}.vTexCoord.x+=vXOffset;")];
     if !endings.iter().any(|offset| body == format!("{prefix}{offset}return{output};")) {
         return unsupported("Shader changes sprite geometry or texture coordinates beyond native atlas offsets.");
@@ -561,9 +542,7 @@ fn assert_native_vertex(source: &str) -> Fail<()> {
 
 fn fields(source: &str) -> Fail<HashMap<String, String>> {
     let mut result: HashMap<String, String> = HashMap::new();
-    let pattern = re!(
-        r#"\b([A-Za-z0-9_]+)\s*=\s*(?:"([^"\r\n]*)"|([A-Za-z_][A-Za-z0-9_]*|[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))"#
-    );
+    let pattern = re!(r#"\b([A-Za-z0-9_]+)\s*=\s*(?:"([^"\r\n]*)"|([A-Za-z_][A-Za-z0-9_]*|[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)))"#);
     let mut remainder = String::new();
     let mut last = 0;
     for captures in pattern.captures_iter(source) {
@@ -609,10 +588,7 @@ fn texture_filtering(source: &str) -> Fail<TextureFiltering> {
     if sampler.keys().any(|key| !allowed.contains(&key.as_str())) {
         return unsupported("Shader sampler has unsupported fields.");
     }
-    Ok(TextureFiltering {
-        magnification: filter_mode(&sampler, "MagFilter", "Shader ")?,
-        minification: filter_mode(&sampler, "MinFilter", "Shader ")?,
-    })
+    Ok(TextureFiltering { magnification: filter_mode(&sampler, "MagFilter", "Shader ")?, minification: filter_mode(&sampler, "MinFilter", "Shader ")? })
 }
 
 fn assert_straight_alpha_blend(source: &str) -> Fail<()> {
@@ -671,9 +647,9 @@ fn compile_progress(source: &str, provenance: &Provenance<'_>, effect: &str) -> 
     }
     let programs = main_codes(&clean)?;
     let vertex_source = programs.get(vertex).map(|text| strip_whitespace(text));
-    let vertex_program = vertex_source.as_deref().and_then(|text| {
-        re!(r"(?s)^VS_OUTPUTmain\((?:const)?VS_INPUT([A-Za-z0-9_]+)\)\{VS_OUTPUT([A-Za-z0-9_]+);(.*)\}$").captures(text)
-    });
+    let vertex_program = vertex_source
+        .as_deref()
+        .and_then(|text| re!(r"(?s)^VS_OUTPUTmain\((?:const)?VS_INPUT([A-Za-z0-9_]+)\)\{VS_OUTPUT([A-Za-z0-9_]+);(.*)\}$").captures(text));
     let Some(vertex_program) = vertex_program else {
         return unsupported("Progress vertex program is not a native transform.");
     };
@@ -686,10 +662,8 @@ fn compile_progress(source: &str, provenance: &Provenance<'_>, effect: &str) -> 
         return unsupported("Progress shader changes native geometry or texture coordinates.");
     }
     let pixel_source = programs.get(pixel);
-    let program = pixel_source.and_then(|text| {
-        re!(r"(?s)^\s*float4\s+main\(\s*(?:const\s+)?VS_OUTPUT\s+([A-Za-z0-9_]+)\s*\)\s*:\s*PDX_COLOR\s*\{(.*)\}\s*$")
-            .captures(text)
-    });
+    let program = pixel_source
+        .and_then(|text| re!(r"(?s)^\s*float4\s+main\(\s*(?:const\s+)?VS_OUTPUT\s+([A-Za-z0-9_]+)\s*\)\s*:\s*PDX_COLOR\s*\{(.*)\}\s*$").captures(text));
     let Some(program) = program else {
         return unsupported("Progress shader pixel program is missing or unsupported.");
     };
@@ -747,24 +721,14 @@ fn compile_progress(source: &str, provenance: &Provenance<'_>, effect: &str) -> 
     })
 }
 
-pub fn compile_gui_shader_effect(
-    source: &str,
-    provenance: &Provenance<'_>,
-    effect: GuiShaderEffect,
-    uniforms: &GuiShaderUniforms,
-) -> GuiShaderResult {
+pub fn compile_gui_shader_effect(source: &str, provenance: &Provenance<'_>, effect: GuiShaderEffect, uniforms: &GuiShaderUniforms) -> GuiShaderResult {
     match compile_sprite(source, provenance, effect, uniforms) {
         Ok(shader) => GuiShaderResult::Supported(shader),
         Err(reason) => GuiShaderResult::Unsupported(reason),
     }
 }
 
-fn compile_sprite(
-    source: &str,
-    provenance: &Provenance<'_>,
-    effect: GuiShaderEffect,
-    uniforms: &GuiShaderUniforms,
-) -> Fail<GuiSpriteShader> {
+fn compile_sprite(source: &str, provenance: &Provenance<'_>, effect: GuiShaderEffect, uniforms: &GuiShaderUniforms) -> Fail<GuiSpriteShader> {
     if source.len() > GUI_SHADER_MAX_BYTES {
         return unsupported("Shader source exceeds its byte budget.");
     }
@@ -798,10 +762,8 @@ fn compile_sprite(
     assert_native_vertex(vertex_source)?;
     assert_straight_alpha_blend(&clean)?;
     let active = inactive_features(pixel_source)?;
-    let Some(program) = re!(
-        r"(?s)^\s*float4\s+main\(\s*(?:const\s+)?VS_OUTPUT\s+([A-Za-z0-9_]+)\s*\)\s*:\s*PDX_COLOR\s*\{([^{}]*)\}\s*$"
-    )
-    .captures(&active) else {
+    let Some(program) = re!(r"(?s)^\s*float4\s+main\(\s*(?:const\s+)?VS_OUTPUT\s+([A-Za-z0-9_]+)\s*\)\s*:\s*PDX_COLOR\s*\{([^{}]*)\}\s*$").captures(&active)
+    else {
         return unsupported("Shader pixel program has unsupported control flow.");
     };
     let tokens = tokenize(&program[2])?;

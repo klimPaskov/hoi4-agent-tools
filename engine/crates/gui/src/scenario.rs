@@ -60,10 +60,7 @@ pub fn assert_gui_scenario_input_budget(input: &Value) -> Result<(), GuiError> {
                     return Err(blocked(
                         "GUI_SCENARIO_STRINGS_BLOCKED",
                         "GUI preview scenario exceeds the fixed aggregate string ceiling",
-                        vec![
-                            ("stringCharacters", string_characters + length),
-                            ("maximumStringCharacters", GUI_SCENARIO_MAX_STRING_CHARACTERS),
-                        ],
+                        vec![("stringCharacters", string_characters + length), ("maximumStringCharacters", GUI_SCENARIO_MAX_STRING_CHARACTERS)],
                     ));
                 }
                 string_characters += length;
@@ -84,10 +81,7 @@ pub fn assert_gui_scenario_input_budget(input: &Value) -> Result<(), GuiError> {
                         return Err(blocked(
                             "GUI_SCENARIO_STRINGS_BLOCKED",
                             "GUI preview scenario exceeds the fixed aggregate string ceiling",
-                            vec![
-                                ("stringCharacters", string_characters + length),
-                                ("maximumStringCharacters", GUI_SCENARIO_MAX_STRING_CHARACTERS),
-                            ],
+                            vec![("stringCharacters", string_characters + length), ("maximumStringCharacters", GUI_SCENARIO_MAX_STRING_CHARACTERS)],
                         ));
                     }
                     string_characters += length;
@@ -224,17 +218,12 @@ pub fn parse_preview_scenario(input: &Value) -> Result<GuiPreviewScenario, GuiEr
             if !integral(resolution.width) || !integral(resolution.height) {
                 return Err(invalid("resolution must be whole pixels"));
             }
-            if !in_range(resolution.width, 320.0, RENDER_MAX_DIMENSION as f64)
-                || !in_range(resolution.height, 200.0, RENDER_MAX_DIMENSION as f64)
-            {
+            if !in_range(resolution.width, 320.0, RENDER_MAX_DIMENSION as f64) || !in_range(resolution.height, 200.0, RENDER_MAX_DIMENSION as f64) {
                 return Err(invalid("resolution is outside 320x200 to the render ceiling"));
             }
-            if let Some(violation) = render_dimension_violation(
-                resolution.width as i64,
-                resolution.height as i64,
-                "GUI preview resolution",
-                RenderDimensionLimits::default(),
-            ) {
+            if let Some(violation) =
+                render_dimension_violation(resolution.width as i64, resolution.height as i64, "GUI preview resolution", RenderDimensionLimits::default())
+            {
                 return Err(invalid(format!("{}: {}", violation.code, violation.message)));
             }
             GuiSize { width: resolution.width, height: resolution.height }
@@ -272,30 +261,20 @@ pub fn parse_preview_scenario(input: &Value) -> Result<GuiPreviewScenario, GuiEr
     }
     let date = parsed.date.as_deref().map(normalize_scenario_date).transpose()?;
     if let Some(controls) = &parsed.controls {
-        let key_ok = |key: &str| {
-            !key.is_empty() && key.len() <= 9 && !key.starts_with('0') && key.bytes().all(|b| b.is_ascii_digit())
-        };
+        let key_ok = |key: &str| !key.is_empty() && key.len() <= 9 && !key.starts_with('0') && key.bytes().all(|b| b.is_ascii_digit());
         let value_ok = |value: &str| value.len() == 3 && value.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
         if controls.len() > 2_048 || controls.iter().any(|(key, value)| !key_ok(key) || !value_ok(value)) {
             return Err(invalid("controls must map state ids to three-character controller tags"));
         }
     }
-    if parsed.selected_frames.values().any(|v| !(v.fract() == 0.0 && *v >= 0.0))
-        || parsed.scroll_offsets.values().any(|v| *v < 0.0 || !v.is_finite())
-    {
+    if parsed.selected_frames.values().any(|v| !(v.fract() == 0.0 && *v >= 0.0)) || parsed.scroll_offsets.values().any(|v| *v < 0.0 || !v.is_finite()) {
         return Err(invalid("selectedFrames and scrollOffsets must not be negative"));
     }
-    if parsed.lists.values().any(|rows| rows.len() > GUI_SCENARIO_MAX_ROWS)
-        || parsed.condition_results.as_ref().is_some_and(|results| results.len() > 10_000)
-    {
+    if parsed.lists.values().any(|rows| rows.len() > GUI_SCENARIO_MAX_ROWS) || parsed.condition_results.as_ref().is_some_and(|results| results.len() > 10_000) {
         return Err(invalid("a list exceeds its row ceiling"));
     }
-    let expectations = parsed.expectations.unwrap_or(ExpectationsInput {
-        visible: vec![],
-        hidden: vec![],
-        contained_by: BTreeMap::new(),
-        centered_on: BTreeMap::new(),
-    });
+    let expectations =
+        parsed.expectations.unwrap_or(ExpectationsInput { visible: vec![], hidden: vec![], contained_by: BTreeMap::new(), centered_on: BTreeMap::new() });
     let scenario = GuiPreviewScenario {
         id: parsed.id,
         tooltip: parsed.tooltip,
@@ -341,14 +320,10 @@ pub fn parse_preview_scenario(input: &Value) -> Result<GuiPreviewScenario, GuiEr
 /// parsed scenario, defaults included.
 fn check_aggregate_budget(scenario: &GuiPreviewScenario) -> Result<(), GuiError> {
     if scenario.lists.len() > GUI_SCENARIO_MAX_LIST_KEYS {
-        return Err(invalid(format!(
-            "GUI_SCENARIO_LIST_KEYS_BLOCKED: scenario lists exceed {GUI_SCENARIO_MAX_LIST_KEYS} keys"
-        )));
+        return Err(invalid(format!("GUI_SCENARIO_LIST_KEYS_BLOCKED: scenario lists exceed {GUI_SCENARIO_MAX_LIST_KEYS} keys")));
     }
     if scenario.lists.values().map(Vec::len).sum::<usize>() > GUI_SCENARIO_MAX_ROWS {
-        return Err(invalid(format!(
-            "GUI_SCENARIO_ROWS_BLOCKED: scenario lists exceed {GUI_SCENARIO_MAX_ROWS} aggregate rows"
-        )));
+        return Err(invalid(format!("GUI_SCENARIO_ROWS_BLOCKED: scenario lists exceed {GUI_SCENARIO_MAX_ROWS} aggregate rows")));
     }
     let value = serde_json::to_value(scenario).unwrap_or(Value::Null);
     let mut pending: Vec<&Value> = vec![&value];
@@ -372,9 +347,7 @@ fn check_aggregate_budget(scenario: &GuiPreviewScenario) -> Result<(), GuiError>
         return Err(invalid(format!("GUI_SCENARIO_KEYS_BLOCKED: scenario exceeds {GUI_SCENARIO_MAX_KEYS} aggregate keys")));
     }
     if string_characters > GUI_SCENARIO_MAX_STRING_CHARACTERS {
-        return Err(invalid(format!(
-            "GUI_SCENARIO_STRINGS_BLOCKED: scenario exceeds {GUI_SCENARIO_MAX_STRING_CHARACTERS} aggregate string characters"
-        )));
+        return Err(invalid(format!("GUI_SCENARIO_STRINGS_BLOCKED: scenario exceeds {GUI_SCENARIO_MAX_STRING_CHARACTERS} aggregate string characters")));
     }
     Ok(())
 }
@@ -452,9 +425,8 @@ pub fn parse_generated_scenario_options(input: &Value) -> Result<GuiGeneratedSce
     if !["show-all", "varied"].contains(&visibility.as_str()) || !["normal", "varied"].contains(&element_states.as_str()) {
         return Err(invalid("visibility or elementStates is not a known mode"));
     }
-    let text_samples = parsed.text_samples.unwrap_or_else(|| {
-        ["Operational", "Ready", "Stable", "Available", "In Progress"].iter().map(|s| s.to_string()).collect()
-    });
+    let text_samples =
+        parsed.text_samples.unwrap_or_else(|| ["Operational", "Ready", "Stable", "Available", "In Progress"].iter().map(|s| s.to_string()).collect());
     if text_samples.is_empty() || text_samples.len() > 64 || text_samples.iter().any(|s| s.is_empty() || utf16_len(s) > 128) {
         return Err(invalid("textSamples must hold 1 to 64 samples of 1 to 128 characters"));
     }

@@ -105,23 +105,15 @@ fn graph_counts(graph: &GuiSourceGraph) -> BTreeMap<String, usize> {
 /// A complete vanilla GUI inventory is useful for linking but wasteful to repeat in every
 /// artifact. Large reports retain the workspace overlay, the selected scene, and every directly
 /// connected node while recording exact full-inventory counts.
-pub fn project_gui_graph_for_artifact(
-    graph: &GuiSourceGraph,
-    selected_source_ids: &[String],
-    full_graph_node_limit: usize,
-) -> GuiInspectionGraphArtifact {
+pub fn project_gui_graph_for_artifact(graph: &GuiSourceGraph, selected_source_ids: &[String], full_graph_node_limit: usize) -> GuiInspectionGraphArtifact {
     let selected_window = !selected_source_ids.is_empty();
     if !selected_window && graph.nodes.len() <= full_graph_node_limit {
         return GuiInspectionGraphArtifact { graph: graph.clone(), projection: None };
     }
     let mut retained_ids: HashSet<String> = selected_source_ids.iter().cloned().collect();
     if selected_window {
-        let selected_element_names: HashSet<&str> = graph
-            .elements
-            .iter()
-            .filter(|element| retained_ids.contains(&element.id))
-            .map(|element| element.name.as_str())
-            .collect();
+        let selected_element_names: HashSet<&str> =
+            graph.elements.iter().filter(|element| retained_ids.contains(&element.id)).map(|element| element.name.as_str()).collect();
         let mut retained_scripted_gui_names: HashSet<String> = graph
             .scripted_guis
             .iter()
@@ -176,10 +168,7 @@ pub fn project_gui_graph_for_artifact(
         }
     }
     for edge in &graph.edges {
-        if !retained_ids.contains(&edge.to)
-            || retained_edge_ids.contains(&edge.id)
-            || !["contains", "decision_category_entry"].contains(&edge.kind.as_str())
-        {
+        if !retained_ids.contains(&edge.to) || retained_edge_ids.contains(&edge.id) || !["contains", "decision_category_entry"].contains(&edge.kind.as_str()) {
             continue;
         }
         retained_edges.push(edge.clone());
@@ -197,28 +186,18 @@ pub fn project_gui_graph_for_artifact(
     retained_paths.extend(graph.sprites.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
     retained_paths.extend(graph.fonts.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
     retained_paths.extend(graph.scripted_guis.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
-    retained_paths
-        .extend(graph.animation_sources.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
-    retained_paths
-        .extend(graph.scripted_localisation.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
-    let keep = |id: &String, source_path: &str| {
-        retained_ids.contains(id) || (!selected_window && is_workspace_source(source_path))
-    };
+    retained_paths.extend(graph.animation_sources.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
+    retained_paths.extend(graph.scripted_localisation.iter().filter(|e| retained_ids.contains(&e.id)).map(|e| e.source_path.as_str()));
+    let keep = |id: &String, source_path: &str| retained_ids.contains(id) || (!selected_window && is_workspace_source(source_path));
     let diagnostics = if selected_window {
         graph
             .diagnostics
             .iter()
             .filter(|diagnostic| {
                 (diagnostic.code == "GUI_ANIMATION_SOURCE_MANIFEST_INVALID"
-                    && diagnostic
-                        .location
-                        .as_ref()
-                        .is_some_and(|location| location.path.starts_with("mod:hoi4_agent/animation_sources/")))
+                    && diagnostic.location.as_ref().is_some_and(|location| location.path.starts_with("mod:hoi4_agent/animation_sources/")))
                     || diagnostic.location.as_ref().is_some_and(|location| retained_paths.contains(location.path.as_str()))
-                    || diagnostic
-                        .related
-                        .as_ref()
-                        .is_some_and(|related| related.iter().any(|item| retained_paths.contains(item.path.as_str())))
+                    || diagnostic.related.as_ref().is_some_and(|related| related.iter().any(|item| retained_paths.contains(item.path.as_str())))
             })
             .cloned()
             .collect()
@@ -233,12 +212,7 @@ pub fn project_gui_graph_for_artifact(
         fonts: graph.fonts.iter().filter(|e| keep(&e.id, &e.source_path)).cloned().collect(),
         scripted_guis: graph.scripted_guis.iter().filter(|e| keep(&e.id, &e.source_path)).cloned().collect(),
         animation_sources: graph.animation_sources.iter().filter(|e| keep(&e.id, &e.source_path)).cloned().collect(),
-        scripted_localisation: graph
-            .scripted_localisation
-            .iter()
-            .filter(|e| keep(&e.id, &e.source_path))
-            .cloned()
-            .collect(),
+        scripted_localisation: graph.scripted_localisation.iter().filter(|e| keep(&e.id, &e.source_path)).cloned().collect(),
         localisation: graph
             .localisation
             .iter()
@@ -258,11 +232,7 @@ pub fn project_gui_graph_for_artifact(
 
 /// Keeps small reports directly readable and compresses very large source graphs
 /// deterministically (gzip level 1, as the TypeScript does).
-pub fn encode_gui_inspection_artifact(
-    name: &str,
-    json: &str,
-    compression_threshold: usize,
-) -> Result<EncodedGuiInspectionArtifact, GuiError> {
+pub fn encode_gui_inspection_artifact(name: &str, json: &str, compression_threshold: usize) -> Result<EncodedGuiInspectionArtifact, GuiError> {
     let uncompressed_bytes = json.len();
     if uncompressed_bytes <= compression_threshold {
         return Ok(EncodedGuiInspectionArtifact {
@@ -278,16 +248,9 @@ pub fn encode_gui_inspection_artifact(
         .write_all(json.as_bytes())
         .and_then(|()| encoder.try_finish())
         .map_err(|error| GuiError::new("GUI_ARTIFACT_ENCODING_FAILED", format!("The inspection could not be compressed: {error}")))?;
-    let content = encoder
-        .finish()
-        .map_err(|error| GuiError::new("GUI_ARTIFACT_ENCODING_FAILED", format!("The inspection could not be compressed: {error}")))?;
-    Ok(EncodedGuiInspectionArtifact {
-        name: format!("{name}.gz"),
-        mime_type: "application/gzip",
-        content,
-        compressed: true,
-        uncompressed_bytes,
-    })
+    let content =
+        encoder.finish().map_err(|error| GuiError::new("GUI_ARTIFACT_ENCODING_FAILED", format!("The inspection could not be compressed: {error}")))?;
+    Ok(EncodedGuiInspectionArtifact { name: format!("{name}.gz"), mime_type: "application/gzip", content, compressed: true, uncompressed_bytes })
 }
 
 #[cfg(test)]
@@ -297,14 +260,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn node(id: &str, kind: &str, path: &str) -> GuiSourceNode {
-        GuiSourceNode {
-            id: id.into(),
-            kind: kind.into(),
-            name: id.into(),
-            path: path.into(),
-            location: None,
-            metadata: BTreeMap::new(),
-        }
+        GuiSourceNode { id: id.into(), kind: kind.into(), name: id.into(), path: path.into(), location: None, metadata: BTreeMap::new() }
     }
 
     fn graph(nodes: Vec<GuiSourceNode>, edges: Vec<GuiSourceEdge>) -> GuiSourceGraph {
@@ -353,11 +309,7 @@ mod tests {
     #[test]
     fn a_large_graph_keeps_the_workspace_overlay_and_what_it_links_to() {
         let source = graph(
-            vec![
-                node("mine", "sprite", "mod:x.gfx"),
-                node("tex", "texture", "game:t.dds"),
-                node("vanilla", "sprite", "game:v.gfx"),
-            ],
+            vec![node("mine", "sprite", "mod:x.gfx"), node("tex", "texture", "game:t.dds"), node("vanilla", "sprite", "game:v.gfx")],
             vec![edge("e1", "uses_texture", "mine", "tex"), edge("e2", "uses_texture", "vanilla", "tex")],
         );
         let projected = project_gui_graph_for_artifact(&source, &[], 1);

@@ -102,8 +102,7 @@ fn check_path(path: &str) -> Result<(), GuiError> {
 
 /// Parse and validate a manifest document with the limits of the TypeScript schema.
 pub fn parse_animation_manifest(value: &Value) -> Result<GuiAnimationSourceManifestDocument, GuiError> {
-    let document: GuiAnimationSourceManifestDocument =
-        serde_json::from_value(value.clone()).map_err(|error| invalid(&error.to_string()))?;
+    let document: GuiAnimationSourceManifestDocument = serde_json::from_value(value.clone()).map_err(|error| invalid(&error.to_string()))?;
     let name_ok = |text: &str| !text.is_empty() && text.encode_utf16().count() <= 256;
     if document.schema_version != 1 || !document.project_owned {
         return Err(invalid("schemaVersion must be 1 and projectOwned must be true"));

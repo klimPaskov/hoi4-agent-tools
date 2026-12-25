@@ -103,15 +103,7 @@ fn scene_glyph_definitions(scene: &GuiScene) -> String {
                         outlines.insert(key, path);
                     }
                     GuiTextGlyph::Bitmap { key, data_uri, border_data_uri, width, height, .. } => {
-                        bitmaps.insert(
-                            key,
-                            BitmapGlyph {
-                                data_uri,
-                                border_data_uri: border_data_uri.as_deref(),
-                                width: *width,
-                                height: *height,
-                            },
-                        );
+                        bitmaps.insert(key, BitmapGlyph { data_uri, border_data_uri: border_data_uri.as_deref(), width: *width, height: *height });
                     }
                 }
             }
@@ -163,21 +155,14 @@ fn bitmap_tint_markup(id: &str, colour: &str, glyphs: &str, rect: &GuiRect) -> S
         None => ("ffffff", "ff"),
     };
     let opacity = finite(f64::from(u8::from_str_radix(alpha, 16).unwrap_or(255)) / 255.0);
-    let fill_opacity =
-        if opacity >= 1.0 { String::new() } else { format!(r#" fill-opacity="{}""#, js_number(opacity)) };
+    let fill_opacity = if opacity >= 1.0 { String::new() } else { format!(r#" fill-opacity="{}""#, js_number(opacity)) };
     let attributes = rect_attributes(rect);
     format!(
         r##"<defs><mask id="{id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" {attributes} style="mask-type:alpha"><g>{glyphs}</g></mask></defs><rect {attributes} fill="#{rgb}"{fill_opacity} mask="url(#{id})"/>"##
     )
 }
 
-fn actual_glyph_markup(
-    glyph_line: &GuiTextGlyphLine,
-    origin_x: f64,
-    baseline: f64,
-    horizontal_scale: f64,
-    layer: BitmapLayer,
-) -> String {
+fn actual_glyph_markup(glyph_line: &GuiTextGlyphLine, origin_x: f64, baseline: f64, horizontal_scale: f64, layer: BitmapLayer) -> String {
     match glyph_line.source {
         GlyphLineSource::FontkitPath => glyph_line
             .glyphs
@@ -205,11 +190,7 @@ fn actual_glyph_markup(
                     let native_pixel_grid = (horizontal_scale - 1.0).abs() < 0.000_001;
                     let px = origin_x + x * horizontal_scale;
                     let py = baseline + y - glyph_line.baseline;
-                    let (px, py) = if native_pixel_grid {
-                        (crate::jsfmt::js_round(px), crate::jsfmt::js_round(py))
-                    } else {
-                        (px, py)
-                    };
+                    let (px, py) = if native_pixel_grid { (crate::jsfmt::js_round(px), crate::jsfmt::js_round(py)) } else { (px, py) };
                     Some(format!(
                         r##"<use href="#{}" transform="translate({} {}) scale({} 1)" image-rendering="optimizeSpeed" style="image-rendering:pixelated"/>"##,
                         bitmap_definition_id(key, layer),
@@ -231,12 +212,7 @@ fn contained_rect(rect: &GuiRect, width: f64, height: f64) -> GuiRect {
         return *rect;
     }
     let scale = (rect.width / width).min(rect.height / height);
-    GuiRect {
-        x: rect.x + (rect.width - width * scale) / 2.0,
-        y: rect.y + (rect.height - height * scale) / 2.0,
-        width: width * scale,
-        height: height * scale,
-    }
+    GuiRect { x: rect.x + (rect.width - width * scale) / 2.0, y: rect.y + (rect.height - height * scale) / 2.0, width: width * scale, height: height * scale }
 }
 
 const MISSING_FILL: &str = r##"fill="#331f3f" stroke="#ff42d0" stroke-width="1""##;
@@ -285,9 +261,7 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
         let baseline = line_top
             + match glyph_line {
                 None => text.line_height * 0.8,
-                Some(glyph_line) if glyph_line.source == GlyphLineSource::DeterministicFallback => {
-                    text.line_height * 0.8
-                }
+                Some(glyph_line) if glyph_line.source == GlyphLineSource::DeterministicFallback => text.line_height * 0.8,
                 Some(glyph_line) => glyph_line.baseline,
             };
         let horizontal_scale = match glyph_line {
@@ -320,8 +294,7 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
             };
             inline_icon_markup.push_str(&drawn);
         }
-        let colour_runs: &[GuiTextColourRun] =
-            text.colour_runs.as_ref().and_then(|runs| runs.get(index)).map_or(&[], Vec::as_slice);
+        let colour_runs: &[GuiTextColourRun] = text.colour_runs.as_ref().and_then(|runs| runs.get(index)).map_or(&[], Vec::as_slice);
         let not_fallback = glyph_line.is_some_and(|line| line.source != GlyphLineSource::DeterministicFallback);
         if !colour_runs.is_empty() && not_fallback {
             let glyph_line = glyph_line.expect("checked above");
@@ -342,23 +315,13 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
                 if glyph_line.source == GlyphLineSource::BmfontAtlas {
                     let face_filter_id = format!("gui-font-face-{}", hash20(&key));
                     let border_filter_id = format!("gui-font-border-{}", hash20(&key));
-                    let run_rect = GuiRect {
-                        x: run_x - 0.25,
-                        y: line_top - text.line_height,
-                        width: run.width * horizontal_scale + 0.5,
-                        height: text.line_height * 3.0,
-                    };
-                    let border_glyphs =
-                        actual_glyph_markup(glyph_line, origin_x, baseline, horizontal_scale, BitmapLayer::Border);
+                    let run_rect =
+                        GuiRect { x: run_x - 0.25, y: line_top - text.line_height, width: run.width * horizontal_scale + 0.5, height: text.line_height * 3.0 };
+                    let border_glyphs = actual_glyph_markup(glyph_line, origin_x, baseline, horizontal_scale, BitmapLayer::Border);
                     let border = if border_glyphs.is_empty() {
                         String::new()
                     } else {
-                        bitmap_tint_markup(
-                            &border_filter_id,
-                            text.border_colour.as_deref().unwrap_or("#000000ff"),
-                            &border_glyphs,
-                            &run_rect,
-                        )
+                        bitmap_tint_markup(&border_filter_id, text.border_colour.as_deref().unwrap_or("#000000ff"), &border_glyphs, &run_rect)
                     };
                     rendered_runs.push(format!(
                         r##"<g clip-path="url(#{clip_id})" data-font-colour="{}">{border}{}</g>"##,
@@ -385,12 +348,7 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
         if !colour_runs.is_empty() {
             let mut runs = String::new();
             for run in colour_runs {
-                let mut options = TextOptions::new(
-                    origin_x + run.offset_x * horizontal_scale,
-                    baseline,
-                    text.font_size,
-                    &run.colour,
-                );
+                let mut options = TextOptions::new(origin_x + run.offset_x * horizontal_scale, baseline, text.font_size, &run.colour);
                 options.stroke = Some(text.border_colour.clone().unwrap_or_else(|| "#12151a".to_string()));
                 options.stroke_width = Some(0.6);
                 if run.width > 0.0 {
@@ -413,27 +371,18 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
         }
         if let Some(glyph_line) = glyph_line.filter(|line| line.source == GlyphLineSource::BmfontAtlas) {
             let glyphs = actual_glyph_markup(glyph_line, origin_x, baseline, horizontal_scale, BitmapLayer::Face);
-            let border_glyphs =
-                actual_glyph_markup(glyph_line, origin_x, baseline, horizontal_scale, BitmapLayer::Border);
+            let border_glyphs = actual_glyph_markup(glyph_line, origin_x, baseline, horizontal_scale, BitmapLayer::Border);
             if text.colour.is_none() && border_glyphs.is_empty() {
-                lines.push(format!(
-                    r#"<g data-font-sha256="{}">{glyphs}{inline_icon_markup}</g>"#,
-                    glyph_line.source_hash
-                ));
+                lines.push(format!(r#"<g data-font-sha256="{}">{glyphs}{inline_icon_markup}</g>"#, glyph_line.source_hash));
                 continue;
             }
             let colour = text.colour.as_deref().unwrap_or("#ffffffff");
-            let face_filter_id =
-                format!("gui-font-face-{}", hash20(&format!("{}:{}:{}", element.id, index, colour)));
+            let face_filter_id = format!("gui-font-face-{}", hash20(&format!("{}:{}:{}", element.id, index, colour)));
             let border_colour = text.border_colour.as_deref().unwrap_or("#000000ff");
-            let border_filter_id =
-                format!("gui-font-border-{}", hash20(&format!("{}:{}:{}", element.id, index, border_colour)));
+            let border_filter_id = format!("gui-font-border-{}", hash20(&format!("{}:{}:{}", element.id, index, border_colour)));
             let line_rect = GuiRect { x: origin_x, y: line_top, width, height: text.line_height };
-            let border = if border_glyphs.is_empty() {
-                String::new()
-            } else {
-                bitmap_tint_markup(&border_filter_id, border_colour, &border_glyphs, &line_rect)
-            };
+            let border =
+                if border_glyphs.is_empty() { String::new() } else { bitmap_tint_markup(&border_filter_id, border_colour, &border_glyphs, &line_rect) };
             lines.push(format!(
                 r#"<g data-font-sha256="{}" data-font-colour="{colour}">{border}{}{inline_icon_markup}</g>"#,
                 glyph_line.source_hash,
@@ -441,10 +390,8 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
             ));
             continue;
         }
-        let visible_line: String =
-            line.chars().map(|c| if ('\u{E000}'..='\u{F8FF}').contains(&c) { ' ' } else { c }).collect();
-        let mut options =
-            TextOptions::new(origin_x, baseline, text.font_size, text.colour.as_deref().unwrap_or("#f5f2e8"));
+        let visible_line: String = line.chars().map(|c| if ('\u{E000}'..='\u{F8FF}').contains(&c) { ' ' } else { c }).collect();
+        let mut options = TextOptions::new(origin_x, baseline, text.font_size, text.colour.as_deref().unwrap_or("#f5f2e8"));
         options.stroke = Some(text.border_colour.clone().unwrap_or_else(|| "#12151a".to_string()));
         options.stroke_width = Some(0.6);
         if width > 0.0 {
@@ -453,11 +400,8 @@ fn render_text(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
         lines.push(format!("<g>{}{inline_icon_markup}</g>", drawing.text.render(&visible_line, &options)));
     }
     let text_clip_id = format!("gui-text-clip-{}", hash20(&element.id));
-    let clip_definition = if text.fixed_size {
-        format!(r#"<defs><clipPath id="{text_clip_id}"><rect {}/></clipPath></defs>"#, rect_attributes(&rect))
-    } else {
-        String::new()
-    };
+    let clip_definition =
+        if text.fixed_size { format!(r#"<defs><clipPath id="{text_clip_id}"><rect {}/></clipPath></defs>"#, rect_attributes(&rect)) } else { String::new() };
     let clip = if text.fixed_size { format!(r##" clip-path="url(#{text_clip_id})""##) } else { String::new() };
     format!(
         r##"{clip_definition}<g data-source-id="{}" fill="#f5f2e8" stroke="#12151a" stroke-width="0.6" paint-order="stroke"{clip}>{}</g>"##,
@@ -473,12 +417,7 @@ fn render_sprite_image(sprite: &GuiTextureFrame, rect: &GuiRect, drawing: &mut D
     }
 }
 
-fn render_sprite_slice(
-    sprite: &GuiTextureFrame,
-    source: &GuiRect,
-    destination: &GuiRect,
-    drawing: &mut Drawing<'_>,
-) -> String {
+fn render_sprite_slice(sprite: &GuiTextureFrame, source: &GuiRect, destination: &GuiRect, drawing: &mut Drawing<'_>) -> String {
     let Some(data_uri) = sprite.data_uri.as_deref().filter(|_| sprite.supported) else { return String::new() };
     if source.width <= 0.0 || source.height <= 0.0 || destination.width <= 0.0 || destination.height <= 0.0 {
         return String::new();
@@ -510,14 +449,7 @@ fn render_tiled_sprite_slice(
     let tile_height = (source.height * element.scale).max(1.0);
     let id = format!(
         "gui-tile-{}",
-        hash20(&format!(
-            "{}:{}:{}:{}:{}",
-            element.id,
-            js_number(source.x),
-            js_number(source.y),
-            js_number(source.width),
-            js_number(source.height)
-        ))
+        hash20(&format!("{}:{}:{}:{}:{}", element.id, js_number(source.x), js_number(source.y), js_number(source.width), js_number(source.height)))
     );
     let whole = GuiRect { x: 0.0, y: 0.0, width: sprite.width, height: sprite.height };
     format!(
@@ -552,8 +484,7 @@ fn render_cornered_tile(element: &GuiSceneElement, drawing: &mut Drawing<'_>) ->
     let source_widths = [source_border_x, sprite.width - source_border_x * 2.0, source_border_x];
     let source_heights = [source_border_y, sprite.height - source_border_y * 2.0, source_border_y];
     let destination_widths = [destination_border_x, rect.width - destination_border_x * 2.0, destination_border_x];
-    let destination_heights =
-        [destination_border_y, rect.height - destination_border_y * 2.0, destination_border_y];
+    let destination_heights = [destination_border_y, rect.height - destination_border_y * 2.0, destination_border_y];
     let source_xs = [0.0, source_border_x, sprite.width - source_border_x];
     let source_ys = [0.0, source_border_y, sprite.height - source_border_y];
     let destination_xs = [rect.x, rect.x + destination_border_x, rect.x + rect.width - destination_border_x];
@@ -561,18 +492,9 @@ fn render_cornered_tile(element: &GuiSceneElement, drawing: &mut Drawing<'_>) ->
     let mut parts = String::new();
     for row in 0..3 {
         for column in 0..3 {
-            let source = GuiRect {
-                x: source_xs[column],
-                y: source_ys[row],
-                width: source_widths[column],
-                height: source_heights[row],
-            };
-            let destination = GuiRect {
-                x: destination_xs[column],
-                y: destination_ys[row],
-                width: destination_widths[column],
-                height: destination_heights[row],
-            };
+            let source = GuiRect { x: source_xs[column], y: source_ys[row], width: source_widths[column], height: source_heights[row] };
+            let destination =
+                GuiRect { x: destination_xs[column], y: destination_ys[row], width: destination_widths[column], height: destination_heights[row] };
             if row == 1 && column == 1 && element.sprite_tiling_center == Some(true) {
                 parts.push_str(&render_tiled_sprite_slice(element, sprite, &source, &destination, drawing));
             } else {
@@ -583,13 +505,7 @@ fn render_cornered_tile(element: &GuiSceneElement, drawing: &mut Drawing<'_>) ->
     parts
 }
 
-fn progress_layer(
-    texture: Option<&GuiTextureFrame>,
-    region: &GuiRect,
-    colour: Option<&str>,
-    rect: &GuiRect,
-    drawing: &mut Drawing<'_>,
-) -> String {
+fn progress_layer(texture: Option<&GuiTextureFrame>, region: &GuiRect, colour: Option<&str>, rect: &GuiRect, drawing: &mut Drawing<'_>) -> String {
     if region.width <= 0.0 || region.height <= 0.0 {
         return String::new();
     }
@@ -629,23 +545,14 @@ fn render_progressbar(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> S
     let secondary = element.secondary_sprite.as_ref();
     let second_colour = element.progress_colours.as_ref().map(|c| c.second.as_str());
     let first_colour = element.progress_colours.as_ref().map(|c| c.first.as_str());
-    let content = format!(
-        "{}{}",
-        progress_layer(secondary, &remainder, second_colour, &rect, drawing),
-        progress_layer(sprite, &filled, first_colour, &rect, drawing)
-    );
+    let content =
+        format!("{}{}", progress_layer(secondary, &remainder, second_colour, &rect, drawing), progress_layer(sprite, &filled, first_colour, &rect, drawing));
     let Some(filtering) = element.progress_shader.as_ref().and_then(|shader| shader.texture_filtering) else {
         return content;
     };
-    let shrinking = [sprite, secondary]
-        .into_iter()
-        .flatten()
-        .any(|texture| rect.width < texture.width || rect.height < texture.height);
+    let shrinking = [sprite, secondary].into_iter().flatten().any(|texture| rect.width < texture.width || rect.height < texture.height);
     let mode = if shrinking { filtering.minification } else { filtering.magnification };
-    format!(
-        r#"<g image-rendering="{}">{content}</g>"#,
-        if mode == TextureFilter::Nearest { "optimizeSpeed" } else { "optimizeQuality" }
-    )
+    format!(r#"<g image-rendering="{}">{content}</g>"#, if mode == TextureFilter::Nearest { "optimizeSpeed" } else { "optimizeQuality" })
 }
 
 fn render_masked_shield(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
@@ -658,15 +565,8 @@ fn render_masked_shield(element: &GuiSceneElement, drawing: &mut Drawing<'_>) ->
     };
     let id = format!("gui-mask-{}", hash20(&element.id));
     let mask_markup = drawing.textures.use_texture(mask.data_uri.as_deref().unwrap_or_default(), &rect, "");
-    let sprite_markup = drawing.textures.use_texture(
-        sprite.data_uri.as_deref().unwrap_or_default(),
-        &rect,
-        &format!(r##" mask="url(#{id})""##),
-    );
-    format!(
-        r#"<defs><mask id="{id}" maskUnits="userSpaceOnUse" style="mask-type:alpha" {}>{mask_markup}</mask></defs>{sprite_markup}"#,
-        rect_attributes(&rect),
-    )
+    let sprite_markup = drawing.textures.use_texture(sprite.data_uri.as_deref().unwrap_or_default(), &rect, &format!(r##" mask="url(#{id})""##));
+    format!(r#"<defs><mask id="{id}" maskUnits="userSpaceOnUse" style="mask-type:alpha" {}>{mask_markup}</mask></defs>{sprite_markup}"#, rect_attributes(&rect),)
 }
 
 fn render_element_sprite(element: &GuiSceneElement, drawing: &mut Drawing<'_>) -> String {
@@ -700,11 +600,7 @@ fn render_base_element(element: &GuiSceneElement, clip_id: Option<&str>, drawing
                 let id = format!("gui-shader-{}", hash20(&element.id));
                 let matrix: Vec<String> = shader.colour_matrix.iter().map(|c| fixed9(*c)).collect();
                 let shrinking = rect.width < sprite.width || rect.height < sprite.height;
-                let sampling = if shrinking {
-                    shader.texture_filtering.minification
-                } else {
-                    shader.texture_filtering.magnification
-                };
+                let sampling = if shrinking { shader.texture_filtering.minification } else { shader.texture_filtering.magnification };
                 content.push_str(&format!(
                     r##"<defs><filter id="{id}" filterUnits="userSpaceOnUse" {} color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="{}"/></filter></defs><g filter="url(#{id})" image-rendering="{}">{sprite_markup}</g>"##,
                     rect_attributes(&rect),
@@ -747,15 +643,8 @@ fn render_overlay(element: &GuiSceneElement, variant: GuiRenderVariant, text: &m
     match variant {
         GuiRenderVariant::ClickRegions => {
             if element.enablement == Some(GuiEnablement::Unresolved) {
-                let reason = element
-                    .enablement_reason
-                    .as_deref()
-                    .or(element.visibility_status_reason.as_deref())
-                    .unwrap_or(&element.name);
-                let label = text.render(
-                    &format!("{} (?)", element.name),
-                    &TextOptions::new(rect.x + 3.0, rect.y + 13.0, 11.0, "#ffb84d"),
-                );
+                let reason = element.enablement_reason.as_deref().or(element.visibility_status_reason.as_deref()).unwrap_or(&element.name);
+                let label = text.render(&format!("{} (?)", element.name), &TextOptions::new(rect.x + 3.0, rect.y + 13.0, 11.0, "#ffb84d"));
                 return format!(
                     r##"<g><rect {} fill="#ffb84d" fill-opacity="0.12" stroke="#ffb84d" stroke-width="2" stroke-dasharray="5 3"/><title>{}</title>{label}</g>"##,
                     rect_attributes(&rect),
@@ -766,10 +655,7 @@ fn render_overlay(element: &GuiSceneElement, variant: GuiRenderVariant, text: &m
                 return String::new();
             }
             let label = text.render(&element.name, &TextOptions::new(rect.x + 3.0, rect.y + 13.0, 11.0, "#00d4ff"));
-            format!(
-                r##"<g><rect {} fill="#00d4ff" fill-opacity="0.2" stroke="#00d4ff" stroke-width="2"/>{label}</g>"##,
-                rect_attributes(&rect)
-            )
+            format!(r##"<g><rect {} fill="#00d4ff" fill-opacity="0.2" stroke="#00d4ff" stroke-width="2"/>{label}</g>"##, rect_attributes(&rect))
         }
         GuiRenderVariant::SourceMap => {
             let colour = colour_for(&element.source_path);
@@ -837,8 +723,7 @@ pub fn view_for(scene: &GuiScene, variant: GuiRenderVariant) -> View {
 
 pub fn overlay_to_svg(scene: &GuiScene, variant: GuiRenderVariant, factory: &dyn ToolTextFactory) -> String {
     let mut text = factory.start();
-    let overlays: String =
-        scene.elements.iter().map(|element| render_overlay(element, variant, text.as_mut())).collect();
+    let overlays: String = scene.elements.iter().map(|element| render_overlay(element, variant, text.as_mut())).collect();
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs>{}</defs>{overlays}</svg>"#,
         text.definitions(),
@@ -856,24 +741,14 @@ fn backdrop(scene: &GuiScene, view_box: &GuiRect) -> String {
     }
 }
 
-pub fn scene_to_svg(
-    scene: &GuiScene,
-    variant: GuiRenderVariant,
-    factory: &dyn ToolTextFactory,
-) -> Result<String, GuiError> {
+pub fn scene_to_svg(scene: &GuiScene, variant: GuiRenderVariant, factory: &dyn ToolTextFactory) -> Result<String, GuiError> {
     let view = view_for(scene, variant);
-    assert_render_dimensions(
-        view.width,
-        view.height,
-        &format!("GUI {} SVG", variant.as_str()),
-        RenderDimensionLimits::default(),
-    )?;
+    assert_render_dimensions(view.width, view.height, &format!("GUI {} SVG", variant.as_str()), RenderDimensionLimits::default())?;
     let mut text = factory.start();
     let mut clip_definitions = String::new();
     for (index, element) in scene.elements.iter().enumerate() {
         if let Some(clip) = &element.clip_rect {
-            clip_definitions
-                .push_str(&format!(r#"<clipPath id="clip-{index}"><rect {}/></clipPath>"#, rect_attributes(clip)));
+            clip_definitions.push_str(&format!(r#"<clipPath id="clip-{index}"><rect {}/></clipPath>"#, rect_attributes(clip)));
         }
     }
     let mut drawing = Drawing { text: text.as_mut(), textures: TextureDefinitions::default() };
@@ -905,12 +780,7 @@ pub fn scene_to_svg(
 
 pub fn hierarchy_to_svg(scene: &GuiScene, factory: &dyn ToolTextFactory) -> Result<String, GuiError> {
     let mut rows: Vec<&GuiSceneElement> = scene.elements.iter().collect();
-    rows.sort_by(|left, right| {
-        left.depth
-            .cmp(&right.depth)
-            .then(left.z_index.cmp(&right.z_index))
-            .then_with(|| compare_code_units(&left.id, &right.id))
-    });
+    rows.sort_by(|left, right| left.depth.cmp(&right.depth).then(left.z_index.cmp(&right.z_index)).then_with(|| compare_code_units(&left.id, &right.id)));
     let width = 900i64;
     let row_height = 24i64;
     let height = 64i64.max(rows.len() as i64 * row_height + 44);
@@ -929,19 +799,11 @@ pub fn hierarchy_to_svg(scene: &GuiScene, factory: &dyn ToolTextFactory) -> Resu
         let name = format!("{} ", element.name);
         let name_text = text.render(&name, &TextOptions::new((x + 10) as f64, (y - 4) as f64, 12.0, "#edf3f8"));
         let detail_x = (x + 10) as f64 + text.measure(&name, 12.0);
-        let detail_text = text.render(
-            &format!("{} \u{b7} z{}", element.element_type, element.z_index),
-            &TextOptions::new(detail_x, (y - 4) as f64, 12.0, "#8291a2"),
-        );
-        content.push_str(&format!(
-            r#"{parent_line}<circle cx="{x}" cy="{}" r="4" fill="{colour}"/>{name_text}{detail_text}"#,
-            y - 8
-        ));
+        let detail_text =
+            text.render(&format!("{} \u{b7} z{}", element.element_type, element.z_index), &TextOptions::new(detail_x, (y - 4) as f64, 12.0, "#8291a2"));
+        content.push_str(&format!(r#"{parent_line}<circle cx="{x}" cy="{}" r="4" fill="{colour}"/>{name_text}{detail_text}"#, y - 8));
     }
-    let heading = text.render(
-        &format!("{} \u{b7} HIERARCHY", scene.window_name),
-        &TextOptions::new(16.0, 20.0, 12.0, "#f1c75b"),
-    );
+    let heading = text.render(&format!("{} \u{b7} HIERARCHY", scene.window_name), &TextOptions::new(16.0, 20.0, 12.0, "#f1c75b"));
     Ok(format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><defs>{}</defs><rect width="100%" height="100%" fill="#111820"/>{heading}{content}</svg>"##,
         text.definitions()
@@ -1009,9 +871,7 @@ pub fn scene_layout_evidence(scene: &GuiScene) -> Value {
                 if let Some(sprite) = &element.secondary_sprite {
                     map.insert("secondarySprite".into(), sprite_summary(sprite));
                 }
-                if let (Some(text), Some(text_map)) =
-                    (&element.text, map.get_mut("text").and_then(Value::as_object_mut))
-                {
+                if let (Some(text), Some(text_map)) = (&element.text, map.get_mut("text").and_then(Value::as_object_mut)) {
                     let lines: Vec<Value> = text
                         .glyph_lines
                         .iter()
@@ -1053,11 +913,7 @@ pub fn gallery_dimensions(items: &[GalleryItem]) -> (i64, i64) {
     (columns * cell_width, 46 + rows * cell_height)
 }
 
-pub fn render_gallery_svg(
-    title: &str,
-    items: &[GalleryItem],
-    factory: &dyn ToolTextFactory,
-) -> Result<String, GuiError> {
+pub fn render_gallery_svg(title: &str, items: &[GalleryItem], factory: &dyn ToolTextFactory) -> Result<String, GuiError> {
     let cell_width = 420i64;
     let cell_height = 280i64;
     let (width, height) = gallery_dimensions(items);

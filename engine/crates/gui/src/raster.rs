@@ -39,12 +39,7 @@ impl Raster {
         let tree = usvg::Tree::from_data(svg.as_bytes(), &options)
             .map_err(|error| GuiError::new("RENDER_SVG_INVALID", format!("The GUI SVG could not be parsed: {error}")))?;
         let size = tree.size().to_int_size();
-        assert_render_dimensions(
-            i64::from(size.width()),
-            i64::from(size.height()),
-            "GUI SVG rasterization",
-            RenderDimensionLimits::default(),
-        )?;
+        assert_render_dimensions(i64::from(size.width()), i64::from(size.height()), "GUI SVG rasterization", RenderDimensionLimits::default())?;
         let mut pixmap = tiny_skia::Pixmap::new(size.width(), size.height())
             .ok_or_else(|| GuiError::new("RENDER_DIMENSIONS_BLOCKED", "The GUI SVG has no drawable area"))?;
         resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
@@ -65,20 +60,13 @@ impl Raster {
     pub fn from_png(bytes: &[u8], label: &str) -> Result<Raster, GuiError> {
         let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
         decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-        let mut reader = decoder
-            .read_info()
-            .map_err(|error| GuiError::new("RENDER_PNG_INVALID", format!("{label} could not be read: {error}")))?;
+        let mut reader = decoder.read_info().map_err(|error| GuiError::new("RENDER_PNG_INVALID", format!("{label} could not be read: {error}")))?;
         let (width, height) = (reader.info().width, reader.info().height);
         if i64::from(width) * i64::from(height) > RENDER_MAX_PIXELS {
-            return Err(GuiError::new(
-                "RENDER_PIXELS_BLOCKED",
-                format!("{label} exceeds the fixed per-artifact pixel ceiling"),
-            ));
+            return Err(GuiError::new("RENDER_PIXELS_BLOCKED", format!("{label} exceeds the fixed per-artifact pixel ceiling")));
         }
         let mut buffer = vec![0u8; reader.output_buffer_size().unwrap_or(0)];
-        let info = reader
-            .next_frame(&mut buffer)
-            .map_err(|error| GuiError::new("RENDER_PNG_INVALID", format!("{label} could not be decoded: {error}")))?;
+        let info = reader.next_frame(&mut buffer).map_err(|error| GuiError::new("RENDER_PNG_INVALID", format!("{label} could not be decoded: {error}")))?;
         buffer.truncate(info.buffer_size());
         let rgba = match info.color_type {
             png::ColorType::Rgba => buffer,
@@ -172,7 +160,8 @@ pub fn encode_png(raster: &Raster) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    const SQUARE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3" viewBox="0 0 4 3"><rect width="2" height="3" fill="#ff0000"/></svg>"##;
+    const SQUARE: &str =
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3" viewBox="0 0 4 3"><rect width="2" height="3" fill="#ff0000"/></svg>"##;
 
     #[test]
     fn rasterises_a_rectangle_and_round_trips_through_png() {

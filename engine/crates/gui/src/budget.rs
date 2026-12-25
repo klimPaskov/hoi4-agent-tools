@@ -35,36 +35,21 @@ fn details(entries: Vec<(&str, Value)>) -> Map<String, Value> {
 }
 
 /// A deterministic violation without allocating: `Err` carries the code, message and details.
-pub fn render_dimension_violation(
-    width: i64,
-    height: i64,
-    label: &str,
-    limits: RenderDimensionLimits,
-) -> Option<GuiError> {
+pub fn render_dimension_violation(width: i64, height: i64, label: &str, limits: RenderDimensionLimits) -> Option<GuiError> {
     let maximum_dimension = RENDER_MAX_DIMENSION.min(limits.maximum_dimension.unwrap_or(RENDER_MAX_DIMENSION));
     let maximum_pixels = RENDER_MAX_PIXELS.min(limits.maximum_pixels.unwrap_or(RENDER_MAX_PIXELS));
     if width <= 0 || height <= 0 {
         return Some(GuiError::with_details(
             "RENDER_DIMENSIONS_BLOCKED",
             format!("{label} dimensions must be positive safe integers"),
-            details(vec![
-                ("label", json!(label)),
-                ("width", json!(width)),
-                ("height", json!(height)),
-                ("maximumDimension", json!(maximum_dimension)),
-            ]),
+            details(vec![("label", json!(label)), ("width", json!(width)), ("height", json!(height)), ("maximumDimension", json!(maximum_dimension))]),
         ));
     }
     if width > maximum_dimension || height > maximum_dimension {
         return Some(GuiError::with_details(
             "RENDER_DIMENSIONS_BLOCKED",
             format!("{label} dimensions {width}x{height} exceed the fixed dimension ceiling"),
-            details(vec![
-                ("label", json!(label)),
-                ("width", json!(width)),
-                ("height", json!(height)),
-                ("maximumDimension", json!(maximum_dimension)),
-            ]),
+            details(vec![("label", json!(label)), ("width", json!(width)), ("height", json!(height)), ("maximumDimension", json!(maximum_dimension))]),
         ));
     }
     if maximum_pixels <= 0 || height > maximum_pixels / width {
@@ -85,12 +70,7 @@ pub fn render_dimension_violation(
 }
 
 /// Validate dimensions before any pixel allocation.
-pub fn assert_render_dimensions(
-    width: i64,
-    height: i64,
-    label: &str,
-    limits: RenderDimensionLimits,
-) -> Result<RenderDimensions, GuiError> {
+pub fn assert_render_dimensions(width: i64, height: i64, label: &str, limits: RenderDimensionLimits) -> Result<RenderDimensions, GuiError> {
     match render_dimension_violation(width, height, label, limits) {
         Some(error) => Err(error),
         None => Ok(RenderDimensions { width, height, pixels: width * height }),
@@ -149,13 +129,7 @@ impl RenderBudget {
         Ok(())
     }
 
-    pub fn reserve(
-        &mut self,
-        width: i64,
-        height: i64,
-        label: &str,
-        limits: RenderDimensionLimits,
-    ) -> Result<RenderDimensions, GuiError> {
+    pub fn reserve(&mut self, width: i64, height: i64, label: &str, limits: RenderDimensionLimits) -> Result<RenderDimensions, GuiError> {
         let dimensions = assert_render_dimensions(width, height, label, limits)?;
         if dimensions.pixels > RENDER_MAX_AGGREGATE_PIXELS - self.reserved_pixels {
             let next = self.reserved_pixels + dimensions.pixels;

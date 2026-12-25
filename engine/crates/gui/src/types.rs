@@ -609,8 +609,7 @@ pub struct GuiValidationResult {
     pub checks: Vec<GuiCheck>,
 }
 
-pub const FIDELITY_CATEGORIES: [&str; 6] =
-    ["modelled", "approximated", "ignored", "missing", "unsupported", "unresolved"];
+pub const FIDELITY_CATEGORIES: [&str; 6] = ["modelled", "approximated", "ignored", "missing", "unsupported", "unresolved"];
 
 pub fn empty_fidelity_report() -> FidelityReport {
     FidelityReport::default()

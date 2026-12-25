@@ -4,10 +4,10 @@
 use std::fs;
 use std::path::PathBuf;
 
+use hoi4_gui::budget::RenderBudget;
 use hoi4_gui::raster::Raster;
 use hoi4_gui::svg::{scene_layout_evidence, scene_to_svg};
 use hoi4_gui::tooltext::{TextOptions, ToolTextFactory, ToolTextRenderer};
-use hoi4_gui::budget::RenderBudget;
 use hoi4_gui::{GuiRenderVariant, GuiScene, render_gui_scene};
 
 /// The fixture draws no tool-font text, so any call to the text renderer is a defect.
@@ -77,11 +77,9 @@ fn the_scene_survives_a_round_trip_through_the_wire_type() {
 #[test]
 fn every_variant_svg_equals_node() {
     let scene = scene("scene.json");
-    for (variant, name) in [
-        (GuiRenderVariant::Full, "scene.full.svg"),
-        (GuiRenderVariant::Cropped, "scene.cropped.svg"),
-        (GuiRenderVariant::SourceMap, "scene.source-map.svg"),
-    ] {
+    for (variant, name) in
+        [(GuiRenderVariant::Full, "scene.full.svg"), (GuiRenderVariant::Cropped, "scene.cropped.svg"), (GuiRenderVariant::SourceMap, "scene.source-map.svg")]
+    {
         let rust = scene_to_svg(&scene, variant, &NoText).unwrap();
         let node = text(name);
         assert!(rust == node, "{name} differs at byte {}", first_difference(&rust, &node));

@@ -18,13 +18,8 @@ use crate::svg::{hierarchy_to_svg, overlay_to_svg, scene_layout_evidence, scene_
 use crate::tooltext::ToolTextFactory;
 use crate::types::*;
 
-pub const DEFAULT_VARIANTS: [GuiRenderVariant; 5] = [
-    GuiRenderVariant::Full,
-    GuiRenderVariant::Cropped,
-    GuiRenderVariant::Annotated,
-    GuiRenderVariant::ClickRegions,
-    GuiRenderVariant::SourceMap,
-];
+pub const DEFAULT_VARIANTS: [GuiRenderVariant; 5] =
+    [GuiRenderVariant::Full, GuiRenderVariant::Cropped, GuiRenderVariant::Annotated, GuiRenderVariant::ClickRegions, GuiRenderVariant::SourceMap];
 
 fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), GuiError> {
     match cancel {
@@ -46,11 +41,7 @@ pub fn render_gui_scene(
         let mut details = serde_json::Map::new();
         details.insert("elements".into(), json!(scene.elements.len()));
         details.insert("maximumElements".into(), json!(GUI_SCENE_MAX_ELEMENTS));
-        return Err(GuiError::with_details(
-            "GUI_RENDER_ELEMENT_BUDGET_BLOCKED",
-            "GUI scene exceeds the fixed render element ceiling",
-            details,
-        ));
+        return Err(GuiError::with_details("GUI_RENDER_ELEMENT_BUDGET_BLOCKED", "GUI scene exceeds the fixed render element ceiling", details));
     }
     struct Prepared {
         variant: GuiRenderVariant,
@@ -93,10 +84,7 @@ pub fn render_gui_scene(
         }
         Some(full) => {
             assert_render_dimensions(full.view.width, full.view.height, "GUI full Sharp raster", RenderDimensionLimits::default())?;
-            budget.reserve_raster_operation(
-                &format!("gui-variant:{}", sha256_hex(full.svg.as_bytes())),
-                "GUI full SVG rasterization",
-            )?;
+            budget.reserve_raster_operation(&format!("gui-variant:{}", sha256_hex(full.svg.as_bytes())), "GUI full SVG rasterization")?;
             let base = Raster::from_svg(&full.svg)?;
             // Derived variants are rasterised one at a time, as in the TypeScript.
             for item in &prepared {
@@ -116,12 +104,7 @@ pub fn render_gui_scene(
                     &format!("GUI {} derived rasterization", item.variant.as_str()),
                 )?;
                 let derived = if item.variant == GuiRenderVariant::Cropped {
-                    base.extract(
-                        item.view.view_box.x as u32,
-                        item.view.view_box.y as u32,
-                        item.view.width as u32,
-                        item.view.height as u32,
-                    )
+                    base.extract(item.view.view_box.x as u32, item.view.view_box.y as u32, item.view.width as u32, item.view.height as u32)
                 } else {
                     let overlay = Raster::from_svg(&overlay_to_svg(scene, item.variant, text))?;
                     base.composite_over(&overlay)
@@ -155,20 +138,11 @@ pub fn render_gui_scene(
 }
 
 /// The PNG diff of two renders (`comparePngImages` with the GUI threshold of 8).
-pub fn compare_gui_images(
-    left_png: &[u8],
-    right_png: &[u8],
-    budget: &mut RenderBudget,
-) -> Result<GuiComparisonResult, GuiError> {
+pub fn compare_gui_images(left_png: &[u8], right_png: &[u8], budget: &mut RenderBudget) -> Result<GuiComparisonResult, GuiError> {
     compare_png_images(left_png, right_png, 8, budget)
 }
 
-pub fn compare_png_images(
-    left_png: &[u8],
-    right_png: &[u8],
-    threshold: i32,
-    budget: &mut RenderBudget,
-) -> Result<GuiComparisonResult, GuiError> {
+pub fn compare_png_images(left_png: &[u8], right_png: &[u8], threshold: i32, budget: &mut RenderBudget) -> Result<GuiComparisonResult, GuiError> {
     let left = Raster::from_png(left_png, "left comparison PNG")?;
     let right = Raster::from_png(right_png, "right comparison PNG")?;
     let (left_width, left_height) = (i64::from(left.width()), i64::from(left.height()));
@@ -186,10 +160,7 @@ pub fn compare_png_images(
     let mut changed_pixels: u64 = 0;
     for pixel in 0..(width * height) as usize {
         let offset = pixel * 4;
-        let delta = (0..4)
-            .map(|channel| (i32::from(left_plane[offset + channel]) - i32::from(right_plane[offset + channel])).abs())
-            .max()
-            .unwrap_or(0);
+        let delta = (0..4).map(|channel| (i32::from(left_plane[offset + channel]) - i32::from(right_plane[offset + channel])).abs()).max().unwrap_or(0);
         if delta > threshold {
             changed_pixels += 1;
             output[offset..offset + 4].copy_from_slice(&[255, 58, 94, 255]);
