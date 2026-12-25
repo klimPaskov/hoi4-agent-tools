@@ -5,7 +5,6 @@
 //! The server validates the arguments of a call before an operation runs, so this validation is
 //! used for what the operations read themselves: scenario suites stored in the workspace.
 
-use serde::Deserialize;
 use serde_json::{Map, Value};
 
 pub type Checked<T> = Result<T, String>;
@@ -514,11 +513,4 @@ pub fn validate_suite(value: &Value) -> Checked<Vec<String>> {
         ids.push(id);
     }
     Ok(ids)
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RequiredCase {
-    pub suite: String,
-    pub case_id: String,
 }

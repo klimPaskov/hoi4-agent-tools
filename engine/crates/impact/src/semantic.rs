@@ -35,7 +35,6 @@ pub struct DynamicReference {
 pub struct Semantic {
     pub references: Vec<Ref>,
     pub unresolved: Vec<DynamicReference>,
-    pub scanned_files: usize,
     pub complete: bool,
 }
 
@@ -364,7 +363,6 @@ pub fn scan_semantic_references(snapshot: &Snapshot, max_references: usize, incl
         .collect();
     let mut references: Vec<Ref> = Vec::new();
     let mut unresolved: Vec<DynamicReference> = Vec::new();
-    let scanned_files = work.len();
     for file in found {
         for entry in file.unresolved {
             if unresolved.len() < max_references {
@@ -389,5 +387,5 @@ pub fn scan_semantic_references(snapshot: &Snapshot, max_references: usize, incl
             .then_with(|| compare_code_units(&left.kind, &right.kind));
         if order == Ordering::Equal { Ordering::Equal } else { order }
     });
-    Semantic { references, unresolved, scanned_files, complete }
+    Semantic { references, unresolved, complete }
 }

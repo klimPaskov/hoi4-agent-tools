@@ -579,7 +579,8 @@ impl FileCache {
 }
 
 static FILES: LazyLock<Mutex<FileCache>> = LazyLock::new(|| Mutex::new(FileCache::default()));
-static INDEXES: LazyLock<Mutex<Vec<(String, Arc<RankingIndex>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+type KeptIndexes = Vec<(String, Arc<RankingIndex>)>;
+static INDEXES: LazyLock<Mutex<KeptIndexes>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 #[derive(Clone, Copy, Default)]
 struct Coverage {
@@ -1065,10 +1066,7 @@ pub fn reference_context(request: &ToolRequest) -> ToolOutcome {
     let surface = arg_str(args, "surface").unwrap_or("general");
     let limit = arg_u64(args, "limit", 16) as usize;
     let inventory = inventory(&target, None)?;
-    let ranking = match arg_str(args, "question") {
-        None => None,
-        Some(question) => Some(rank(&inventory.sections, question, &game_text_of(&target))),
-    };
+    let ranking = arg_str(args, "question").map(|question| rank(&inventory.sections, question, &game_text_of(&target)));
     let ranked: &[Ranked] = ranking.as_ref().map_or(&[], |ranking| &ranking.ranked);
     let mut required: Vec<(String, Arc<IndexedSection>)> = Vec::new();
     let mut missing: Vec<String> = Vec::new();
@@ -1194,7 +1192,7 @@ mod tests {
     #[test]
     fn sections_follow_headings_and_one_line_rows() {
         let root = SourceRoot { kind: Source::Wiki, root: PathBuf::from("/w"), authority: "HOI4 wiki (kit)", authority_root: PathBuf::from("/w") };
-        let content = "intro\n# Effects\n| `add_xp` | a | b | c | gives xp points |\n| --- | --- |\n## Triggers\ntext\n";
+        let content = "intro\n# Effects\n| name | a | b | c | text |\n| --- | --- |\n| `add_xp` | a | b | c | gives xp points |\n## Triggers\ntext\n";
         let sections = sectionize(&root, Path::new("/w"), Path::new("/w/Effects_page.md"), content, "rev");
         let headings: Vec<&str> = sections.iter().map(|section| section.heading.as_str()).collect();
         assert_eq!(headings, vec!["Effects page", "Effects", "Triggers", "add_xp"]);

@@ -65,7 +65,10 @@ fn selector_key(kind: SymbolKind, id: &str) -> String {
 }
 
 /// The shape check of `impactScenarioSuiteReferenceSchema`: the cases' ids, selectors and files.
-fn read_suite(value: &Value) -> Result<(String, Vec<(String, Vec<(SymbolKind, String)>, Vec<String>)>), String> {
+/// A case of a suite: its id, its source selectors and its source files.
+type SuiteCase = (String, Vec<(SymbolKind, String)>, Vec<String>);
+
+fn read_suite(value: &Value) -> Result<(String, Vec<SuiteCase>), String> {
     let object = value.as_object().ok_or("Suite must be a JSON object")?;
     if object.get("schemaVersion").and_then(Value::as_str) != Some("1.0") {
         return Err("schemaVersion must be 1.0".into());

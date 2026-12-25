@@ -106,7 +106,7 @@ fn impact_inspect_reports_callers_of_a_symbol_and_refuses_an_unknown_one() {
     )
     .unwrap_err();
     assert_eq!(missing["code"], "IMPACT_SYMBOL_NOT_FOUND");
-    assert!(missing["nearestNames"].to_string().contains("fx_gain"));
+    assert!(missing["symbols"][0]["suggestions"].to_string().contains("fx_gain"));
 }
 
 #[test]
@@ -169,8 +169,8 @@ fn scenario_test_pages_a_suite_through_a_signed_continuation() {
     assert_eq!(second["code"], "SCENARIO_SUITE_PASSED");
     assert_eq!(second["data"]["start"], 2);
     let mut tampered = token.clone();
-    tampered.pop();
-    tampered.push('0');
+    let last = tampered.pop().unwrap();
+    tampered.push(if last == '0' { '1' } else { '0' });
     let refused =
         call(&registry, &fixture, "tool.scenario_test", json!({ "suite": suite, "maxCases": 2, "continuation": tampered, "refresh": false })).unwrap_err();
     assert!(refused["code"] == "SCENARIO_CONTINUATION_INVALID" || refused["code"] == "SCENARIO_CONTINUATION_STALE");

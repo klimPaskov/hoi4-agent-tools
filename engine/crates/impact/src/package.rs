@@ -336,7 +336,7 @@ pub(crate) fn check_in(workspace: &ToolWorkspace, snapshot: &Snapshot, manifest_
             let text = String::from_utf8_lossy(&bytes);
             let parsed: Value = serde_json::from_str(&text).map_err(|_| ReadFailure::Code("PACKAGE_SUITE_INVALID".into()))?;
             let ids = validate_suite(&parsed).map_err(|_| ReadFailure::Code("PACKAGE_SUITE_INVALID".into()))?;
-            let found = ids.iter().any(|case| case == &required.case_id);
+            let found = ids.contains(&required.case_id);
             Ok((bytes, found))
         });
         match outcome {

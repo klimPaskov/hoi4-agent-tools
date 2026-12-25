@@ -496,7 +496,7 @@ pub fn build_index(files: &[ScannedFile], keep_metadata: &dyn Fn(SymbolKind, &st
     let definition_kinds: HashSet<usize> = definitions.clone();
     let mut index = Index { complete: true, ..Index::default() };
     let file_number = |position: usize| position as u32;
-    let mut record_skipped = |index: &mut Index, file_position: usize, extra_kinds: &HashSet<usize>| {
+    let record_skipped = |index: &mut Index, file_position: usize, extra_kinds: &HashSet<usize>| {
         let file = &files[file_position];
         if file.shadowed_by.is_some() || index.skipped_paths.contains(&file_number(file_position)) {
             return;
@@ -518,7 +518,7 @@ pub fn build_index(files: &[ScannedFile], keep_metadata: &dyn Fn(SymbolKind, &st
     answers.resize_with(order.len(), || None);
     let mut pending: Vec<Pending<'_>> = Vec::new();
     let mut pending_bytes = 0usize;
-    let mut flush = |pending: &mut Vec<Pending<'_>>, answers: &mut Vec<Option<FullAnswer>>| -> Outcome<()> {
+    let flush = |pending: &mut Vec<Pending<'_>>, answers: &mut Vec<Option<FullAnswer>>| -> Outcome<()> {
         if pending.is_empty() {
             return Ok(());
         }

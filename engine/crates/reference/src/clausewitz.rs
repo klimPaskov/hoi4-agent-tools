@@ -339,8 +339,10 @@ impl Parser<'_> {
     }
 
     fn parse_block(&mut self, open: Option<Token>, depth: usize) -> Block {
-        if open.is_some() && depth > MAX_NESTING {
-            return self.parse_over_limit(open.expect("checked"));
+        if let Some(open) = open
+            && depth > MAX_NESTING
+        {
+            return self.parse_over_limit(open);
         }
         let mut entries = Vec::new();
         let mut close: Option<Token> = None;
@@ -505,6 +507,6 @@ mod tests {
     fn offsets_count_utf16_units_after_the_byte_order_mark() {
         let document = Document::parse("\u{FEFF}a = \"\u{1F600}\" b = 1".as_bytes());
         let Node::Assignment(b) = &document.root.entries[1] else { panic!("an assignment") };
-        assert_eq!(b.start, 10);
+        assert_eq!(b.start, 9);
     }
 }

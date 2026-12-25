@@ -12,7 +12,7 @@ use hoi4_core::tool::{ToolRequest, ToolWorkspace};
 use hoi4_engine::symbol_index::{Patterns, SymbolIndex};
 use serde_json::{Map, Value, json};
 
-use crate::clausewitz::{Assignment, Block, Document, Node, Scalar, ValueRef};
+use crate::clausewitz::{Block, Document, Node, ValueRef};
 use crate::lines::{BoundedLineRead, read_bounded_json_lines};
 use crate::scan::{SOURCE_ROOT_KINDS, engine_request, limits, roots};
 use crate::util::{
@@ -553,27 +553,15 @@ fn describe_definition(entry: &DefinitionEntry, source: Option<(&[u8], &str)>, i
     {
         return Err(ToolError::new("SOURCE_LINE_OUTSIDE_DEFINITION", "Requested line is outside a matched definition"));
     }
+    // `slice(first - 1, end)` keeps the lines from `first` to `end`.
     let lines: Vec<String> = match (source, from_line) {
         (Some((bytes, _)), Some(from)) => {
             let (text, _) = hoi4_engine::symbol_index::reader::decode(bytes);
-            let first = start.map_or(from, |s| s as i64);
-            let all = split_lines(&text);
-            let skip = (first - 1).max(0) as usize;
-            match end {
-                Some(end) => all.into_iter().skip(skip).take((end + 1).saturating_sub(skip + 1) + usize::from(end >= skip + 1) * 0).collect::<Vec<_>>(),
-                None => all.into_iter().skip(skip).collect(),
-            }
+            let skip = (start.map_or(from, |s| s as i64) - 1).max(0) as usize;
+            let last = end.unwrap_or(usize::MAX);
+            split_lines(&text).into_iter().skip(skip).take(last.saturating_sub(skip)).collect()
         }
         _ => Vec::new(),
-    };
-    // `slice(first - 1, end)` keeps the lines from `first` to `end`.
-    let lines = match (start, end) {
-        (Some(_), Some(end)) if source.is_some() && from_line.is_some() => {
-            let first = start.unwrap_or(1);
-            let (text, _) = hoi4_engine::symbol_index::reader::decode(source.expect("checked").0);
-            split_lines(&text).into_iter().skip(first - 1).take(end.saturating_sub(first - 1)).collect()
-        }
-        _ => lines,
     };
     let selected = match from_line {
         Some(from) if !lines.is_empty() => {

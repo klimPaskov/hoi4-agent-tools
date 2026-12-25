@@ -22,6 +22,7 @@ fn is_stop_word(word: &str) -> bool {
 }
 
 /// V8's `Math.log` (the fdlibm `__ieee754_log`), so scores match the TypeScript server exactly.
+#[allow(clippy::excessive_precision)] // The digits of fdlibm's source.
 pub fn fdlibm_log(mut x: f64) -> f64 {
     const LN2_HI: f64 = 6.931_471_803_691_238_164_90e-01;
     const LN2_LO: f64 = 1.908_214_929_270_587_700_02e-10;
@@ -139,9 +140,7 @@ fn fold_term(input: &str) -> String {
     if (stem.ends_with("ies") || stem.ends_with("ied")) && stem.len() > 4 {
         stem.truncate(stem.len() - 3);
         stem.push('y');
-    } else if stem.ends_with("sses") {
-        stem.truncate(stem.len() - 2);
-    } else if ["xes", "zes", "ches", "shes"].iter().any(|suffix| stem.ends_with(suffix)) {
+    } else if ["sses", "xes", "zes", "ches", "shes"].iter().any(|suffix| stem.ends_with(suffix)) {
         stem.truncate(stem.len() - 2);
     } else if stem.ends_with('s') && !(stem.ends_with("ss") || stem.ends_with("us") || stem.ends_with("is")) {
         stem.pop();
@@ -318,7 +317,7 @@ pub fn section_terms(title: &str, heading: &str, lines: &[String]) -> SectionTer
     let content: Vec<&String> = lines.iter().filter(|line| !js_trim(line).is_empty()).collect();
     let links = content.iter().filter(|line| NAVIGATION_LINE.is_match(line)).count();
     let trimmed_heading = js_trim(heading);
-    let role = command_role(title, &trimmed_heading);
+    let role = command_role(title, trimmed_heading);
     let mut heading_words: Vec<String> = Vec::new();
     for term in text_terms(&heading.replace('_', " ")) {
         if !term.contains('_') && !heading_words.contains(&term) {
@@ -342,7 +341,7 @@ pub fn section_terms(title: &str, heading: &str, lines: &[String]) -> SectionTer
         navigation: trimmed_heading.to_lowercase() == "table of contents" || (content.len() >= 4 && links as f64 / content.len() as f64 >= 0.6),
         specialty: if title.to_lowercase().contains("console commands") {
             Some(Specialty::Console)
-        } else if is_define_heading(&trimmed_heading) {
+        } else if is_define_heading(trimmed_heading) {
             Some(Specialty::Define)
         } else {
             None

@@ -164,7 +164,6 @@ impl<'t> Held<'t> {
 
 /// `MechanicSource`.
 pub struct Source<'t> {
-    pub id: String,
     pub path: String,
     pub block: Held<'t>,
 }
@@ -419,6 +418,10 @@ impl<'h, 't> Interpreter<'h, 't> {
             definitions,
             helpers,
         })
+    }
+
+    pub fn state(&self) -> &State {
+        &self.state
     }
 
     pub fn result(&self) -> Execution<'_> {

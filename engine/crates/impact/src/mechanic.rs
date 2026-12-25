@@ -339,7 +339,7 @@ fn select_source<'a>(
             _ => None,
         });
         return match block {
-            Some(block) => Ok(Source { id: selector.id.clone(), path, block: Held::Borrowed(block) }),
+            Some(block) => Ok(Source { path, block: Held::Borrowed(block) }),
             None => Err(missing_block(&selector.id, &path)),
         };
     }
@@ -361,7 +361,7 @@ fn select_source<'a>(
             Node::Scalar(_) => None,
         });
         return match block {
-            Some(block) => Ok(Source { id: selector.id.clone(), path, block: Held::Borrowed(block) }),
+            Some(block) => Ok(Source { path, block: Held::Borrowed(block) }),
             None => Err(missing_block(&selector.id, &path)),
         };
     }
@@ -383,7 +383,7 @@ fn select_source<'a>(
             return Err(ServiceError::new("MECHANIC_OPTION_MISSING", "Selected event option is absent").with_details(selector.details()));
         };
         let copy = copy_block(option, &|text: &str| text.to_string(), OPTION_METADATA);
-        return Ok(Source { id: format!("{}:{}", selector.id, option_name), path, block: Held::Owned(copy) });
+        return Ok(Source { path, block: Held::Owned(copy) });
     }
     let focus = root
         .assignments()
@@ -403,7 +403,7 @@ fn select_source<'a>(
         Node::Scalar(_) => None,
     });
     match reward {
-        Some(block) => Ok(Source { id: selector.id.clone(), path, block: Held::Borrowed(block) }),
+        Some(block) => Ok(Source { path, block: Held::Borrowed(block) }),
         None => Err(missing_block(&selector.id, &path)),
     }
 }
@@ -429,7 +429,7 @@ fn scripted_effect_sources<'a>(snapshot: &Snapshot, corpus: &'a Corpus<'_>) -> H
         }
         for symbol in symbols {
             if let Some(block) = blocks.get(symbol.id.as_str()) {
-                result.insert(symbol.id.clone(), Source { id: symbol.id.clone(), path: path.to_string(), block: Held::Borrowed(block) });
+                result.insert(symbol.id.clone(), Source { path: path.to_string(), block: Held::Borrowed(block) });
             }
         }
     }

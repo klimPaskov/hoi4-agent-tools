@@ -87,6 +87,7 @@ pub struct Journal {
 }
 
 impl Journal {
+    #[cfg(test)]
     pub fn new(key: Vec<u8>) -> Self {
         Journal { key }
     }
@@ -323,7 +324,7 @@ fn read_suite_file(workspace: &ToolWorkspace, relative: &str) -> Outcome<(Value,
     let resolved = match resolve(&roots, Some(&kinds), &reserved, relative, Access::Read) {
         Ok(Some(resolved)) => resolved,
         Ok(None) => return Err(ServiceError::new("PATH_NOT_FOUND_IN_ROOTS", "The path is not inside a configured root")),
-        Err(PathError::Refused(refusal)) => return Err(ServiceError::new(&refusal.code.to_string(), refusal.message)),
+        Err(PathError::Refused(refusal)) => return Err(ServiceError::new(refusal.code, refusal.message)),
         Err(PathError::Io(error)) => return Err(ServiceError::new("invalid_request", error.to_string())),
     };
     let metadata = std::fs::metadata(&resolved.path).map_err(|error| ServiceError::new("invalid_request", error.to_string()))?;
@@ -360,7 +361,7 @@ fn execute_case(context: &OpContext, workspace: &ToolWorkspace, snapshot: &Snaps
         .filter(|selector| {
             let kind = selector["kind"].as_str().and_then(SymbolKind::parse);
             let id = selector["id"].as_str().unwrap_or("");
-            !kind.is_some_and(|kind| snapshot.index.find(kind, id).is_some())
+            kind.is_none_or(|kind| snapshot.index.find(kind, id).is_none())
         })
         .collect();
     if !missing.is_empty() {
@@ -654,7 +655,7 @@ mod tests {
         assert_eq!(base64url_encode(&[0xfb, 0xff, 0xfe]), "-__-");
         assert_eq!(base64url_decode("-__-"), vec![0xfb, 0xff, 0xfe]);
         for length in 0..9 {
-            let bytes: Vec<u8> = (0..length).map(|value| value * 37).collect();
+            let bytes: Vec<u8> = (0..length).map(|value: u8| value.wrapping_mul(37)).collect();
             assert_eq!(base64url_decode(&base64url_encode(&bytes)), bytes);
         }
     }
