@@ -26,3 +26,5 @@ tests/unit/request-scheduler.test.ts
 tests/unit/scenario-model.test.ts
 tests/unit/shared-request-capacity-windows.test.ts
 tests/unit/shared-request-capacity.test.ts
+tests/integration/probability-parity.test.ts
+tests/integration/jobs-parity.test.ts

@@ -17,7 +17,9 @@ use hoi4_core::ops::{OpResponse, Registry};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{InspectRequest, inspect};
+use hoi4_conditions::shared::{Shared, with_shared};
+
+use crate::{InspectRequest, inspect_with};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,7 +53,7 @@ fn strip_framing(request: &Value) -> Value {
     fields
 }
 
-fn run(request: &Value, payload: &[u8]) -> OpResponse {
+fn run(request: &Value, payload: &[u8], shared: &Shared<'_>) -> OpResponse {
     let mut wire: Wire = match serde_json::from_value(strip_framing(request)) {
         Ok(wire) => wire,
         Err(error) => return OpResponse::error("invalid_request", format!("invalid decision.inspect request: {error}")),
@@ -68,7 +70,7 @@ fn run(request: &Value, payload: &[u8]) -> OpResponse {
         }
         file.bytes = bytes.to_vec();
     }
-    match inspect(&wire.request) {
+    match inspect_with(&wire.request, Some(shared)) {
         Ok(output) => match serde_json::to_value(&output) {
             Ok(value) => match serde_json::to_vec(&value) {
                 Ok(bytes) => OpResponse::ok_with_payload(json!({ "format": "json" }), bytes),
@@ -89,5 +91,8 @@ fn run(request: &Value, payload: &[u8]) -> OpResponse {
 }
 
 pub fn register(registry: &mut Registry) {
-    registry.add_fn("decision.inspect", |_, request, payload| run(request, payload));
+    registry.add_fn("decision.inspect", |_, request, payload| {
+        let (request, payload) = (request.clone(), payload.to_vec());
+        with_shared(move |shared| run(&request, &payload, shared))
+    });
 }

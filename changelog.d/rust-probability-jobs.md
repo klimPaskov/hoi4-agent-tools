@@ -1,0 +1,2 @@
+- `hoi4.probability_inspect` and `hoi4.probability_analyze` resolve `collection_size` and counted `any_*` iterators when the scenario declares `collection_size.<name>` or the member scopes in `collection.<name>` under `state`; without the declaration the unresolved item names the collection.
+- The probability tools follow temporary variables that `set_temp_variable` and the arithmetic temporary-variable effects set inside a trigger block, for the length of that evaluation.
