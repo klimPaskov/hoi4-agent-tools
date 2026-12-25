@@ -26,7 +26,7 @@ pub const CODES: &[&str] = &[
     "LINT_MODIFIERS_HIDE_GAME",
 ];
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Fact {
     pub code: &'static str,
     pub severity: Severity,

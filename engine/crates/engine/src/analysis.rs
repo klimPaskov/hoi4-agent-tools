@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use std::time::Instant;
 
 use hoi4_syntax::{Document, Grammar, LocFile, grammar_for, position_in};
@@ -17,6 +19,7 @@ use crate::hse;
 use crate::index::{Definition, Kind, SymbolIndex};
 use crate::lints;
 use crate::overrides;
+use crate::source_cache;
 use crate::vocab::Vocabulary;
 use crate::workspace::Workspace;
 
@@ -47,6 +50,7 @@ pub struct DlcUse {
 }
 
 /// Facts from one parsed file.
+#[derive(Clone, Default)]
 pub struct Parsed {
     pub file: usize,
     pub definitions: Vec<Definition>,
@@ -106,6 +110,8 @@ pub struct Stats {
 pub struct Analysis {
     pub workspace: Workspace,
     pub vocab: Vocabulary,
+    /// [`reading_inputs`] of this run.
+    pub(crate) inputs: u64,
     pub index: SymbolIndex,
     pub dlc_names: BTreeSet<String>,
     pub parsed: Vec<Parsed>,
@@ -150,36 +156,89 @@ fn unloaded_scripted_names(ws: &Workspace) -> HashSet<String> {
         if !(path.starts_with("common/scripted_effects/") || path.starts_with("common/scripted_triggers/")) {
             continue;
         }
-        let Ok(bytes) = fs::read(&file.absolute) else { continue };
-        let doc = Document::parse(bytes);
-        names.extend(defs::script_definitions(&doc, &path, index).into_iter().map(|d| d.name));
+        let Ok(kept) = source_cache::shared().get_under(
+            "analysis.unloaded_names",
+            &file.absolute,
+            hash_of(&path),
+            |found: &Vec<String>| found.iter().map(|name| size_of::<String>() + name.len()).sum(),
+            |bytes| defs::script_definitions(&Document::parse(bytes), &path, index).into_iter().map(|d| d.name).collect(),
+        ) else {
+            continue;
+        };
+        names.extend(kept.1.iter().cloned());
     }
     names
 }
 
-pub(crate) fn parse_file(ws: &Workspace, vocab: &Vocabulary, file: usize, target: Option<usize>, unloaded: &HashSet<String>) -> Parsed {
+pub(crate) fn hash_of(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A hash of what reading a file depends on besides the file itself and its path.
+pub(crate) fn reading_inputs(vocab: &Vocabulary, unloaded: &HashSet<String>) -> u64 {
+    let mut names: Vec<&String> = unloaded.iter().collect();
+    names.sort_unstable();
+    hash_of((serde_json::to_vec(vocab).ok(), names))
+}
+
+fn parsed_weight(p: &Parsed) -> usize {
+    size_of::<Parsed>()
+        + p.definitions.iter().map(|d| size_of::<Definition>() + d.name.len()).sum::<usize>()
+        + p.facts.as_ref().map_or(0, FileFacts::weight)
+        + p.flags.iter().map(|f| size_of::<FlagUse>() + f.name.len()).sum::<usize>()
+        + p.dlc.iter().map(|d| size_of::<DlcUse>() + d.name.len()).sum::<usize>()
+        + p.syntax.iter().map(|s| size_of::<(&str, String, u32, u32)>() + s.1.len()).sum::<usize>()
+        + p.line_starts.len() * size_of::<u32>()
+        + p.unloaded_calls.iter().map(|c| size_of::<(String, u32, u32)>() + c.0.len()).sum::<usize>()
+        + p.hse.weight()
+        + p.facts_broken.iter().map(|f| size_of::<engine_facts::Fact>() + f.message.len() + f.subject.len()).sum::<usize>()
+}
+
+/// The cache steps of [`parse_file`], for files of the checked layer and for all others. A caller
+/// with other inputs than the whole analysis takes its own, so the two do not replace each other.
+pub(crate) const ANALYSIS_STEPS: [&str; 2] = ["analysis.file.target", "analysis.file.other"];
+
+/// The facts of one file, kept between calls while the file and `inputs` (see [`reading_inputs`])
+/// stay the same. The file's number in the workspace is set here, so it is not part of what is kept.
+pub(crate) fn parse_file(
+    ws: &Workspace,
+    vocab: &Vocabulary,
+    file: usize,
+    target: Option<usize>,
+    unloaded: &HashSet<String>,
+    inputs: u64,
+    steps: [&'static str; 2],
+) -> Parsed {
     let source = &ws.files[file];
     let in_target = Some(source.layer) == target;
-    let mut parsed = Parsed {
-        file,
-        definitions: Vec::new(),
-        facts: None,
-        flags: Vec::new(),
-        dlc: Vec::new(),
-        syntax: Vec::new(),
-        line_starts: Vec::new(),
-        script: false,
-        unreadable: false,
-        unloaded_calls: Vec::new(),
-        hse: hse::FileUses::default(),
-        facts_broken: Vec::new(),
-    };
-    let Ok(bytes) = fs::read(&source.absolute) else {
-        parsed.unreadable = true;
-        return parsed;
-    };
     let path = source.relative.to_ascii_lowercase();
-    match grammar_for(&path) {
+    let step = steps[usize::from(!in_target)];
+    let kept = source_cache::shared()
+        .get_under(step, &source.absolute, hash_of((inputs, &path)), parsed_weight, |bytes| read_file(bytes, &path, vocab, in_target, unloaded));
+    let mut parsed = match kept {
+        Ok(kept) => Arc::try_unwrap(kept).map_or_else(|shared| shared.1.clone(), |(_, parsed)| parsed),
+        Err(_) => Parsed { unreadable: true, ..Parsed::default() },
+    };
+    parsed.file = file;
+    for definition in &mut parsed.definitions {
+        definition.file = file;
+    }
+    for flag in &mut parsed.flags {
+        flag.file = file;
+    }
+    for dlc in &mut parsed.dlc {
+        dlc.file = file;
+    }
+    parsed
+}
+
+fn read_file(bytes: Vec<u8>, path: &str, vocab: &Vocabulary, in_target: bool, unloaded: &HashSet<String>) -> Parsed {
+    // `parse_file` puts the file's number in.
+    let file = 0;
+    let mut parsed = Parsed::default();
+    match grammar_for(path) {
         Some(Grammar::Localisation) => {
             let loc = LocFile::parse(bytes);
             parsed.definitions = defs::localisation_definitions(&loc, file);
@@ -191,8 +250,8 @@ pub(crate) fn parse_file(ws: &Workspace, vocab: &Vocabulary, file: usize, target
         Some(Grammar::Script) => {
             parsed.script = true;
             let doc = Document::parse(bytes);
-            parsed.definitions = defs::script_definitions(&doc, &path, file);
-            let model = context::file_model(&path);
+            parsed.definitions = defs::script_definitions(&doc, path, file);
+            let model = context::file_model(path);
             if let Some(slot) = model {
                 let mut walker = Walker::new(&doc, vocab, in_target);
                 walker.walk_file(slot);
@@ -225,9 +284,9 @@ pub(crate) fn parse_file(ws: &Workspace, vocab: &Vocabulary, file: usize, target
                     parsed.dlc.push(DlcUse { name: doc.text(t).into_owned(), file, start: tok.start, end: tok.end });
                 }
             });
-            parsed.hse = hse::collect(&doc, &path);
+            parsed.hse = hse::collect(&doc, path);
             if in_target {
-                parsed.facts_broken = engine_facts::collect(&doc, &path);
+                parsed.facts_broken = engine_facts::collect(&doc, path);
                 parsed.syntax = doc.diagnostics.iter().map(|d| (d.code, d.message.clone(), d.start, d.end)).collect();
             }
             if in_target || !parsed.unloaded_calls.is_empty() {
@@ -267,7 +326,8 @@ impl Analysis {
         let target = workspace.target_layer();
         let loaded: Vec<usize> = workspace.loaded_files().map(|(i, _)| i).collect();
         let unloaded = unloaded_scripted_names(&workspace);
-        let parsed: Vec<Parsed> = loaded.par_iter().map(|&file| parse_file(&workspace, &vocab, file, target, &unloaded)).collect();
+        let inputs = reading_inputs(&vocab, &unloaded);
+        let parsed: Vec<Parsed> = loaded.par_iter().map(|&file| parse_file(&workspace, &vocab, file, target, &unloaded, inputs, ANALYSIS_STEPS)).collect();
 
         let mut index = SymbolIndex::default();
         for p in &parsed {
@@ -287,6 +347,7 @@ impl Analysis {
             },
             workspace,
             vocab,
+            inputs,
             index,
             dlc_names,
             parsed_by_file: parsed.iter().enumerate().map(|(i, p)| (p.file, i)).collect(),

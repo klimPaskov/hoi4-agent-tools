@@ -206,6 +206,31 @@ impl SourceCache {
         Ok(value)
     }
 
+    /// [`SourceCache::get`] for a step that also depends on something besides the bytes, such as
+    /// the file's relative path. `inputs` is a hash of that. A value kept for other inputs is
+    /// built again.
+    pub fn get_under<T: Any + Send + Sync>(
+        &self,
+        step: &'static str,
+        path: &Path,
+        inputs: u64,
+        weigh: impl Fn(&T) -> usize,
+        build: impl Fn(Vec<u8>) -> T,
+    ) -> io::Result<Arc<(u64, T)>> {
+        let get = || self.get(step, path, |kept: &(u64, T)| weigh(&kept.1), |bytes| (inputs, build(bytes)));
+        let kept = get()?;
+        if kept.0 == inputs {
+            return Ok(kept);
+        }
+        self.forget(step, path);
+        let kept = get()?;
+        if kept.0 == inputs {
+            return Ok(kept);
+        }
+        // Another call put its own value there in between.
+        fs::read(path).map(|bytes| Arc::new((inputs, build(bytes))))
+    }
+
     fn lock(&self) -> MutexGuard<'_, Entries> {
         // Every change below leaves the entries usable, so a panic elsewhere does not spoil them.
         self.entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner())

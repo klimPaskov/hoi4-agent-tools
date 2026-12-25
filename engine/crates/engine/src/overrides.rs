@@ -15,16 +15,18 @@
 //!   game's own files that it left loaded.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::sync::Arc;
 
 use hoi4_syntax::Document;
 use serde::Serialize;
 
-use crate::analysis::Analysis;
+use crate::analysis::{Analysis, hash_of};
 use crate::context::{self, Walker};
 use crate::defs;
 use crate::findings::{Finding, Severity};
 use crate::index::Kind;
+use crate::source_cache;
+use crate::vocab::Vocabulary;
 use crate::workspace::Hidden;
 
 #[derive(Clone, Debug, Serialize)]
@@ -34,6 +36,7 @@ pub struct OverrideEntry {
     pub replaced: Vec<String>,
 }
 
+#[derive(Clone)]
 struct Unit {
     definitions: BTreeSet<(Kind, String)>,
     hooks: Vec<(String, String)>,
@@ -45,16 +48,27 @@ fn read_unit(analysis: &Analysis, file: usize) -> Option<Unit> {
     if hoi4_syntax::grammar_for(&path) != Some(hoi4_syntax::Grammar::Script) {
         return None;
     }
-    let bytes = fs::read(&source.absolute).ok()?;
+    let kept = source_cache::shared()
+        .get_under("overrides.unit", &source.absolute, hash_of((analysis.inputs, &path)), unit_weight, |bytes| unit_of(bytes, &path, &analysis.vocab))
+        .ok()?;
+    Some(Arc::try_unwrap(kept).map_or_else(|shared| shared.1.clone(), |(_, unit)| unit))
+}
+
+fn unit_weight(unit: &Unit) -> usize {
+    unit.definitions.iter().map(|d| size_of::<(Kind, String)>() + d.1.len()).sum::<usize>()
+        + unit.hooks.iter().map(|h| size_of::<(String, String)>() + h.0.len() + h.1.len()).sum::<usize>()
+}
+
+fn unit_of(bytes: Vec<u8>, path: &str, vocab: &Vocabulary) -> Unit {
     let doc = Document::parse(bytes);
-    let definitions = defs::script_definitions(&doc, &path, file).into_iter().map(|d| (d.kind, d.name)).collect();
+    let definitions = defs::script_definitions(&doc, path, 0).into_iter().map(|d| (d.kind, d.name)).collect();
     let mut hooks = Vec::new();
-    if let Some(slot) = context::file_model(&path) {
-        let mut walker = Walker::new(&doc, &analysis.vocab, false);
+    if let Some(slot) = context::file_model(path) {
+        let mut walker = Walker::new(&doc, vocab, false);
         walker.walk_file(slot);
         hooks = walker.facts.hooks.into_iter().map(|(on_action, hook, _)| (on_action, hook)).collect();
     }
-    Some(Unit { definitions, hooks })
+    Unit { definitions, hooks }
 }
 
 fn describe_unloading(analysis: &Analysis, name: &str, defined_in: &BTreeMap<&str, (usize, &Hidden)>) -> String {

@@ -422,6 +422,8 @@ pub fn respond(request: &Request) -> Result<Response, (&'static str, String)> {
             // Keys the mod's script and interface files use that no language defines.
             let vocab = workspace.game_root().map(Vocabulary::from_game).unwrap_or_default();
             let unloaded = HashSet::new();
+            let inputs = crate::analysis::reading_inputs(&vocab, &unloaded);
+            let steps = ["localisation.script.target", "localisation.script.other"];
             let used: Vec<(usize, String, u32)> = workspace
                 .loaded_files()
                 .filter(|(i, f)| in_target(*i) && !is_localisation(&f.relative))
@@ -429,7 +431,7 @@ pub fn respond(request: &Request) -> Result<Response, (&'static str, String)> {
                 .collect::<Vec<_>>()
                 .par_iter()
                 .flat_map_iter(|&file| {
-                    let parsed = crate::analysis::parse_file(&workspace, &vocab, file, target, &unloaded);
+                    let parsed = crate::analysis::parse_file(&workspace, &vocab, file, target, &unloaded, inputs, steps);
                     let references = parsed.facts.map(|f| f.references).unwrap_or_default();
                     let line_starts = parsed.line_starts;
                     references

@@ -583,6 +583,30 @@ pub struct FileFacts {
     pub hooks: Vec<(String, String, u32)>,
 }
 
+impl FileFacts {
+    /// The memory the facts hold, for the cache of unchanged files.
+    pub(crate) fn weight(&self) -> usize {
+        let text = |value: &Option<String>| value.as_ref().map_or(0, String::len);
+        let uses = |list: &[ModifierUse]| list.iter().map(|m| size_of::<ModifierUse>() + m.key.len() + text(&m.context)).sum::<usize>();
+        self.definitions.iter().map(|d| size_of::<Definition>() + d.name.len()).sum::<usize>()
+            + self.references.iter().map(|r| size_of::<Reference>() + r.name.len() + r.via.len() + text(&r.context)).sum::<usize>()
+            + self.commands.iter().map(|c| size_of::<CommandUse>() + c.key.len() + text(&c.context)).sum::<usize>()
+            + self
+                .events
+                .iter()
+                .map(|e| size_of::<EventFacts>() + text(&e.id) + e.loc_keys.iter().map(|k| size_of::<(String, &str, u32, bool)>() + k.0.len()).sum::<usize>())
+                .sum::<usize>()
+            + self
+                .focuses
+                .iter()
+                .map(|f| size_of::<FocusFacts>() + f.id.len() + f.exclusive.iter().map(|x| size_of::<(String, u32)>() + x.0.len()).sum::<usize>())
+                .sum::<usize>()
+            + uses(&self.modifiers)
+            + uses(&self.unknown_idea_keys)
+            + self.hooks.iter().map(|h| size_of::<(String, String, u32)>() + h.0.len() + h.1.len()).sum::<usize>()
+    }
+}
+
 pub struct Walker<'a> {
     doc: &'a Document,
     vocab: &'a Vocabulary,

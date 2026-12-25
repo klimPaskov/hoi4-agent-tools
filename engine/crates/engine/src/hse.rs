@@ -185,7 +185,7 @@ enum Op {
     Check,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Flag {
     name: String,
     family: &'static str,
@@ -201,7 +201,7 @@ struct Flag {
 }
 
 /// What one file says about the extender.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct FileUses {
     /// The top definitions (effect, trigger, event, decision, focus, on_action) of the file.
     units: Vec<String>,
@@ -212,6 +212,17 @@ pub struct FileUses {
     calls: Vec<(u32, String)>,
     /// `hse_` scripted triggers the file defines: name, answers "no", place.
     stubs: Vec<(String, bool, u32, u32)>,
+}
+
+impl FileUses {
+    /// The memory the value holds, for the cache of unchanged files.
+    pub(crate) fn weight(&self) -> usize {
+        self.units.iter().map(|u| size_of::<String>() + u.len()).sum::<usize>()
+            + self.flags.iter().map(|f| size_of::<Flag>() + f.name.len()).sum::<usize>()
+            + self.on_actions.iter().map(|o| size_of::<(String, u32, u32)>() + o.0.len()).sum::<usize>()
+            + self.calls.iter().map(|c| size_of::<(u32, String)>() + c.1.len()).sum::<usize>()
+            + self.stubs.iter().map(|s| size_of::<(String, bool, u32, u32)>() + s.0.len()).sum::<usize>()
+    }
 }
 
 struct Reader<'a> {
