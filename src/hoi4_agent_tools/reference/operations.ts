@@ -10,7 +10,6 @@ import {
   type OperationContext,
 } from '../core/operation-context.js';
 import { emptyServiceResult, ServiceError } from '../core/result.js';
-import type { Diagnostic } from '../core/diagnostics.js';
 import { globFiles } from '../core/file-glob.js';
 import { checkedLayerName, runEngineCheck } from '../core/engine-check.js';
 import { toolResult } from '../core/operation-result.js';
@@ -21,7 +20,6 @@ import {
   sourceLookupRequestSchema,
 } from '../schemas/reference.js';
 import { ReferenceService, type ReferenceTarget } from './service.js';
-import { sourceLookup } from './source-lookup.js';
 import { checkClosure, closureMessage } from './closure.js';
 import {
   scriptValidateDataSchema,
@@ -45,37 +43,26 @@ import {
 } from '../schemas/modder-tools.js';
 import { guardedFiles, inventedNames, type InventedName } from './script-guard.js';
 import { rankProblems, type CheckRun, type HealthCheck, type HealthFinding } from './mod-health.js';
-import { modIndex } from './mod-index.js';
-import { listSkills, loadSkill } from './skills.js';
-import { skillDataSchema, skillRequestSchema } from '../schemas/skill.js';
+import { skillRequestSchema } from '../schemas/skill.js';
 import { inspectLocalisation } from '../localisation/inspect.js';
-import { checkModCompatibility } from './compat.js';
-import { checkPatchCompatibility } from './compat-patch.js';
+import { resolveOtherMod } from './compat.js';
 import {
-  compatCheckDataSchema,
-  compatCheckRequestSchema,
-  type CompatCheckData,
-  type CompatCheckRequest,
-} from '../schemas/compat.js';
-import { inspectIdeas } from '../ideas/inspect.js';
-import { ideaInspectDataSchema, ideaInspectRequestSchema } from '../schemas/ideas.js';
-import { inspectAssets, inspectSystem, inspectUnits } from '../system/inspect.js';
+  callEngineReferenceTool,
+  documentationWorkspace,
+  isEngineReferenceTool,
+} from './engine-tool.js';
+import { compatCheckRequestSchema } from '../schemas/compat.js';
+import { ideaInspectRequestSchema } from '../schemas/ideas.js';
+import { inspectAssets } from '../system/inspect.js';
 import {
-  assetInspectDataSchema,
   assetInspectRequestSchema,
-  systemInspectDataSchema,
   systemInspectRequestSchema,
-  unitInspectDataSchema,
   unitInspectRequestSchema,
 } from '../schemas/system.js';
-import {
-  localisationInspectDataSchema,
-  localisationInspectRequestSchema,
-} from '../schemas/localisation.js';
+import { localisationInspectRequestSchema } from '../schemas/localisation.js';
 import {
   errorLogDataSchema,
   errorLogRequestSchema,
-  modIndexDataSchema,
   modIndexRequestSchema,
 } from '../schemas/mod-tools.js';
 import type { LocalisedText, PlayerTextContext } from './player-text.js';
@@ -285,120 +272,67 @@ export class ReferenceToolService {
       return this.documentationOnly(name, parsed, target, signal);
     }
     const workspace = this.engine.resolver.get(workspaceId, context.principal);
+    // The tools of hoi4-reference run in the engine as `tool.<name>` (ADR 0091), with no fallback.
+    if (isEngineReferenceTool(name))
+      return callEngineReferenceTool(
+        name,
+        parsed,
+        workspace,
+        {
+          docsRoot: this.engine.resolver.config().docsRoot,
+          ...(name === 'hoi4.compat_check' && compatCheckRequestSchema.parse(parsed).mode === 'mod'
+            ? {
+                otherWorkspace: resolveOtherMod(
+                  this.engine,
+                  workspace,
+                  compatCheckRequestSchema.parse(parsed).other ?? '',
+                  context.principal,
+                ),
+              }
+            : {}),
+        },
+        signal,
+      );
     const data =
-      name === 'hoi4.reference_search'
-        ? await this.references.searchHits(
+      name === 'hoi4.error_log'
+        ? await readErrorLog(
             workspace,
-            referenceSearchRequestSchema.parse(parsed),
+            errorLogRequestSchema.parse(parsed),
+            this.engine.resolver.config().gameUserRoot,
             signal,
           )
-        : name === 'hoi4.reference_read'
-          ? await this.references.read(workspace, referenceReadRequestSchema.parse(parsed), signal)
-          : name === 'hoi4.reference_context'
-            ? await this.references.contextHits(
+        : name === 'hoi4.script_guard'
+          ? await this.scriptGuard(
+              workspaceId,
+              workspace,
+              scriptGuardRequestSchema.parse(parsed),
+              context.principal,
+              signal,
+            )
+          : name === 'hoi4.mod_health'
+            ? await this.modHealth(
+                workspaceId,
                 workspace,
-                referenceContextRequestSchema.parse(parsed),
+                modHealthRequestSchema.parse(parsed),
+                context.principal,
                 signal,
               )
-            : name === 'hoi4.error_log'
-              ? await readErrorLog(
+            : name === 'hoi4.explain_error'
+              ? await this.explainError(
+                  workspaceId,
                   workspace,
-                  errorLogRequestSchema.parse(parsed),
-                  this.engine.resolver.config().gameUserRoot,
+                  explainErrorRequestSchema.parse(parsed),
+                  context.principal,
                   signal,
                 )
-              : name === 'hoi4.script_guard'
-                ? await this.scriptGuard(
-                    workspaceId,
-                    workspace,
-                    scriptGuardRequestSchema.parse(parsed),
-                    context.principal,
-                    signal,
-                  )
-                : name === 'hoi4.mod_health'
-                  ? await this.modHealth(
-                      workspaceId,
-                      workspace,
-                      modHealthRequestSchema.parse(parsed),
-                      context.principal,
-                      signal,
-                    )
-                  : name === 'hoi4.explain_error'
-                    ? await this.explainError(
-                        workspaceId,
-                        workspace,
-                        explainErrorRequestSchema.parse(parsed),
-                        context.principal,
-                        signal,
-                      )
-                    : name === 'hoi4.mod_index'
-                      ? await modIndex(
-                          this.engine,
-                          workspaceId,
-                          modIndexRequestSchema.parse(parsed),
-                          context.principal,
-                          signal,
-                        )
-                      : name === 'hoi4.script_validate'
-                        ? await this.validateScript(
-                            workspaceId,
-                            workspace,
-                            scriptValidateRequestSchema.parse(parsed),
-                            context.principal,
-                            signal,
-                          )
-                        : name === 'hoi4.idea_inspect'
-                          ? await inspectIdeas(
-                              workspace,
-                              ideaInspectRequestSchema.parse(parsed),
-                              signal,
-                            )
-                          : name === 'hoi4.system_inspect'
-                            ? await inspectSystem(
-                                workspace,
-                                systemInspectRequestSchema.parse(parsed),
-                                signal,
-                              )
-                            : name === 'hoi4.asset_inspect'
-                              ? await inspectAssets(
-                                  workspace,
-                                  assetInspectRequestSchema.parse(parsed),
-                                  signal,
-                                )
-                              : name === 'hoi4.unit_inspect'
-                                ? await inspectUnits(
-                                    workspace,
-                                    unitInspectRequestSchema.parse(parsed),
-                                    signal,
-                                  )
-                                : name === 'hoi4.compat_check'
-                                  ? await this.checkCompat(
-                                      workspace,
-                                      compatCheckRequestSchema.parse(parsed),
-                                      context.principal,
-                                      signal,
-                                    )
-                                  : name === 'hoi4.skill'
-                                    ? await this.skill(
-                                        workspace,
-                                        skillRequestSchema.parse(parsed),
-                                        signal,
-                                      )
-                                    : name === 'hoi4.localisation_inspect'
-                                      ? await inspectLocalisation(
-                                          workspace,
-                                          localisationInspectRequestSchema.parse(parsed),
-                                          signal,
-                                        )
-                                      : await sourceLookup(
-                                          this.engine,
-                                          workspaceId,
-                                          sourceLookupRequestSchema.parse(parsed),
-                                          context.principal,
-                                          signal,
-                                        );
+              : await this.validateScript(
+                  workspaceId,
+                  workspace,
+                  scriptValidateRequestSchema.parse(parsed),
+                  context.principal,
+                  signal,
+                );
     const result = emptyServiceResult(workspaceId, data);
-    if (isDocumentationTool(name)) result.diagnostics.push(...(await this.wikiHint(data)));
     if (name === 'hoi4.script_guard') {
       const guard = scriptGuardDataSchema.parse(data);
       result.code = 'SCRIPT_GUARD_CHECKED';
@@ -483,172 +417,6 @@ export class ReferenceToolService {
           },
         ],
       };
-    }
-    if (name === 'hoi4.skill') {
-      const served = skillDataSchema.parse(data);
-      result.code = served.skill === undefined ? 'SKILLS_LISTED' : 'SKILL_LOADED';
-      // A skill that differs from the kit version the mod pins is not the shared text.
-      result.validation = {
-        passed: served.drifted === 0,
-        checks: [
-          {
-            id: 'skill-pinned',
-            passed: served.drifted === 0,
-            message:
-              served.kit === null
-                ? 'The mod has no HOI4 Agentic Setup lock, so the skills are served unpinned'
-                : served.drifted === 0
-                  ? `Every served file matches kit revision ${served.kit.revision}`
-                  : `${served.drifted} skills differ from kit revision ${served.kit.revision}`,
-          },
-        ],
-      };
-    }
-    if (name === 'hoi4.mod_index') {
-      const index = modIndexDataSchema.parse(data);
-      result.code = index.complete ? 'MOD_INDEXED' : 'MOD_INDEXED_PARTIAL';
-    }
-    if (name === 'hoi4.idea_inspect') {
-      const inspected = ideaInspectDataSchema.parse(data);
-      result.code = inspected.audit === undefined ? 'IDEA_INSPECTED' : 'IDEAS_AUDITED';
-      // A missing name may be intended (generic leaders), so it is information, not a problem.
-      const warnings =
-        inspected.audit === undefined
-          ? (inspected.inspection?.problems ?? []).filter(({ severity }) => severity === 'warning')
-              .length
-          : Object.entries(inspected.audit.counts)
-              .filter(([code]) => !code.endsWith('_NAME_MISSING'))
-              .reduce((sum, [, count]) => sum + count, 0);
-      result.validation = {
-        passed: warnings === 0,
-        checks: [
-          {
-            id: 'idea-checks',
-            passed: warnings === 0,
-            message:
-              warnings === 0
-                ? 'No problems players would see'
-                : `${warnings} problems players would see`,
-          },
-        ],
-      };
-    }
-    if (name === 'hoi4.system_inspect') {
-      const inspected = systemInspectDataSchema.parse(data);
-      result.code = inspected.audit === undefined ? 'SYSTEM_INSPECTED' : 'SYSTEM_AUDITED';
-      // Missing names and undocumented hooks may be intended, so they are information.
-      const warnings =
-        inspected.audit === undefined
-          ? (inspected.inspection?.problems ?? []).filter(({ severity }) => severity === 'warning')
-              .length
-          : Object.entries(inspected.audit.counts)
-              .filter(
-                ([code]) =>
-                  code !== 'SYSTEM_NAME_MISSING' && code !== 'ON_ACTION_HOOK_UNDOCUMENTED',
-              )
-              .reduce((sum, [, count]) => sum + count, 0);
-      result.validation = {
-        passed: warnings === 0,
-        checks: [
-          {
-            id: 'system-checks',
-            passed: warnings === 0,
-            message:
-              warnings === 0
-                ? 'No problems players would see'
-                : `${warnings} problems players would see`,
-          },
-        ],
-      };
-    }
-    if (name === 'hoi4.unit_inspect') {
-      const inspected = unitInspectDataSchema.parse(data);
-      result.code = inspected.audit === undefined ? 'UNIT_INSPECTED' : 'UNIT_AUDITED';
-      // A missing name or description may be intended, so it is information.
-      const warnings =
-        inspected.audit === undefined
-          ? (inspected.inspection?.problems ?? []).filter(({ severity }) => severity === 'warning')
-              .length
-          : Object.entries(inspected.audit.counts)
-              .filter(([code]) => code !== 'UNIT_NAME_MISSING')
-              .reduce((sum, [, count]) => sum + count, 0);
-      result.validation = {
-        passed: warnings === 0,
-        checks: [
-          {
-            id: 'unit-checks',
-            passed: warnings === 0,
-            message:
-              warnings === 0
-                ? 'No problems players would see'
-                : `${warnings} problems players would see`,
-          },
-        ],
-      };
-    }
-    if (name === 'hoi4.asset_inspect') {
-      const inspected = assetInspectDataSchema.parse(data);
-      result.code = inspected.audit === undefined ? 'ASSET_INSPECTED' : 'ASSET_AUDITED';
-      const warnings =
-        inspected.audit === undefined
-          ? (inspected.inspection?.problems ?? []).filter(({ severity }) => severity === 'warning')
-              .length
-          : Object.entries(inspected.audit.counts)
-              .filter(([code]) => !ASSET_INFORMATION.has(code))
-              .reduce((sum, [, count]) => sum + count, 0);
-      result.validation = {
-        passed: warnings === 0,
-        checks: [
-          {
-            id: 'asset-checks',
-            passed: warnings === 0,
-            message:
-              warnings === 0
-                ? 'No problems players would see'
-                : `${warnings} problems players would see`,
-          },
-        ],
-      };
-    }
-    if (name === 'hoi4.compat_check') {
-      const checked = compatCheckDataSchema.parse(data);
-      result.code = checked.mode === 'mod' ? 'COMPAT_MOD_CHECKED' : 'COMPAT_PATCH_CHECKED';
-      if (checked.mode === 'mod')
-        result.validation = {
-          passed: checked.verdict === 'no_conflicts',
-          checks: [
-            {
-              id: 'mod-compatibility',
-              passed: checked.verdict === 'no_conflicts',
-              message: checked.summary,
-            },
-          ],
-        };
-    }
-    if (name === 'hoi4.localisation_inspect') {
-      const inspected = localisationInspectDataSchema.parse(data);
-      result.code = 'LOCALISATION_INSPECTED';
-      if (inspected.audit !== undefined) {
-        // Information (text shown as written on purpose) is not a problem players see.
-        const warnings = Object.entries(inspected.audit.counts)
-          .filter(
-            ([code]) => code !== 'LOC_SCRIPTED_TEXT_LITERAL' && code !== 'LOC_PLACEHOLDER_MISSING',
-          )
-          .reduce((sum, [, count]) => sum + count, 0);
-        result.validation = {
-          passed: warnings === 0,
-          checks: [
-            {
-              id: 'localisation-audit',
-              passed: warnings === 0,
-              message:
-                warnings === 0
-                  ? 'No localisation problems players would see'
-                  : `${warnings} localisation problems players would see`,
-            },
-          ],
-        };
-      }
     }
     if (name === 'hoi4.script_validate') {
       const checked = scriptValidateDataSchema.parse(data);
@@ -742,54 +510,13 @@ export class ReferenceToolService {
     target: ReferenceTarget,
     signal?: AbortSignal,
   ): Promise<ReturnType<typeof toolResult>> {
-    const data =
-      name === 'hoi4.reference_search'
-        ? await this.references.searchHits(
-            target,
-            referenceSearchRequestSchema.parse(parsed),
-            signal,
-          )
-        : name === 'hoi4.reference_read'
-          ? await this.references.read(target, referenceReadRequestSchema.parse(parsed), signal)
-          : await this.references.contextHits(
-              target,
-              referenceContextRequestSchema.parse(parsed),
-              signal,
-            );
-    const result = emptyServiceResult(DOCS_WORKSPACE_ID, data);
-    result.diagnostics.push(
-      {
-        code: 'REFERENCE_DOCUMENTATION_ONLY',
-        severity: 'info',
-        category: 'configuration',
-        message:
-          'No mod is selected, so this answer comes from the game documentation and the docs pack only',
-      },
-      ...(await this.wikiHint(data)),
+    return callEngineReferenceTool(
+      name,
+      parsed,
+      documentationWorkspace(DOCS_WORKSPACE_ID, target),
+      { docsRoot: this.engine.resolver.config().docsRoot },
+      signal,
     );
-    return toolResult(result, { compact: true });
-  }
-
-  /** Name the fix when no wiki was read and no docs pack is installed. */
-  private async wikiHint(data: unknown): Promise<Diagnostic[]> {
-    const coverage = (data as { coverage?: { wiki?: { unavailable: boolean; included: boolean } } })
-      .coverage?.wiki;
-    if (
-      coverage === undefined ||
-      !coverage.unavailable ||
-      !coverage.included ||
-      !this.references.docsPackConfigured ||
-      (await this.references.docsPackWiki()) !== undefined
-    )
-      return [];
-    return [
-      {
-        code: 'REFERENCE_WIKI_UNAVAILABLE',
-        severity: 'info',
-        category: 'configuration',
-        message: `No HOI4 wiki pages were found. ${FETCH_DOCS_FIX}`,
-      },
-    ];
   }
 
   /**
@@ -1068,27 +795,6 @@ export class ReferenceToolService {
   }
 
   /** File mode reads the scanned file and the mod's scripted helper names from one scan. */
-  private async skill(
-    workspace: ResolvedWorkspace,
-    request: z.infer<typeof skillRequestSchema>,
-    signal?: AbortSignal,
-  ) {
-    return request.name === undefined
-      ? listSkills(workspace, signal)
-      : loadSkill(workspace, { ...request, name: request.name }, signal);
-  }
-
-  private async checkCompat(
-    workspace: ResolvedWorkspace,
-    input: CompatCheckRequest,
-    principal: string | undefined,
-    signal?: AbortSignal,
-  ): Promise<CompatCheckData> {
-    return input.mode === 'mod'
-      ? checkModCompatibility(this.engine, workspace, input, principal, signal)
-      : checkPatchCompatibility(workspace, input, signal);
-  }
-
   private async validateScript(
     workspaceId: string,
     workspace: ResolvedWorkspace,
