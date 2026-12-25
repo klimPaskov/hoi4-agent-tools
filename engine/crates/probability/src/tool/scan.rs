@@ -7,8 +7,11 @@
 //! `hoi4-engine` (`symbol_index::scan`), which was ported from `core/scanner.ts` for the symbol
 //! index. This module adds what the analyzers need on top: the hashes and the revision.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::fs::Metadata;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::SystemTime;
 
 use hoi4_core::canonical::{compare_code_units, hash_canonical, sha256_hex};
 use hoi4_core::files::{RootKind as CoreRootKind, ScannedFile};
@@ -121,6 +124,46 @@ fn native_join(root: &std::path::Path, relative: &str) -> String {
     if cfg!(windows) { joined.replace('/', "\\") } else { joined }
 }
 
+/// Length, modification time, creation time and, on Unix, change time: a write moves one of them.
+type Identity = (u64, Option<SystemTime>, Option<SystemTime>, (i64, i64));
+
+fn identity(metadata: &Metadata) -> Identity {
+    #[cfg(unix)]
+    let changed = {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.ctime(), metadata.ctime_nsec())
+    };
+    #[cfg(not(unix))]
+    let changed = (0, 0);
+    (metadata.len(), metadata.modified().ok(), metadata.created().ok(), changed)
+}
+
+/// The hashes of installed game files, as the TypeScript scanner keeps them: the installed game
+/// changes only when it updates, so an unchanged file is not read again. Mod files are always read.
+fn installed_hashes() -> &'static Mutex<HashMap<PathBuf, (Identity, String)>> {
+    static HASHES: OnceLock<Mutex<HashMap<PathBuf, (Identity, String)>>> = OnceLock::new();
+    HASHES.get_or_init(Mutex::default)
+}
+
+/// The length and SHA-256 of one scanned file.
+fn size_and_hash(path: &std::path::Path, metadata: Option<&Metadata>, installed: bool) -> std::io::Result<(u64, String)> {
+    let known = metadata.filter(|_| installed).map(identity);
+    if let Some(known) = known {
+        let hashes = installed_hashes().lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((retained, sha256)) = hashes.get(path)
+            && *retained == known
+        {
+            return Ok((known.0, sha256.clone()));
+        }
+    }
+    let bytes = std::fs::read(path)?;
+    let sha256 = sha256_hex(&bytes);
+    if let Some(known) = known.filter(|known| known.0 == bytes.len() as u64) {
+        installed_hashes().lock().unwrap_or_else(PoisonError::into_inner).insert(path.to_path_buf(), (known, sha256.clone()));
+    }
+    Ok((bytes.len() as u64, sha256))
+}
+
 /// `CoreEngine.scan` without the index: scans the workspace with the given patterns.
 pub fn scan_workspace(ctx: &ToolCtx, patterns: &[String]) -> ToolResult<Snapshot> {
     let compiled = Patterns::compile(patterns).map_err(|error| ToolError::new(error.code, error.message))?;
@@ -128,10 +171,11 @@ pub fn scan_workspace(ctx: &ToolCtx, patterns: &[String]) -> ToolResult<Snapshot
     let mut files: Vec<ScannedFile> = Vec::with_capacity(selected.len());
     for file in &selected {
         let absolute = native_join(&ctx.roots[file.root].path, &file.relative);
-        let bytes = std::fs::read(&file.absolute)
+        let metadata = std::fs::metadata(&file.absolute).ok();
+        let installed = matches!(file.kind, RootKind::Game | RootKind::Dlc);
+        let (size, sha256) = size_and_hash(&file.absolute, metadata.as_ref(), installed)
             .map_err(|error| ToolError::new("SCAN_FILE_UNREADABLE", format!("A scanned file could not be read: {} ({error})", file.display)))?;
-        let modified_ms = std::fs::metadata(&file.absolute)
-            .ok()
+        let modified_ms = metadata
             .and_then(|metadata| metadata.modified().ok())
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|elapsed| elapsed.as_millis() as u64)
@@ -142,9 +186,9 @@ pub fn scan_workspace(ctx: &ToolCtx, patterns: &[String]) -> ToolResult<Snapshot
             relative_path: file.relative.clone(),
             root_kind: core_kind(file.kind),
             load_order: u32::try_from(file.load_order.max(0)).unwrap_or(u32::MAX),
-            size: bytes.len() as u64,
+            size,
             modified_ms,
-            sha256: sha256_hex(&bytes),
+            sha256,
             bytes: Vec::new(),
             shadowed_by: file.shadowed_by.map(|index| selected[index].display.clone()),
         });
