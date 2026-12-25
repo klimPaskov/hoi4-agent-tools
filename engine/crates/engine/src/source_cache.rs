@@ -33,6 +33,8 @@ struct Stamp {
     modified: SystemTime,
     /// Unix only: moves even when a copy sets the old modification time again.
     changed: Option<(i64, i64)>,
+    /// Elsewhere the creation time, which a file put in the place of another one has of its own.
+    created: Option<SystemTime>,
 }
 
 impl Stamp {
@@ -45,7 +47,8 @@ impl Stamp {
         };
         #[cfg(not(unix))]
         let changed = None;
-        Ok(Stamp { size: meta.len(), modified: meta.modified()?, changed })
+        let created = if cfg!(unix) { None } else { meta.created().ok() };
+        Ok(Stamp { size: meta.len(), modified: meta.modified()?, changed, created })
     }
 
     /// Whether the file could have changed after this stamp without the stamp moving.

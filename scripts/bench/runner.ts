@@ -61,6 +61,8 @@ export interface CaseResult {
   seq?: number;
   /** Time of the first call of the case, which is the cold call of its tool when it ran first. */
   firstCallMs?: number;
+  /** On a large mod: the second call with nothing changed in between. */
+  unchangedMs?: number;
   /** Memory of the server's process tree right after the case, in bytes. */
   rssBytes?: number;
   /** Passed on the inline result alone, without reading an artifact. */
@@ -245,6 +247,19 @@ interface CallContext {
   change?: () => Promise<void>;
 }
 
+async function dumpCall(
+  context: CallContext,
+  name: string,
+  result: Awaited<ReturnType<BenchServer['call']>>,
+): Promise<void> {
+  if (context.dumpDirectory === undefined) return;
+  await mkdir(context.dumpDirectory, { recursive: true });
+  await writeFile(
+    path.join(context.dumpDirectory, `${name}.json`),
+    `${JSON.stringify({ text: result.text, structured: result.structured }, null, 2)}\n`,
+  );
+}
+
 async function waitForJob(server: BenchServer, taskId: string): Promise<void> {
   const deadline = Date.now() + 120_000;
   for (;;) {
@@ -339,6 +354,7 @@ async function runCall(
   };
   let result: SmokeResult | undefined;
   let firstCallMs: number | undefined;
+  let unchangedMs: number | undefined;
   try {
     const variables: Record<string, string> = {};
     if (benchCase.setupJob !== undefined)
@@ -351,6 +367,12 @@ async function runCall(
     if (timing === 'warm') {
       const warmUp = await server.call(benchCase.tool, benchCase.id, args);
       firstCallMs = warmUp.milliseconds;
+      if (context.change !== undefined) {
+        await dumpCall(context, `${benchCase.id}.first`, warmUp);
+        const unchanged = await server.call(benchCase.tool, benchCase.id, args);
+        unchangedMs = unchanged.milliseconds;
+        await dumpCall(context, `${benchCase.id}.unchanged`, unchanged);
+      }
     }
     const times = Math.min(
       benchCase.repeatCap ?? Number.POSITIVE_INFINITY,
@@ -374,13 +396,11 @@ async function runCall(
   }
   if (result === undefined) return { ...base, outcome: 'error', failures: ['no call was made'] };
   const call = observed(result);
-  if (context.dumpDirectory !== undefined) {
-    await mkdir(context.dumpDirectory, { recursive: true });
-    await writeFile(
-      path.join(context.dumpDirectory, `${benchCase.id}.json`),
-      `${JSON.stringify({ text: call.text, structured: call.structured }, null, 2)}\n`,
-    );
-  }
+  await dumpCall(
+    context,
+    context.change === undefined ? benchCase.id : `${benchCase.id}.changed`,
+    result,
+  );
   const failures: string[] = [];
   let usedArtifact = false;
   for (const assertion of benchCase.expect) {
@@ -411,6 +431,7 @@ async function runCall(
     inline: failures.length === 0 && !usedArtifact,
     failures,
     ...(firstCallMs === undefined ? {} : { firstCallMs }),
+    ...(unchangedMs === undefined ? {} : { unchangedMs }),
     structuredBytes: call.structuredBytes,
     resultStatus: textField(call.structured, 'status'),
     resultCode: textField(call.structured, 'code'),
