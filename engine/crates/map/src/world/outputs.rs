@@ -533,10 +533,10 @@ mod tests {
     fn a_hand_edited_output_blocks_regeneration_unless_the_countries_are_released() {
         let country = "history/countries/AAA - Aster.txt";
         let sources = WorldOutputSources {
-            files: vec![source(country, 'x'), source("map/provinces.bmp", 'y'), source(WORLD_OUTPUT_MANIFEST, 'c')],
-            manifest_text: Some(manifest(&[(country, 'a'), ("map/provinces.bmp", 'y')])),
+            files: vec![source(country, '1'), source("map/provinces.bmp", '2'), source(WORLD_OUTPUT_MANIFEST, 'c')],
+            manifest_text: Some(manifest(&[(country, 'a'), ("map/provinces.bmp", '2')])),
         };
-        let proposed = vec![change("map/provinces.bmp", Some('z'))];
+        let proposed = vec![change("map/provinces.bmp", Some('3'))];
         let blocked = plan_world_outputs(&sources, &proposed, "world", &roots(), &WorldOutputOptions::default()).unwrap_err();
         assert_eq!(blocked.code, "MANAGED_OUTPUT_EDITED");
         assert_eq!(blocked.details.as_ref().unwrap()["relativePath"], country);
@@ -545,8 +545,8 @@ mod tests {
         assert!(released.deletions.is_empty());
         // A map output stays protected even then.
         let edited_map = WorldOutputSources {
-            files: vec![source("map/provinces.bmp", 'x'), source(WORLD_OUTPUT_MANIFEST, 'c')],
-            manifest_text: Some(manifest(&[("map/provinces.bmp", 'y')])),
+            files: vec![source("map/provinces.bmp", '1'), source(WORLD_OUTPUT_MANIFEST, 'c')],
+            manifest_text: Some(manifest(&[("map/provinces.bmp", '2')])),
         };
         let still = plan_world_outputs(&edited_map, &proposed, "world", &roots(), &WorldOutputOptions { release_country_outputs: true }).unwrap_err();
         assert_eq!(still.code, "MANAGED_OUTPUT_EDITED");
@@ -557,15 +557,15 @@ mod tests {
         let state = "history/states/1-A.txt";
         let sources = WorldOutputSources {
             files: vec![source(state, 'a'), source("map/provinces.bmp", 'b'), source(WORLD_OUTPUT_MANIFEST, 'c')],
-            manifest_text: Some(manifest(&[(state, 'a'), ("map/provinces.bmp", 'b'), ("map/rivers.bmp", 'r'), ("history/states/2-Gone.txt", 'g')])),
+            manifest_text: Some(manifest(&[(state, 'a'), ("map/provinces.bmp", 'b'), ("map/rivers.bmp", '4'), ("history/states/2-Gone.txt", '5')])),
         };
         let none = WorldRefreshOptions::default();
         // A write of a recorded state records its new hash; the others stay.
-        let refresh = refresh_world_outputs(&sources, &[change(state, Some('n'))], None, false, &roots(), &none).unwrap().unwrap();
+        let refresh = refresh_world_outputs(&sources, &[change(state, Some('6'))], None, false, &roots(), &none).unwrap().unwrap();
         assert_eq!(refresh.refreshed, [state]);
         assert!(refresh.dropped.is_empty());
         let content = refresh.content.unwrap();
-        assert!(content.contains(&hash('n')));
+        assert!(content.contains(&hash('6')));
         // Adopting every output drops the state files the scan lacks but keeps the unscanned bitmap.
         let adopt =
             refresh_world_outputs(&sources, &[], None, false, &roots(), &WorldRefreshOptions { adopt_all: true, adopt_unrecorded: false }).unwrap().unwrap();
@@ -574,7 +574,7 @@ mod tests {
         // A state file the request creates joins the inventory, a country file does not.
         let created = refresh_world_outputs(
             &sources,
-            &[change("history/states/9-New.txt", Some('q')), change("history/countries/BBB - Boreal.txt", Some('w'))],
+            &[change("history/states/9-New.txt", Some('7')), change("history/countries/BBB - Boreal.txt", Some('8'))],
             None,
             false,
             &roots(),
