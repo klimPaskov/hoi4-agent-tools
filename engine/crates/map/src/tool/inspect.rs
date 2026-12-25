@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use hoi4_artifacts::image::RenderBudget;
 use hoi4_core::canonical::{canonical_json, hash_canonical, sha256_hex};
-use hoi4_core::diagnostics::Diagnostic;
+use hoi4_core::diagnostics::{Diagnostic, Severity, sort_diagnostics};
 use hoi4_core::files::ScannedFile;
 use serde_json::{Map, Value, json};
 
@@ -23,9 +23,11 @@ use super::artifacts::{ArtifactPublisher, PendingArtifact, source_evidence};
 use super::catalog::{build_catalog, lookup_coordinate, num, object_in_order, province_geometry, search_catalog};
 use super::render::{RenderOptions, render_map, tile_value};
 use super::result::{ToolContext, service_result};
-use super::scan::{MapWorkspace, ScanParts, scan_revision, scan_sources};
+use super::scan::{MapWorkspace, ScanParts, ScannedSources, scan_revision, scan_sources};
 use crate::baseline::{FingerprintSource, fingerprint};
 use crate::model::{MapError, MapIndex};
+use crate::quality::inspect::{allocation_previews, border_quality_artifact, inspect_border_quality, inspect_natural_lands, natural_lands_artifact};
+use crate::references::script_refs::map_script_consistency;
 use crate::validate;
 
 /// `INLINE_MATCH_LIMIT`: matches named inline, so a lookup answers without its artifact.
@@ -53,7 +55,9 @@ pub struct InspectRequest {
     pub allocation_requests: Vec<Value>,
     pub references: bool,
     pub quality: bool,
+    pub quality_scope: Option<Value>,
     pub lands: bool,
+    pub land_options: Option<Value>,
 }
 
 fn ids(arguments: &Value, key: &str) -> Vec<i64> {
@@ -79,40 +83,11 @@ impl InspectRequest {
             allocation_requests: arguments["allocationRequests"].as_array().cloned().unwrap_or_default(),
             references: flag(arguments, "references", false),
             quality: flag(arguments, "quality", false),
+            quality_scope: arguments.get("qualityScope").filter(|v| !v.is_null()).cloned(),
             lands: flag(arguments, "lands", false),
+            land_options: arguments.get("landOptions").filter(|v| !v.is_null()).cloned(),
         }
     }
-}
-
-fn not_ported(part: &str) -> MapError {
-    MapError::new("MAP_TOOL_PART_NOT_PORTED", format!("hoi4.map_inspect with {part} is not answered by the engine yet"), json!({ "part": part }))
-}
-
-/// The parts of a request the engine cannot answer yet, by argument name.
-pub fn unported_parts(arguments: &Value, request: &InspectRequest) -> Vec<&'static str> {
-    let mut parts: Vec<&'static str> = Vec::new();
-    if MAP_VIEW_FIELDS.iter().any(|field| !arguments[*field].is_null()) {
-        if arguments["overlays"].as_array().is_some_and(|o| o.iter().any(|v| v == "border-quality")) {
-            parts.push("border-quality");
-        }
-        return parts;
-    }
-    if request.lookup_only {
-        return parts;
-    }
-    if request.references {
-        parts.push("references");
-    }
-    if request.quality {
-        parts.push("quality");
-    }
-    if request.lands {
-        parts.push("lands");
-    }
-    if !request.allocation_requests.is_empty() {
-        parts.push("allocationRequests");
-    }
-    parts
 }
 
 /// `assertKnownMapEntities`: a selection that names only unknown ids is not-found.
@@ -367,19 +342,16 @@ fn counts_data(index: &MapIndex, revision: &str) -> Map<String, Value> {
     data
 }
 
-fn base_fingerprint(files: &[ScannedFile], tool_version: &str) -> String {
+/// `baselineFingerprint`: the files of a base scan, whatever else this inspection read.
+fn base_fingerprint(scanned: &ScannedSources, tool_version: &str) -> String {
     let sources: Vec<FingerprintSource> =
-        files.iter().map(|f| FingerprintSource { display_path: &f.display_path, load_order: f.load_order, sha256: &f.sha256 }).collect();
+        scanned.base_files().map(|f| FingerprintSource { display_path: &f.display_path, load_order: f.load_order, sha256: &f.sha256 }).collect();
     fingerprint(&sources, tool_version)
 }
 
 /// `inspectMap`.
 pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapError> {
     let request = InspectRequest::from_arguments(arguments);
-    let unported = unported_parts(arguments, &request);
-    if let Some(part) = unported.first() {
-        return Err(not_ported(part));
-    }
     if MAP_VIEW_FIELDS.iter().any(|field| !arguments[*field].is_null()) {
         return render_view(context, arguments);
     }
@@ -387,10 +359,16 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
         return Err(MapError::plain("MAP_LOOKUP_ALLOCATION_UNSUPPORTED", "Use full map inspection for identifier allocation previews"));
     }
     let workspace = MapWorkspace::from_tool(&context.workspace, context.scan_limits)?;
-    let files = scan_sources(&workspace, ScanParts::default())?;
+    let parts = if request.lookup_only {
+        ScanParts::default()
+    } else {
+        ScanParts { external_script_references: request.references, border_inputs: false, appearance: request.quality || request.lands }
+    };
+    let scanned = scan_sources(&workspace, parts)?;
+    let fingerprint = base_fingerprint(&scanned, &context.tool_version);
+    let files = scanned.files;
     let revision = scan_revision(&files);
     let paths: Vec<String> = files.iter().map(|f| f.display_path.clone()).collect();
-    let fingerprint = base_fingerprint(&files, &context.tool_version);
     let index = MapIndex::build(files, workspace.source_roots.clone())?;
     assert_known_entities(&index, &request)?;
     let evidence = source_evidence(&index.files);
@@ -455,12 +433,31 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
 
     let overview_rendered = request.include_overview && index.raster.is_some();
     let validation = validate::validate(&index, &validate::Options::default());
+    let consistency = request.references.then(|| map_script_consistency(&index));
+    // The inspection's validation: with `references`, the script findings and their check too.
+    let mut passed = validation.passed;
+    let mut diagnostics = validation.diagnostics.clone();
+    let mut checks: Vec<Value> = validation.checks.iter().map(|c| serde_json::to_value(c).unwrap_or(Value::Null)).collect();
+    if let Some(consistency) = &consistency {
+        passed = passed && !consistency.diagnostics.iter().any(|d| d.severity == Severity::Error);
+        diagnostics.extend(consistency.diagnostics.iter().cloned());
+        sort_diagnostics(&mut diagnostics);
+        checks.push(json!({
+            "id": "map-script-references",
+            "passed": consistency.missing == 0,
+            "message": format!("{} script reference(s) to map entities checked; {} name an undefined state, province or region", consistency.references, consistency.missing),
+        }));
+    }
+    let validation_value = json!({ "passed": passed, "diagnostics": diagnostics, "checks": checks });
+    let quality = if request.quality { Some(inspect_border_quality(&index, request.quality_scope.as_ref())?) } else { None };
+    let lands = if request.lands { Some(inspect_natural_lands(&index, request.land_options.as_ref())?) } else { None };
     let catalog = build_catalog(&index);
     let query_matches = match &request.query {
         None => Vec::new(),
         Some(query) => search_catalog(&catalog, query, request.query_limit),
     };
     let geometry = if request.province_ids.is_empty() { None } else { Some(export_row_runs(&index, &request.province_ids)?) };
+    let previews = allocation_previews(&index, &request.allocation_requests)?;
     let raster_dimensions = index.raster.as_ref().map_or(Value::Null, |r| {
         let bitmap = index.province_bitmap.as_ref();
         let mut dimensions = json!({ "width": r.width(), "height": r.height() });
@@ -470,15 +467,9 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
         }
         dimensions
     });
-    let validation_value = serde_json::to_value(&validation).unwrap_or(Value::Null);
     let mut metadata = Map::new();
     metadata.insert("sharedRevision".into(), json!(revision));
-    let mut pending = vec![PendingArtifact {
-        name: format!("map-inspect.{short}.json"),
-        mime_type: "application/json".into(),
-        content: format!(
-            "{}\n",
-            canonical_json(&json!({
+    let mut report = json!({
                 "schemaVersion": 2,
                 "revision": revision,
                 "sharedRevision": revision,
@@ -498,42 +489,38 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
                 "queryMatches": query_matches,
                 "coordinateMatches": coordinate_matches,
                 "selected": selected,
-                "allocationPreviews": [],
+                "allocationPreviews": previews,
                 "validation": validation_value,
                 "sourceHashes": evidence.complete,
-            }))
-        )
-        .into_bytes(),
-        provenance: evidence.provenance("map-inspect", "map-inspect.v2", &context.tool_version, metadata),
+    });
+    if let Some(border) = quality.as_ref().and_then(|q| q.report.as_ref()) {
+        report["borderQuality"] = border.clone();
+    }
+    let shared = |kind: &str, schema: &str| evidence.provenance(kind, schema, &context.tool_version, metadata.clone());
+    let text = |value: &Value| format!("{}\n", canonical_json(value)).into_bytes();
+    let mut pending = vec![PendingArtifact {
+        name: format!("map-inspect.{short}.json"),
+        mime_type: "application/json".into(),
+        content: text(&report),
+        provenance: shared("map-inspect", "map-inspect.v2"),
         description: "Complete searchable map catalog, inspection, validation, selected records, and allocation previews".into(),
     }];
-    if let Some(geometry) = &geometry {
-        let selector_hash = hash_canonical(&geometry["requestedProvinceIds"]);
-        let mut metadata = Map::new();
-        metadata.insert("requestedProvinceIds".into(), geometry["requestedProvinceIds"].clone());
+    if let Some(content) = quality.as_ref().and_then(|q| border_quality_artifact(&revision, q, &evidence.complete)) {
         pending.push(PendingArtifact {
-            name: format!("map-province-geometry.{short}.{}.json", &selector_hash[..16]),
+            name: format!("map-border-quality.{short}.json"),
             mime_type: "application/json".into(),
-            content: format!(
-                "{}\n",
-                canonical_json(&json!({
-                    "schemaVersion": 1,
-                    "revision": revision,
-                    "dimensions": { "width": geometry["width"], "height": geometry["height"] },
-                    "coordinateSystem": { "origin": "top-left", "xDirection": "right", "yDirection": "down" },
-                    "rowRunFormat": ["y", "startX", "endXExclusive"],
-                    "requestedProvinceIds": geometry["requestedProvinceIds"],
-                    "unknownProvinceIds": geometry["unknownProvinceIds"],
-                    "missingGeometryProvinceIds": geometry["missingGeometryProvinceIds"],
-                    "pixelCount": geometry["pixelCount"],
-                    "rowRunCount": geometry["rowRunCount"],
-                    "provinces": geometry["provinces"],
-                    "sourceHashes": evidence.complete,
-                }))
-            )
-            .into_bytes(),
-            provenance: evidence.provenance("map-province-geometry", "map-province-geometry.v1", &context.tool_version, metadata),
-            description: "Exact canonical province row runs for deriving bounded split or create geometry".into(),
+            content: text(&content),
+            provenance: shared("map-border-quality", "map-border-quality.v1"),
+            description: "Border naturalness: alignment with rivers, slopes, lake shores and terrain changes, enrichment over chance, straightness and the worst artificial runs for each border layer".into(),
+        });
+    }
+    if let Some(content) = lands.as_ref().and_then(|l| natural_lands_artifact(&revision, l, &evidence.complete)) {
+        pending.push(PendingArtifact {
+            name: format!("map-natural-lands.{short}.json"),
+            mime_type: "application/json".into(),
+            content: text(&content),
+            provenance: shared("map-natural-lands", "map-natural-lands.v1"),
+            description: "Natural lands: every land with its kind, provinces, terrain shares, coast, and the river, crest, terrain and divide lengths of its lines to each neighbouring land".into(),
         });
     }
     if overview_rendered {
@@ -565,12 +552,41 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
             description: "Searchable and clickable full-map navigator with exact IDs, names, coordinates, and linked records".into(),
         });
     }
+    if let Some(geometry) = &geometry {
+        let selector_hash = hash_canonical(&geometry["requestedProvinceIds"]);
+        let mut metadata = Map::new();
+        metadata.insert("requestedProvinceIds".into(), geometry["requestedProvinceIds"].clone());
+        pending.push(PendingArtifact {
+            name: format!("map-province-geometry.{short}.{}.json", &selector_hash[..16]),
+            mime_type: "application/json".into(),
+            content: format!(
+                "{}\n",
+                canonical_json(&json!({
+                    "schemaVersion": 1,
+                    "revision": revision,
+                    "dimensions": { "width": geometry["width"], "height": geometry["height"] },
+                    "coordinateSystem": { "origin": "top-left", "xDirection": "right", "yDirection": "down" },
+                    "rowRunFormat": ["y", "startX", "endXExclusive"],
+                    "requestedProvinceIds": geometry["requestedProvinceIds"],
+                    "unknownProvinceIds": geometry["unknownProvinceIds"],
+                    "missingGeometryProvinceIds": geometry["missingGeometryProvinceIds"],
+                    "pixelCount": geometry["pixelCount"],
+                    "rowRunCount": geometry["rowRunCount"],
+                    "provinces": geometry["provinces"],
+                    "sourceHashes": evidence.complete,
+                }))
+            )
+            .into_bytes(),
+            provenance: evidence.provenance("map-province-geometry", "map-province-geometry.v1", &context.tool_version, metadata),
+            description: "Exact canonical province row runs for deriving bounded split or create geometry".into(),
+        });
+    }
     let artifacts = publisher.publish(pending)?;
     let mut data = counts_data(&index, &revision);
     data.insert("inspectedProvinceCount".into(), json!(selected["provinces"].as_array().map_or(0, Vec::len)));
     data.insert("inspectedStateCount".into(), json!(selected["states"].as_array().map_or(0, Vec::len)));
     data.insert("inspectedRegionCount".into(), json!(selected["regions"].as_array().map_or(0, Vec::len)));
-    data.insert("allocationCount".into(), json!(0));
+    data.insert("allocationCount".into(), json!(previews.len()));
     data.insert("queryMatchCount".into(), json!(query_matches.len()));
     data.insert("coordinateMatchCount".into(), json!(coordinate_matches.len()));
     inline_matches(&mut data, &query_matches, &coordinate_matches);
@@ -581,10 +597,24 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
     data.insert("provinceGeometryRowRunCount".into(), field("rowRunCount", json!(0)));
     data.insert("unknownProvinceIds".into(), field("unknownProvinceIds", json!([])));
     data.insert("missingGeometryProvinceIds".into(), field("missingGeometryProvinceIds", json!([])));
+    if let Some(consistency) = &consistency {
+        data.insert("scriptReferences".into(), json!({ "references": consistency.references, "missing": consistency.missing }));
+    }
+    if let Some(summary) = quality.as_ref().and_then(|q| q.summary.clone()) {
+        data.insert("quality".into(), summary);
+    }
+    if let Some(summary) = lands.as_ref().and_then(|l| l.summary.clone()) {
+        data.insert("lands".into(), summary);
+    }
     // A map write may state this to leave pre-existing errors outside its footprint (ADR 0090).
     data.insert("baselineFingerprint".into(), json!(fingerprint));
-    let diagnostics: Vec<Diagnostic> = validation.diagnostics.iter().take(100).cloned().collect();
-    let summary = json!({ "passed": validation.passed, "checks": validation.checks });
+    let measured: Vec<Diagnostic> = quality.into_iter().flat_map(|q| q.diagnostics).chain(lands.into_iter().flat_map(|l| l.diagnostics)).collect();
+    if !measured.is_empty() {
+        diagnostics.extend(measured);
+        sort_diagnostics(&mut diagnostics);
+    }
+    diagnostics.truncate(100);
+    let summary = json!({ "passed": passed, "checks": checks });
     Ok(service_result(&context.workspace.id, "MAP_INSPECTED", Value::Object(data), &paths, diagnostics, artifacts, summary))
 }
 
@@ -592,15 +622,16 @@ pub fn inspect(context: &ToolContext, arguments: &Value) -> Result<Value, MapErr
 /// PNG, JSON and HTML.
 fn render_view(context: &ToolContext, arguments: &Value) -> Result<Value, MapError> {
     let workspace = MapWorkspace::from_tool(&context.workspace, context.scan_limits)?;
-    let files = scan_sources(&workspace, ScanParts::default())?;
-    let revision = scan_revision(&files);
-    let paths: Vec<String> = files.iter().map(|f| f.display_path.clone()).collect();
-    let index = MapIndex::build(files, workspace.source_roots.clone())?;
     let layer = arguments["layer"].as_str().unwrap_or("province").to_string();
     let mut overlays: Vec<String> =
         arguments["overlays"].as_array().map_or_else(Vec::new, |o| o.iter().filter_map(Value::as_str).map(str::to_string).collect());
     overlays.sort();
     overlays.dedup();
+    let border_inputs = overlays.iter().any(|o| o == "border-quality");
+    let files = scan_sources(&workspace, ScanParts { border_inputs, ..ScanParts::default() })?.files;
+    let revision = scan_revision(&files);
+    let paths: Vec<String> = files.iter().map(|f| f.display_path.clone()).collect();
+    let index = MapIndex::build(files, workspace.source_roots.clone())?;
     let scale = arguments["scale"].as_u64().map_or(1, |s| u32::try_from(s).unwrap_or(u32::MAX));
     let tile = arguments["tile"].as_object().map(|t| {
         let field = |key: &str| t.get(key).and_then(Value::as_u64).map_or(0, |v| u32::try_from(v).unwrap_or(u32::MAX));

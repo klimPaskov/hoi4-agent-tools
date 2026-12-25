@@ -105,17 +105,13 @@ fn inspects_validates_and_exports_row_runs() {
 }
 
 #[test]
-fn refuses_unknown_ids_and_parts_not_ported() {
+fn refuses_unknown_ids_and_bad_requests() {
     let (_base, request) = workspace("refusals");
     let error = call(&request, json!({ "stateIds": [7], "lookupOnly": true })).unwrap_err();
     assert_eq!(error["code"], "MAP_ENTITY_ID_NOT_FOUND");
     assert_eq!(error["stateIds"], json!([7]));
     let error = call(&request, json!({ "lookupOnly": true, "allocationRequests": [{}] })).unwrap_err();
     assert_eq!(error["code"], "MAP_LOOKUP_ALLOCATION_UNSUPPORTED");
-    let error = call(&request, json!({ "quality": true })).unwrap_err();
-    assert_eq!((error["code"].as_str(), error["part"].as_str()), (Some("MAP_TOOL_PART_NOT_PORTED"), Some("quality")));
-    let error = call(&request, json!({ "overlays": ["border-quality"] })).unwrap_err();
-    assert_eq!(error["part"], "border-quality");
     let error = call(&request, json!({ "area": { "stateIds": [9] } })).unwrap_err();
     assert_eq!(error["code"], "MAP_AREA_STATE_MISSING");
     let mut without_version = request.clone();

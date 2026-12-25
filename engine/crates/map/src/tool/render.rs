@@ -6,8 +6,7 @@
 //! `renderMetadata`, `htmlDocument`, `diffHtmlDocument`, `encodeProvinceHitMap`, `renderMap`),
 //! commit `b55a8aad`. Pixels, JSON and HTML follow the TypeScript exactly. The PNG is encoded by
 //! the `png` crate where TypeScript used Sharp, so its bytes (and the hashes over them) differ
-//! while the decoded pixels are equal. The `border-quality` overlay waits for the border quality
-//! port and is refused with `MAP_TOOL_PART_NOT_PORTED`.
+//! while the decoded pixels are equal.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -19,6 +18,7 @@ use super::catalog::build_catalog;
 use super::render_html::{OVERVIEW_PARTS, TILE_PARTS};
 use crate::model::{MapError, MapIndex, OrderedMap};
 use crate::parse::records::StateRecord;
+use crate::quality::paint::paint_border_quality;
 use crate::validate::ValidationResult;
 
 pub const BASE_LAYERS: [&str; 10] = ["province", "state", "strategic-region", "terrain", "continent", "owner", "controller", "cores", "claims", "coast"];
@@ -221,11 +221,7 @@ fn apply_overlays(index: &MapIndex, canvas: &mut Canvas, overlays: &BTreeSet<Str
     let Some(raster) = index.raster.as_ref() else { return Ok(()) };
     let has = |name: &str| overlays.contains(name);
     if has("border-quality") {
-        return Err(MapError::new(
-            "MAP_TOOL_PART_NOT_PORTED",
-            "The border-quality overlay is not drawn by the engine yet",
-            json!({ "part": "border-quality" }),
-        ));
+        paint_border_quality(index, &mut |x, y, [r, g, b]| canvas.set(x as i64, y as i64, rgb(r, g, b)))?;
     }
     if has("coastlines") {
         let (width, height) = (raster.width() as usize, raster.height() as usize);

@@ -7,7 +7,7 @@
 //! `replace_path` rule and the same shadowing. The roots are the ones the server resolved and
 //! checked (`ToolWorkspace`); this module never widens them.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use hoi4_core::canonical::{compare_code_units, sha256_hex};
 use hoi4_core::files::{RootKind, ScannedFile};
@@ -280,31 +280,73 @@ pub fn province_bitmap_patterns(default_maps: &[ScannedFile], map_roots: &[Strin
 pub struct ScanParts {
     pub external_script_references: bool,
     pub border_inputs: bool,
+    /// The bitmaps and colour maps appearance validation reads; implies the border bitmaps.
+    pub appearance: bool,
+}
+
+/// The files of one scan.
+pub struct ScannedSources {
+    /// Every file once, in load order and then display path order.
+    pub files: Vec<ScannedFile>,
+    /// Display paths of the files a base scan would not have read: the baseline fingerprint is
+    /// taken without them (`baselineFingerprint` of `service.ts`).
+    pub beyond_base: HashSet<String>,
+}
+
+impl ScannedSources {
+    /// The files of a base scan, without a second walk.
+    pub fn base_files(&self) -> impl Iterator<Item = &ScannedFile> {
+        self.files.iter().filter(|file| !self.beyond_base.contains(&file.display_path))
+    }
 }
 
 /// `scanSources`, for the parts the inspect tool uses: the base files, the bitmaps the selectors
-/// name, the entity locators of the mod, and the scripts that may name map entities. Every file
-/// once, in load order and then display path order.
-pub fn scan_sources(workspace: &MapWorkspace, parts: ScanParts) -> Result<Vec<ScannedFile>, MapError> {
+/// name, the entity locators of the mod, the scripts that may name map entities and the
+/// appearance files of the mod.
+pub fn scan_sources(workspace: &MapWorkspace, parts: ScanParts) -> Result<ScannedSources, MapError> {
     let roots = &workspace.source_roots;
     let default_maps = workspace.scan_files(&default_map_patterns(roots), None)?;
-    let selectors = if parts.border_inputs { BORDER_BITMAP_SELECTORS } else { PROVINCE_BITMAP_SELECTORS };
-    let bitmap_patterns = province_bitmap_patterns(&default_maps, &roots.map, selectors)?;
+    let base_bitmaps = province_bitmap_patterns(&default_maps, &roots.map, PROVINCE_BITMAP_SELECTORS)?;
+    let bitmap_patterns = if parts.border_inputs || parts.appearance {
+        province_bitmap_patterns(&default_maps, &roots.map, BORDER_BITMAP_SELECTORS)?
+    } else {
+        base_bitmaps.clone()
+    };
+    let border_only: HashSet<String> = bitmap_patterns.iter().filter(|p| !base_bitmaps.contains(p)).map(|p| p.to_lowercase()).collect();
     let mut content_patterns = source_text_patterns(roots);
     content_patterns.extend(bitmap_patterns);
     let content = workspace.scan_files(&content_patterns, None)?;
     let locators = workspace.scan_files(&["**/*.asset".to_string()], Some(&[walk::RootKind::Mod, walk::RootKind::Fixture]))?;
+    let mut beyond_base: HashSet<String> =
+        content.iter().filter(|f| border_only.contains(&f.relative_path.replace('\\', "/").to_lowercase())).map(|f| f.display_path.clone()).collect();
     let external = if parts.external_script_references {
         workspace.scan_files(&MAP_REFERENCE_SCRIPT_PATTERNS.iter().map(|s| (*s).to_string()).collect::<Vec<_>>(), None)?
     } else {
         Vec::new()
     };
-    let mut files: Vec<ScannedFile> = Vec::with_capacity(content.len() + locators.len() + external.len());
+    let appearance = if parts.appearance {
+        let mut patterns = province_bitmap_patterns(&default_maps, &roots.map, APPEARANCE_BITMAP_SELECTORS)?;
+        for root in &roots.map {
+            let normalized = normalize_source_root(root);
+            patterns.push(format!("{normalized}/cities.bmp"));
+            patterns.push(format!("{normalized}/world_normal.bmp"));
+            patterns.push(format!("{normalized}/terrain/colormap_*.dds"));
+        }
+        let read: HashSet<&str> = content.iter().map(|f| f.display_path.as_str()).collect();
+        let mut found = workspace.scan_files(&patterns, Some(&[walk::RootKind::Mod, walk::RootKind::Fixture]))?;
+        found.retain(|f| !read.contains(f.display_path.as_str()));
+        found
+    } else {
+        Vec::new()
+    };
+    beyond_base.extend(external.iter().chain(&appearance).map(|f| f.display_path.clone()));
+    let mut files: Vec<ScannedFile> = Vec::with_capacity(content.len() + locators.len() + external.len() + appearance.len());
     files.extend(content);
     files.extend(locators);
     files.extend(external);
+    files.extend(appearance);
     files.sort_by(|a, b| a.load_order.cmp(&b.load_order).then_with(|| compare_code_units(&a.display_path, &b.display_path)));
-    Ok(files)
+    Ok(ScannedSources { files, beyond_base })
 }
 
 /// The revision of a scan: `hashCanonical` of each file's display path, load order and SHA-256.
