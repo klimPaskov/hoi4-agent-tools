@@ -587,6 +587,102 @@ impl<'s> Env<'_, 's, '_> {
         number_value(expression, self.scenario, context, self.definitions, self.path(), &mut HashSet::new())
     }
 
+    /// `collection_size = { input = collection:<name> value > n }`: the size is the scenario fact
+    /// `collection_size.<name>`, or the length of the declared members `collection.<name>`.
+    fn evaluate_collection_size(&self, block: &Block<'_>, assignment: &Assignment<'_>, context: &ScopeContext<'s>) -> TriggerEvaluation {
+        let input = block.first_scalar("input").map(|s| s.value.strip_prefix("collection:").unwrap_or(&s.value).to_string());
+        let compared = block.assignments().find_map(|a| match &a.value {
+            Node::Scalar(scalar) if a.key.value.as_ref() == "value" => Some((self.operator(a), scalar.value.to_string())),
+            _ => None,
+        });
+        let (Some(name), Some((operator, expected))) = (input, compared) else {
+            if let Some(declared) = root_state_value(self.scenario, "scope.collection_size").and_then(bool_value) {
+                return TriggerEvaluation::of(declared);
+            }
+            return self.unresolved(assignment, "collection_size requires a named input collection and a value", Some("scope.collection_size"));
+        };
+        let size_key = format!("collection_size.{name}");
+        let members_key = format!("collection.{name}");
+        let size = match coalesce(self.state_value(&size_key, context), || root_state_value(self.scenario, &size_key)) {
+            Some(value) => numeric_value(value),
+            None => match coalesce(self.state_value(&members_key, context), || root_state_value(self.scenario, &members_key)) {
+                Some(ScenarioValue::List(members)) => Some(members.len() as f64),
+                _ => None,
+            },
+        };
+        let Some(size) = size else {
+            if let Some(declared) = root_state_value(self.scenario, "scope.collection_size").and_then(bool_value) {
+                return TriggerEvaluation::of(declared);
+            }
+            return self.unresolved(assignment, &format!("Scenario does not declare the size of collection {name}"), Some(&size_key));
+        };
+        let Some(expected) = self.number(&expected, context) else {
+            return self.unresolved(assignment, &format!("Scenario does not resolve the size {expected} of collection {name}"), None);
+        };
+        TriggerEvaluation::of(compare_numbers(size, expected, operator))
+    }
+
+    /// `any_<things> = { count > n ... }`: the scenario names the members in the list
+    /// `collection.<things>`, each a bound scope, and the other triggers are evaluated in each.
+    fn evaluate_counted(&self, block: &Block<'_>, assignment: &Assignment<'_>, count: &Assignment<'_>, context: &ScopeContext<'s>) -> TriggerEvaluation {
+        let key = assignment.key.value.as_ref();
+        let name = key.strip_prefix("any_").unwrap_or(key);
+        let members_key = format!("collection.{name}");
+        let declared = coalesce(self.state_value(&members_key, context), || root_state_value(self.scenario, &members_key));
+        let Some(ScenarioValue::List(members)) = declared else {
+            if let Some(declared) = root_state_value(self.scenario, &format!("scope.{key}")).and_then(bool_value) {
+                return TriggerEvaluation::of(declared);
+            }
+            return self.unresolved(assignment, &format!("Scenario does not declare the members of collection {name}"), Some(&members_key));
+        };
+        let expected = match &count.value {
+            Node::Scalar(scalar) => self.number(&scalar.value, context),
+            Node::Block(_) => None,
+        };
+        let Some(expected) = expected else {
+            return self.unresolved(assignment, &format!("{key} requires a numeric count"), None);
+        };
+        let mut matching = 0_u32;
+        let mut unknown = 0_u32;
+        let mut unresolved = Vec::new();
+        let mut helpers = Vec::new();
+        for member in members {
+            let scope = match member {
+                ScenarioScalar::Text(member) => resolve_scope_context(self.scenario, member, context),
+                _ => None,
+            };
+            let Some(scope) = scope else {
+                unknown += 1;
+                unresolved
+                    .extend(self.unresolved(assignment, &format!("Scenario does not bind every member of collection {name}"), Some(&members_key)).unresolved);
+                continue;
+            };
+            let children: Vec<TriggerEvaluation> = block
+                .assignments()
+                .filter(|child| !matches!(child.key.value.as_ref(), "count" | "tooltip"))
+                .map(|child| eval_assignment(self, child, &scope))
+                .collect();
+            match combine_and(children.iter().map(|child| child.state)) {
+                TriState::True => matching += 1,
+                TriState::False => {}
+                TriState::Unresolved => unknown += 1,
+            }
+            for child in children {
+                unresolved.extend(child.unresolved);
+                helpers.extend(child.helper_provenance.unwrap_or_default());
+            }
+        }
+        // The count lies between the members that match and those plus the unknown ones. The
+        // answer is known when every number in that range compares the same.
+        let operator = self.operator(count);
+        let first = compare_numbers(f64::from(matching), expected, operator);
+        let settled = (1..=unknown).all(|extra| compare_numbers(f64::from(matching + extra), expected, operator) == first);
+        let mut evaluated =
+            if settled { TriggerEvaluation::of(first) } else { TriggerEvaluation { unresolved, ..TriggerEvaluation::plain(TriState::Unresolved) } };
+        evaluated.helper_provenance = Some(helpers);
+        evaluated
+    }
+
     /// Runs a temporary-variable effect written inside a trigger block: `{ name = value }` or
     /// `{ var = name value = value }`. An operation that is not modelled, or an operand that is not
     /// known, leaves the variable unknown, so a later read reports it instead of using a stale value.
@@ -839,6 +935,14 @@ fn eval_block_assignment<'s>(env: &Env<'_, 's, '_>, assignment: &Assignment<'_>,
             }
         };
         return TriggerEvaluation::of(members.iter().any(|member| same_value_zero(member, &compared)));
+    }
+    if key == "collection_size" {
+        return env.evaluate_collection_size(block, assignment, context);
+    }
+    if key.starts_with("any_")
+        && let Some(count) = block.assignments().find(|child| child.key.value.as_ref() == "count")
+    {
+        return env.evaluate_counted(block, assignment, count, context);
     }
     if let Some(resolved) = resolve_scope_context(scenario, key, context) {
         return eval_entries(env, &block.entries, false, &resolved);

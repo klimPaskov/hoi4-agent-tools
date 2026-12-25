@@ -965,3 +965,32 @@ fn a_temporary_variable_lives_for_one_evaluation() {
         "modifier = { factor = 1 set_temp_variable = { example_theirs = 1 } } modifier = { factor = 2 check_variable = { num_divisions > example_theirs } }",
     );
 }
+
+#[test]
+fn a_collection_size_is_read_from_the_declared_size_or_members() {
+    let modifier = "modifier = { factor = 0.5 collection_size = { input = collection:example_neighbours value > 3 } }";
+    let declared = |state: Value| analyse(AdapterId::EventOptionAiChance, option_with_modifiers(modifier), baseline(state));
+    assert_eq!(raw_values(&declared(json!({ "collection_size.example_neighbours": 2 }))[0]), vec![Some(10.0)]);
+    assert_eq!(raw_values(&declared(json!({ "collection_size.example_neighbours": 5 }))[0]), vec![Some(5.0)]);
+    assert_eq!(raw_values(&declared(json!({ "collection.example_neighbours": ["a", "b", "c", "d", "e"] }))[0]), vec![Some(5.0)]);
+    let missing = declared(json!({}));
+    assert!(missing[0].unresolved.iter().any(|item| item.message.contains("example_neighbours")), "{:?}", missing[0].unresolved);
+}
+
+#[test]
+fn a_counted_iterator_counts_the_declared_members() {
+    let modifier = "modifier = { factor = 2 any_neighbor_country = { count > 1 has_war = yes } }";
+    let scenario = |wars: [bool; 3]| {
+        json!([{ "id": "n", "state": { "collection.neighbor_country": ["AAA", "BBB", "CCC"] }, "scopes": {
+            "AAA": { "id": "AAA", "state": { "has_war": wars[0] } },
+            "BBB": { "id": "BBB", "state": { "has_war": wars[1] } },
+            "CCC": { "id": "CCC", "state": { "has_war": wars[2] } },
+        } }])
+    };
+    for (wars, weight) in [([true, true, false], 20.0), ([true, false, false], 10.0)] {
+        let analyses = analyse(AdapterId::EventOptionAiChance, option_with_modifiers(modifier), scenario(wars));
+        assert_eq!(raw_values(&analyses[0]), vec![Some(weight)], "{wars:?}");
+    }
+    let missing = analyse(AdapterId::EventOptionAiChance, option_with_modifiers(modifier), baseline(json!({})));
+    assert!(missing[0].unresolved.iter().any(|item| item.message.contains("neighbor_country")), "{:?}", missing[0].unresolved);
+}
