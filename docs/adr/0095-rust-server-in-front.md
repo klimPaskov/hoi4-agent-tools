@@ -19,4 +19,4 @@ ADR 0089 puts the MCP transport last, because the TypeScript transport calls the
 ## Consequences
 
 - Until the list is empty, a session that calls a tool runs both processes. A session that never calls one runs only the Rust server and the small starter.
-- Two things need a decision before the TypeScript part can go: what replaces plugins written in JavaScript, and the HTTP server, whose Rust transport is ported but not started by a command yet.
+- Two things need a decision before the TypeScript part can go: what replaces plugins written in JavaScript, and the HTTP server. `hoi4-engine http` runs the Rust transport, but a tool that is still in TypeScript cannot answer behind it, and OAuth needs a signature library. The npm command stays on TypeScript until then.

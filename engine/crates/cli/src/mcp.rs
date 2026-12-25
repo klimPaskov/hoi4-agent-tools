@@ -33,11 +33,11 @@ use serde_json::{Value, json};
 const PARENTS_ENV: &str = "HOI4_AGENT_TOOLS_PARENTS";
 const IDLE_EXIT_ENV: &str = "HOI4_AGENT_STDIO_IDLE_EXIT_MINUTES";
 
-fn environment(name: &str) -> Option<String> {
+pub(crate) fn environment(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
-fn report(level: &str, event: &str, fields: Value) {
+pub(crate) fn report(level: &str, event: &str, fields: Value) {
     let mut line = json!({ "level": level, "event": event });
     if let (Some(line), Value::Object(fields)) = (line.as_object_mut(), fields) {
         line.extend(fields);
@@ -46,13 +46,13 @@ fn report(level: &str, event: &str, fields: Value) {
     let _ = writeln!(stderr, "{}", canonical_json(&line));
 }
 
-fn report_startup_failure(failure: &ToolError) {
+pub(crate) fn report_startup_failure(failure: &ToolError) {
     report("error", "startup_failed", json!({ "code": failure.code, "message": failure.message }));
 }
 
 /// `loadStartupConfiguration`: the file, or the automatic configuration when the default file
 /// does not exist and no path was chosen.
-fn load_configuration(path: &Path, current: &Path) -> Result<Configuration, ToolError> {
+pub(crate) fn load_configuration(path: &Path, current: &Path) -> Result<Configuration, ToolError> {
     let failure = match Configuration::load(path) {
         Ok(configuration) => return Ok(configuration),
         Err(failure) => failure,
@@ -62,6 +62,21 @@ fn load_configuration(path: &Path, current: &Path) -> Result<Configuration, Tool
         && environment("HOI4_AGENT_CONFIG").is_none()
         && !path.is_file();
     if automatic { Ok(automatic_configuration(current, &environment)) } else { Err(failure) }
+}
+
+pub(crate) fn current_directory() -> PathBuf {
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// The profiles the client chose, and the folder of the fetched docs pack.
+pub(crate) fn with_client_settings(mut configuration: Configuration) -> Result<Configuration, String> {
+    if let Some(profiles) = parse_profiles(environment(PROFILES_ENV).as_deref())? {
+        configuration.profiles = Some(profiles);
+    }
+    if configuration.docs_root.is_none() {
+        configuration.docs_root = Some(default_docs_root(&environment).to_string_lossy().into_owned());
+    }
+    Ok(configuration)
 }
 
 /// `idleExitMinutes`: the client's own limit, or the configured one.
@@ -131,24 +146,21 @@ fn load_workspaces(configuration: &Configuration, current: &Path) -> Resolver {
 
 /// Serves one client. `arguments` are those after `mcp`.
 pub fn run(arguments: &[String]) -> ExitCode {
-    let current = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let current = current_directory();
     let mut startup_failure: Option<ToolError> = None;
-    let mut configuration = configuration_path(arguments, &environment).and_then(|path| load_configuration(&path, &current)).unwrap_or_else(|failure| {
+    let configuration = configuration_path(arguments, &environment).and_then(|path| load_configuration(&path, &current)).unwrap_or_else(|failure| {
         startup_failure = Some(failure);
         Configuration::empty()
     });
-    let settings = parse_profiles(environment(PROFILES_ENV).as_deref()).and_then(|profiles| Ok((profiles, idle_exit_minutes(&configuration)?)));
-    let (profiles, idle_minutes) = match settings {
+    let settings = idle_exit_minutes(&configuration).and_then(|minutes| Ok((with_client_settings(configuration)?, minutes)));
+    let (mut configuration, idle_minutes) = match settings {
         Ok(settings) => settings,
         Err(message) => {
             report("error", "startup_failed", json!({ "code": "INTERNAL_ERROR", "message": message }));
             return ExitCode::from(1);
         }
     };
-    configuration.profiles = profiles.or(configuration.profiles.take()).or_else(|| Some(vec!["core".to_owned()]));
-    if configuration.docs_root.is_none() {
-        configuration.docs_root = Some(default_docs_root(&environment).to_string_lossy().into_owned());
-    }
+    configuration.profiles.get_or_insert_with(|| vec!["core".to_owned()]);
     let command = NodeCommand::locate(environment(NODE_PART_ENV).as_deref(), std::env::current_exe().ok().as_deref(), arguments);
     if let Some(command) = &command
         && configuration.raw.get("plugins").and_then(Value::as_array).is_some_and(|plugins| !plugins.is_empty())
@@ -185,7 +197,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
     let node = NodePart::new(command, Arc::clone(&output));
     let surface = Surface::embedded();
     let state_root = workspaces.configuration().server_state_root.as_deref();
-    let record = Arc::new(ServerRecord::new(surface.server_info["version"].clone(), state_root, Arc::clone(&lifetime), node.pid()));
+    let record = Arc::new(ServerRecord::new(surface.server_info["version"].clone(), "stdio", state_root, Some(Arc::clone(&lifetime)), node.pid()));
     {
         let (lifetime, output, record) = (Arc::clone(&lifetime), Arc::clone(&output), Arc::clone(&record));
         std::thread::spawn(move || {

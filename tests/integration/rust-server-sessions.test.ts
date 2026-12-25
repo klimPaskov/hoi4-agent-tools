@@ -405,6 +405,27 @@ describe.skipIf(process.env.HOI4_ENGINE === undefined)('a client of the Rust ser
     expect(answers['4']).toMatchObject({ result: { structuredContent: { status: 'ok' } } });
   }, 600_000);
 
+  it('lists one server in the status resource, with both parts of a session', async () => {
+    const session: Session = {
+      *steps() {
+        yield hello(1);
+        yield { send: [call(2, 'hoi4.focus_inspect', focus)], wait: [2] };
+        yield { send: [request(3, 'resources/read', { uri: 'hoi4-agent://server/status' })] };
+        yield { send: [request(4, 'ping')], wait: [3, 4] };
+      },
+    };
+    const members = async (server: keyof typeof SERVERS): Promise<unknown> => {
+      const { answers } = await run(server, session);
+      const { contents } = (answers['3'] as { result: { contents: [{ uri: string; text: string }] } })
+        .result;
+      const status = JSON.parse(contents[0].text) as { current: Json; servers: Json[]; limits: Json };
+      expect(status.servers).toHaveLength(1);
+      expect(status.current.rssBytes).toBeGreaterThan(0);
+      return [Object.keys(status.current).sort(), status.servers[0]!.state, status.limits];
+    };
+    expect(await members('rust')).toEqual(await members('typescript'));
+  }, 300_000);
+
   it('is answered by the TypeScript server alone when no engine runs', async () => {
     const older = path.join(root, 'older-engine');
     await writeFile(older, '#!/bin/sh\necho "hoi4-engine: unknown command $1" >&2\nexit 2\n', {

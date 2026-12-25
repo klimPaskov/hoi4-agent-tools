@@ -62,33 +62,43 @@ fn parse_time(text: &str) -> Option<u64> {
 /// The record of this process.
 pub struct ServerRecord {
     version: Value,
+    transport: &'static str,
     started_ms: u64,
     directory: Option<PathBuf>,
-    lifetime: Arc<Mutex<StdioLifetime>>,
+    /// The client traffic of a stdio session.
+    lifetime: Option<Arc<Mutex<StdioLifetime>>>,
     /// The process id of the TypeScript part, 0 while it does not run.
     part: Arc<AtomicU32>,
 }
 
 impl ServerRecord {
-    pub fn new(version: Value, state_root: Option<&str>, lifetime: Arc<Mutex<StdioLifetime>>, part: Arc<AtomicU32>) -> Self {
-        Self { version, started_ms: now_ms(), directory: state_root.map(|root| Path::new(root).join("servers")), lifetime, part }
+    pub fn new(
+        version: Value,
+        transport: &'static str,
+        state_root: Option<&str>,
+        lifetime: Option<Arc<Mutex<StdioLifetime>>>,
+        part: Arc<AtomicU32>,
+    ) -> Self {
+        Self { version, transport, started_ms: now_ms(), directory: state_root.map(|root| Path::new(root).join("servers")), lifetime, part }
     }
 
     fn current(&self) -> Value {
         let part = self.part.load(Ordering::Acquire);
         let memory = |pid: u32| hoi4_os::resident_bytes(pid).unwrap_or(0);
-        let activity = self.lifetime.lock().unwrap_or_else(PoisonError::into_inner).last_activity_ms();
-        json!({
+        let mut record = json!({
             "pid": std::process::id(),
             "version": self.version,
-            "transport": "stdio",
+            "transport": self.transport,
             "startedAt": iso_time(self.started_ms),
             "updatedAt": iso_time(now_ms()),
-            "lastActivityAt": iso_time(activity),
             "rssBytes": memory(std::process::id()) + if part == 0 { 0 } else { memory(part) },
             // The share of a JavaScript heap; other readers of the record require the member.
             "heapUsedBytes": 0,
-        })
+        });
+        if let Some(lifetime) = &self.lifetime {
+            record["lastActivityAt"] = json!(iso_time(lifetime.lock().unwrap_or_else(PoisonError::into_inner).last_activity_ms()));
+        }
+        record
     }
 
     /// Writes the record, when the state root exists: the first call that needs a workspace
@@ -192,7 +202,7 @@ mod tests {
         fs::write(servers.join(format!("{ended}.json")), json!({ "pid": ended, "updatedAt": iso_time(now_ms()), "rssBytes": 1 }).to_string()).unwrap();
         fs::write(servers.join("7.json"), "broken").unwrap();
         let lifetime = Arc::new(Mutex::new(StdioLifetime::new(0, Box::new(|_| true), 0, 5_000, now_ms())));
-        let record = ServerRecord::new(json!("9.9.9"), root.to_str(), lifetime, Arc::default());
+        let record = ServerRecord::new(json!("9.9.9"), "stdio", root.to_str(), Some(lifetime), Arc::default());
         record.beat();
         let own = servers.join(format!("{}.json", std::process::id()));
         assert!(own.is_file());

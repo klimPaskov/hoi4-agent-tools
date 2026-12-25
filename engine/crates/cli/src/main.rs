@@ -14,6 +14,7 @@ use hoi4_engine::findings::{Finding, Severity};
 use hoi4_engine::repair;
 use hoi4_engine::{Analysis, Vocabulary, Workspace, WorkspaceOptions};
 
+mod http;
 mod mcp;
 mod registry;
 mod serve;
@@ -49,6 +50,7 @@ USAGE:
     hoi4-engine index-files [--input FILE] [--output FILE]
     hoi4-engine serve
     hoi4-engine mcp       [--config FILE]
+    hoi4-engine http      [--config FILE]
     hoi4-engine --version
 
 WORKSPACE:
@@ -74,6 +76,7 @@ shared symbol index; both read the roots, glob patterns and scan limits of a JSO
 definitions of one symbol, the scan revision, near-miss names and, on request, the references to it) from a `hoi4-source-lookup-request/1`. `closure` answers the closure option of hoi4.script_validate (resolved, unresolved and unknown references per kind in the mod's own sources) from a `hoi4-closure-request/1`. `serve` runs the resident engine that the
 MCP server talks to over stdin and stdout (see crates/cli/src/serve.rs for the frames). `mcp` is
 the MCP server itself over stdin and stdout; `npx hoi4-agent-tools` starts it.
+`http` is the same server over Streamable HTTP, for the tools that are in Rust already.
 
 A check reports `pass`, `incomplete` (something could not be checked: no game, unknown names,
 folders without a model) or `fail` (a new finding at or above --fail-on, default warning).
@@ -789,8 +792,10 @@ fn cmd_index_files(args: &Args) -> Result<ExitCode, String> {
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     // The server takes its arguments as the npm command does, unknown ones included.
-    if raw.first().is_some_and(|command| command == "mcp") {
-        return mcp::run(&raw[1..]);
+    match raw.first().map(String::as_str) {
+        Some("mcp") => return mcp::run(&raw[1..]),
+        Some("http") => return http::run(&raw[1..]),
+        _ => {}
     }
     let args = match Args::parse(raw) {
         Ok(a) => a,
