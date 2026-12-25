@@ -98,7 +98,14 @@ describe('asynchronous compact focus planning', () => {
 
     await expect(
       compactFocusTreePlanAsync(plan, { maximumWork: probe.consumed + 1 }),
-    ).rejects.toMatchObject({ code: 'FOCUS_LAYOUT_WORK_BUDGET_BLOCKED' });
+    ).rejects.toMatchObject({
+      code: 'FOCUS_LAYOUT_WORK_BUDGET_BLOCKED',
+      // The blocked result says how far the request got and how to get through (#330).
+      message: expect.stringMatching(
+        /5 focuses .* ceiling of \d+ \(stopped at \d+.*compactFocusIds/u,
+      ),
+      details: { focusCount: 5, maximumWork: probe.consumed + 1 },
+    });
   });
 
   it('caps connector refinement even when the shared caller budget is larger', () => {

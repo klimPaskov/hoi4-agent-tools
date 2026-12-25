@@ -985,6 +985,28 @@ export async function compactFocusTreePlanAsync(
   plan: FocusTreePlan,
   options: CompactFocusTreePlanAsyncOptions = {},
 ): Promise<CompactFocusTreePlanAsyncResult> {
+  try {
+    return await compactWithinBudget(plan, options);
+  } catch (error) {
+    if (!(error instanceof ServiceError) || error.code !== 'FOCUS_LAYOUT_WORK_BUDGET_BLOCKED')
+      throw error;
+    const { used, maximumWork, phase } = error.details as {
+      used: number;
+      maximumWork: number;
+      phase: string;
+    };
+    throw new ServiceError(
+      error.code,
+      `Compacting ${plan.focuses.length} focuses needs more than the work ceiling of ${maximumWork} (stopped at ${used} in ${phase}). Compact one branch at a time: pass compactFocusIds with the 15 to 30 focus IDs of one branch, then the next.`,
+      { ...(error.details as object), treeId: plan.id, focusCount: plan.focuses.length },
+    );
+  }
+}
+
+async function compactWithinBudget(
+  plan: FocusTreePlan,
+  options: CompactFocusTreePlanAsyncOptions,
+): Promise<CompactFocusTreePlanAsyncResult> {
   const selection = validatedSelection(plan, options);
   const workBudget = new FocusLayoutWorkBudget(options.maximumWork ?? COMPACT_LAYOUT_WORK_MAX);
   const layoutOptions = {
