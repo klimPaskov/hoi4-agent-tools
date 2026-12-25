@@ -135,9 +135,9 @@ async function listProcesses(): Promise<ProcessRow[]> {
     return (Array.isArray(parsed) ? parsed : [parsed]).map((row) => ({
       pid: Number(row.ProcessId),
       ppid: Number(row.ParentProcessId),
-      rssBytes: Number(row.WorkingSetSize ?? 0),
+      rssBytes: row.WorkingSetSize ?? 0,
       // Win32_Process reports the peak in kilobytes.
-      peakBytes: Number(row.PeakWorkingSetSize ?? 0) * 1024,
+      peakBytes: (row.PeakWorkingSetSize ?? 0) * 1024,
     }));
   }
   const { stdout } = await execFileAsync('ps', ['-A', '-o', 'pid=,ppid=,rss='], {
@@ -253,8 +253,8 @@ export async function launchBenchServer(
     closed = true;
   };
   const started = performance.now();
-  let initializeMs = 0;
-  let toolsListMs = 0;
+  let initializeMs: number;
+  let toolsListMs: number;
   let listed: Awaited<ReturnType<Client['listTools']>>;
   try {
     await client.connect(transport, { timeout: STARTUP_TIMEOUT_MS });
