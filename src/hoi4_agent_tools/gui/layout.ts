@@ -1208,6 +1208,7 @@ function bindCountrySlots(
         texturePath: portrait,
         frameCount: 1,
         frameAnimated: false,
+        rawSource: '',
       });
     }
     if (!sprites.has(name.toLowerCase())) {
