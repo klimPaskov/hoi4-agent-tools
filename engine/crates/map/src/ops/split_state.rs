@@ -12,7 +12,7 @@ use hoi4_core::files::ScannedFile;
 use serde_json::{Value, json};
 
 use super::localisation::{apply_english_policy, entries_of};
-use super::states::{js_round, province_pixel_total, remap_building_position_states, state_by_id, split_map_proportional, split_scalar_proportional};
+use super::states::{js_round, province_pixel_total, remap_building_position_states, split_map_proportional, split_scalar_proportional, state_by_id};
 use super::{Op, field_str, int_list, not_ported};
 use crate::model::{MapError, MapIndex, normalized_path, root_kind_name};
 use crate::parse::records;
@@ -20,7 +20,9 @@ use crate::parse::script::with_script;
 use crate::parse::text::parse_map_date;
 use crate::write::changes::{Changes, file_by_display, normalize_relative};
 use crate::write::source::{Replacement, ScriptSource, line_indent};
-use crate::write::state::{PatchFields, block_value, clone_state, commit_state, compile_state, is_level_state_building, unique_sorted, unique_strings, with_top_block};
+use crate::write::state::{
+    PatchFields, block_value, clone_state, commit_state, compile_state, is_level_state_building, unique_sorted, unique_strings, with_top_block,
+};
 
 fn in_roots(relative: &str, roots: &[String]) -> bool {
     let value = normalized_path(relative);
@@ -54,7 +56,13 @@ pub fn root_evidence(records: &[(i64, &ScannedFile)]) -> Vec<Value> {
     for (id, file) in records {
         let kind = root_kind_name(file.root_kind);
         match groups.iter_mut().find(|g| g.root_kind == kind && g.load_order == file.load_order) {
-            None => groups.push(Group { root_kind: kind, load_order: file.load_order, paths: BTreeSet::from([file.display_path.clone()]), sample: file.display_path.clone(), maximum: *id }),
+            None => groups.push(Group {
+                root_kind: kind,
+                load_order: file.load_order,
+                paths: BTreeSet::from([file.display_path.clone()]),
+                sample: file.display_path.clone(),
+                maximum: *id,
+            }),
             Some(group) => {
                 group.paths.insert(file.display_path.clone());
                 if compare_code_units(&file.display_path, &group.sample).is_lt() {
@@ -97,7 +105,11 @@ pub fn allocate_state_id(index: &MapIndex, requested: Option<f64>) -> Result<(i6
             let code = if index.has_state(requested) { "MAP_STATE_ID_COLLISION" } else { "MAP_DEPENDENCY_STATE_ID_CONFLICT" };
             let mut sources: Vec<String> = across.iter().filter(|(id, _)| *id == requested).map(|(_, f)| f.display_path.clone()).collect();
             sources.sort();
-            return Err(MapError::new(code, format!("Explicit state ID {requested} is already present in a scanned root"), json!({ "stateId": requested, "sources": sources })));
+            return Err(MapError::new(
+                code,
+                format!("Explicit state ID {requested} is already present in a scanned root"),
+                json!({ "stateId": requested, "sources": sources }),
+            ));
         }
         return Ok((
             requested,
@@ -165,7 +177,12 @@ fn number_map(value: Option<&Value>) -> BTreeMap<String, f64> {
 }
 
 /// `splitMap`.
-fn split_map(total: &BTreeMap<String, f64>, ratio: f64, policy: &Value, is_level: impl Fn(&str) -> bool) -> Result<(BTreeMap<String, f64>, BTreeMap<String, f64>), MapError> {
+fn split_map(
+    total: &BTreeMap<String, f64>,
+    ratio: f64,
+    policy: &Value,
+    is_level: impl Fn(&str) -> bool,
+) -> Result<(BTreeMap<String, f64>, BTreeMap<String, f64>), MapError> {
     match split_of(policy) {
         Split::Retain => Ok((total.clone(), BTreeMap::new())),
         Split::Proportional => Ok(split_map_proportional(total, ratio, is_level)),
@@ -197,7 +214,9 @@ fn split_tags(value: &[String], policy: &Value) -> (Vec<String>, Vec<String>) {
     if policy.get("method").and_then(Value::as_str) == Some("copy-source") {
         return (value.to_vec(), value.to_vec());
     }
-    let list = |key: &str| -> Vec<String> { policy.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default() };
+    let list = |key: &str| -> Vec<String> {
+        policy.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
     (unique_strings(&list("source")), unique_strings(&list("destination")))
 }
 
@@ -217,7 +236,9 @@ fn require_split_policy(op: &Op) -> Result<Value, MapError> {
     }
     let complete = requested.and_then(Value::as_object).is_some_and(|policy| {
         ["manpower", "resources", "stateBuildings", "owner", "controller", "cores", "claims"].iter().all(|k| policy.get(*k).is_some_and(|v| !v.is_null()))
-            && ["victoryPoints", "provinceBuildings", "ports", "supplyNodes", "railways", "positions"].iter().all(|k| policy.get(*k).and_then(Value::as_str) == Some("follow-province"))
+            && ["victoryPoints", "provinceBuildings", "ports", "supplyNodes", "railways", "positions"]
+                .iter()
+                .all(|k| policy.get(*k).and_then(Value::as_str) == Some("follow-province"))
     });
     if !complete {
         return Err(MapError::plain(

@@ -19,8 +19,8 @@ use crate::parse::text::{js_number, parse_map_date};
 use crate::write::changes::{Changes, file_by_display, removal_content};
 use crate::write::source::{Replacement, ScriptSource, TableSource, line_indent};
 use crate::write::state::{
-    PatchFields, StateData, assignments_of, block_close, block_value, clone_state, commit_region, commit_state, is_level_state_building, unique_sorted, unique_strings,
-    utf16_offset, with_top_block,
+    PatchFields, StateData, assignments_of, block_close, block_value, clone_state, commit_region, commit_state, is_level_state_building, unique_sorted,
+    unique_strings, utf16_offset, with_top_block,
 };
 
 /// `jsRound`: `Math.round`, halves towards positive infinity.
@@ -99,7 +99,13 @@ fn add_maps(target: &mut BTreeMap<String, f64>, source: &BTreeMap<String, f64>) 
 }
 
 /// `remapBuildingPositionStates`: building positions over moved provinces name the target state.
-pub fn remap_building_position_states(index: &MapIndex, changes: &mut Changes, provinces: &BTreeSet<i64>, target_state: i64, operation_id: &str) -> Result<(), MapError> {
+pub fn remap_building_position_states(
+    index: &MapIndex,
+    changes: &mut Changes,
+    provinces: &BTreeSet<i64>,
+    target_state: i64,
+    operation_id: &str,
+) -> Result<(), MapError> {
     let mut documents: Vec<usize> = Vec::new();
     for record in &index.building_positions {
         if !documents.contains(&record.document) {
@@ -261,7 +267,11 @@ pub fn apply_update_states(index: &MapIndex, changes: &mut Changes, op: &Op) -> 
     for update in &updates {
         let id = update.get("stateId").and_then(Value::as_f64).unwrap_or(f64::NAN) as i64;
         if !seen.insert(id) {
-            return Err(MapError::new("MAP_UPDATE_STATES_DUPLICATE", format!("State {id} appears twice in updates; merge its changes into one entry"), json!({ "stateId": id })));
+            return Err(MapError::new(
+                "MAP_UPDATE_STATES_DUPLICATE",
+                format!("State {id} appears twice in updates; merge its changes into one entry"),
+                json!({ "stateId": id }),
+            ));
         }
     }
     for update in &updates {
@@ -374,7 +384,8 @@ pub fn apply_move_state_provinces(index: &MapIndex, changes: &mut Changes, op: &
     if !move_region && moving_regions.iter().any(|&id| id != target_region_id) {
         return Err(MapError::plain("MAP_STATE_REGION_DISTRIBUTION_CONFLICT", "Moved provinces are not in the target strategic region"));
     }
-    let fields = PatchFields { provinces: true, victory_points: true, buildings: true, manpower: redistribute, resources: redistribute, ..PatchFields::default() };
+    let fields =
+        PatchFields { provinces: true, victory_points: true, buildings: true, manpower: redistribute, resources: redistribute, ..PatchFields::default() };
     commit_state(index, changes, source, &source_data, fields, &op.id, None, false)?;
     commit_state(index, changes, target, &target_data, fields, &op.id, None, false)?;
     if move_region {
@@ -382,11 +393,13 @@ pub fn apply_move_state_provinces(index: &MapIndex, changes: &mut Changes, op: &
             if region_id == target_region_id {
                 continue;
             }
-            let region = region_by_id(index, region_id).ok_or_else(|| MapError::plain("MAP_REGION_NOT_FOUND", format!("Strategic region {region_id} does not exist")))?;
+            let region = region_by_id(index, region_id)
+                .ok_or_else(|| MapError::plain("MAP_REGION_NOT_FOUND", format!("Strategic region {region_id} does not exist")))?;
             let kept: Vec<i64> = region.provinces.iter().copied().filter(|id| !moving_set.contains(id)).collect();
             commit_region(index, changes, region, &kept, &op.id)?;
         }
-        let target_region = region_by_id(index, target_region_id).ok_or_else(|| MapError::plain("MAP_REGION_NOT_FOUND", format!("Strategic region {target_region_id} does not exist")))?;
+        let target_region = region_by_id(index, target_region_id)
+            .ok_or_else(|| MapError::plain("MAP_REGION_NOT_FOUND", format!("Strategic region {target_region_id} does not exist")))?;
         let mut provinces = target_region.provinces.clone();
         provinces.extend(&moving);
         commit_region(index, changes, target_region, &unique_sorted(&provinces), &op.id)?;
@@ -421,7 +434,12 @@ fn dated_blocks(source: &ScriptSource) -> Result<Vec<(String, String, usize, boo
                 continue;
             }
             let (start, end) = (entry.key.start as usize, entry.end() as usize);
-            out.push((entry.key.value.to_string(), text[start..end].to_string(), utf16_offset(text, start), assignments_of(dated, "buildings").next().is_some()));
+            out.push((
+                entry.key.value.to_string(),
+                text[start..end].to_string(),
+                utf16_offset(text, start),
+                assignments_of(dated, "buildings").next().is_some(),
+            ));
         }
         Ok(out)
     })
@@ -451,7 +469,9 @@ pub fn apply_merge_states(index: &MapIndex, changes: &mut Changes, op: &Op) -> R
     for source in &sources {
         let file = file_by_display(index, &source.path)?;
         let script = ScriptSource::of(file);
-        for (dated_at, text, offset, sets_buildings) in dated_blocks(&script).or_else(|e| if e.code == "MAP_SOURCE_BLOCK_MISSING" { Ok(Vec::new()) } else { Err(e) })? {
+        for (dated_at, text, offset, sets_buildings) in
+            dated_blocks(&script).or_else(|e| if e.code == "MAP_SOURCE_BLOCK_MISSING" { Ok(Vec::new()) } else { Err(e) })?
+        {
             if sets_buildings {
                 return Err(MapError::new(
                     "MAP_DATED_STATE_DISTRIBUTION_UNSUPPORTED",
@@ -512,7 +532,16 @@ pub fn apply_merge_states(index: &MapIndex, changes: &mut Changes, op: &Op) -> R
             None => data.dated_history = carried_history,
         }
     }
-    let fields = PatchFields { manpower: true, resources: true, provinces: true, cores: true, claims: true, victory_points: true, buildings: true, ..PatchFields::default() };
+    let fields = PatchFields {
+        manpower: true,
+        resources: true,
+        provinces: true,
+        cores: true,
+        claims: true,
+        victory_points: true,
+        buildings: true,
+        ..PatchFields::default()
+    };
     commit_state(index, changes, target, &data, fields, &op.id, (!carried.is_empty()).then_some(carried.as_slice()), false)?;
     for source in &sources {
         let file = file_by_display(index, &source.path)?;

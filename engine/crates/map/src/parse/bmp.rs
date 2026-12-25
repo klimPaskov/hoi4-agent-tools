@@ -183,6 +183,29 @@ impl BmpImage {
         self.bytes[self.offset_at(x, y)]
     }
 
+    /// `withRgbOffsets` and `withPackedRgbOffsetChanges`: a copy of a 24-bit bitmap with the
+    /// colour of each `(y * width + x, colour)` replaced.
+    pub fn with_rgb_changes(&self, changes: impl IntoIterator<Item = (usize, Rgb)>) -> Result<BmpImage, MapError> {
+        if self.bits_per_pixel != 24 {
+            return Err(MapError::plain("MAP_BMP_NOT_RGB", "RGB changes require a 24-bit BMP"));
+        }
+        let mut bytes = self.bytes.clone();
+        let width = self.width as usize;
+        for (offset, color) in changes {
+            let at = self.offset_at((offset % width) as u32, (offset / width) as u32);
+            bytes[at] = color.b;
+            bytes[at + 1] = color.g;
+            bytes[at + 2] = color.r;
+        }
+        BmpImage::decode(&bytes)
+    }
+
+    /// `encode`: the file bytes.
+    pub fn encode(&self) -> Result<Vec<u8>, MapError> {
+        check_render_dimensions(i64::from(self.width), i64::from(self.height), "map BMP encode", None)?;
+        Ok(self.bytes.clone())
+    }
+
     /// `diffBounds`: the box of the pixels whose colour differs, and their count.
     pub fn diff_bounds(&self, other: &BmpImage) -> Result<Option<[u32; 5]>, MapError> {
         if self.width != other.width || self.height != other.height {

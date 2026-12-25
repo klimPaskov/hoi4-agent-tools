@@ -103,7 +103,10 @@ pub fn format_adjacency(adjacency: &Value) -> Result<String, MapError> {
 
 /// `buildingPositionLine`.
 pub fn building_position_line(value: &Value) -> Result<String, MapError> {
-    let parts = ["stateId", "building", "x", "y", "z", "rotation", "adjacentSeaProvince"].iter().map(|key| number_or_text(value.get(*key))).collect::<Result<Vec<_>, _>>()?;
+    let parts = ["stateId", "building", "x", "y", "z", "rotation", "adjacentSeaProvince"]
+        .iter()
+        .map(|key| number_or_text(value.get(*key)))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(parts.join(";"))
 }
 
@@ -142,7 +145,10 @@ pub fn apply_table_operation(index: &MapIndex, changes: &mut Changes, op: &Op) -
     let id = op.id.as_str();
     match op.kind.as_str() {
         "add_adjacency" => {
-            let file = index.adjacency_file.map(|f| index.file(f)).ok_or_else(|| MapError::plain("MAP_ADJACENCY_FILE_MISSING", "The default.map adjacency file is missing"))?;
+            let file = index
+                .adjacency_file
+                .map(|f| index.file(f))
+                .ok_or_else(|| MapError::plain("MAP_ADJACENCY_FILE_MISSING", "The default.map adjacency file is missing"))?;
             let table = TableSource::of(file)?;
             let row = format_adjacency(op.raw.get("adjacency").unwrap_or(&Value::Null))?;
             changes.add_text(&file.relative_path, append_before_sentinel(&table, &row)?, id);
@@ -161,7 +167,10 @@ pub fn apply_table_operation(index: &MapIndex, changes: &mut Changes, op: &Op) -
             changes.add_text(&table.relative_path, delete_lines(&table, &lines)?, id);
         }
         "add_supply_node" => {
-            let file = index.supply_node_file.map(|f| index.file(f)).ok_or_else(|| MapError::plain("MAP_SUPPLY_NODE_FILE_MISSING", "The default.map supply-node file is missing"))?;
+            let file = index
+                .supply_node_file
+                .map(|f| index.file(f))
+                .ok_or_else(|| MapError::plain("MAP_SUPPLY_NODE_FILE_MISSING", "The default.map supply-node file is missing"))?;
             let table = TableSource::of(file)?;
             let row = format!("{} {}", joined(op.raw.get("level")), joined(op.raw.get("provinceId")));
             changes.add_text(&file.relative_path, append_line(&table, &row)?, id);
@@ -175,9 +184,13 @@ pub fn apply_table_operation(index: &MapIndex, changes: &mut Changes, op: &Op) -
             changes.add_text(&table.relative_path, delete_lines(&table, &lines)?, id);
         }
         "add_railway" => {
-            let file = index.railway_file.map(|f| index.file(f)).ok_or_else(|| MapError::plain("MAP_RAILWAY_FILE_MISSING", "The default.map railway file is missing"))?;
+            let file = index
+                .railway_file
+                .map(|f| index.file(f))
+                .ok_or_else(|| MapError::plain("MAP_RAILWAY_FILE_MISSING", "The default.map railway file is missing"))?;
             let table = TableSource::of(file)?;
-            let provinces: Vec<f64> = op.raw.get("provinces").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+            let provinces: Vec<f64> =
+                op.raw.get("provinces").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
             let provinces = unique_consecutive(&provinces);
             let list: Vec<String> = provinces.iter().map(|p| js_number(*p)).collect();
             let row = format!("{} {} {}", joined(op.raw.get("level")), provinces.len(), list.join(" "));
@@ -195,7 +208,11 @@ pub fn apply_table_operation(index: &MapIndex, changes: &mut Changes, op: &Op) -
         "upsert_building_position" | "remove_building_position" => {
             let state = match_field(op, "stateId").and_then(Value::as_f64);
             let building = match_field(op, "building").and_then(Value::as_str);
-            let record = index.building_positions.iter().filter(|r| Some(r.state_id as f64) == state && Some(r.building.as_str()) == building).nth(occurrence_index(op)?);
+            let record = index
+                .building_positions
+                .iter()
+                .filter(|r| Some(r.state_id as f64) == state && Some(r.building.as_str()) == building)
+                .nth(occurrence_index(op)?);
             let table = match record {
                 Some(r) => table_of_document(index, r.document)?,
                 None => TableSource::of(find_active_file(index, "map/buildings.txt")?)?,
@@ -227,7 +244,11 @@ pub fn apply_table_operation(index: &MapIndex, changes: &mut Changes, op: &Op) -
         "upsert_weather_position" | "remove_weather_position" => {
             let region = match_field(op, "strategicRegionId").and_then(Value::as_f64);
             let size = match_field(op, "size").and_then(Value::as_str);
-            let record = index.weather_positions.iter().filter(|r| Some(r.strategic_region_id as f64) == region && Some(r.size.as_str()) == size).nth(occurrence_index(op)?);
+            let record = index
+                .weather_positions
+                .iter()
+                .filter(|r| Some(r.strategic_region_id as f64) == region && Some(r.size.as_str()) == size)
+                .nth(occurrence_index(op)?);
             let table = match record {
                 Some(r) => table_of_document(index, r.document)?,
                 None => TableSource::of(find_active_file(index, "map/weatherpositions.txt")?)?,
@@ -253,7 +274,8 @@ pub fn apply_entity_locator(index: &MapIndex, changes: &mut Changes, op: &Op) ->
     if matching.len() != 1 {
         return Err(MapError::plain("MAP_ENTITY_LOCATOR_AMBIGUOUS", format!("Entity locator {entity}:{name} must resolve exactly once")));
     }
-    let position: Vec<f64> = op.raw.get("position").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+    let position: Vec<f64> =
+        op.raw.get("position").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
     let rendered = format!("{{ {} }}", position.iter().map(|v| number_text(*v)).collect::<Result<Vec<_>, _>>()?.join(" "));
     let file = file_by_display(index, &matching[0].path)?;
     let source = ScriptSource::of(file);

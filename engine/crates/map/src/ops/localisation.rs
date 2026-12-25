@@ -88,8 +88,18 @@ pub fn safe_relative_path(index: &MapIndex, requested: &str) -> Result<String, M
     let segments: Vec<&str> = value.split('/').collect();
     let drive = value.len() >= 2 && value.as_bytes()[0].is_ascii_alphabetic() && value.as_bytes()[1] == b':';
     let lower = value.to_lowercase();
-    if value.is_empty() || value.contains('\0') || value.starts_with('/') || drive || segments.iter().any(|s| s.is_empty() || *s == "." || *s == "..") || !lower.ends_with(".yml") {
-        return Err(MapError::new("MAP_STATE_LOCALISATION_TARGET_INVALID", "State localisation target must be a safe relative .yml path", json!({ "file": requested })));
+    if value.is_empty()
+        || value.contains('\0')
+        || value.starts_with('/')
+        || drive
+        || segments.iter().any(|s| s.is_empty() || *s == "." || *s == "..")
+        || !lower.ends_with(".yml")
+    {
+        return Err(MapError::new(
+            "MAP_STATE_LOCALISATION_TARGET_INVALID",
+            "State localisation target must be a safe relative .yml path",
+            json!({ "file": requested }),
+        ));
     }
     let normalized = normalize_relative(&value);
     if !index.roots.localisation.iter().any(|root| normalized == *root || normalized.starts_with(&format!("{root}/"))) {
@@ -111,7 +121,11 @@ pub fn escaped_value(value: &str) -> String {
 pub fn entry_line(source: &LocalisationSource, entry: &reader::LocalisationEntry, value: &str) -> Result<String, MapError> {
     let line = &source.text[entry.start as usize..entry.end as usize];
     let opening = line.find('"').ok_or_else(|| {
-        MapError::new("MAP_STATE_LOCALISATION_SOURCE_INVALID", "State localisation source entry has no quoted value", json!({ "file": source.file.display_path, "line": entry.line }))
+        MapError::new(
+            "MAP_STATE_LOCALISATION_SOURCE_INVALID",
+            "State localisation source entry has no quoted value",
+            json!({ "file": source.file.display_path, "line": entry.line }),
+        )
     })?;
     let mut closing = None;
     let mut escaped = false;
@@ -188,7 +202,8 @@ pub fn apply_english_policy(index: &MapIndex, changes: &mut Changes, operation_i
         Some(Value::String(s)) => !s.is_empty(),
         Some(_) => false,
     };
-    let upsert_policy = method == Some("upsert") && english && value.is_some() && file_ok && (keys == "language,method,value" || keys == "file,language,method,value");
+    let upsert_policy =
+        method == Some("upsert") && english && value.is_some() && file_ok && (keys == "language,method,value" || keys == "file,language,method,value");
     if !existing_policy && !upsert_policy {
         return Err(MapError::new(
             "MAP_STATE_LOCALISATION_POLICY_REQUIRED",
@@ -199,7 +214,11 @@ pub fn apply_english_policy(index: &MapIndex, changes: &mut Changes, operation_i
     let entries = entries_of(index, "l_english", key);
     if entries.len() > 1 {
         let sources: Vec<Value> = entries.iter().map(|(s, at)| json!({ "file": s.file.display_path, "line": s.entries[*at].line })).collect();
-        return Err(MapError::new("MAP_STATE_LOCALISATION_AMBIGUOUS", format!("English localisation key {key} has multiple active definitions"), json!({ "key": key, "sources": sources })));
+        return Err(MapError::new(
+            "MAP_STATE_LOCALISATION_AMBIGUOUS",
+            format!("English localisation key {key} has multiple active definitions"),
+            json!({ "key": key, "sources": sources }),
+        ));
     }
     let current = entries.into_iter().next();
     if existing_policy {

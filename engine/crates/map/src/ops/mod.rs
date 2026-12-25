@@ -9,6 +9,7 @@
 //! (the same code `tool.map_inspect` uses), never planned with guessed behavior.
 
 pub mod localisation;
+pub mod provinces;
 pub mod split_state;
 pub mod states;
 pub mod tables;
@@ -42,11 +43,7 @@ impl Op {
 
 /// The refusal of an operation part whose port has not landed.
 pub fn not_ported(part: &str) -> MapError {
-    MapError::new(
-        "MAP_TOOL_PART_NOT_PORTED",
-        format!("The engine does not plan {part} yet (Agent Tools 5.0.0 port in progress)"),
-        json!({ "part": part }),
-    )
+    MapError::new("MAP_TOOL_PART_NOT_PORTED", format!("The engine does not plan {part} yet (Agent Tools 5.0.0 port in progress)"), json!({ "part": part }))
 }
 
 pub fn field_str(raw: &Value, key: &str) -> Option<String> {
@@ -112,15 +109,25 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
             let index = current_index(base, changes)?;
             tables::apply_entity_locator(&index, changes, op)?;
         }
-        "add_adjacency" | "remove_adjacency" | "add_supply_node" | "remove_supply_node" | "add_railway" | "remove_railway" | "upsert_building_position" | "remove_building_position"
-        | "upsert_unit_position" | "remove_unit_position" | "upsert_weather_position" | "remove_weather_position" => {
+        "add_adjacency"
+        | "remove_adjacency"
+        | "add_supply_node"
+        | "remove_supply_node"
+        | "add_railway"
+        | "remove_railway"
+        | "upsert_building_position"
+        | "remove_building_position"
+        | "upsert_unit_position"
+        | "remove_unit_position"
+        | "upsert_weather_position"
+        | "remove_weather_position" => {
             let index = current_index(base, changes)?;
             tables::apply_table_operation(&index, changes, op)?;
         }
         "regenerate_map_positions" => {
             let index = current_index(base, changes)?;
-            let request: crate::positions::PositionsRequest =
-                serde_json::from_value(op.raw.clone()).map_err(|e| MapError::plain("MAP_OPERATION_INVALID", format!("invalid regenerate_map_positions: {e}")))?;
+            let request: crate::positions::PositionsRequest = serde_json::from_value(op.raw.clone())
+                .map_err(|e| MapError::plain("MAP_OPERATION_INVALID", format!("invalid regenerate_map_positions: {e}")))?;
             for file in crate::positions::plan_map_positions(&index, &request)? {
                 changes.add_text(&file.relative_path, file.content, &op.id);
             }
@@ -145,8 +152,23 @@ pub fn apply(base: &MapIndex, changes: &mut Changes, op: &Op) -> Result<Outcome,
                 changes.add_text(&file.relative_path, file.content, &op.id);
             }
         }
-        "create_world" | "add_landmass" | "record_world_outputs" | "assign_territory" | "repartition_states" | "remap_map_references" | "split_province"
-        | "create_province" | "merge_provinces" | "remove_province" | "update_province_definition" | "add_normal_adjacency" | "remove_normal_adjacency" | "renumber_map_entity" => {
+        "update_province_definition" => {
+            outcome.bounds = provinces::apply_update_province_definition(base, changes, op)?;
+        }
+        "add_normal_adjacency" | "remove_normal_adjacency" => {
+            outcome.bounds = provinces::apply_normal_adjacency(base, changes, op)?;
+        }
+        "create_world"
+        | "add_landmass"
+        | "record_world_outputs"
+        | "assign_territory"
+        | "repartition_states"
+        | "remap_map_references"
+        | "split_province"
+        | "create_province"
+        | "merge_provinces"
+        | "remove_province"
+        | "renumber_map_entity" => {
             return Err(not_ported(&op.kind));
         }
         other => return Err(MapError::new("MAP_OPERATION_INVALID", format!("Unknown map operation kind {other}"), json!({ "kind": other }))),
