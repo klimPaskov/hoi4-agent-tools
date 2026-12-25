@@ -199,6 +199,7 @@ impl<'a> JobTransactions<'a> {
         self.apply(&job, owner_token, transaction, principal, cancel, recipe, completion, early)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn reconcile(
         &self,
         workspace_id: &str,

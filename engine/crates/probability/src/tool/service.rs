@@ -161,12 +161,13 @@ fn num(value: f64) -> Value {
 fn normalize_numbers(value: &mut Value) {
     match value {
         Value::Number(number) => {
-            if number.is_f64() {
-                if let Some(float) = number.as_f64() {
-                    if float.is_finite() && float.fract() == 0.0 && float.abs() < 9_007_199_254_740_992.0 {
-                        *value = Value::from(float as i64);
-                    }
-                }
+            if number.is_f64()
+                && let Some(float) = number.as_f64()
+                && float.is_finite()
+                && float.fract() == 0.0
+                && float.abs() < 9_007_199_254_740_992.0
+            {
+                *value = Value::from(float as i64);
             }
         }
         Value::Array(items) => items.iter_mut().for_each(normalize_numbers),
@@ -580,12 +581,14 @@ impl<'a> Analyzer<'a> {
     /// resource links, or the retained result when the same analysis is still stored.
     fn store_result(&self, result: Value, outputs: &[String], include_html: bool) -> ToolResult<Value> {
         let visuals = visual_outputs(Some(outputs));
-        if let Some(cached) = cached_by_key(&cache_key_of(&result)) {
-            if cached.get("operation") == result.get("operation") && cached.get("status") == result.get("status") && visuals.is_empty() {
-                let uris: Vec<String> = array(&cached, "resources").iter().filter_map(|resource| text(resource, "uri").map(str::to_string)).collect();
-                if store::available(self.ctx, &uris)? {
-                    return Ok(cached);
-                }
+        if let Some(cached) = cached_by_key(&cache_key_of(&result))
+            && cached.get("operation") == result.get("operation")
+            && cached.get("status") == result.get("status")
+            && visuals.is_empty()
+        {
+            let uris: Vec<String> = array(&cached, "resources").iter().filter_map(|resource| text(resource, "uri").map(str::to_string)).collect();
+            if store::available(self.ctx, &uris)? {
+                return Ok(cached);
             }
         }
         let metadata = result.get("metadata").cloned().unwrap_or(Value::Null);
@@ -1202,20 +1205,20 @@ impl<'a> Analyzer<'a> {
             stale.insert("diagnostics".into(), Value::Array(diagnostics));
             Value::Object(stale)
         };
-        if let Some(expected) = text(request, "expectedScenarioHash") {
-            if Some(expected) != text(&metadata, "scenarioHash") {
-                let diagnostic = json!({
-                    "code": "PROBABILITY_SCENARIO_STALE",
-                    "severity": "warning",
-                    "category": "validation",
-                    "message": "The expected scenario hash does not match this cached analysis; run analysis for the current scenario set before rendering",
-                    "details": {
-                        "expectedScenarioHash": expected,
-                        "analysisScenarioHash": metadata.get("scenarioHash").cloned().unwrap_or(Value::Null),
-                    },
-                });
-                return self.store_result(stale(&result, diagnostic), &["json".to_string()], false);
-            }
+        if let Some(expected) = text(request, "expectedScenarioHash")
+            && Some(expected) != text(&metadata, "scenarioHash")
+        {
+            let diagnostic = json!({
+                "code": "PROBABILITY_SCENARIO_STALE",
+                "severity": "warning",
+                "category": "validation",
+                "message": "The expected scenario hash does not match this cached analysis; run analysis for the current scenario set before rendering",
+                "details": {
+                    "expectedScenarioHash": expected,
+                    "analysisScenarioHash": metadata.get("scenarioHash").cloned().unwrap_or(Value::Null),
+                },
+            });
+            return self.store_result(stale(&result, diagnostic), &["json".to_string()], false);
         }
         let adapter_id = result.get("adapter").and_then(|adapter| adapter.get("id")).and_then(Value::as_str).unwrap_or("");
         self.verify_game_version(adapter_id);
@@ -1226,20 +1229,20 @@ impl<'a> Analyzer<'a> {
                 Some(self.scan(&paths, if scope == "shared" { EmptyScope::Shared } else { EmptyScope::Domain })?)
             }
         };
-        if let Some(snapshot) = &snapshot {
-            if Some(snapshot.revision.as_str()) != text(&metadata, "sourceRevision") {
-                let diagnostic = json!({
-                    "code": "PROBABILITY_ANALYSIS_STALE",
-                    "severity": "warning",
-                    "category": "validation",
-                    "message": "Workspace sources changed after this analysis; run the analysis again before rendering",
-                    "details": {
-                        "analysisRevision": metadata.get("sourceRevision").cloned().unwrap_or(Value::Null),
-                        "currentRevision": snapshot.revision,
-                    },
-                });
-                return self.store_result(stale(&result, diagnostic), &["json".to_string()], false);
-            }
+        if let Some(snapshot) = &snapshot
+            && Some(snapshot.revision.as_str()) != text(&metadata, "sourceRevision")
+        {
+            let diagnostic = json!({
+                "code": "PROBABILITY_ANALYSIS_STALE",
+                "severity": "warning",
+                "category": "validation",
+                "message": "Workspace sources changed after this analysis; run the analysis again before rendering",
+                "details": {
+                    "analysisRevision": metadata.get("sourceRevision").cloned().unwrap_or(Value::Null),
+                    "currentRevision": snapshot.revision,
+                },
+            });
+            return self.store_result(stale(&result, diagnostic), &["json".to_string()], false);
         }
         let filter = field(request, "filter");
         let filter_strings = |key: &str| -> BTreeSet<String> { filter.map(|filter| strings(array(filter, key))).unwrap_or_default().into_iter().collect() };
@@ -1300,10 +1303,10 @@ fn prevalence_aggregate(scenarios: &[Value]) -> Option<Value> {
     let mut ids: Vec<String> = Vec::new();
     for (scenario, _) in &rows {
         for candidate in array(scenario, "candidates") {
-            if let Some(id) = text(candidate, "id") {
-                if !ids.iter().any(|known| known == id) {
-                    ids.push(id.to_string());
-                }
+            if let Some(id) = text(candidate, "id")
+                && !ids.iter().any(|known| known == id)
+            {
+                ids.push(id.to_string());
             }
         }
     }

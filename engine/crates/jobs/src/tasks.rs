@@ -152,6 +152,7 @@ impl TaskService {
     }
 
     /// Submits validated arguments as a protocol task and starts its execution.
+    #[allow(clippy::too_many_arguments)]
     pub fn submit(
         &self,
         workspace_id: &str,
@@ -180,6 +181,7 @@ impl TaskService {
 
     /// Stores a refusal as a completed task so an authorization failure keeps the tool-error
     /// envelope (`completeRejectedTask`). `result` is the already shaped error result.
+    #[allow(clippy::too_many_arguments)]
     pub fn complete_rejected(
         &self,
         fallback_workspace_id: &str,

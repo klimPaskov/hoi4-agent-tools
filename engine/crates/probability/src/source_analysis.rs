@@ -790,7 +790,7 @@ fn candidates_at_source_line<'a>(candidates: Vec<WeightedCandidate<'a>>, adapter
                 line >= start as f64 && line <= end as f64
             });
             let in_pool = match (number_of(candidate.metadata.get("poolStartLine")), number_of(candidate.metadata.get("poolEndLine"))) {
-                (Some(start), Some(end)) => line >= start && line <= end,
+                (Some(start), Some(end)) => (start..=end).contains(&line),
                 _ => false,
             };
             in_definition || in_pool

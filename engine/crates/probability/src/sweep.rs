@@ -425,9 +425,8 @@ pub fn sweep_surface(
     let mut defaulted_ranges: Vec<DefaultedSweepRange> = Vec::new();
     for scenario in scenarios {
         if request.pairwise && request.paths.len() > 1 {
-            for left_index in 0..request.paths.len() {
-                for right_index in left_index + 1..request.paths.len() {
-                    let (left_path, right_path) = (&request.paths[left_index], &request.paths[right_index]);
+            for (left_index, left_path) in request.paths.iter().enumerate() {
+                for right_path in request.paths.iter().skip(left_index + 1) {
                     let left_values = declared_values(surface, scenario, left_path, request.steps, &mut defaulted_ranges)?;
                     let right_values = declared_values(surface, scenario, right_path, request.steps, &mut defaulted_ranges)?;
                     let pair_path = format!("{left_path}|{right_path}");

@@ -81,13 +81,13 @@ impl RequestScheduler {
                     state.started.swap_remove(position);
                     break;
                 }
-                if cancel.is_cancelled() {
-                    if let Some(position) = state.pending.iter().position(|entry| entry.ticket == ticket) {
-                        let entry = state.pending.remove(position);
-                        state.pending_bytes -= entry.bytes;
-                        self.drain(&mut state);
-                        return Err(cancel.reason().unwrap_or_else(|| JobError::aborted("Request cancelled")));
-                    }
+                if cancel.is_cancelled()
+                    && let Some(position) = state.pending.iter().position(|entry| entry.ticket == ticket)
+                {
+                    let entry = state.pending.remove(position);
+                    state.pending_bytes -= entry.bytes;
+                    self.drain(&mut state);
+                    return Err(cancel.reason().unwrap_or_else(|| JobError::aborted("Request cancelled")));
                 }
                 state = shared.wake.wait(state).expect("scheduler lock");
             }

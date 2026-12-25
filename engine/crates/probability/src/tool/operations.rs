@@ -154,10 +154,10 @@ fn inline_ranking(result: &Value) -> Vec<Value> {
                         entry.insert("eligible".into(), eligibility.clone());
                     }
                     entry.insert("weight".into(), rounded(raw_value.and_then(|raw| member_number(raw, "value")), 6));
-                    if raw_value.is_none() {
-                        if let Some(interval) = member(candidate, "rawInterval") {
-                            entry.insert("weightRange".into(), json!([rounded(member_number(interval, "min"), 6), rounded(member_number(interval, "max"), 6)]));
-                        }
+                    if raw_value.is_none()
+                        && let Some(interval) = member(candidate, "rawInterval")
+                    {
+                        entry.insert("weightRange".into(), json!([rounded(member_number(interval, "min"), 6), rounded(member_number(interval, "max"), 6)]));
                     }
                     entry.insert("probability".into(), rounded(member_number(candidate, "conditionalProbability"), 6));
                     if let Some(days) = member(candidate, "effectiveMtthDays") {
@@ -196,10 +196,10 @@ fn missing_inputs(result: &Value) -> Vec<String> {
         } else {
             None
         };
-        if let Some(input) = found {
-            if seen.insert(input.clone()) {
-                inputs.push(input);
-            }
+        if let Some(input) = found
+            && seen.insert(input.clone())
+        {
+            inputs.push(input);
         }
     }
     inputs.sort_by(|left, right| compare_ids(left, right));
@@ -681,11 +681,11 @@ fn normalize_probability_arguments(args: &Value) -> Value {
         result.insert("candidatePool".into(), json!([id]));
     }
     // The description says surfaces are found by path; a top-level `path` names the source file.
-    if let Some(Value::String(path)) = result.get("path").cloned() {
-        if !result.contains_key("source") {
-            result.remove("path");
-            result.insert("source".into(), json!({ "path": path }));
-        }
+    if let Some(Value::String(path)) = result.get("path").cloned()
+        && !result.contains_key("source")
+    {
+        result.remove("path");
+        result.insert("source".into(), json!({ "path": path }));
     }
     Value::Object(result)
 }
@@ -817,25 +817,25 @@ fn quoted(text: &str) -> String {
 fn parse_str(spec: &StrTy, value: Option<&Value>, path: &[Seg], issues: &mut Vec<Issue>) -> Value {
     let Some(Value::String(text)) = value else { return type_issue("string", value, path, issues) };
     let length = js_len(text);
-    if let Some(min) = spec.min {
-        if length < min {
-            range_issue(path, format!("Too small: expected string to have >={min} characters"), issues);
-        }
+    if let Some(min) = spec.min
+        && length < min
+    {
+        range_issue(path, format!("Too small: expected string to have >={min} characters"), issues);
     }
-    if let Some(max) = spec.max {
-        if length > max {
-            range_issue(path, format!("Too big: expected string to have <={max} characters"), issues);
-        }
+    if let Some(max) = spec.max
+        && length > max
+    {
+        range_issue(path, format!("Too big: expected string to have <={max} characters"), issues);
     }
-    if let Some(pattern) = &spec.pattern {
-        if !(pattern.test)(text) {
-            issues.push(Issue {
-                path: path.to_vec(),
-                kind: IssueKind::Format,
-                message: format!("Invalid string: must match pattern {}", pattern.text),
-                abort: false,
-            });
-        }
+    if let Some(pattern) = &spec.pattern
+        && !(pattern.test)(text)
+    {
+        issues.push(Issue {
+            path: path.to_vec(),
+            kind: IssueKind::Format,
+            message: format!("Invalid string: must match pattern {}", pattern.text),
+            abort: false,
+        });
     }
     for (message, valid) in &spec.refines {
         if !valid(text) {
@@ -859,10 +859,10 @@ fn parse_num(spec: &NumTy, value: Option<&Value>, path: &[Seg], issues: &mut Vec
             range_issue(path, format!("Too small: expected number to be {sign}{}", js_number_text(min)), issues);
         }
     }
-    if let Some(max) = spec.max {
-        if x > max {
-            range_issue(path, format!("Too big: expected number to be <={}", js_number_text(max)), issues);
-        }
+    if let Some(max) = spec.max
+        && x > max
+    {
+        range_issue(path, format!("Too big: expected number to be <={}", js_number_text(max)), issues);
     }
     Value::Number(number.clone())
 }
@@ -877,15 +877,15 @@ fn parse_array(item: &Ty, min: Option<usize>, max: Option<usize>, value: Option<
         out.push(parse(item, Some(entry), &child, issues));
     }
     if !issues[mark..].iter().any(|issue| issue.abort) {
-        if let Some(min) = min {
-            if items.len() < min {
-                range_issue(path, format!("Too small: expected array to have >={min} items"), issues);
-            }
+        if let Some(min) = min
+            && items.len() < min
+        {
+            range_issue(path, format!("Too small: expected array to have >={min} items"), issues);
         }
-        if let Some(max) = max {
-            if items.len() > max {
-                range_issue(path, format!("Too big: expected array to have <={max} items"), issues);
-            }
+        if let Some(max) = max
+            && items.len() > max
+        {
+            range_issue(path, format!("Too big: expected array to have <={max} items"), issues);
         }
     }
     Value::Array(out)
@@ -1023,10 +1023,10 @@ fn parse(ty: &Ty, value: Option<&Value>, path: &[Seg], issues: &mut Vec<Issue>) 
         Ty::Checked(inner, check) => {
             let mark = issues.len();
             let out = parse(inner, value, path, issues);
-            if !issues[mark..].iter().any(|issue| issue.abort) {
-                if let Some(message) = check(&out) {
-                    issues.push(custom_issue(path.to_vec(), message));
-                }
+            if !issues[mark..].iter().any(|issue| issue.abort)
+                && let Some(message) = check(&out)
+            {
+                issues.push(custom_issue(path.to_vec(), message));
             }
             out
         }
@@ -1123,7 +1123,7 @@ fn is_exact_source_path(text: &str) -> bool {
 /// `workspaceRelativePathSchema.safeParse(value).success`.
 fn is_workspace_relative_path(text: &str) -> bool {
     let length = js_len(text);
-    length >= 1 && length <= 1024 && has_no_nul(text) && is_relative_path(text) && has_no_parent_segment(text)
+    (1..=1024).contains(&length) && has_no_nul(text) && is_relative_path(text) && has_no_parent_segment(text)
 }
 
 fn workspace_relative_path() -> StrTy {
@@ -1204,10 +1204,10 @@ fn distribution_refine(distribution: &Map<String, Value>) -> Vec<Issue> {
     if (kind == "categorical" || kind == "empirical") && values.is_none() {
         issues.push(custom_issue(Vec::new(), &format!("{kind} requires values")));
     }
-    if let (Some(probabilities), Some(values)) = (probabilities, values) {
-        if probabilities.len() != values.len() {
-            issues.push(custom_issue(Vec::new(), "probabilities must match values length"));
-        }
+    if let (Some(probabilities), Some(values)) = (probabilities, values)
+        && probabilities.len() != values.len()
+    {
+        issues.push(custom_issue(Vec::new(), "probabilities must match values length"));
     }
     if let Some(probabilities) = probabilities {
         let sum: f64 = probabilities.iter().fold(0.0, |sum, value| sum + value.as_f64().unwrap_or(0.0));
@@ -1240,12 +1240,11 @@ fn uncertain_input_refine(value: &Map<String, Value>) -> Vec<Issue> {
     if variants != 1 {
         issues.push(custom_issue(Vec::new(), "Each uncertain input requires exactly one range, alternatives, distribution, or unresolved marker"));
     }
-    if let Some(Value::Object(range)) = value.get("range") {
-        if let (Some(min), Some(max)) = (number_of(range, "min"), number_of(range, "max")) {
-            if min > max {
-                issues.push(custom_issue(vec![key_seg("range")], "Range min must not exceed max"));
-            }
-        }
+    if let Some(Value::Object(range)) = value.get("range")
+        && let (Some(min), Some(max)) = (number_of(range, "min"), number_of(range, "max"))
+        && min > max
+    {
+        issues.push(custom_issue(vec![key_seg("range")], "Range min must not exceed max"));
     }
     issues
 }
@@ -1444,10 +1443,10 @@ fn acceptance_band_refine(band: &Map<String, Value>) -> Vec<Issue> {
     if min.is_none() && max.is_none() {
         issues.push(custom_issue(Vec::new(), "Acceptance band requires min, max, or both"));
     }
-    if let (Some(min), Some(max)) = (min, max) {
-        if min > max {
-            issues.push(custom_issue(Vec::new(), "Acceptance band min must not exceed max"));
-        }
+    if let (Some(min), Some(max)) = (min, max)
+        && min > max
+    {
+        issues.push(custom_issue(Vec::new(), "Acceptance band min must not exceed max"));
     }
     let outside = |bound: Option<f64>| bound.is_some_and(|bound| !(0.0..=1.0).contains(&bound));
     if (metric == "conditional_probability" || metric == "cumulative_chance") && (outside(min) || outside(max)) {
@@ -1502,10 +1501,10 @@ fn source_snapshot_refine(source: &Map<String, Value>) -> Vec<Issue> {
     if source.contains_key("inlineClausewitz") || source.contains_key("virtualPatch") {
         issues.push(custom_issue(Vec::new(), "snapshotPath cannot be combined with inline source or a virtual patch"));
     }
-    if let Some(path) = source.get("path") {
-        if !path.as_str().is_some_and(is_workspace_relative_path) {
-            issues.push(custom_issue(vec![key_seg("path")], "Snapshot logical source path must be workspace-relative"));
-        }
+    if let Some(path) = source.get("path")
+        && !path.as_str().is_some_and(is_workspace_relative_path)
+    {
+        issues.push(custom_issue(vec![key_seg("path")], "Snapshot logical source path must be workspace-relative"));
     }
     issues
 }
@@ -1550,12 +1549,11 @@ fn manifest_refine(manifest: &Map<String, Value>) -> Vec<Issue> {
     if candidate_ids.len() != candidates.len() {
         issues.push(custom_issue(vec![key_seg("candidates")], "Candidate IDs must be unique"));
     }
-    if let Some(selection) = manifest.get("selection") {
-        if let (Some(min), Some(max)) = (selection.get("timerMinDays").and_then(Value::as_f64), selection.get("timerMaxDays").and_then(Value::as_f64)) {
-            if min > max {
-                issues.push(custom_issue(vec![key_seg("selection")], "timerMinDays must not exceed timerMaxDays"));
-            }
-        }
+    if let Some(selection) = manifest.get("selection")
+        && let (Some(min), Some(max)) = (selection.get("timerMinDays").and_then(Value::as_f64), selection.get("timerMaxDays").and_then(Value::as_f64))
+        && min > max
+    {
+        issues.push(custom_issue(vec![key_seg("selection")], "timerMinDays must not exceed timerMaxDays"));
     }
     let categories: HashSet<&str> = candidates.iter().filter_map(|candidate| candidate.get("category").and_then(Value::as_str)).collect();
     let state = manifest.get("state").and_then(Value::as_object);

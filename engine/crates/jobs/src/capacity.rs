@@ -124,7 +124,7 @@ fn lease_pid(name: &str) -> Option<u64> {
 }
 
 fn process_alive(pid: u64) -> bool {
-    u32::try_from(pid).map_or(true, |pid| process_state(pid) != ProcessState::Dead)
+    u32::try_from(pid).ok().is_none_or(|pid| process_state(pid) != ProcessState::Dead)
 }
 
 impl SharedRequestCapacity {
