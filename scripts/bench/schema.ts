@@ -29,6 +29,8 @@ export const SURFACES = [
   'impact',
   'render',
   'rewrite',
+  'job',
+  'skill',
 ] as const;
 export type Surface = (typeof SURFACES)[number];
 
@@ -87,9 +89,32 @@ const callCaseSchema = z
     tool: z.string().regex(/^hoi4\.[a-z_]+$/u),
     arguments: z.record(z.string(), z.unknown()),
     expect: z.array(assertionSchema).min(1).max(32),
+    /**
+     * A background job to start (a native task) before the case is timed, for the job tools. The
+     * case's string arguments may use `{jobId}`, replaced by the id of the job this starts.
+     */
+    setupJob: z
+      .object({ tool: z.string().regex(/^hoi4\.[a-z_]+$/u), arguments: z.record(z.string(), z.unknown()) })
+      .strict()
+      .optional(),
+    /**
+     * A call made before the case is timed, whose answer feeds it: each `bind` entry reads a
+     * string at a path of the answer into a variable, and `{variable}` in the case's string
+     * arguments is replaced by it. The setup call is not timed.
+     */
+    setupCall: z
+      .object({
+        tool: z.string().regex(/^hoi4\.[a-z_]+$/u),
+        arguments: z.record(z.string(), z.unknown()),
+        bind: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/u), z.string().min(1)),
+      })
+      .strict()
+      .optional(),
     /** `cold` cases run first after the server starts, `warm` ones are repeated for latency. */
     timing: timingSchema.default('any'),
     repeat: z.number().int().min(1).max(50).default(1),
+    /** A comparison run (--repeat) calls the case at most this often, for a slow render or rewrite. */
+    repeatCap: z.number().int().min(1).max(50).optional(),
     /** A latency target in milliseconds; reported, and gated only in the local run. */
     budgetMs: z.number().int().positive().optional(),
   })

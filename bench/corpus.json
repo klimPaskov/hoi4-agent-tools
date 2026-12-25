@@ -8,6 +8,30 @@
       "note": "The CI smoke workspace (fixtures/*/workspace merged into one mod with a stand-in game) plus the hand-written regression mod in bench/fixtures/synthetic."
     },
     {
+      "id": "synthetic_world",
+      "name": "Synthetic map workspace",
+      "kind": "synthetic",
+      "note": "The project's map acceptance fixture (fixtures/map/roots): files spread over a mod, a dependency and a stand-in game. Read by the map inspection case."
+    },
+    {
+      "id": "synthetic_new_world",
+      "name": "Synthetic empty world",
+      "kind": "synthetic",
+      "note": "An empty mod over the map fixture's stand-in game, for previewing a generated world without writing files."
+    },
+    {
+      "id": "synthetic_focus_copy",
+      "name": "Synthetic focus fixture copy",
+      "kind": "synthetic",
+      "note": "A temporary copy of fixtures/focus/workspace for the focus rewrite case, so the main fixture is never touched."
+    },
+    {
+      "id": "synthetic_gui_copy",
+      "name": "Synthetic GUI fixture copy",
+      "kind": "synthetic",
+      "note": "A temporary copy of fixtures/gui/workspace for the GUI rewrite case, so the main fixture is never touched."
+    },
+    {
       "id": "vanilla",
       "name": "Installed game",
       "kind": "game",

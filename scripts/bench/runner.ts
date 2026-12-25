@@ -5,13 +5,10 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { glob } from 'glob';
-import {
-  launchSmokeServer,
-  writeSmokeConfig,
-  type SmokeServer,
-} from '../../tests/helpers/mcp-stdio-smoke.js';
+import { CreateTaskResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { writeSmokeConfig, type SmokeResult } from '../../tests/helpers/mcp-stdio-smoke.js';
 import { buildSyntheticSmokeWorkspace } from '../../tests/helpers/smoke-fixture.js';
-import { checkAssertion, matchingItems, type ObservedCall } from './assertions.js';
+import { checkAssertion, matchingItems, resolvePath, type ObservedCall } from './assertions.js';
 import {
   findUserRoot,
   locateCorpus,
@@ -20,6 +17,14 @@ import {
   type CorpusPin,
   type LocatedCorpus,
 } from './corpus.js';
+import {
+  CallFailure,
+  launchBenchServer,
+  sourceServerSpec,
+  type BenchServer,
+  type CallFailureKind,
+  type ServerSpec,
+} from './server.js';
 import {
   caseFileSchema,
   corpusFileSchema,
@@ -41,7 +46,22 @@ export interface CaseResult {
   problem?: number;
   title: string;
   tool: string;
+  /**
+   * `failed`: the server answered and the answer was wrong. `error`: no usable answer (timeout,
+   * crash, protocol error). `unavailable`: the corpus is not installed, or the server does not
+   * serve the tool (`notServed`).
+   */
   outcome: 'passed' | 'failed' | 'unavailable' | 'error';
+  /** The server does not list this tool, so the case was not run (not a failure). */
+  notServed?: boolean;
+  /** Why an `error` outcome has no answer. */
+  errorKind?: CallFailureKind;
+  /** Order in which the case ran on this server, from 0. */
+  seq?: number;
+  /** Time of the first call of the case, which is the cold call of its tool when it ran first. */
+  firstCallMs?: number;
+  /** Memory of the server's process tree right after the case, in bytes. */
+  rssBytes?: number;
   /** Passed on the inline result alone, without reading an artifact. */
   inline: boolean;
   failures: string[];
@@ -60,6 +80,24 @@ export interface CaseResult {
   examples?: string[];
 }
 
+export interface ServerFigures {
+  label: string;
+  description: string;
+  toolCount: number;
+  /** Tools of the suite that this server does not list. */
+  notServed: string[];
+  /** Process start to the `initialize` answer, then to the `tools/list` answer. */
+  initializeMs: number;
+  toolsListMs: number;
+  /** Memory of the process tree one second after start-up, with nothing called. */
+  idleBytes?: number;
+  /** Largest tree size seen between calls, and the largest per-process peaks the system reports. */
+  peakSampledBytes?: number;
+  peakReportedBytes?: number;
+  /** Times the server stopped and was started again during the run. */
+  restarts: number;
+}
+
 export interface RunResult {
   suite: string;
   startedAt: string;
@@ -68,6 +106,7 @@ export interface RunResult {
   node: string;
   toolsCommit?: string;
   machine: Machine;
+  server?: ServerFigures;
   corpora: CorpusPin[];
   /** What the warm-up pass read into the file cache before any case was timed. */
   warmUp?: { files: number; bytes: number; skipped: number; milliseconds: number };
@@ -84,6 +123,14 @@ export interface RunOptions {
   filter?: string[];
   /** Only the cases with exactly these ids, for example the rerun of slow cases. */
   ids?: string[];
+  /** The server to drive; this checkout's TypeScript server when absent. */
+  server?: ServerSpec;
+  /** Calls a case at least this many times (a warm sample), whatever the case file says. */
+  repeat?: number;
+  /** Treat every case that is not `cold` as `warm`: one unmeasured call, then the repeats. */
+  forceWarm?: boolean;
+  /** No answer within this time is a timeout, not a wrong result. */
+  callTimeoutMs?: number;
   /** Read every corpus file the tools read once before timing, so a cold disk is not measured. */
   warmUp?: boolean;
   temporaryRoot: string;
@@ -149,7 +196,7 @@ export function caseLatency(result: CaseResult): number | undefined {
 }
 
 async function readArtifact(
-  server: SmokeServer,
+  server: BenchServer,
   structured: unknown,
   prefix: string,
 ): Promise<unknown> {
@@ -174,7 +221,7 @@ function textField(structured: unknown, key: string): string {
   return typeof value === 'string' ? value : '';
 }
 
-function observed(result: Awaited<ReturnType<SmokeServer['call']>>): ObservedCall {
+function observed(result: Awaited<ReturnType<BenchServer['call']>>): ObservedCall {
   return {
     structured: result.structured,
     text: result.text,
@@ -184,14 +231,90 @@ function observed(result: Awaited<ReturnType<SmokeServer['call']>>): ObservedCal
   };
 }
 
+interface CallContext {
+  /** Calls of a case at least this often. */
+  repeat: number;
+  forceWarm: boolean;
+  dumpDirectory?: string;
+}
+
+async function waitForJob(server: BenchServer, taskId: string): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    const task = await server.client.experimental.tasks.getTask(taskId);
+    if (task.status === 'completed') return;
+    if (task.status === 'failed' || task.status === 'cancelled')
+      throw new Error(`the setup job ended as ${task.status}`);
+    if (Date.now() > deadline) throw new Error('the setup job did not finish in 120 s');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/**
+ * Starts a background job the way an agent does (a native task) and returns its job id, so the
+ * job tools can be measured on a job that exists. The setup call is not timed.
+ */
+async function startJob(
+  server: BenchServer,
+  workspaceId: string,
+  setup: NonNullable<CallCase['setupJob']>,
+): Promise<string> {
+  const created = await server.client.request(
+    {
+      method: 'tools/call',
+      params: { name: setup.tool, arguments: { workspaceId, ...setup.arguments } },
+    },
+    CreateTaskResultSchema,
+    { task: { ttl: 120_000 } },
+  );
+  const jobId = /job_[a-f0-9]{64}/u.exec(created.task.taskId)?.[0];
+  if (jobId === undefined) throw new Error(`task id ${created.task.taskId} carries no job id`);
+  await waitForJob(server, created.task.taskId);
+  return jobId;
+}
+
+function substituteVariables(value: unknown, variables: Record<string, string>): unknown {
+  if (typeof value === 'string')
+    return Object.entries(variables).reduce(
+      (text, [name, replacement]) => text.replaceAll(`{${name}}`, replacement),
+      value,
+    );
+  if (Array.isArray(value)) return value.map((item) => substituteVariables(item, variables));
+  if (typeof value === 'object' && value !== null)
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, substituteVariables(item, variables)]),
+    );
+  return value;
+}
+
+/** Makes the setup call of a case and reads its bound variables from the answer. */
+async function runSetupCall(
+  server: BenchServer,
+  workspaceId: string,
+  setup: NonNullable<CallCase['setupCall']>,
+): Promise<Record<string, string>> {
+  const answer = await server.call(setup.tool, 'setup', { workspaceId, ...setup.arguments });
+  const variables: Record<string, string> = {};
+  for (const [name, valuePath] of Object.entries(setup.bind)) {
+    const value = resolvePath(answer.structured, valuePath).values[0];
+    if (typeof value !== 'string') throw new Error(`setup: ${valuePath} is not a string`);
+    variables[name] = value;
+  }
+  return variables;
+}
+
 async function runCall(
-  server: SmokeServer,
+  server: BenchServer,
   benchCase: CallCase,
   workspaceId: string,
-  dumpDirectory?: string,
+  context: CallContext,
 ): Promise<CaseResult> {
-  const args = { workspaceId, ...benchCase.arguments };
+  let args: Record<string, unknown> = { workspaceId, ...benchCase.arguments };
   const milliseconds: number[] = [];
+  const timing =
+    context.forceWarm && benchCase.timing !== 'cold' && benchCase.repeatCap !== 1
+      ? ('warm' as const)
+      : benchCase.timing;
   const base: CaseResult = {
     id: benchCase.id,
     surface: benchCase.surface,
@@ -203,31 +326,50 @@ async function runCall(
     inline: false,
     failures: [],
     milliseconds,
-    timing: benchCase.timing,
+    timing,
     ...(benchCase.budgetMs === undefined ? {} : { budgetMs: benchCase.budgetMs }),
     structuredBytes: 0,
   };
-  let result: Awaited<ReturnType<SmokeServer['call']>> | undefined;
+  let result: SmokeResult | undefined;
+  let firstCallMs: number | undefined;
   try {
+    const variables: Record<string, string> = {};
+    if (benchCase.setupJob !== undefined)
+      variables.jobId = await startJob(server, workspaceId, benchCase.setupJob);
+    if (benchCase.setupCall !== undefined)
+      Object.assign(variables, await runSetupCall(server, workspaceId, benchCase.setupCall));
+    if (Object.keys(variables).length > 0)
+      args = substituteVariables(args, variables) as Record<string, unknown>;
     // A warm case is called once before it is measured; a cold one is measured on first touch.
-    if (benchCase.timing === 'warm') await server.call(benchCase.tool, benchCase.id, args);
-    for (let attempt = 0; attempt < benchCase.repeat; attempt++) {
+    if (timing === 'warm') {
+      const warmUp = await server.call(benchCase.tool, benchCase.id, args);
+      firstCallMs = warmUp.milliseconds;
+    }
+    const times = Math.min(
+      benchCase.repeatCap ?? Number.POSITIVE_INFINITY,
+      Math.max(benchCase.repeat, context.repeat),
+    );
+    for (let attempt = 0; attempt < times; attempt++) {
       result = await server.call(benchCase.tool, benchCase.id, args);
       milliseconds.push(result.milliseconds);
+      firstCallMs ??= result.milliseconds;
     }
   } catch (error) {
+    const kind: CallFailureKind = error instanceof CallFailure ? error.kind : 'protocol';
     return {
       ...base,
       outcome: 'error',
-      failures: [error instanceof Error ? error.message : String(error)],
+      errorKind: kind,
+      ...(firstCallMs === undefined ? {} : { firstCallMs }),
+      failures: [`${kind}: ${error instanceof Error ? error.message : String(error)}`],
     };
   }
   if (result === undefined) return { ...base, outcome: 'error', failures: ['no call was made'] };
   const call = observed(result);
-  if (dumpDirectory !== undefined) {
-    await mkdir(dumpDirectory, { recursive: true });
+  if (context.dumpDirectory !== undefined) {
+    await mkdir(context.dumpDirectory, { recursive: true });
     await writeFile(
-      path.join(dumpDirectory, `${benchCase.id}.json`),
+      path.join(context.dumpDirectory, `${benchCase.id}.json`),
       `${JSON.stringify({ text: call.text, structured: call.structured }, null, 2)}\n`,
     );
   }
@@ -237,7 +379,15 @@ async function runCall(
     let target = call;
     if (assertion.artifact !== undefined) {
       usedArtifact = true;
-      const content = await readArtifact(server, call.structured, assertion.artifact);
+      let content: unknown;
+      try {
+        content = await readArtifact(server, call.structured, assertion.artifact);
+      } catch (error) {
+        failures.push(
+          `artifact ${assertion.artifact}* could not be read: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
       if (content === undefined) {
         failures.push(`no artifact named ${assertion.artifact}*`);
         continue;
@@ -252,6 +402,7 @@ async function runCall(
     outcome: failures.length === 0 ? 'passed' : 'failed',
     inline: failures.length === 0 && !usedArtifact,
     failures,
+    ...(firstCallMs === undefined ? {} : { firstCallMs }),
     structuredBytes: call.structuredBytes,
     resultStatus: textField(call.structured, 'status'),
     resultCode: textField(call.structured, 'code'),
@@ -287,7 +438,7 @@ function substitute(value: unknown, file: string): unknown {
 }
 
 async function runSweep(
-  server: SmokeServer,
+  server: BenchServer,
   benchCase: SweepCase,
   workspaceId: string,
   root: string,
@@ -396,6 +547,46 @@ async function gitHead(): Promise<string | undefined> {
   }
 }
 
+/**
+ * The workspaces beside the main synthetic one: a generated-world mod for the map tools, and one
+ * throw-away copy each of the focus and GUI fixtures for the rewrite tools. The fixtures are the
+ * project's own, the same the stdio smoke suite uses.
+ */
+async function prepareSyntheticExtra(
+  id: string,
+  temporaryRoot: string,
+): Promise<{ mod: string; game?: string; dependency?: string }> {
+  const fixtures = path.join(BENCH_ROOT, '..', 'fixtures');
+  const folder = path.join(temporaryRoot, id);
+  if (id === 'synthetic_world') {
+    // The map acceptance fixture: files spread over the mod, a dependency and the game.
+    const [mod, game, dependency] = ['mod', 'game', 'dependency'].map((name) =>
+      path.join(folder, name),
+    ) as [string, string, string];
+    for (const [target, name] of [
+      [mod, 'mod'],
+      [game, 'game'],
+      [dependency, 'dependency'],
+    ] as const)
+      await cp(path.join(fixtures, 'map', 'roots', name), target, { recursive: true });
+    return { mod, game, dependency };
+  }
+  if (id === 'synthetic_new_world') {
+    // An empty mod over the fixture game, for previewing a generated world.
+    const mod = path.join(folder, 'mod');
+    const game = path.join(folder, 'game');
+    await cp(path.join(fixtures, 'map', 'roots', 'game'), game, { recursive: true });
+    await mkdir(mod, { recursive: true });
+    await writeFile(path.join(mod, 'descriptor.mod'), 'name="Benchmark world"\n');
+    return { mod, game };
+  }
+  const source = { synthetic_focus_copy: 'focus', synthetic_gui_copy: 'gui' }[id];
+  if (source === undefined) throw new Error(`No builder for the synthetic corpus ${id}`);
+  const mod = path.join(folder, 'mod');
+  await cp(path.join(fixtures, source, 'workspace'), mod, { recursive: true });
+  return { mod };
+}
+
 /** Builds the synthetic corpus: the CI smoke workspace plus the hand-written regression mod. */
 async function prepareSynthetic(temporaryRoot: string): Promise<{
   mod: string;
@@ -431,6 +622,19 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
   const extra: Record<string, unknown> = {};
   const roots = new Map<string, string>();
   for (const corpus of corpora) {
+    if (corpus.kind === 'synthetic' && corpus.id !== 'synthetic') {
+      const built = await prepareSyntheticExtra(corpus.id, options.temporaryRoot);
+      workspaces.push({
+        id: corpus.id,
+        name: corpus.name,
+        root: built.mod,
+        ...(built.game === undefined ? {} : { gameRoot: built.game, includeGameDlc: false }),
+        ...(built.dependency === undefined ? {} : { dependencyRoots: [built.dependency] }),
+      });
+      roots.set(corpus.id, built.mod);
+      located.push({ corpus, root: built.mod });
+      continue;
+    }
     if (corpus.kind === 'synthetic') {
       const built = await prepareSynthetic(options.temporaryRoot);
       workspaces.push({
@@ -517,13 +721,46 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
         structuredBytes: 0,
       });
   const runnable = cases.filter((benchCase) => !unavailable.has(benchCase.corpus));
+  let serverFigures: ServerFigures | undefined;
   if (runnable.length > 0) {
+    const spec = options.server ?? sourceServerSpec();
     const config = await writeSmokeConfig(
       path.join(options.temporaryRoot, 'config'),
       workspaces,
       extra,
     );
-    const server = await launchSmokeServer(config);
+    const callTimeoutMs = options.callTimeoutMs ?? 600_000;
+    const context: CallContext = {
+      repeat: options.repeat ?? 1,
+      forceWarm: options.forceWarm === true,
+      ...(options.dumpDirectory === undefined ? {} : { dumpDirectory: options.dumpDirectory }),
+    };
+    const start = async (): Promise<BenchServer> =>
+      launchBenchServer(spec, config, { callTimeoutMs });
+    let server = await start();
+    let restarts = 0;
+    const suiteTools = [...new Set(runnable.map(({ tool }) => tool))].sort();
+    let notServed = suiteTools.filter((tool) => !server.toolNames.includes(tool));
+    // Let start-up work settle before the idle reading, which is what a user's open session costs.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const idle = await server.memory();
+    const figures: ServerFigures = {
+      label: spec.label,
+      description: spec.description,
+      toolCount: server.toolNames.length,
+      notServed,
+      initializeMs: server.initializeMs,
+      toolsListMs: server.toolsListMs,
+      ...(idle === undefined ? {} : { idleBytes: idle.currentBytes }),
+      restarts: 0,
+    };
+    const track = (sample: Awaited<ReturnType<BenchServer['memory']>>): void => {
+      if (sample === undefined) return;
+      figures.peakSampledBytes = Math.max(figures.peakSampledBytes ?? 0, sample.currentBytes);
+      if (sample.peakBytes !== undefined)
+        figures.peakReportedBytes = Math.max(figures.peakReportedBytes ?? 0, sample.peakBytes);
+    };
+    track(idle);
     try {
       // Cold cases measure the first touch of a corpus, so they run before everything else.
       const ordered = [
@@ -532,20 +769,53 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
           (benchCase) => !(benchCase.kind === 'call' && benchCase.timing === 'cold'),
         ),
       ];
-      for (const benchCase of ordered) {
+      for (const [seq, benchCase] of ordered.entries()) {
         log(benchCase.id);
+        if (notServed.includes(benchCase.tool)) {
+          results.push({
+            id: benchCase.id,
+            surface: benchCase.surface,
+            corpus: benchCase.corpus,
+            title: benchCase.title,
+            tool: benchCase.tool,
+            outcome: 'unavailable',
+            notServed: true,
+            inline: false,
+            failures: [`${spec.label} does not serve ${benchCase.tool}`],
+            milliseconds: [],
+            structuredBytes: 0,
+            seq,
+          });
+          log('  not served');
+          continue;
+        }
+        if (server.crashed()) {
+          // A server that stopped is started again, so one crash costs one case and not the run.
+          await server.close();
+          server = await start();
+          restarts++;
+          figures.restarts = restarts;
+          notServed = suiteTools.filter((tool) => !server.toolNames.includes(tool));
+        }
         const result =
           benchCase.kind === 'sweep'
             ? await runSweep(server, benchCase, benchCase.corpus, roots.get(benchCase.corpus)!, log)
-            : await runCall(server, benchCase, benchCase.corpus, options.dumpDirectory);
+            : await runCall(server, benchCase, benchCase.corpus, context);
+        const sample = await server.memory();
+        track(sample);
+        results.push({
+          ...result,
+          seq,
+          ...(sample === undefined ? {} : { rssBytes: sample.currentBytes }),
+        });
         log(
           `  ${result.outcome} ${result.milliseconds.join(',')} ms${result.failures.length > 0 ? ` - ${result.failures[0]}` : ''}`,
         );
-        results.push(result);
       }
     } finally {
       await server.close();
     }
+    serverFigures = figures;
   }
   const order = new Map(cases.map((benchCase, index) => [benchCase.id, index]));
   results.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
@@ -558,6 +828,7 @@ export async function runSuite(options: RunOptions): Promise<RunResult> {
     node: process.version,
     ...(toolsCommit === undefined ? {} : { toolsCommit }),
     machine: await describeMachine(),
+    ...(serverFigures === undefined ? {} : { server: serverFigures }),
     corpora: pins,
     freeMemoryGb,
     ...(warmUp === undefined ? {} : { warmUp }),
