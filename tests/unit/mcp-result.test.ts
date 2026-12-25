@@ -37,7 +37,9 @@ describe('MCP error privacy', () => {
       code: 'REWRITE_STRUCTURE_LIMIT',
       blockers: [
         {
-          message: 'Rewrite exceeds the supported file, operation, validation, or evidence limits',
+          // The message names what was exceeded and by how much (#261).
+          message:
+            'Rewrite exceeds the supported file, operation, validation, or evidence limits: files 5001 of at most 5000, diagnostics 120 of at most 100',
           details: { files: 5_001, filesLimit: 5_000, diagnostics: 120, diagnosticsLimit: 100 },
         },
       ],

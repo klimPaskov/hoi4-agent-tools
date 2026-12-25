@@ -1,0 +1,1 @@
+- A `REWRITE_STRUCTURE_LIMIT` refusal names the exceeded limit and its count in the message, also when the rewrite ran as a background job (#261).
