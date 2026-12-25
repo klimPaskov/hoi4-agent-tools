@@ -317,6 +317,11 @@ function inspectCases(graph: EventGraphSnapshot): Array<[string, InspectParams]>
     ['not found', { mode: 'roots', selector: eventSelector('definitely_missing.1') }],
     ['no selector for trace', { mode: 'trace' }],
     ['no subject for impact', { mode: 'impact' }],
+    ['no selectors for a route', { mode: 'explain_path' }],
+    [
+      'unknown namespace',
+      { mode: 'lint', selector: { kind: 'namespace', namespace: 'no_such_namespace' } },
+    ],
     ['unknown file', { mode: 'lint', selector: { kind: 'file', sourcePath: 'nowhere/none.txt' } }],
     [
       'unknown state',

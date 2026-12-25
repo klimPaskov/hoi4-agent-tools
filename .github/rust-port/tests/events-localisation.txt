@@ -31,3 +31,5 @@ tests/integration/mcp-modern-tasks.test.ts
 tests/integration/mcp-native-tasks-http.test.ts
 tests/integration/mcp-native-tasks.test.ts
 tests/integration/package-install.test.ts
+tests/unit/decision-parity.test.ts
+tests/unit/event-parity.test.ts
