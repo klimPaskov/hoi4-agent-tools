@@ -44,10 +44,11 @@ beforeAll(async () => {
   temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'hoi4-tech-scope-'));
   const mod = path.join(temporaryRoot, 'mod');
   await cp(fixtureWorkspace, mod, { recursive: true });
-  // A technology with no sprite anywhere, so its tile must show the placeholder icon.
+  // A technology with no sprite anywhere, so its tile must show the placeholder icon. It unlocks
+  // equipment, which makes its tile a large one; a small tile has no icon slot to fill.
   await writeFile(
     path.join(mod, 'common', 'technologies', 'zz_no_sprite.txt'),
-    'technologies = {\n\tzz_no_sprite_tech = {\n\t\tstart_year = 1936\n\t\tresearch_cost = 1\n\t\tfolder = { name = synthetic_folder_01 position = { x = 20 y = 0 } }\n\t}\n}\n',
+    'technologies = {\n\tzz_no_sprite_tech = {\n\t\tstart_year = 1936\n\t\tresearch_cost = 1\n\t\tenable_equipments = { zz_equipment }\n\t\tfolder = { name = synthetic_folder_01 position = { x = 20 y = 0 } }\n\t}\n}\n',
   );
   const configuration = serverConfigurationSchema.parse({
     version: 1,
