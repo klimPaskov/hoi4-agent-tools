@@ -36,7 +36,7 @@ const UNKNOWN_SCOPE: &str = "unknown";
 const UNKNOWN_ID_IN_GAME: &str = "; the game loads the file, but this command does nothing";
 const REPLY_BYTES: usize = 16_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Effect,
     Trigger,
