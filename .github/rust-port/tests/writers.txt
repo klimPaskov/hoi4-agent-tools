@@ -19,3 +19,4 @@ tests/unit/idea-write-plan.test.ts
 tests/unit/localisation-write.test.ts
 tests/unit/script-write-txn.test.ts
 tests/unit/tech-write-plan.test.ts
+tests/integration/writer-parity.test.ts

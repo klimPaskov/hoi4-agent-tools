@@ -182,6 +182,8 @@ export async function callWriterTool(call: WriterToolCall): Promise<ServiceResul
       else {
         hashes = prepared.transaction!.files;
         expected = { data: { ...prepared.recipe!.data, applied: true } };
+        if (prepared.recipe!.diagnostics !== undefined)
+          expected.diagnostics = prepared.recipe!.diagnostics;
       }
     } else
       expected = compared(
@@ -200,7 +202,12 @@ export async function callWriterTool(call: WriterToolCall): Promise<ServiceResul
   try {
     answer = await engineWriterTool(call);
     actual =
-      hashes === undefined ? compared(answer) : { data: answer.data as Record<string, unknown> };
+      hashes === undefined
+        ? compared(answer)
+        : {
+            data: answer.data as Record<string, unknown>,
+            ...(expected.diagnostics === undefined ? {} : { diagnostics: answer.diagnostics }),
+          };
   } catch (error) {
     thrown = error;
     actual = failureOf(error);
@@ -224,6 +231,8 @@ export async function callWriterTool(call: WriterToolCall): Promise<ServiceResul
   process.stderr.write(
     `PARITY ${call.tool} apply=${apply} ${stable(actual.code ?? 'applied')} differences=${differences.length}\n${differences.map((line) => `PARITY-DIFF ${call.tool} ${line.slice(0, 1500)}\n`).join('')}`,
   );
+  if (differences.length > 0)
+    throw new ServiceError('PARITY_MISMATCH', differences.join('\n').slice(0, 4000));
   if (thrown !== undefined) throw thrown;
   return answer!;
 }
