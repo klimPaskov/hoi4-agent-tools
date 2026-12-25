@@ -524,6 +524,8 @@ export interface GuiSceneElement {
   progressShader?: GuiProgressShader;
   progressColours?: { first: string; second: string };
   pieSlices?: { share: number; colour: string }[];
+  /** Where the sprite is drawn when that is not the element's rectangle, such as on a button. */
+  spriteRect?: GuiRect;
   spriteBorderSize?: GuiSize;
   spriteTilingCenter?: boolean;
   progressHorizontal?: boolean;

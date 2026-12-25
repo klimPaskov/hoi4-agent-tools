@@ -537,7 +537,7 @@ function renderElementSprite(element: GuiSceneElement, textures: TextureDefiniti
   if (element.spriteRenderMode === 'cornered-tile') return renderCorneredTile(element, textures);
   if (element.spriteRenderMode === 'progressbar') return renderProgressbar(element, textures);
   if (element.spriteRenderMode === 'masked-shield') return renderMaskedShield(element, textures);
-  return renderSpriteImage(element.sprite, element.unclippedRect, textures);
+  return renderSpriteImage(element.sprite, element.spriteRect ?? element.unclippedRect, textures);
 }
 
 function renderBaseElement(
@@ -562,11 +562,12 @@ function renderBaseElement(
       const matrix = element.spriteShader.colourMatrix
         .map((coefficient) => Number(coefficient.toFixed(9)))
         .join(' ');
-      const shrinking = rect.width < element.sprite.width || rect.height < element.sprite.height;
+      const drawn = element.spriteRect ?? rect;
+      const shrinking = drawn.width < element.sprite.width || drawn.height < element.sprite.height;
       const sampling =
         element.spriteShader.textureFiltering[shrinking ? 'minification' : 'magnification'];
       content.push(
-        `<defs><filter id="${id}" filterUnits="userSpaceOnUse" ${rectAttributes(rect)} color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${matrix}"/></filter></defs><g filter="url(#${id})" image-rendering="${sampling === 'nearest' ? 'optimizeSpeed' : 'optimizeQuality'}">${sprite}</g>`,
+        `<defs><filter id="${id}" filterUnits="userSpaceOnUse" ${rectAttributes(drawn)} color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${matrix}"/></filter></defs><g filter="url(#${id})" image-rendering="${sampling === 'nearest' ? 'optimizeSpeed' : 'optimizeQuality'}">${sprite}</g>`,
       );
     }
   } else if (element.sprite !== undefined) {

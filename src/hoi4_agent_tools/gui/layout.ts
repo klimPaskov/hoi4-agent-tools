@@ -2708,6 +2708,17 @@ async function layoutElement(
     y = anchorY;
   }
   const unclippedRect = { x, y, width: Math.max(0, width), height: Math.max(0, height) };
+  // A button's `size` is its click area. The game draws a plain sprite at its frame size; only a
+  // cornered tile sprite is built to the size.
+  const spriteRect =
+    /^(?:gui)?buttontype$/iu.test(definition.elementType) &&
+    definition.sourceOwnerId === undefined &&
+    spriteRenderMode === 'stretch' &&
+    countryFlag === undefined &&
+    sprite?.supported === true &&
+    (sprite.width * scale !== unclippedRect.width || sprite.height * scale !== unclippedRect.height)
+      ? { x, y, width: sprite.width * scale, height: sprite.height * scale }
+      : undefined;
   let scrollbars = attachedScrollbars(definition, context);
   const ownClipping =
     scalarBoolean(property(definition.attributes, 'clipping')) ??
@@ -2878,6 +2889,7 @@ async function layoutElement(
     ...(secondarySprite === undefined ? {} : { secondarySprite }),
     ...(spriteRenderMode === undefined ? {} : { spriteRenderMode }),
     ...(pieSlices === undefined ? {} : { pieSlices }),
+    ...(spriteRect === undefined ? {} : { spriteRect }),
     ...(spriteShader === undefined ? {} : { spriteShader }),
     ...(progressShader === undefined ? {} : { progressShader }),
     ...(progressColours === undefined ? {} : { progressColours }),
