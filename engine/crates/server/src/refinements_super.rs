@@ -656,6 +656,76 @@ fn map_inspect(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
+/// `core/configuration.ts`, `relativeRootPathSchema`.
+fn configuration_relative_path(value: &Value, issues: &mut Vec<Issue>) {
+    let normalized = value.as_str().unwrap_or_default().replace('\\', "/");
+    if normalized.starts_with('/') || normalized.contains([':', '*', '?', '[', ']', '{', '}', '!', '\0']) || normalized.split('/').any(|segment| segment == "..") {
+        issues.push(issue_at("Workspace source roots must be safe relative paths", &[]));
+    }
+}
+
+/// `core/configuration.ts`, `workspaceRegistrationSchema`.
+fn configuration_workspace(value: &Value, issues: &mut Vec<Issue>) {
+    if !items(value, "dependencyRoots").is_empty() && !items(value, "dependencies").is_empty() {
+        issues.push(issue_at("Use dependencyRoots or structured dependencies, not both", &["dependencies"]));
+    }
+}
+
+/// `core/configuration.ts`, the `http` object.
+fn configuration_http(value: &Value, issues: &mut Vec<Issue>) {
+    let tokens = items(value, "tokens");
+    if has(value, "oauth") && !tokens.is_empty() {
+        issues.push(issue_at("OAuth and static bearer tokens are mutually exclusive deployment modes", &["tokens"]));
+    }
+    let mut token_principals = BTreeSet::new();
+    let mut environments = BTreeSet::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let index = index.to_string();
+        if !token_principals.insert(text(token, "principal")) {
+            issues.push(issue_at("Static-token principals must be unique", &["tokens", &index, "principal"]));
+        }
+        if !environments.insert(text(token, "tokenEnv")) {
+            issues.push(issue_at("Static-token environment names must be unique", &["tokens", &index, "tokenEnv"]));
+        }
+    }
+    let mut oauth_principals = BTreeSet::new();
+    for (index, principal) in items(value, "principals").iter().enumerate() {
+        let index = index.to_string();
+        let name = text(principal, "principal");
+        if !oauth_principals.insert(name) {
+            issues.push(issue_at("OAuth principals must be unique", &["principals", &index, "principal"]));
+        }
+        if token_principals.contains(&name) {
+            issues.push(issue_at("Static-token and OAuth principal namespaces must be disjoint", &["principals", &index, "principal"]));
+        }
+    }
+}
+
+/// `core/configuration.ts`, `serverConfigurationSchema`.
+fn configuration(value: &Value, issues: &mut Vec<Issue>) {
+    let has_mod = items(value, "workspaces").iter().any(|workspace| text(workspace, "kind") == Some("mod"));
+    if (!items(value, "modRoots").is_empty() || has_mod) && !has(value, "serverStateRoot") {
+        issues.push(issue_at("Writable mod workspaces require a separate private server state root", &["serverStateRoot"]));
+    }
+    let above = |value: &Value, left: &str, right: &str| matches!((number(value, left), number(value, right)), (Some(left), Some(right)) if left > right);
+    if above(value, "scanMaxFileBytes", "scanMaxBytes") {
+        issues.push(issue_at("Per-file scan bytes cannot exceed the aggregate scan-byte ceiling", &["scanMaxFileBytes"]));
+    }
+    if above(value, "artifactMaxSingleBytes", "artifactMaxBytes") {
+        issues.push(issue_at("Per-artifact bytes cannot exceed the aggregate artifact-byte ceiling", &["artifactMaxSingleBytes"]));
+    }
+    let http = &value["http"];
+    if above(http, "maxSessionEventBytes", "maxEventStoreBytes") {
+        issues.push(issue_at("Per-session event bytes cannot exceed the global event-store ceiling", &["http", "maxSessionEventBytes"]));
+    }
+    if above(http, "headersTimeoutMs", "requestTimeoutMs") {
+        issues.push(issue_at("HTTP header timeout cannot exceed the complete-request timeout", &["http", "headersTimeoutMs"]));
+    }
+    if number(http, "keepAliveTimeoutMs") >= number(http, "headersTimeoutMs") {
+        issues.push(issue_at("HTTP keep-alive timeout must be shorter than the header timeout", &["http", "keepAliveTimeoutMs"]));
+    }
+}
+
 /// `map.ts`, `naturalLandOptionsSchema`.
 fn map_land_options(value: &Value, issues: &mut Vec<Issue>) {
     if value.get("terrainClasses").and_then(Value::as_object).is_some_and(|classes| classes.len() > 64) {
@@ -1136,6 +1206,10 @@ pub fn lookup(id: &str) -> Option<Refinement> {
         "superRefine@hoi4.gui_render#check0" => SuperRefine(gui_render),
         "superRefine@hoi4.gui_render.resolutions[]#check0" => SuperRefine(gui_matrix_resolution),
         "superRefine@hoi4.gui_rewrite.helper>out>out.templates[].root.stateVariants[]#check0" => SuperRefine(gui_state_variant),
+        "superRefine@schema:configuration.workspaces[].dependencies[].replacePaths[]#check2" => SuperRefine(configuration_relative_path),
+        "superRefine@schema:configuration.workspaces[]#check0" => SuperRefine(configuration_workspace),
+        "superRefine@schema:configuration.http#check0" => SuperRefine(configuration_http),
+        "superRefine@schema:configuration#check0" => SuperRefine(configuration),
         _ => return lookup_assert(id),
     })
 }

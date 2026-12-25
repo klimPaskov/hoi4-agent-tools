@@ -25,6 +25,8 @@ use crate::shaping::{ToolError, ToolImage, error_result, tool_result};
 use crate::workspace::{CURRENT_WORKSPACE_ID, Workspaces};
 use crate::zod::{SchemaTable, THROWN, Validator};
 
+/// The version of the server is the one of the npm package it ships in.
+const PACKAGE: &str = include_str!("../../../../package.json");
 /// The Node server's surface, exported from its own answers.
 const NODE_SURFACE: &str = include_str!("../fixtures/node-surface.json");
 
@@ -94,7 +96,12 @@ impl Surface {
     /// The embedded surface, parsed once.
     pub fn embedded() -> &'static Surface {
         static SURFACE: OnceLock<Surface> = OnceLock::new();
-        SURFACE.get_or_init(|| Surface::parse(NODE_SURFACE).expect("the embedded Node surface parses"))
+        SURFACE.get_or_init(|| {
+            let mut surface = Surface::parse(NODE_SURFACE).expect("the embedded Node surface parses");
+            let package: Value = serde_json::from_str(PACKAGE).expect("package.json parses");
+            surface.server_info["version"] = package["version"].clone();
+            surface
+        })
     }
 }
 

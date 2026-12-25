@@ -10,9 +10,7 @@
 //! `ServerState.create` in `src/hoi4_agent_tools/core/server-state.ts`, commit b55a8aad. Paths are
 //! resolved with the engine's `paths.resolve`, as the TypeScript resolver did (ADR 0089).
 //!
-//! Not ported: client roots (`roots/list`, a request from the server to the client) and the full
-//! schema validation of the configuration file; a file the TypeScript schema refuses for a
-//! bound or pattern is read here with the fields it has.
+//! Not ported: client roots (`roots/list`, a request from the server to the client).
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -24,7 +22,9 @@ use hoi4_core::tool::{DlcLayer, ToolWorkspace};
 use serde_json::{Map, Value, json};
 
 use crate::config::HttpConfig;
+use crate::service::Surface;
 use crate::shaping::ToolError;
+use crate::zod::Issue;
 
 pub const CURRENT_WORKSPACE_ID: &str = "current";
 pub const WORKSPACE_MAX_REGISTRATIONS: usize = 1_000;
@@ -355,57 +355,26 @@ impl Configuration {
     }
 
     pub fn from_value(value: &Value) -> Result<Self, ToolError> {
-        let Some(object) = value.as_object() else {
-            return Err(error_with("CONFIG_INVALID", "Configuration failed schema validation", json!({ "issues": [] })));
-        };
-        if object.get("version") != Some(&json!(1)) {
-            return Err(error_with(
-                "CONFIG_INVALID",
-                "Configuration failed schema validation",
-                json!({ "issues": [{ "code": "invalid_value", "values": [1], "path": ["version"], "message": "Invalid input: expected 1" }] }),
-            ));
-        }
-        let http = match object.get("http") {
-            Some(http) => HttpConfig::from_json(http).map_err(|failure| error_with("CONFIG_INVALID", "Configuration failed schema validation", json!({ "issues": [{ "message": failure.message }] })))?,
-            None => HttpConfig::default(),
-        };
-        let mut raw = value.clone();
-        for (key, default) in [
-            ("scanMaxFiles", json!(100_000)),
-            ("maxConcurrentTools", json!(2)),
-            ("maxSharedTools", json!(4)),
-            ("jobDeadlineSeconds", json!(1_800)),
-            ("jobCancelGraceSeconds", json!(10)),
-            ("plugins", json!([])),
-            ("stdioIdleExitMinutes", json!(0)),
-            ("jobWorkerIdleSeconds", json!(180)),
-            ("idleCacheReleaseSeconds", json!(30)),
-            ("serverCacheReleaseSeconds", json!(600)),
-            ("scanMaxBytes", json!(268_435_456_u64)),
-            ("scanMaxFileBytes", json!(67_108_864_u64)),
-            ("artifactMaxBytes", json!(536_870_912_u64)),
-            ("artifactMaxEntries", json!(5_000)),
-            ("artifactMaxSingleBytes", json!(134_217_728_u64)),
-            ("modRoots", json!([])),
-            ("storageRoots", json!([])),
-            ("workspaces", json!([])),
-        ] {
-            if raw.get(key).is_none() {
-                raw[key] = default;
-            }
-        }
-        let workspaces: Vec<Registration> = object.get("workspaces").and_then(Value::as_array).map(|items| items.iter().map(Registration::from_value).collect()).unwrap_or_default();
+        let invalid = |issues: Value| error_with("CONFIG_INVALID", "Configuration failed schema validation", json!({ "issues": issues }));
+        // The schema gives every default, as `serverConfigurationSchema.parse` does.
+        let raw = Surface::embedded()
+            .validator
+            .safe_parse("schema:configuration", value)
+            .map_err(|issues| invalid(issues.iter().map(Issue::to_value).collect::<Vec<_>>().into()))?;
+        let http = HttpConfig::from_json(&raw["http"]).map_err(|failure| invalid(json!([{ "message": failure.message }])))?;
+        let workspaces: Vec<Registration> =
+            raw.get("workspaces").and_then(Value::as_array).map(|items| items.iter().map(Registration::from_value).collect()).unwrap_or_default();
         Ok(Self {
-            server_state_root: text(value, "serverStateRoot"),
-            mod_roots: strings(object.get("modRoots")),
-            game_root: text(value, "gameRoot"),
-            game_user_root: text(value, "gameUserRoot"),
-            docs_root: text(value, "docsRoot"),
-            workspace_storage_root: text(value, "workspaceStorageRoot"),
-            storage_roots: strings(object.get("storageRoots")),
+            server_state_root: text(&raw, "serverStateRoot"),
+            mod_roots: strings(raw.get("modRoots")),
+            game_root: text(&raw, "gameRoot"),
+            game_user_root: text(&raw, "gameUserRoot"),
+            docs_root: text(&raw, "docsRoot"),
+            workspace_storage_root: text(&raw, "workspaceStorageRoot"),
+            storage_roots: strings(raw.get("storageRoots")),
             workspaces,
-            default_workspace: text(value, "defaultWorkspace"),
-            profiles: object.get("profiles").map(|profiles| strings(Some(profiles))),
+            default_workspace: text(&raw, "defaultWorkspace"),
+            profiles: raw.get("profiles").map(|profiles| strings(Some(profiles))),
             http,
             raw,
         })

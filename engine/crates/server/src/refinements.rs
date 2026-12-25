@@ -71,6 +71,11 @@ fn relative(value: &str) -> bool {
     !(bytes.first().is_some_and(|byte| *byte == b'/' || *byte == b'\\') || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'))
 }
 
+/// `path.isAbsolute` of the platform.
+fn is_absolute(value: &str) -> bool {
+    if cfg!(windows) { !relative(value) && (value.starts_with(['/', '\\']) || value[2..].starts_with(['/', '\\'])) } else { value.starts_with('/') }
+}
+
 fn no_parent(value: &str) -> bool {
     !value.replace('\\', "/").split('/').any(|segment| segment == "..")
 }
@@ -180,6 +185,13 @@ pub fn lookup(id: &str) -> Option<Refinement> {
             other => other,
         }),
         "check:691fb28a093d9bfa" => Refine(|value| field(value, "mode").and_then(Value::as_str) != Some("key") || present(value, "key")),
+        "check:92e5cd6815866c7c" => Refine(|value| {
+            let rows: Vec<f64> = value.and_then(Value::as_array).into_iter().flatten().map(|point| number(point.get("y"))).collect();
+            rows.iter().enumerate().all(|(index, row)| !rows[..index].contains(row))
+        }),
+        "check:749479205f87e586" => Refine(|value| is_absolute(text(value))),
+        "check:25e1f81e8107ae2c" => Refine(|value| text(value) != "current"),
+        "check:9abb7d2d42f12b87" => Refine(|value| crate::config::is_allowed_origin(text(value))),
         "check:82614a0d665146e2" => Refine(|value| truthy(field(value, "audit")) || present(value, "id")),
         _ => return crate::refinements_super::lookup(id),
     })

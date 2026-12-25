@@ -64,6 +64,21 @@ impl Issue {
         Self { code: code.to_owned(), path: Vec::new(), message, proceed, keys: Vec::new(), values: Vec::new(), errors: Vec::new() }
     }
 
+    /// The issue as zod lists it in an error.
+    pub fn to_value(&self) -> Value {
+        let mut out = Map::new();
+        out.insert("code".to_owned(), Value::String(self.code.clone()));
+        if !self.values.is_empty() {
+            out.insert("values".to_owned(), Value::Array(self.values.clone()));
+        }
+        if !self.keys.is_empty() {
+            out.insert("keys".to_owned(), self.keys.iter().cloned().map(Value::String).collect());
+        }
+        out.insert("path".to_owned(), self.path.iter().map(PathSegment::to_value).collect());
+        out.insert("message".to_owned(), Value::String(self.message.clone()));
+        Value::Object(out)
+    }
+
     /// A `custom` issue as a refinement raises it, with a message and a path below the value.
     pub fn custom(message: impl Into<String>, path: Vec<PathSegment>) -> Self {
         Self { path, ..Self::new("custom", message.into(), Some(true)) }

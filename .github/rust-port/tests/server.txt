@@ -2,8 +2,12 @@ tests/integration/http-authorization.test.ts
 tests/integration/http-limits.test.ts
 tests/integration/http-security.test.ts
 tests/integration/http-streaming.test.ts
+tests/integration/mcp-concurrent-workloads.test.ts
 tests/integration/mcp-discovery.test.ts
 tests/integration/mcp-stdio-smoke.test.ts
+tests/integration/packaged-stdio-smoke.test.ts
+tests/integration/rust-server-sessions.test.ts
+tests/integration/rust-server-surface.test.ts
 tests/integration/stdio-deferred-startup.test.ts
 tests/integration/stdio-initialize-latency.test.ts
 tests/integration/stdio-transport.test.ts

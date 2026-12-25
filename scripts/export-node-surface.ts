@@ -37,7 +37,6 @@ import {
 } from '../src/hoi4_agent_tools/mcp/server/argument-errors.js';
 import { normalizeToolArguments } from '../src/hoi4_agent_tools/schemas/lenient-arguments.js';
 import { DOMAIN_TOOL_NAMES, MUTATION_TOOL_NAMES } from '../src/hoi4_agent_tools/core/domain-tools.js';
-import { PACKAGE_VERSION } from '../src/hoi4_agent_tools/version.js';
 import {
   continuousFocusPaletteSchema,
   focusTreePlanSchema,
@@ -395,12 +394,15 @@ try {
     'schema:probability_analyze.simulate': probabilitySimulateRequestSchema,
     'schema:probability_analyze.sequence': probabilitySequenceRequestSchema,
     'schema:probability_analyze.render': probabilityRenderRequestSchema,
+    // The configuration file of the server.
+    'schema:configuration': serverConfigurationSchema,
   };
   for (const [name, schema] of Object.entries(nested)) schemas[name] = walk(schema as ZodLike, name);
 
   const surface = {
-    generatedFrom: `hoi4-agent-tools ${PACKAGE_VERSION}`,
-    initialize: { serverInfo, capabilities, instructions },
+    generatedBy: 'scripts/export-node-surface.ts',
+    // The Rust server takes its version from package.json, so a release changes nothing here.
+    initialize: { serverInfo: { ...serverInfo, version: 'package.json' }, capabilities, instructions },
     tools: listed.tools,
     prompts: prompts.prompts,
     resources: resources.resources,

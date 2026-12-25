@@ -46,14 +46,6 @@ fn every_argument_case_answers_as_the_node_server() {
     );
 }
 
-/// A release raises the version: run `npx tsx scripts/export-node-surface.ts` with it.
-#[test]
-fn the_recorded_surface_is_the_one_of_this_version() {
-    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../package.json");
-    let package: Value = serde_json::from_slice(&std::fs::read(package).unwrap()).unwrap();
-    assert_eq!(Surface::embedded().server_info["version"], package["version"]);
-}
-
 #[test]
 fn every_schema_function_has_a_rust_port() {
     let surface = Surface::embedded();
@@ -84,7 +76,9 @@ fn lists_the_node_tools_for_every_profile() {
         .handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } } }), &caller())
         .unwrap();
     assert_eq!(initialized["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(initialized["result"]["serverInfo"], node["initialize"]["serverInfo"]);
+    let mut server_info = node["initialize"]["serverInfo"].clone();
+    server_info["version"] = surface.server_info["version"].clone();
+    assert_eq!(initialized["result"]["serverInfo"], server_info);
     assert_eq!(initialized["result"]["capabilities"], node["initialize"]["capabilities"]);
     assert_eq!(initialized["result"]["instructions"], node["initialize"]["instructions"]["all"]);
 
