@@ -14,7 +14,9 @@ import type {
   FocusPresentationResolution,
   FocusResolvedIcon,
   FocusTreePlan,
+  FocusIcon,
 } from './model.js';
+import { defaultFocusIcon } from './model.js';
 
 export type FocusResolvedIconEvidence = Omit<FocusResolvedIcon, 'dataUri'>;
 
@@ -72,6 +74,15 @@ export interface ResolveFocusPresentationInput {
   signal?: AbortSignal;
 }
 
+function iconTarget(icons: readonly FocusIcon[]) {
+  const icon = defaultFocusIcon(icons);
+  if (icon === undefined) return {};
+  return {
+    sprite: icon.sprite,
+    ...(icon.sourceLocation === undefined ? {} : { iconLocation: icon.sourceLocation }),
+  };
+}
+
 function presentationTargets(
   plans: readonly FocusTreePlan[],
   palettes: readonly ContinuousFocusPalettePlan[],
@@ -83,10 +94,7 @@ function presentationTargets(
         fallbackTitle: focus.localisation.workingLabel ?? focus.label,
         titleKey: focus.localisation.titleKey,
         descriptionKey: focus.localisation.descriptionKey,
-        ...(focus.icons[0] === undefined ? {} : { sprite: focus.icons[0].sprite }),
-        ...(focus.icons[0]?.sourceLocation === undefined
-          ? {}
-          : { iconLocation: focus.icons[0].sourceLocation }),
+        ...iconTarget(focus.icons),
         ...(focus.sourceLocation === undefined ? {} : { sourceLocation: focus.sourceLocation }),
       })),
     ),
@@ -96,10 +104,7 @@ function presentationTargets(
         fallbackTitle: focus.localisation.workingLabel ?? focus.id,
         titleKey: focus.localisation.titleKey,
         descriptionKey: focus.localisation.descriptionKey,
-        ...(focus.icons[0] === undefined ? {} : { sprite: focus.icons[0].sprite }),
-        ...(focus.icons[0]?.sourceLocation === undefined
-          ? {}
-          : { iconLocation: focus.icons[0].sourceLocation }),
+        ...iconTarget(focus.icons),
         ...(focus.sourceLocation === undefined ? {} : { sourceLocation: focus.sourceLocation }),
       })),
     ),

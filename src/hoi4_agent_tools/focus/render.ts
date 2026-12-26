@@ -37,6 +37,7 @@ import {
   type FocusLayoutResult,
   type FocusPresentationResolution,
   type FocusTreePlan,
+  defaultFocusIcon,
 } from './model.js';
 
 export { FOCUS_RENDER_MAX_OUTPUT_SCALE, FOCUS_RENDER_MIN_OUTPUT_SCALE };
@@ -271,7 +272,7 @@ function focusIconDataUri(
   focus: FocusTreePlan['focuses'][number],
   options: Pick<FocusRenderOptions, 'iconDataUris' | 'presentation'>,
 ): string | undefined {
-  const icon = focus.icons[0];
+  const icon = defaultFocusIcon(focus.icons);
   return icon === undefined
     ? undefined
     : (options.presentation?.icons[icon.sprite]?.dataUri ?? options.iconDataUris?.[icon.sprite]);
@@ -445,7 +446,7 @@ function svgDocument(
           : '#25344a';
     const stroke =
       severity === 'error' ? '#ff6b6b' : severity === 'warning' ? '#f0b85a' : '#71849e';
-    const icon = focus.icons[0];
+    const icon = defaultFocusIcon(focus.icons);
     const iconUri = focusIconDataUri(focus, options);
     const title =
       options.presentation?.entries[focus.id]?.title ??

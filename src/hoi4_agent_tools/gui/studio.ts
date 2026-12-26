@@ -48,7 +48,18 @@ import type { ResolvedWorkspace, WorkspaceResolver } from '../core/workspace.js'
 import { PACKAGE_VERSION } from '../version.js';
 import { isSafeAnimationSourcePath } from './animation-manifest.js';
 import { GuiAssetCatalog, parseBmFont } from './assets.js';
-import { scenarioNeedsCountryHistory } from './native-state.js';
+import {
+  resolveNativeCountryState,
+  scenarioCountryTag,
+  scenarioDate,
+  scenarioNeedsCountryHistory,
+} from './native-state.js';
+import {
+  countryLeaderPortrait,
+  countrySlots,
+  countrySlotSourcePatterns,
+  ideologyIconSpriteName,
+} from './country-slots.js';
 import { projectGuiGraphForArtifact } from './inspection-artifact.js';
 import { buildGuiScene } from './layout.js';
 import {
@@ -862,7 +873,56 @@ function scenarioCountryAssetPatterns(
         ),
       ]
     : scenarios;
-  return [...scenarioCountryFlagPatterns(flags), ...scenarioCountryHistoryPatterns(scenarios)];
+  const tags = scenarioCountryTags(scenarios);
+  return [
+    ...new Set([
+      ...scenarioCountryFlagPatterns(flags),
+      ...scenarioCountryHistoryPatterns(scenarios),
+      ...countrySlotSourcePatterns(tags),
+    ]),
+  ];
+}
+
+function scenarioCountryTags(scenarios: readonly GuiPreviewScenario[]): string[] {
+  return [
+    ...new Set(
+      scenarios.flatMap((scenario) => {
+        const tag = scenarioCountryTag(scenario);
+        return tag === undefined ? [] : [tag];
+      }),
+    ),
+  ].sort(compareCodeUnits);
+}
+
+/**
+ * The leader portrait and ideology icon textures of the countries whose slot sources were
+ * requested. They are known only once history and characters have been read.
+ */
+export function countrySlotAssets(
+  requested: readonly string[],
+  files: readonly ScannedFile[],
+  sprites: GuiSourceGraph['sprites'],
+): { spriteNames: string[]; patterns: string[] } {
+  const spriteNames = new Set<string>();
+  const patterns = new Set<string>();
+  for (const pattern of requested) {
+    const tag = /^gfx\/leaders\/([A-Z0-9_]{2,64})\//u.exec(pattern)?.[1];
+    if (tag === undefined) continue;
+    const scenario = parsePreviewScenario({ id: `country-${tag}`, country: { tag } });
+    const state = resolveNativeCountryState(scenario, files);
+    const portrait = countryLeaderPortrait(tag, state.ideology, files, scenarioDate(scenario));
+    if (portrait?.startsWith('GFX_') === true) spriteNames.add(portrait);
+    else if (portrait !== undefined && !portrait.includes('..'))
+      patterns.add(escapeFileGlob(portrait));
+    if (state.ideology !== undefined) spriteNames.add(ideologyIconSpriteName(state.ideology));
+  }
+  for (const sprite of sprites)
+    if (spriteNames.has(sprite.name) && sprite.texturePath !== undefined)
+      patterns.add(escapeFileGlob(sprite.texturePath));
+  return {
+    spriteNames: [...spriteNames].sort(compareCodeUnits),
+    patterns: [...patterns].sort(compareCodeUnits),
+  };
 }
 
 function bmFontPagePatterns(files: readonly ScannedFile[]): string[] {
@@ -1653,6 +1713,13 @@ export class ScriptedGuiStudio {
             engineKeyInventory,
             guiScrollbarTypes([...overlayLayouts, ...gameLayoutFiles]),
           );
+    // Only a window with country-bound slots reads the leader and ideology sources.
+    const windowAssetPatterns =
+      countrySlots(windowName) === undefined
+        ? additionalAssetPatterns.filter(
+            (pattern) => !/^(?:common\/(?:characters|ideologies)|gfx\/leaders)\//u.test(pattern),
+          )
+        : additionalAssetPatterns;
     const referencedPatterns = [
       ...referencedAssetPatternsForWindow(
         definitions.graph,
@@ -1662,7 +1729,7 @@ export class ScriptedGuiStudio {
         additionalTemplateNames,
         includeImmediateTooltip,
       ).filter((pattern) => !pattern.startsWith('gfx/flags/')),
-      ...additionalAssetPatterns,
+      ...windowAssetPatterns,
     ];
     await stage('Loading selected GUI assets');
     const linkedFolders = new Set<string>();
@@ -1695,7 +1762,20 @@ export class ScriptedGuiStudio {
             onSkippedLink,
             ...(signal === undefined ? {} : { signal }),
           });
-    const referenced = mergeScannedFiles(exactReferenced, fallbackReferenced);
+    const slotAssets = countrySlotAssets(
+      windowAssetPatterns,
+      exactReferenced,
+      definitions.graph.sprites,
+    );
+    const slotFiles =
+      slotAssets.patterns.length === 0
+        ? []
+        : await this.scanner.scan(workspace, {
+            patterns: slotAssets.patterns,
+            onSkippedLink,
+            ...(signal === undefined ? {} : { signal }),
+          });
+    const referenced = mergeScannedFiles(exactReferenced, fallbackReferenced, slotFiles);
     const fontPagePatterns = bmFontPagePatterns(referenced);
     const exactFontPages =
       fontPagePatterns.length === 0
@@ -1721,7 +1801,7 @@ export class ScriptedGuiStudio {
     signal?.throwIfAborted();
     const windowElements = selectedElements(definitions.graph, windowName, additionalTemplateNames);
     const selectedPaths = new Set(windowElements.map(({ sourcePath }) => sourcePath));
-    const namedSprites = new Set(additionalSpriteNames);
+    const namedSprites = new Set([...additionalSpriteNames, ...slotAssets.spriteNames]);
     const namedFonts = new Set<string>();
     for (const element of windowElements) {
       collectNamedAttributes(

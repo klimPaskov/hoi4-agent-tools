@@ -302,7 +302,10 @@ export interface PlanGuiHelperInput {
 }
 
 function normalizedAnchorPoint(value: string): string {
-  return value.toLowerCase();
+  // The game reads `center_up` and `center_down` only; the two other spellings are aliases here.
+  const point = value.toLowerCase();
+  if (point === 'center_upper') return 'center_up';
+  return point === 'center_lower' ? 'center_down' : point;
 }
 
 function isAnchorPoint(value: string): boolean {

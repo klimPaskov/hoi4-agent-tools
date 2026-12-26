@@ -33,6 +33,7 @@ export function focusDomainScanPatterns(workspace: ResolvedWorkspace): string[] 
     'common/decisions/**/*.txt',
     'common/ideas/**/*.txt',
     'common/characters/**/*.txt',
+    'common/scripted_localisation/**/*.txt',
     'common/scripted_effects/**/*.txt',
     'common/scripted_triggers/**/*.txt',
     'common/script_constants/**/*.txt',

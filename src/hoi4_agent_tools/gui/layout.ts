@@ -4,7 +4,8 @@ import { assertRenderDimensions } from '../core/render-budget.js';
 import { sortDiagnostics } from '../core/diagnostics.js';
 import { ServiceError } from '../core/result.js';
 import type { ScannedFile } from '../core/scanner.js';
-import { nativeWindowState } from './native-state.js';
+import { nativeWindowState, resolveNativeCountryState, scenarioDate } from './native-state.js';
+import { countryLeaderPortrait, countrySlots, ideologyIconSpriteName } from './country-slots.js';
 import { GuiAssetCatalog } from './assets.js';
 import {
   GUI_GRAPH_MAX_EDGES,
@@ -31,6 +32,7 @@ import type {
   GuiScene,
   GuiSceneElement,
   GuiSourceGraph,
+  GuiSpriteDefinition,
   GuiTextColourRun,
   GuiTextGlyphLine,
   GuiTextInlineIcon,
@@ -829,13 +831,13 @@ function anchorAxes(value: string): {
   horizontal: HorizontalAnchor;
   vertical: VerticalAnchor;
 } {
-  const normalized = value.toLowerCase().replaceAll('-', '_');
+  // The engine knows these nine names only. Any other, including `center_lower`, which the base
+  // game's own files write, is "Not a valid orientation" to it and falls back to upper left.
+  const normalized = value.toLowerCase();
   if (normalized === 'center_left') return { horizontal: 'left', vertical: 'center' };
   if (normalized === 'center_right') return { horizontal: 'right', vertical: 'center' };
-  if (normalized === 'center_up' || normalized === 'center_upper')
-    return { horizontal: 'center', vertical: 'top' };
-  if (normalized === 'center_down' || normalized === 'center_lower')
-    return { horizontal: 'center', vertical: 'bottom' };
+  if (normalized === 'center_up') return { horizontal: 'center', vertical: 'top' };
+  if (normalized === 'center_down') return { horizontal: 'center', vertical: 'bottom' };
   if (normalized === 'upper_right') return { horizontal: 'right', vertical: 'top' };
   if (normalized === 'lower_left') return { horizontal: 'left', vertical: 'bottom' };
   if (normalized === 'lower_right') return { horizontal: 'right', vertical: 'bottom' };
@@ -1142,6 +1144,135 @@ function dynamicCountryFlag(
       typeof candidate === 'string' && /^[A-Za-z0-9_]{2,64}$/u.test(candidate),
   );
   return { tag: rawTag, ...(ideology === undefined ? {} : { ideology }) };
+}
+
+/**
+ * Fill the slots the engine binds to the selected country, when the scenario names one. Returns
+ * the image values to lay out; explicit scenario values are spread over them.
+ */
+function bindCountrySlots(
+  root: GuiElementDefinition,
+  scenario: GuiPreviewScenario,
+  files: readonly ScannedFile[],
+  sprites: Map<string, GuiSpriteDefinition>,
+  countryFlagProperties: Map<string, GuiPropertyValue>,
+  fidelity: FidelityReport,
+  diagnostics: Diagnostic[],
+  elementNames: ReadonlySet<string>,
+): Record<string, string> {
+  const declared = countrySlots(root.name);
+  if (declared === undefined) return {};
+  const present = (names: readonly string[]) => names.filter((name) => elementNames.has(name));
+  const slots = {
+    flags: present(declared.flags),
+    portraits: present(declared.portraits),
+    ideologyIcons: present(declared.ideologyIcons),
+  };
+  const state = resolveNativeCountryState(scenario, files);
+  const tag = state.tag;
+  if (tag === undefined) return {};
+  const values: Record<string, string> = {};
+  const bound = (element: string, what: string): void => {
+    addFidelity(
+      fidelity,
+      'modelled',
+      'native_country_slot',
+      `${element} shows the ${what} of ${tag}, which the game binds to this slot.`,
+    );
+  };
+  const missing = (element: string, what: string): void => {
+    const message = `${tag} has no ${what} for ${element}; the slot keeps its placeholder sprite.`;
+    addFidelity(fidelity, 'missing', 'native_country_slot', message);
+    diagnostics.push({
+      code: 'GUI_COUNTRY_ASSET_MISSING',
+      severity: 'warning',
+      category: 'reference',
+      message,
+    });
+  };
+  for (const element of slots.flags) {
+    countryFlagProperties.set(element, '[GetFlag]');
+    bound(element, 'flag');
+  }
+  for (const element of slots.portraits) {
+    const explicit = scenario.country?.leaderPortrait;
+    const portrait =
+      typeof explicit === 'string'
+        ? explicit
+        : countryLeaderPortrait(tag, state.ideology, files, scenarioDate(scenario));
+    if (portrait === undefined) {
+      missing(element, 'leader portrait');
+      continue;
+    }
+    let name = portrait;
+    if (!portrait.startsWith('GFX_')) {
+      name = `country_leader_portrait_${tag}`;
+      sprites.set(name.toLowerCase(), {
+        id: name,
+        name,
+        sourcePath: root.sourcePath,
+        spriteType: 'spriteType',
+        texturePath: portrait,
+        frameCount: 1,
+        frameAnimated: false,
+        rawSource: '',
+      });
+    }
+    if (!sprites.has(name.toLowerCase())) {
+      missing(element, `leader portrait sprite ${name}`);
+      continue;
+    }
+    values[`${element}.image`] = name;
+    bound(element, 'leader portrait');
+  }
+  for (const element of slots.ideologyIcons) {
+    const name = state.ideology === undefined ? undefined : ideologyIconSpriteName(state.ideology);
+    if (name === undefined || !sprites.has(name.toLowerCase())) {
+      missing(element, 'ideology icon');
+      continue;
+    }
+    values[`${element}.image`] = name;
+    bound(element, 'ideology icon');
+  }
+  return values;
+}
+
+/** Colours for chart slices the sprite declares none for; the engine picks those at run time. */
+const PIE_PLACEHOLDER_COLOURS = ['#3a6ea5ff', '#a83232ff', '#7a5a2fff', '#8a8a8aff'];
+const MAX_PIE_SLICES = 64;
+
+/** The slices for a list of shares such as `"60,30,10"`, or an even split when asked for one. */
+function pieChartSlices(
+  declared: readonly string[] | undefined,
+  shares: string | number | boolean | undefined,
+  even = false,
+): { share: number; colour: string }[] | undefined {
+  const colours = declared ?? PIE_PLACEHOLDER_COLOURS;
+  const values = even
+    ? colours.map(() => 1)
+    : typeof shares === 'string'
+      ? shares.split(',').slice(0, MAX_PIE_SLICES).map(Number)
+      : typeof shares === 'number'
+        ? [shares]
+        : [];
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (!(total > 0) || values.some((value) => !(value >= 0))) return undefined;
+  return values.map((value, index) => ({
+    share: value / total,
+    colour: colours[index % colours.length]!,
+  }));
+}
+
+const MAX_ROW_REPEATS = 100;
+
+/** `repeat: N` on a scenario row stands for N equal entries of a run-time grid or list. */
+function repeatedRow<T extends Readonly<Record<string, string | number | boolean>>>(row: T): T[] {
+  const repeat = row.repeat;
+  if (typeof repeat !== 'number' || !Number.isFinite(repeat)) return [row];
+  return Array.from(
+    { length: Math.max(0, Math.min(MAX_ROW_REPEATS, Math.trunc(repeat))) },
+    () => row,
+  );
 }
 
 class GuiSceneWorkBudget {
@@ -2009,6 +2140,7 @@ async function layoutElement(
   let spriteShader: GuiSceneElement['spriteShader'];
   let progressShader: GuiSceneElement['progressShader'];
   let progressColours: GuiSceneElement['progressColours'];
+  let pieSlices: GuiSceneElement['pieSlices'];
   const countryFlag = dynamicCountryFlag(
     definition.name,
     context.countryFlagProperties.get(definition.name),
@@ -2075,6 +2207,19 @@ async function layoutElement(
         definition,
       ),
     );
+  } else if (spriteDefinition?.spriteType.toLowerCase() === 'piecharttype') {
+    spriteRenderMode = 'piechart';
+    const given =
+      rowValues?.[`${definition.name}.shares`] ?? scenario.values[`${definition.name}.shares`];
+    pieSlices = pieChartSlices(spriteDefinition.pieColours, given);
+    const placeholder = pieSlices === undefined;
+    pieSlices ??= pieChartSlices(spriteDefinition.pieColours, undefined, true)!;
+    const message = placeholder
+      ? `${definition.name} is a pie chart without scenario shares; an even placeholder split is drawn. Set values "${definition.name}.shares" to a list such as "60,30,10".`
+      : `${definition.name} draws the scenario shares; slice order, start angle and any engine colours are placeholders.`;
+    addFidelity(fidelity, 'approximated', 'pie_chart', message, definition);
+    if (placeholder && resolveVisibleAppearance)
+      diagnostics.push(diagnostic('GUI_PIE_CHART_PLACEHOLDER', 'info', message, definition));
   } else if (spriteDefinition !== undefined && resolveVisibleAppearance) {
     const partialAppearance: string[] = [];
     const spriteType = spriteDefinition.spriteType.toLowerCase();
@@ -2199,6 +2344,14 @@ async function layoutElement(
           : undefined;
       if (width === 0 && inferWidth) width = (spriteSize?.width ?? sprite.width) * scale;
       if (height === 0 && inferHeight) height = (spriteSize?.height ?? sprite.height) * scale;
+      if (sprite.rounding !== undefined)
+        addFidelity(
+          fidelity,
+          'approximated',
+          'sprite_frame_rounding',
+          `${spriteDefinition.name}: ${sprite.rounding}`,
+          definition,
+        );
       addFidelity(
         fidelity,
         partialAppearance.length === 0 ? 'modelled' : 'approximated',
@@ -2563,7 +2716,25 @@ async function layoutElement(
   } else if (origoAxes.horizontal === 'right') x -= width;
   if (origoAxes.vertical === 'center') y -= height / 2;
   else if (origoAxes.vertical === 'bottom') y -= height;
+  // The engine places a pie chart by the top centre of its circle; `size` is the radius. The
+  // base game's overlay rings sit on these circles.
+  if (pieSlices !== undefined) {
+    width = height = (spriteDefinition?.pieRadius ?? 0) * 2 * scale;
+    x = anchorX - width / 2;
+    y = anchorY;
+  }
   const unclippedRect = { x, y, width: Math.max(0, width), height: Math.max(0, height) };
+  // A button's `size` is its click area. The game draws a plain sprite at its frame size; only a
+  // cornered tile sprite is built to the size.
+  const spriteRect =
+    /^(?:gui)?buttontype$/iu.test(definition.elementType) &&
+    definition.sourceOwnerId === undefined &&
+    spriteRenderMode === 'stretch' &&
+    countryFlag === undefined &&
+    sprite?.supported === true &&
+    (sprite.width * scale !== unclippedRect.width || sprite.height * scale !== unclippedRect.height)
+      ? { x, y, width: sprite.width * scale, height: sprite.height * scale }
+      : undefined;
   let scrollbars = attachedScrollbars(definition, context);
   const ownClipping =
     scalarBoolean(property(definition.attributes, 'clipping')) ??
@@ -2733,6 +2904,8 @@ async function layoutElement(
     ...(sprite === undefined ? {} : { sprite }),
     ...(secondarySprite === undefined ? {} : { secondarySprite }),
     ...(spriteRenderMode === undefined ? {} : { spriteRenderMode }),
+    ...(pieSlices === undefined ? {} : { pieSlices }),
+    ...(spriteRect === undefined ? {} : { spriteRect }),
     ...(spriteShader === undefined ? {} : { spriteShader }),
     ...(progressShader === undefined ? {} : { progressShader }),
     ...(progressColours === undefined ? {} : { progressColours }),
@@ -2898,6 +3071,7 @@ async function layoutElement(
     scenario.lists[`${definition.name}${legacyRowSuffix(instanceSuffix)}`] ??
     scenario.lists[definition.name] ??
     scenario.lists[definition.id];
+  rows = rows?.flatMap(repeatedRow);
   if (state === 'empty-list') rows = [];
   if (state === 'full-list' && rows === undefined)
     rows = Array.from({ length: 12 }, (_unused, index) => ({ index }));
@@ -3484,11 +3658,23 @@ export async function buildGuiScene(
           : `No history for ${native.state.tag} was available, so its faction and balance of power default to none; set country.faction, country.balanceOfPower and country.ideology to override.`,
       );
   }
+  const spritesByName = new Map(graph.sprites.map((sprite) => [sprite.name.toLowerCase(), sprite]));
+  const countryValues = bindCountrySlots(
+    root,
+    scenario,
+    scannedFiles,
+    spritesByName,
+    countryFlagProperties,
+    fidelity,
+    diagnostics,
+    new Set(graph.elements.map(({ name }) => name)),
+  );
   const layoutScenario = {
     ...scenario,
     values: {
       ...resolvedScriptedProperties,
       ...(native?.values ?? {}),
+      ...countryValues,
       ...scenario.values,
     },
     visibility: {
@@ -3550,7 +3736,7 @@ export async function buildGuiScene(
     constantElementEnabled,
     unresolvedElementEnabled,
     unresolvedElementVisibility,
-    spritesByName: new Map(graph.sprites.map((sprite) => [sprite.name.toLowerCase(), sprite])),
+    spritesByName,
     localisation,
     output,
     instancesById: new Map(),

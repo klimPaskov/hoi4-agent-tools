@@ -1,11 +1,13 @@
 import type { ResolvedWorkspace } from '../core/workspace.js';
 import type { SymbolIndex } from '../core/index.js';
+import type { ScannedFile } from '../core/scanner.js';
+import { resolveScriptedTitle, scriptedTextFallbacks } from './scripted-title.js';
 import {
   sharedResidentEngine,
   type ResidentEngine,
   type ResidentEngineOutcome,
 } from '../core/resident-engine.js';
-import type { FocusLayoutResult, FocusTreePlan } from './model.js';
+import { defaultFocusIcon, type FocusLayoutResult, type FocusTreePlan } from './model.js';
 
 /**
  * The game view of a focus tree (issue #75): the Rust engine (`hoi4-preview`) draws it from the
@@ -39,6 +41,15 @@ export interface FocusGameViewReport {
   drawn: Record<string, number>;
 }
 
+export interface FocusGameViewTitle {
+  text: string;
+  resolved: boolean;
+  /** Scripted localisation calls drawn with their fallback text, a static choice. */
+  scripted?: string[];
+  /** Scripted localisation calls that could not be resolved and are drawn as written. */
+  unresolvedCalls?: string[];
+}
+
 export type FocusGameViewOutcome =
   | {
       ok: true;
@@ -46,7 +57,7 @@ export type FocusGameViewOutcome =
       report: FocusGameViewReport;
       cache: Record<string, unknown>;
       timings: Record<string, unknown>;
-      titles: Record<string, { text: string; resolved: boolean }>;
+      titles: Record<string, FocusGameViewTitle>;
       /** What the engine was asked to draw, so a preview can be reproduced. */
       request: Record<string, unknown>;
     }
@@ -90,6 +101,8 @@ export async function renderFocusGameView(input: {
   plan: FocusTreePlan;
   layout: FocusLayoutResult;
   index: SymbolIndex;
+  /** The scanned focus sources, for the scripted localisation a focus name calls. */
+  files?: readonly ScannedFile[];
   language: string;
   scale: number;
   maxPixels: number;
@@ -97,20 +110,30 @@ export async function renderFocusGameView(input: {
   signal?: AbortSignal;
 }): Promise<FocusGameViewOutcome> {
   const positions = new Map(input.layout.nodes.map((node) => [node.id, node]));
-  const titles: Record<string, { text: string; resolved: boolean }> = {};
+  const titles: Record<string, FocusGameViewTitle> = {};
+  const fallbacks = scriptedTextFallbacks(input.files ?? []);
   const focuses = input.plan.focuses.flatMap((focus) => {
     const node = positions.get(focus.id);
     if (node === undefined) return [];
     const value = localised(input.index, input.language, focus.localisation.titleKey);
     // The game shows the raw key when a title has no localisation.
-    const title = value ?? focus.localisation.titleKey;
-    titles[focus.id] = { text: title, resolved: value !== undefined };
+    const call = resolveScriptedTitle(value ?? focus.localisation.titleKey, fallbacks, (key) =>
+      localised(input.index, input.language, key),
+    );
+    const title = call.text;
+    titles[focus.id] = {
+      text: title,
+      resolved: value !== undefined && call.unresolved.length === 0,
+      ...(call.chosen.length === 0 ? {} : { scripted: call.chosen }),
+      ...(call.unresolved.length === 0 ? {} : { unresolvedCalls: call.unresolved }),
+    };
+    const icon = defaultFocusIcon(focus.icons);
     return [
       {
         id: focus.id,
         x: node.x,
         y: node.y,
-        ...(focus.icons[0] === undefined ? {} : { icon: focus.icons[0].sprite }),
+        ...(icon === undefined ? {} : { icon: icon.sprite }),
         title,
         prerequisites: focus.prerequisites.groups.map(({ focusIds }) => focusIds),
         mutuallyExclusive: focus.mutuallyExclusive,

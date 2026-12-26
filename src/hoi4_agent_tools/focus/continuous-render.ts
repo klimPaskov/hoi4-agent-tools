@@ -21,6 +21,7 @@ import type {
   FocusGeneratedSourceMap,
   FocusPresentationResolution,
 } from './model.js';
+import { defaultFocusIcon } from './model.js';
 
 export interface ContinuousFocusRenderOptions {
   presentation?: FocusPresentationResolution;
@@ -72,7 +73,7 @@ export async function renderContinuousFocusPalette(
   }
   const budget = options.budget ?? new RenderBudget();
   const renderedDataUris = plan.focuses.flatMap((focus) => {
-    const iconSprite = focus.icons[0]?.sprite;
+    const iconSprite = defaultFocusIcon(focus.icons)?.sprite;
     const dataUri =
       iconSprite === undefined ? undefined : options.presentation?.icons[iconSprite]?.dataUri;
     return dataUri === undefined ? [] : [dataUri];
@@ -108,7 +109,7 @@ export async function renderContinuousFocusPalette(
     const x = padding + column * (cardWidth + gap);
     const y = padding + 52 + row * (cardHeight + gap);
     const entry = options.presentation?.entries[focus.id];
-    const iconSprite = focus.icons[0]?.sprite;
+    const iconSprite = defaultFocusIcon(focus.icons)?.sprite;
     const icon = iconSprite === undefined ? undefined : options.presentation?.icons[iconSprite];
     const hard = (diagnosticsById.get(focus.id) ?? []).some(
       ({ severity }) => severity === 'error' || severity === 'blocker',
@@ -149,10 +150,10 @@ export async function renderContinuousFocusPalette(
         options.presentation?.entries[focus.id]?.description ?? focus.localisation.descriptionKey,
       icons: focus.icons,
       resolvedIcon:
-        focus.icons[0]?.sprite === undefined
+        defaultFocusIcon(focus.icons) === undefined
           ? null
           : (() => {
-              const icon = options.presentation?.icons[focus.icons[0].sprite];
+              const icon = options.presentation?.icons[defaultFocusIcon(focus.icons)!.sprite];
               return icon === undefined ? null : focusResolvedIconEvidence(icon);
             })(),
       preservedFields: focus.rawPassthrough.map(({ key, kind, order }) => ({ key, kind, order })),

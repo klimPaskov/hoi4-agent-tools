@@ -65,6 +65,15 @@ export type FocusIcon =
       sourceLocation?: SourceLocation;
     };
 
+/** The icon a static view shows: a fixed one, else the dynamic entry without a trigger. */
+export function defaultFocusIcon(icons: readonly FocusIcon[]): FocusIcon | undefined {
+  return (
+    icons.find((icon) => icon.kind === 'static') ??
+    icons.find((icon) => icon.kind === 'dynamic' && icon.trigger === undefined) ??
+    icons[0]
+  );
+}
+
 export type FocusReferenceKind =
   'decision' | 'decision_category' | 'event' | 'idea' | 'leader' | 'formable' | 'helper';
 
