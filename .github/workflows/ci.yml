@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     # Prose-only changes skip the matrix. docs/tools.md is generated from the tool definitions and
     # checked by a test, so it still runs it. Later patterns override earlier ones.
     paths:
@@ -23,6 +25,8 @@ concurrency:
 
 jobs:
   test:
+    # A draft waits: the full checks start when it is marked ready.
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +65,8 @@ jobs:
         run: npm run inspector
 
   container:
+    # A draft waits: the full checks start when it is marked ready.
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7

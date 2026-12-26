@@ -10,6 +10,8 @@ import { gameUpdateMarkdown, watchGame, type GameUpdate } from './game-watch.js'
 import { BENCH_ROOT, loadCorpora, runSuite } from './runner.js';
 import { baselineSchema, type Baseline } from './schema.js';
 import { capEngineMemory } from './engine-memory-cap.js';
+import { compareMarkdown, type ServerRuns } from './compare-servers.js';
+import { packageServerSpec, parseServerSpec, specUnavailable, type ServerSpec } from './server.js';
 
 // Every engine this script starts runs under a hard memory cap (HOI4_PARITY_ENGINE_MAX_MB).
 capEngineMemory({ label: 'bench/cli' });
@@ -28,6 +30,21 @@ capEngineMemory({ label: 'bench/cli' });
  * (HOI4_BENCH_DIR, else %LOCALAPPDATA%\hoi4-agent-tools\bench, ~/Library/Application
  * Support/hoi4-agent-tools/bench or ~/.local/share/hoi4-agent-tools/bench). Exit status is 1
  * when a case regressed on an unchanged corpus.
+ *
+ * Other servers (D-342, Agent Tools 5.0.0): the same suite against any stdio MCP server.
+ *
+ *   npm run bench -- --server "C:/path/hoi4-agent-tools.exe"          # one server, same report
+ *   npm run bench -- --compare --candidate "C:/path/hoi4-agent-tools.exe" --out <folder>
+ *
+ * `--compare` runs the suite `--runs` times (3) on the reference (`--reference`, default the compiled build of this checkout when `npm run build` made one, else the
+ * TypeScript server) and on the candidate, alternating, with every case called
+ * `--repeat` times (5) after one unmeasured call, and writes `compare.txt` and the raw runs.
+ * `--server`, `--reference` and `--candidate` take a command line, or `source` (this checkout through tsx) or `package` (its compiled build).
+ * `--tool a,b` runs only the cases of these tools. `--filler 40000` adds that many generated files
+ * to the synthetic mod and changes one of them before every repeated call, so the figures are those
+ * of a large mod: the first call, and the call after one edit.
+ * HOI4_BENCH_SERVER, HOI4_BENCH_REFERENCE and HOI4_BENCH_CANDIDATE set them from the environment.
+ * A candidate whose program does not exist is reported as not run, never as a failure.
  *
  * The real suite reads the corpus files once before timing (--no-warm-up skips that), and a case
  * slower than its baseline is rerun once on a fresh server before it counts (--no-rerun skips
@@ -66,6 +83,8 @@ const { values } = parseArgs({
     suite: { type: 'string', default: 'synthetic' },
     corpus: { type: 'string' },
     case: { type: 'string' },
+    tool: { type: 'string' },
+    filler: { type: 'string' },
     out: { type: 'string' },
     baseline: { type: 'string' },
     'update-baseline': { type: 'boolean', default: false },
@@ -76,6 +95,16 @@ const { values } = parseArgs({
     'no-warm-up': { type: 'boolean', default: false },
     'no-rerun': { type: 'boolean', default: false },
     dump: { type: 'boolean', default: false },
+    server: { type: 'string' },
+    label: { type: 'string' },
+    compare: { type: 'boolean', default: false },
+    reference: { type: 'string' },
+    candidate: { type: 'string' },
+    'reference-label': { type: 'string' },
+    'candidate-label': { type: 'string' },
+    runs: { type: 'string', default: '3' },
+    repeat: { type: 'string' },
+    'call-timeout': { type: 'string', default: '120' },
   },
 });
 if (values.suite !== 'synthetic' && values.suite !== 'real') {
@@ -113,6 +142,97 @@ if (values['from-results'] !== undefined) {
 `);
   process.exit(0);
 }
+/** The server a single run drives, or undefined for this checkout's own. */
+function singleServer(): ServerSpec | undefined {
+  const text = values.server ?? process.env.HOI4_BENCH_SERVER;
+  return text === undefined ? undefined : parseServerSpec(values.label ?? 'server', text);
+}
+const callTimeoutMs = Math.round(Number(values['call-timeout']) * 1000);
+if (!Number.isFinite(callTimeoutMs) || callTimeoutMs <= 0) {
+  process.stderr.write('--call-timeout is a number of seconds\n');
+  process.exit(2);
+}
+if (values.compare) {
+  if (suite !== 'synthetic') {
+    process.stderr.write('--compare runs the synthetic suite only\n');
+    process.exit(2);
+  }
+  const reference = parseServerSpec(
+    values['reference-label'] ?? 'node',
+    // The compiled build starts as an installed release does; tsx adds a start-up cost of its own.
+    values.reference ??
+      process.env.HOI4_BENCH_REFERENCE ??
+      ((await specUnavailable(packageServerSpec())) === undefined ? 'package' : 'source'),
+  );
+  const candidateText = values.candidate ?? process.env.HOI4_BENCH_CANDIDATE;
+  if (candidateText === undefined) {
+    process.stderr.write('--compare needs --candidate <command> (or HOI4_BENCH_CANDIDATE)\n');
+    process.exit(2);
+  }
+  const candidate = parseServerSpec(values['candidate-label'] ?? 'rust', candidateText);
+  const runs = Number(values.runs);
+  const repeat = Number(values.repeat ?? '5');
+  if (!Number.isInteger(runs) || runs < 1 || !Number.isInteger(repeat) || repeat < 1) {
+    process.stderr.write('--runs and --repeat are whole numbers of at least 1\n');
+    process.exit(2);
+  }
+  const filler = values.filler === undefined ? undefined : Number(values.filler);
+  if (filler !== undefined && (!Number.isInteger(filler) || filler < 1)) {
+    process.stderr.write('--filler is a whole number of files\n');
+    process.exit(2);
+  }
+  const results: ServerRuns[] = [reference, candidate].map((spec) => ({
+    label: spec.label,
+    description: spec.description,
+    runs: [],
+  }));
+  const specs = [reference, candidate];
+  const unavailable = await Promise.all(specs.map((spec) => specUnavailable(spec)));
+  for (const [index, reason] of unavailable.entries())
+    if (reason !== undefined) results[index]!.unavailable = reason;
+  const compareOut =
+    values.out ?? path.resolve(BENCH_ROOT, '..', '.tmp', 'bench', `compare-${stamp}`);
+  await mkdir(compareOut, { recursive: true });
+  for (let round = 0; round < runs; round++)
+    for (const [index, spec] of specs.entries()) {
+      if (results[index]!.unavailable !== undefined) continue;
+      const folder = await mkdtemp(path.join(os.tmpdir(), `hoi4-bench-${spec.label}-`));
+      try {
+        process.stderr.write(`run ${round + 1}/${runs}: ${spec.label}\n`);
+        const run = await runSuite({
+          suite: 'synthetic',
+          server: spec,
+          repeat,
+          forceWarm: true,
+          ...(values.case === undefined ? {} : { filter: values.case.split(',') }),
+          ...(values.tool === undefined ? {} : { tools: values.tool.split(',') }),
+          ...(filler === undefined ? {} : { filler }),
+          ...(values.dump
+            ? { dumpDirectory: path.join(compareOut, 'calls', String(index), String(round)) }
+            : {}),
+          callTimeoutMs,
+          temporaryRoot: folder,
+          hashContent: false,
+          log: (line) => process.stderr.write(`  ${line}\n`),
+        });
+        results[index]!.runs.push(run);
+        // Kept after every run, so an interrupted comparison still says what it measured.
+        await writeFile(path.join(compareOut, 'runs.json'), `${canonicalJson(results)}\n`);
+      } catch (error) {
+        // A server that cannot start is a result for that server, so the other one still reports.
+        results[index]!.unavailable =
+          `it did not start: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`;
+      } finally {
+        await rm(folder, { recursive: true, force: true, maxRetries: 10 });
+      }
+    }
+  await writeFile(path.join(compareOut, 'runs.json'), `${canonicalJson(results)}\n`);
+  const markdown = compareMarkdown(results[0]!, results[1]!);
+  await writeFile(path.join(compareOut, 'compare.txt'), markdown);
+  process.stdout.write(markdown);
+  process.stderr.write(`Results in ${compareOut}\n`);
+  process.exit(0);
+}
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'hoi4-bench-'));
 try {
   // The game-update watcher runs first, so a new build's baseline is kept before the run moves it.
@@ -139,6 +259,9 @@ try {
     suite,
     ...(values.corpus === undefined ? {} : { corpora: values.corpus.split(',') }),
     ...(values.case === undefined ? {} : { filter: values.case.split(',') }),
+    ...(singleServer() === undefined ? {} : { server: singleServer()! }),
+    ...(values.repeat === undefined ? {} : { repeat: Number(values.repeat) }),
+    callTimeoutMs,
     temporaryRoot: temporary,
     hashContent: !values['no-hash'],
     warmUp: suite === 'real' && !values['no-warm-up'],
