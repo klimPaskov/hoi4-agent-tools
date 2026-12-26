@@ -1,0 +1,1 @@
+- HOI4 Script Extender: the list of abilities no longer calls the extender single player. It says what holds in multiplayer: every player needs the same version of the extender and the same mods, this is new and not tested yet, and in 0.1.0 the effects pause in shared games.

@@ -110,7 +110,7 @@ export function hseDocument(): string {
     stubText(catalogueFile.present),
     '```',
     '',
-    '"Seen in the game" means an earlier run exercised it; "tested without the game" means offline tests only. Use an unpacked mod and single player. Most flags take effect after a game hour.',
+    '"Seen in the game" means an earlier run exercised it; "tested without the game" means offline tests only. Use an unpacked mod. Most flags take effect after a game hour. In multiplayer every player needs the same version of the extender and the same mods; this is new and not tested yet, and in 0.1.0 the effects pause in shared games.',
     '',
     ...abilities.map(
       (ability) =>
