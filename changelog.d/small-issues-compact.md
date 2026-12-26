@@ -1,0 +1,1 @@
+- A compact layout blocked by its work ceiling now states the ceiling, the work reached and the tree size, and names the route: compact one branch at a time with `compactFocusIds` (#330).

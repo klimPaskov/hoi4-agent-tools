@@ -1,0 +1,1 @@
+- A window with more elements than the hierarchy picture can hold no longer fails the whole `hoi4.gui_render`: the picture draws the rows that fit and states how many it left out, and the layout JSON still lists every element (#248).

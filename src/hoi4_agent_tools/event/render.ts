@@ -269,7 +269,44 @@ function boundedSelection(
         .map(({ id }) => id),
     );
   }
-  return { selected, omitted: Math.max(0, graph.nodes.length - selected.size) };
+  // With a selector, only its own chain counts as left out, not every other event of the game.
+  const total =
+    selectorNodes.length === 0
+      ? graph.nodes.length
+      : reachable(selectorNodes, flowEdges, options.direction ?? 'both', selected).size;
+  return { selected, omitted: Math.max(0, total - selected.size) };
+}
+
+/** Every node that a chain from the starting nodes reaches, without a depth limit. */
+function reachable(
+  start: readonly string[],
+  edges: readonly EventGraphEdge[],
+  direction: 'upstream' | 'downstream' | 'both',
+  shown: ReadonlySet<string>,
+): Set<string> {
+  const next = new Map<string, string[]>();
+  const previous = new Map<string, string[]>();
+  for (const { from, to } of edges) {
+    (next.get(from) ?? next.set(from, []).get(from)!).push(to);
+    (previous.get(to) ?? previous.set(to, []).get(to)!).push(from);
+  }
+  const found = new Set(shown);
+  for (const links of [
+    ...(direction === 'upstream' ? [] : [next]),
+    ...(direction === 'downstream' ? [] : [previous]),
+  ]) {
+    const visited = new Set(start);
+    const queue = [...visited];
+    for (const id of queue) {
+      found.add(id);
+      for (const neighbour of links.get(id) ?? []) {
+        if (visited.has(neighbour)) continue;
+        visited.add(neighbour);
+        queue.push(neighbour);
+      }
+    }
+  }
+  return found;
 }
 
 function edgePath(points: EventGraphLayout['edges'][number]['points']): string {
@@ -352,6 +389,7 @@ function renderSvg(
   selectedNodeIds: ReadonlySet<string>,
   view: EventRenderView,
   omittedNodeCount: number,
+  scoped: boolean,
 ): string {
   const text = new DeterministicSvgTextRenderer();
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
@@ -487,7 +525,13 @@ function renderSvg(
     weight: 700,
   });
   const summary = text.render(
-    `${layout.nodes.length} shown · ${omittedNodeCount} omitted · ${layout.cyclicComponentCount} cyclic components`,
+    [
+      `${layout.nodes.length} shown`,
+      ...(omittedNodeCount === 0
+        ? []
+        : [`${omittedNodeCount} ${scoped ? 'more in this chain' : 'omitted'}`]),
+      `${layout.cyclicComponentCount} cyclic components`,
+    ].join(' · '),
     { x: 24, y: layout.height - 14, fontSize: 11, fill: '#9eb0c2' },
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="HOI4 event chain ${escapeXml(view)}"><defs><marker id="event-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8298ad"/></marker><marker id="state-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#49cfa6"/></marker>${text.definitions()}</defs><rect width="100%" height="100%" fill="#0d1721"/>${title}<g>${edges.join('')}</g><g>${stateLinks.join('')}</g><g>${nodes.join('')}</g>${summary}</svg>`;
@@ -563,7 +607,14 @@ export async function renderEventGraph(
     layout,
     unresolved: selectedUnresolved,
   })}\n`;
-  const svg = renderSvg(graph, layout, selection.selected, options.view, selection.omitted);
+  const svg = renderSvg(
+    graph,
+    layout,
+    selection.selected,
+    options.view,
+    selection.omitted,
+    options.selector !== undefined,
+  );
   const budget = options.budget ?? new RenderBudget();
   budget.reserve(layout.width, layout.height, 'event chain render');
   budget.reserveRasterOperation(`event-chain:${sha256Bytes(svg)}`, 'event chain SVG rasterization');

@@ -18,11 +18,7 @@ import { SharedRequestCapacity, type SharedCapacityLease } from './shared-reques
 import { containedGeneratedPath, type ResolvedWorkspace } from './workspace.js';
 import { ServiceError } from './result.js';
 import { isDomainToolName } from './domain-tools.js';
-import {
-  classifyWorkerExit,
-  defaultWorkerHeapMiB,
-  type WorkerExitEvidence,
-} from './worker-exit.js';
+import { classifyWorkerExit, workerHeapMiB, type WorkerExitEvidence } from './worker-exit.js';
 
 const maximumCheckpointRecoveries = 2;
 const maximumPreDispatchRecoveries = 2;
@@ -558,7 +554,7 @@ export class JobWorkerHost {
     const entry = fileURLToPath(
       new URL(sourceMode ? './job-worker.ts' : './job-worker.js', import.meta.url),
     );
-    const heapLimitMiB = maxHeapMiB ?? defaultWorkerHeapMiB();
+    const heapLimitMiB = workerHeapMiB(maxHeapMiB);
     const stderrLog = path.join(this.logRoot, `worker-${process.pid}-${++this.workerSequence}.log`);
     const stderrFd = openSync(stderrLog, 'w', 0o600);
     let child: ChildProcess;

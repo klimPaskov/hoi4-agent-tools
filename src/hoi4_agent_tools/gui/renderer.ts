@@ -1,7 +1,12 @@
 import sharp from '../core/lazy-native.js';
 import { compareCodeUnits, canonicalJson, sha256Bytes } from '../core/canonical.js';
 import { comparePngImages } from '../core/image-diff.js';
-import { assertRenderDimensions, RenderBudget, RENDER_MAX_PIXELS } from '../core/render-budget.js';
+import {
+  assertRenderDimensions,
+  RenderBudget,
+  RENDER_MAX_DIMENSION,
+  RENDER_MAX_PIXELS,
+} from '../core/render-budget.js';
 import { ServiceError } from '../core/result.js';
 import { DeterministicSvgTextRenderer } from '../core/svg-text.js';
 import { GUI_SCENE_MAX_ELEMENTS } from './limits.js';
@@ -751,17 +756,23 @@ async function sceneToSvgCooperative(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${view.width}" height="${view.height}" viewBox="${finite(view.viewBox.x)} ${finite(view.viewBox.y)} ${finite(view.viewBox.width)} ${finite(view.viewBox.height)}"><metadata data-renderer="hoi4-agent-tools" data-mode="offline">${fidelity}</metadata><defs>${clipDefinitions}${textures.definitions()}${sceneGlyphDefinitions(scene)}${toolText.definitions()}</defs>${backdrop(scene, view.viewBox)}${body}${overlays}</svg>`;
 }
 
+const HIERARCHY_ROW_HEIGHT = 24;
+/** The rows that fit under the picture's height ceiling. */
+export const HIERARCHY_MAX_ROWS = Math.floor((RENDER_MAX_DIMENSION - 44) / HIERARCHY_ROW_HEIGHT);
+
 export function hierarchyToSvg(scene: GuiScene): string {
   const rows = scene.elements.toSorted(
     (left, right) =>
       left.depth - right.depth || left.zIndex - right.zIndex || compareCodeUnits(left.id, right.id),
   );
   const width = 900;
-  const rowHeight = 24;
-  const height = Math.max(64, rows.length * rowHeight + 44);
-  assertRenderDimensions(width, height, 'GUI hierarchy SVG');
+  const rowHeight = HIERARCHY_ROW_HEIGHT;
+  // A side picture never blocks the render: it draws the rows that fit and says how many it left.
+  const drawn = rows.length > HIERARCHY_MAX_ROWS ? rows.slice(0, HIERARCHY_MAX_ROWS - 1) : rows;
+  const leftOut = rows.length - drawn.length;
+  const height = Math.max(64, (drawn.length + (leftOut > 0 ? 1 : 0)) * rowHeight + 44);
   const toolText = new DeterministicSvgTextRenderer();
-  const content = rows
+  const content = drawn
     .map((element, index) => {
       const x = 16 + element.depth * 24;
       const y = 38 + index * rowHeight;
@@ -792,7 +803,16 @@ export function hierarchyToSvg(scene: GuiScene): string {
     fontSize: 12,
     fill: '#f1c75b',
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${toolText.definitions()}</defs><rect width="100%" height="100%" fill="#111820"/>${heading}${content}</svg>`;
+  const note =
+    leftOut === 0
+      ? ''
+      : toolText.render(`${leftOut} more elements not drawn; the layout JSON lists every one`, {
+          x: 16,
+          y: 34 + drawn.length * rowHeight,
+          fontSize: 12,
+          fill: '#f1c75b',
+        });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${toolText.definitions()}</defs><rect width="100%" height="100%" fill="#111820"/>${heading}${content}${note}</svg>`;
 }
 
 function sceneLayoutEvidence(scene: GuiScene): Record<string, unknown> {

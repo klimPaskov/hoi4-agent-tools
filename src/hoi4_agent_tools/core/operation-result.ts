@@ -732,6 +732,17 @@ export function internalServiceError(error: unknown): ServiceError {
   );
 }
 
+/** Name each exceeded review limit with its count, from the public numbers only. */
+function exceededLimits(details: Record<string, unknown>): string {
+  const exceeded = Object.entries(details).flatMap(([key, value]) => {
+    const limit = details[`${key}Limit`];
+    return typeof value === 'number' && typeof limit === 'number' && value > limit
+      ? [`${key} ${value} of at most ${limit}`]
+      : [];
+  });
+  return exceeded.length === 0 ? '' : `: ${exceeded.join(', ')}`;
+}
+
 /**
  * The refusal details a tool result may carry for this error: internal write details are reduced
  * to their public limits and path, stack and transaction fields are dropped. Applying it twice
@@ -873,14 +884,14 @@ export function errorResult(
   const publicCode = internalWriteError
     ? `REWRITE_${serviceError.code.slice('TRANSACTION_'.length)}`
     : serviceError.code;
+  const publicDetails = publicServiceErrorDetails(serviceError);
   const publicMessage = internalWriteError
     ? serviceError.code === 'TRANSACTION_STRUCTURE_LIMIT'
-      ? 'Rewrite exceeds the supported file, operation, validation, or evidence limits'
+      ? `Rewrite exceeds the supported file, operation, validation, or evidence limits${exceededLimits(publicDetails)}`
       : serviceError.code === 'TRANSACTION_JOURNAL_LIMIT'
         ? 'The requested rewrite exceeds the bounded rollback storage allowance'
         : 'Rewrite could not be completed'
     : publicDetailText(serviceError.message);
-  const publicDetails = publicServiceErrorDetails(serviceError);
   return toolResult({
     status: publicCode.includes('BLOCKED') ? 'blocked' : 'error',
     code: publicCode,

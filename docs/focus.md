@@ -201,6 +201,8 @@ The rewrite measures canvas bounds, same-row spacing, the same curved connector 
 
 Use the default `layoutMode: "authored"` with a complete plan when deliberately designing coordinates or changing gameplay. Set `layoutMode: "compact"` with a complete plan when creating a large automatically arranged tree. Inspect and render calls remain useful before or after either rewrite mode, but a separate plan is not required for compact cleanup.
 
+A compact run has a fixed work ceiling. On a tree of about 300 focuses or more, compact one branch at a time: each call with the 15 to 30 focus IDs of one branch in `compactFocusIds`. A blocked result (`FOCUS_LAYOUT_WORK_BUDGET_BLOCKED`) states the ceiling, the work reached and the tree size.
+
 For a bounded layout repair, set `compactFocusIds` to the focus IDs whose positions may change and `pinnedFocusIds` to anchors that must keep their current coordinates. The compact planner preserves the positions and coordinates of every focus outside the selection and leaves gameplay fields untouched. It evaluates candidate layouts against the current tree and reports a constraint error if the selected repair cannot preserve those anchors without worsening connector or spacing defects.
 
 Pass `symmetryGroups` with a `centerFocusId` and one or more `{ "leftFocusId": "...", "rightFocusId": "..." }` pairs to `hoi4.focus_rewrite` in compact mode when named branches should align at equal distance and row around a center focus. A pair may contain a pinned or unselected focus; incompatible fixed positions produce a conflict with the specific pair and offsets.

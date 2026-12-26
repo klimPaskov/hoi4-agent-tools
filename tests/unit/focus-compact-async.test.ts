@@ -98,7 +98,14 @@ describe('asynchronous compact focus planning', () => {
 
     await expect(
       compactFocusTreePlanAsync(plan, { maximumWork: probe.consumed + 1 }),
-    ).rejects.toMatchObject({ code: 'FOCUS_LAYOUT_WORK_BUDGET_BLOCKED' });
+    ).rejects.toMatchObject({
+      code: 'FOCUS_LAYOUT_WORK_BUDGET_BLOCKED',
+      // The blocked result says how far the request got and how to get through (#330).
+      message: expect.stringMatching(
+        /5 focuses .* ceiling of \d+ \(stopped at \d+.*compactFocusIds/u,
+      ),
+      details: { focusCount: 5, maximumWork: probe.consumed + 1 },
+    });
   });
 
   it('caps connector refinement even when the shared caller budget is larger', () => {
@@ -147,5 +154,23 @@ describe('asynchronous compact focus planning', () => {
 
     await expect(compactFocusTreePlanAsync(widePlan(), { signal })).rejects.toThrow(/abort/iu);
     expect(matchedCandidateBoundary).toBe(true);
+  });
+});
+
+describe('connector through focus finding (#253)', () => {
+  const found = (bx: number, by: number) =>
+    layoutFocusTree(
+      focusPlan([
+        focusNode('a', 34, 4),
+        focusNode('b', bx, by, 'a'),
+        focusNode('c', 38, 5),
+        focusNode('d', 36, 6, 'a'),
+      ]),
+    ).diagnostics.filter(({ code }) => code === 'FOCUS_LAYOUT_CONNECTOR_THROUGH_NODE');
+
+  it('follows the line the game draws: across under the parent, then down the child column', () => {
+    expect(found(34, 5)).toEqual([]);
+    expect(found(35, 5)).toEqual([]);
+    expect(found(36, 5)).toHaveLength(1);
   });
 });

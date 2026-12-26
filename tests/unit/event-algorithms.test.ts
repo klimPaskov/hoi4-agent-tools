@@ -812,6 +812,41 @@ describe('Event Chain Viewer graph algorithms', () => {
     expect(loop.points.some(({ y }) => y < placed.y)).toBe(true);
   });
 
+  it('draws a selected chain as a flow with every line inside the picture (#369)', async () => {
+    const chain = graph();
+    const ids = ['event:flow.a', 'event:flow.b', 'event:flow.c'];
+    chain.nodes = [...ids, 'event:other.1'].map((id) => node(id, 'event'));
+    chain.edges = [
+      edge('edge:ab', ids[0]!, ids[1]!, 'immediate_event_call'),
+      edge('edge:bc', ids[1]!, ids[2]!, 'immediate_event_call'),
+      edge('edge:ac', ids[0]!, ids[2]!, 'immediate_event_call'),
+    ];
+    chain.stateAccesses = [];
+    chain.stateLinks = [];
+    chain.unresolved = [];
+    const layout = layoutEventGraph(chain, new Set(ids), { compact: true });
+    const [a, b, c] = ids.map((id) => layout.nodes.find((placed) => placed.id === id)!);
+    expect(a!.x).toBeLessThan(b!.x);
+    expect(b!.x).toBeLessThan(c!.x);
+    expect(new Set([a!.y, b!.y, c!.y]).size).toBe(1);
+    // The call that skips a column goes under the card in between, not through it.
+    const skip = layout.edges.find(({ id }) => id === 'edge:ac')!;
+    expect(skip.points.some(({ y }) => y > b!.y + b!.height)).toBe(true);
+    for (const { x, y } of layout.edges.flatMap(({ points }) => points)) {
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(layout.width);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(layout.height);
+    }
+
+    const rendered = await renderEventGraph(chain, {
+      view: 'neighborhood',
+      selector: { kind: 'event', eventId: 'flow.a' },
+      includeHtml: false,
+    });
+    expect(rendered.omittedNodeCount).toBe(0);
+  });
+
   it('renders timing, scope, state links, and focused unresolved evidence visibly', async () => {
     const source = graph();
     source.edges = source.edges.map((value) =>
