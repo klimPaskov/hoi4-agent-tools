@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveGeography } from '../../src/hoi4_agent_tools/map/geography/index.js';
+import { uniqueNames } from '../../src/hoi4_agent_tools/map/gameplay/names.js';
 import { generateWorld } from '../../src/hoi4_agent_tools/map/world.js';
 import type { GeographyModelInput } from '../../src/hoi4_agent_tools/schemas/geography.js';
 import {
@@ -345,5 +346,15 @@ describe('the railway cost model', () => {
     for (const value of gateCosts) expect(Number.isFinite(value)).toBe(true);
     // Trunk targets are the cities of value 8 or more.
     expect(cost.trunk.size).toBeGreaterThan(2);
+  });
+});
+
+describe('shared names', () => {
+  it('puts the compass word after a leading article', () => {
+    const names = uniqueNames([
+      { key: 1, name: 'The Narrows', at: { x: 0, y: 0 } },
+      { key: 2, name: 'The Narrows', at: { x: 0, y: 100 } },
+    ]);
+    expect([...names.values()].sort()).toEqual(['The Northern Narrows', 'The Southern Narrows']);
   });
 });

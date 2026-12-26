@@ -140,7 +140,9 @@ export function uniqueNames(
     for (const [label, keys] of [...byLabel].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       keys.sort((a, b) => a - b);
       for (const [position, key] of keys.entries()) {
-        const text = `${label} ${name}${position === 0 ? '' : ` ${roman(position)}`}`;
+        // The compass word stands after a leading "The": "The Northern Narrows" (#267).
+        const qualified = /^the\s/iu.test(name) ? `The ${label} ${bare(name)}` : `${label} ${name}`;
+        const text = `${qualified}${position === 0 ? '' : ` ${roman(position)}`}`;
         out.set(key, text);
         taken.add(text);
       }

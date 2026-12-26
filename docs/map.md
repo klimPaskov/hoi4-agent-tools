@@ -305,7 +305,7 @@ Rows after it are not read and report `MAP_ADJACENCY_AFTER_TERMINATOR`; a file w
 
 ## Rewrite requests
 
-`hoi4.map_rewrite` takes an ordered list of 1 to 100 operations in `operations`, an optional integer `diffScale` from 1 to 16 for the comparison render (default 1), and an optional `requestKey` for background retries:
+`hoi4.map_rewrite` takes an ordered list of 1 to 100 operations in `operations`, an optional integer `diffScale` from 1 to 16 for the comparison render (default 1; it magnifies the picture, so 1 is already the full map size and a large map takes no higher value), and an optional `requestKey` for background retries:
 
 ```json
 {

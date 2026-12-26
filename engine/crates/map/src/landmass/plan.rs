@@ -23,7 +23,7 @@ use crate::relief::classify::{
     classify_province_terrain, terrain_pass, trees_pass,
 };
 use crate::relief::clusters::{Random, grow_clusters};
-use crate::relief::colour::{CalibratedColourMapInput, calibrated_colour_map};
+use crate::relief::colour::{CalibratedColourMapInput, WorldLook, calibrated_colour_map};
 use crate::relief::context::build_world_context;
 use crate::relief::geography::ResolvedGeography;
 use crate::relief::grid::{LAKE, LAND, SEA};
@@ -270,13 +270,7 @@ pub fn plan_add_landmass(index: &MapIndex, raw_geography: &Value, request: &AddL
     let sizes: Vec<f64> = partition.provinces.iter().map(|p| p.pixels as f64).collect();
     let sum_y: Vec<f64> = partition.provinces.iter().map(|p| p.sum_y as f64).collect();
     let arrays = ProvinceArrays { pixel: &local, kind: &kinds[..partition.provinces.len()], size: &sizes, sum_y: &sum_y };
-    let scale = width.max(height) as f64 / 6.0;
-    let mut moisture = vec![0f32; width * height];
-    for y in bounds.min_y as usize..=bounds.max_y as usize {
-        for x in bounds.min_x as usize..=bounds.max_x as usize {
-            moisture[y * width + x] = fractal(request.seed as f64 + 7919.0, x as f64, y as f64, scale * 0.8, 4) as f32;
-        }
-    }
+    let moisture = island_moisture(request.seed, request.look.unwrap_or_default(), surface, bounds, width, height);
     let classified = classify_province_terrain(&ProvinceTerrainInput {
         width,
         height,
@@ -792,6 +786,33 @@ fn merge_heights(index: &MapIndex, terrain: &SynthesizedTerrain, partition: &Par
         }
     }
     Ok(merged)
+}
+
+/// The island's own moisture. The world's noise is hundreds of pixels wide, so a small island took
+/// one value from it and a whole temperate island could classify as desert (#412). The noise here
+/// follows the island's size and is stretched over its land: only the `arid` look reaches below
+/// the desert level of `classify_province_terrain` (0.42).
+fn island_moisture(seed: i64, look: WorldLook, surface: &[u8], bounds: PixelBounds, width: usize, height: usize) -> Vec<f32> {
+    let extent = (bounds.max_x - bounds.min_x).max(bounds.max_y - bounds.min_y);
+    let wavelength = (f64::from(extent) / 2.5).max(16.0);
+    let columns = || bounds.min_x as usize..=bounds.max_x as usize;
+    let pixels = || (bounds.min_y as usize..=bounds.max_y as usize).flat_map(move |y| columns().map(move |x| (x, y)));
+    let mut moisture = vec![0f32; width * height];
+    let (mut low, mut high) = (f32::MAX, f32::MIN);
+    for (x, y) in pixels() {
+        let p = y * width + x;
+        moisture[p] = fractal(seed as f64 + 7919.0, x as f64, y as f64, wavelength, 4) as f32;
+        if surface[p] == LAND {
+            low = low.min(moisture[p]);
+            high = high.max(moisture[p]);
+        }
+    }
+    let floor = if look == WorldLook::Arid { 0.18 } else { 0.43 };
+    for (x, y) in pixels() {
+        let p = y * width + x;
+        moisture[p] = floor + 0.2 * ((moisture[p] - low) / (high - low).max(f32::EPSILON)).clamp(0.0, 1.0);
+    }
+    moisture
 }
 
 fn write_index_bitmap(

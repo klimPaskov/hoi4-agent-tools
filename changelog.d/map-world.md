@@ -1,0 +1,2 @@
+- Fix `add_landmass` turning a temperate island into desert with the default seed (#412). The island's moisture came from the world's noise, which is hundreds of pixels wide, so a small island took one value from it. The moisture now varies inside the island, and only `look: "arid"` gives desert.
+- Fix generated names such as "Northern The Narrows": the compass word now stands after a leading "The" (#267, this part only).
